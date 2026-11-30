@@ -5380,7 +5380,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           .replaceAll('-', ' ')
           .trim();
       return spaced
-          .split(RegExp(r'\\s+'))
+          .split(RegExp(r'\s+'))
           .where((word) => word.isNotEmpty)
           .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
           .join(' ');

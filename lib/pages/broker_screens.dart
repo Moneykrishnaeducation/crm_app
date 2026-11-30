@@ -5271,6 +5271,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final isExpanded = _expandedClosedTradeIds.contains(tradeKey);
     final rawEntries =
         pos.rawData.entries.where((entry) => entry.value != null).toList();
+    // Always show the normalized fields used by this card. Some backend
+    // responses contain only these mapped values, or an older cached object
+    // may not retain the raw response map.
+    final normalizedDetails = <MapEntry<String, dynamic>>[
+      MapEntry('Ticket', pos.id),
+      MapEntry('Symbol', pos.symbol),
+      MapEntry('Order Type', pos.isBuy ? 'Buy' : 'Sell'),
+      MapEntry('Volume', '${pos.lots}'),
+      MapEntry('Open Price', '${pos.openPrice}'),
+      MapEntry('Close Price', '${pos.closePrice}'),
+      MapEntry('Net Profit', '${pos.netProfit}'),
+      MapEntry('Close Time', pos.closeTime),
+    ].where((entry) => entry.value.toString().trim().isNotEmpty).toList();
 
     String displayLabel(String key) {
       final spaced = key
@@ -5479,7 +5492,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       ),
                       const Spacer(),
                       Text(
-                        '${rawEntries.length} fields',
+                        '${normalizedDetails.length + rawEntries.length} fields',
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
                           fontSize: 9,
@@ -5489,66 +5502,91 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ],
                   ),
                   const SizedBox(height: 9),
-                  if (rawEntries.isEmpty)
-                    Text(
-                      'The server did not return additional MT5 fields for this trade.',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 11,
-                      ),
-                    )
-                  else
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(11),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0E1B2D)
-                            : const Color(0xFFF5F7FB),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < rawEntries.length; i++) ...[
-                            if (i > 0)
-                              Divider(
-                                height: 14,
-                                color: scheme.outlineVariant
-                                    .withValues(alpha: 0.55),
-                              ),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  flex: 4,
-                                  child: Text(
-                                    displayLabel(rawEntries[i].key),
-                                    style: TextStyle(
-                                      color: scheme.onSurfaceVariant,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  flex: 6,
-                                  child: SelectableText(
-                                    displayValue(rawEntries[i].value),
-                                    textAlign: TextAlign.end,
-                                    style: TextStyle(
-                                      color: scheme.onSurface,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0E1B2D)
+                          : const Color(0xFFF5F7FB),
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < normalizedDetails.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 14,
+                              color: scheme.outlineVariant.withValues(alpha: 0.55),
+                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 4,
+                                child: Text(
+                                  normalizedDetails[i].key,
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 6,
+                                child: SelectableText(
+                                  displayValue(normalizedDetails[i].value),
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        for (var i = 0; i < rawEntries.length; i++) ...[
+                          Divider(
+                            height: 14,
+                            color: scheme.outlineVariant.withValues(alpha: 0.55),
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 4,
+                                child: Text(
+                                  displayLabel(rawEntries[i].key),
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 6,
+                                child: SelectableText(
+                                  displayValue(rawEntries[i].value),
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

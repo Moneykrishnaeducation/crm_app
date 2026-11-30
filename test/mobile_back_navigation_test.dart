@@ -41,7 +41,7 @@ void main() {
         await _pumpUi(tester);
 
         // 1. Initial page is Dashboard, canPop should be true
-        expect(find.text('Total balance'), findsOneWidget);
+        expect(find.text('TOTAL BALANCE'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
 
         // 2. Navigate to Trading Accounts
@@ -72,7 +72,7 @@ void main() {
         expect(handledOnAccounts, isTrue);
         await _pumpUi(tester);
 
-        expect(find.text('Total balance'), findsOneWidget);
+        expect(find.text('TOTAL BALANCE'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
 
         // 6. On Dashboard with empty history, canPop is true allowing system pop
@@ -124,7 +124,7 @@ void main() {
         // 6. Press back third time -> returns to Dashboard
         await tester.binding.handlePopRoute();
         await _pumpUi(tester);
-        expect(find.text('Total balance'), findsOneWidget);
+        expect(find.text('TOTAL BALANCE'), findsOneWidget);
 
         // 7. On Dashboard, canPop is true
         expect(getPopScope(tester).canPop, isTrue);
@@ -152,7 +152,7 @@ void main() {
         await _pumpUi(tester);
 
         expect(find.byType(BottomSheet), findsNothing);
-        expect(find.text('Total balance'), findsOneWidget);
+        expect(find.text('TOTAL BALANCE'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
       },
     );
@@ -183,7 +183,7 @@ void main() {
         await _pumpUi(tester);
 
         expect(find.text('CREATE DEMO ACCOUNT'), findsNothing);
-        expect(find.text('Total balance'), findsOneWidget);
+        expect(find.text('TOTAL BALANCE'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
       },
     );
@@ -212,7 +212,7 @@ void main() {
         await _pumpUi(tester);
 
         // Verify back on Dashboard
-        expect(find.text('Total balance'), findsOneWidget);
+        expect(find.text('TOTAL BALANCE'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
       },
     );

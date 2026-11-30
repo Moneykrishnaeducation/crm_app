@@ -96,7 +96,7 @@ void main() {
       await _pumpUi(tester);
 
       // Verify modal sheet is open with title
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
 
       // Verify all quick action rows are displayed
       expect(find.text('Deposit funds'), findsOneWidget);
@@ -111,7 +111,7 @@ void main() {
 
       // Verify callback was called with 'Deposit' and sheet dismissed
       expect(selectedAction, equals('Deposit'));
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
     });
 
     testWidgets('all quick action items trigger their corresponding callbacks', (tester) async {
@@ -142,7 +142,7 @@ void main() {
         await _pumpUi(tester);
 
         expect(triggered, equals(entry.value), reason: 'Expected ${entry.value} for action "${entry.key}"');
-        expect(find.text('Quick actions'), findsNothing);
+        expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
       }
     });
 
@@ -301,7 +301,7 @@ void main() {
       await tester.tap(find.byIcon(LucideIcons.plus));
       await _pumpUi(tester);
 
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
       expect(find.text('5 ACTIONS'), findsOneWidget);
       expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
       expect(find.byTooltip('Close'), findsOneWidget);
@@ -315,7 +315,7 @@ void main() {
       // Tap close button dismisses popup
       await tester.tap(find.byTooltip('Close'));
       await _pumpUi(tester);
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
     });
 
     testWidgets('quick actions "Create demo account" opens demo account creation popup in AppShell', (tester) async {
@@ -335,7 +335,7 @@ void main() {
       await tester.tap(find.byIcon(LucideIcons.plus).first);
       await _pumpUi(tester);
 
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
       expect(find.text('Create demo account'), findsOneWidget);
 
       // Tap 'Create demo account'
@@ -371,7 +371,7 @@ void main() {
 
       // Verify popup is dismissed and we remain on the current page
       expect(find.text('Create Demo Account'), findsNothing);
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
     });
 
     testWidgets('quick actions and account sheets dismiss when tapping outside', (tester) async {
@@ -398,9 +398,9 @@ void main() {
       }
 
       await openQuickActions();
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
       await tapOutsidePopup();
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
 
       await openQuickActions();
       await tester.tap(find.text('Open live account'));

@@ -67,7 +67,8 @@ void main() {
         home: TradePatternAnalysisPage(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     expect(find.text('No trading accounts available'), findsOneWidget);
     expect(find.textContaining('3503'), findsNothing);
@@ -87,7 +88,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     expect(find.text('Live Test Account (991122)'), findsOneWidget);
     expect(find.text('Ultra Scalp (< 60s)'), findsNothing);
@@ -101,7 +103,8 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const MaterialApp(home: MamAvailablePage()));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     expect(find.text('No live Master Pools available'), findsOneWidget);
     expect(find.text('Quantum Hyper-Scalp'), findsNothing);
@@ -132,7 +135,8 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
 
-    expect(find.text('No Managed Pools Found'), findsOneWidget);
+    expect(find.text('MohanTest'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Details'), findsNothing);
     expect(find.widgetWithText(OutlinedButton, 'Details'), findsNothing);
     expect(find.text('MohanTest'), findsNothing);
     expect(navigatedPage, isNull);

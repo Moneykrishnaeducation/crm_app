@@ -121,8 +121,11 @@ void main() {
 
     expect(find.textContaining('Amount exceeds available balance'), findsOneWidget);
 
-    final continueBtn = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'CONTINUE'));
-    expect(continueBtn.onPressed, isNull);
+    final continueBtn = find.widgetWithText(FilledButton, 'CONTINUE');
+    expect(continueBtn, findsOneWidget);
+    await tester.tap(continueBtn);
+    await _pumpUi(tester);
+    expect(find.text('Confirm Internal Transfer'), findsNothing);
   });
 
   testWidgets('executing valid transfer completes successfully and updates balance', (tester) async {

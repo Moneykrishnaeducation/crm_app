@@ -112,14 +112,14 @@ void main() {
     await tester.pump();
 
     // Sections and actions
-    expect(find.text('Security Center'), findsWidgets);
-    expect(find.text('Account Security'), findsOneWidget);
+    expect(find.text('Protect your account'), findsOneWidget);
+    expect(find.text('ACCOUNT SECURITY'), findsOneWidget);
     expect(find.text('Email address'), findsOneWidget);
     expect(find.text('Login password'), findsOneWidget);
     expect(find.text('Mail OTP'), findsOneWidget);
     expect(find.text('Captcha'), findsOneWidget);
     expect(find.text('Biometrics'), findsOneWidget);
-    expect(find.text('Device & Account'), findsOneWidget);
+    expect(find.text('DEVICE & ACCOUNT'), findsOneWidget);
     expect(find.text('Device Management'), findsOneWidget);
     expect(find.text('Account Management'), findsOneWidget);
 
@@ -180,7 +180,7 @@ void main() {
 
     // Verify Password Popup appears
     expect(find.text('Verify your identity'), findsOneWidget);
-    expect(find.text('Enter your CRM password to access Security Center.'), findsOneWidget);
+    expect(find.text('Confirm your CRM password to access Security Center.'), findsOneWidget);
 
     // Enter password and verify
     await tester.enterText(find.widgetWithText(TextField, 'Enter your current password'), 'MyPassword');
@@ -190,8 +190,8 @@ void main() {
 
     // Verify Security Center page is now displayed
     expect(find.text('Verify your identity'), findsNothing);
-    expect(find.text('Security Center'), findsWidgets);
-    expect(find.text('Account Security'), findsOneWidget);
+    expect(find.text('Protect your account'), findsOneWidget);
+    expect(find.text('ACCOUNT SECURITY'), findsOneWidget);
     expect(find.text('Device Management'), findsOneWidget);
   });
 
@@ -219,9 +219,9 @@ void main() {
     expect(pageContainer.color, isNotNull);
 
     // Verify sections and badges
-    expect(find.text('Security Center'), findsWidgets);
-    expect(find.text('Account Security'), findsOneWidget);
-    expect(find.text('Device & Account'), findsOneWidget);
+    expect(find.text('Protect your account'), findsOneWidget);
+    expect(find.text('ACCOUNT SECURITY'), findsOneWidget);
+    expect(find.text('DEVICE & ACCOUNT'), findsOneWidget);
   });
 
   testWidgets('SecurityCenterPage renders biometrics toggle and handles interactions', (tester) async {
@@ -253,7 +253,7 @@ void main() {
     // Verify Biometrics toggle
     expect(find.text('Biometrics'), findsOneWidget);
     expect(
-      find.text('Use your device fingerprint or Face ID to secure sign-in'),
+      find.text('Use fingerprint or Face ID on this device'),
       findsOneWidget,
     );
   });

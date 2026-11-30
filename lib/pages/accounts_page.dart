@@ -2437,6 +2437,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   late BrokerAccount _account = widget.account;
   List<Map<String, dynamic>> _livePositions = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _transactions = <Map<String, dynamic>>[];
+  static const int _detailListPageSize = 20;
+  int _visiblePositionCount = _detailListPageSize;
+  int _visibleTransactionCount = _detailListPageSize;
   bool _detailsLoading = false;
   bool _positionsLoading = false;
   bool _historyLoading = false;
@@ -2461,6 +2464,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       _account = widget.account;
       _livePositions = <Map<String, dynamic>>[];
       _transactions = <Map<String, dynamic>>[];
+      _visiblePositionCount = _detailListPageSize;
+      _visibleTransactionCount = _detailListPageSize;
       _loadAccountData();
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
@@ -3071,9 +3076,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   padding: const EdgeInsets.symmetric(vertical: 17),
                   child: Center(child: Text('No open positions on this account.', style: TextStyle(color: muted, fontSize: 11))),
                 )
-              else
-                ..._livePositions.map((position) {
-                  final ticket = (position['ticket'] ?? position['id'] ?? '').toString();
+              else ...[
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _livePositions.length < _visiblePositionCount
+                      ? _livePositions.length
+                      : _visiblePositionCount,
+                  itemBuilder: (context, index) {
+                    final position = _livePositions[index];
+                    final ticket = (position['ticket'] ?? position['id'] ?? '').toString();
                   final symbol = (position['symbol'] ?? 'Unknown symbol').toString();
                   final side = (position['type'] ?? position['side'] ?? '').toString().toUpperCase();
                   final volume = _apiNumber(position['volume']).toStringAsFixed(2);
@@ -3115,7 +3127,20 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                       Container(height: 1, color: border),
                     ]),
                   );
-                }),
+                  },
+                ),
+                if (_visiblePositionCount < _livePositions.length)
+                  Align(
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      onPressed: () => setState(() {
+                        _visiblePositionCount = (_visiblePositionCount + _detailListPageSize)
+                            .clamp(0, _livePositions.length);
+                      }),
+                      child: Text('Load more positions (${_livePositions.length - _visiblePositionCount} remaining)'),
+                    ),
+                  ),
+              ],
             ])),
           ] else ...[
             panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -3136,9 +3161,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 const Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: CircularProgressIndicator()))
               else if (_transactions.isEmpty)
                 Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Center(child: Text('No account transactions found for this period.', style: TextStyle(color: muted, fontSize: 10))))
-              else
-                ..._transactions.map((tx) {
-                  final type = (tx['transaction_type'] ?? 'transaction').toString().replaceAll('_', ' ').toUpperCase();
+              else ...[
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _transactions.length < _visibleTransactionCount
+                      ? _transactions.length
+                      : _visibleTransactionCount,
+                  itemBuilder: (context, index) {
+                    final tx = _transactions[index];
+                    final type = (tx['transaction_type'] ?? 'transaction').toString().replaceAll('_', ' ').toUpperCase();
                   final description = (tx['description'] ?? tx['source'] ?? '').toString();
                   final date = (tx['created_at'] ?? '').toString();
                   final status = (tx['status'] ?? '').toString();
@@ -3150,9 +3182,22 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     '${date.isEmpty ? '' : date} • ${status.toUpperCase()}${description.isEmpty ? '' : ' • $description'}',
                     '${isCredit ? '+' : ''}${_money(amount)}',
                     isCredit ? green : fg,
-                    fg, muted, border,
-                  );
-                }),
+                      fg, muted, border,
+                    );
+                  },
+                ),
+                if (_visibleTransactionCount < _transactions.length)
+                  Align(
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      onPressed: () => setState(() {
+                        _visibleTransactionCount = (_visibleTransactionCount + _detailListPageSize)
+                            .clamp(0, _transactions.length);
+                      }),
+                      child: Text('Load more transactions (${_transactions.length - _visibleTransactionCount} remaining)'),
+                    ),
+                  ),
+              ],
             ])),
           ],
         ],

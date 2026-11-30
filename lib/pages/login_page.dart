@@ -175,7 +175,8 @@ class _LoginPageState extends State<LoginPage> {
           enabled &&
           await _biometricService.isAvailable(
             platform: Theme.of(context).platform,
-          );
+          ) &&
+          await _biometricService.isSigningKeyAvailable();
       if (!mounted) return;
       setState(() {
         _biometricEnabled = enabled;
@@ -218,19 +219,8 @@ class _LoginPageState extends State<LoginPage> {
 
     setState(() => _biometricBusy = true);
     try {
-      final authenticated = await _biometricService.authenticate(
-        localizedReason: 'Unlock your VTIndex session',
-      );
-      if (!mounted) return;
-      if (!authenticated) {
-        showAppMessage(
-          'Biometric verification was canceled. Use your login ID and password instead.',
-        );
-        return;
-      }
-
-      // Biometrics only unlock an existing server-issued device session.
-      // They never retrieve or replay the account password.
+      // Restore the existing trusted session first, then require the server
+      // to verify a fresh signature from the biometric-bound native key.
       await AuthApi.instance.restoreSession();
       final restored = await AuthApi.instance.tryCookieAutoLogin();
       if (!restored) {
@@ -239,6 +229,9 @@ class _LoginPageState extends State<LoginPage> {
         );
         return;
       }
+      await AuthApi.instance.verifyBiometricSession(
+        _biometricService.signMessage,
+      );
       await AuthApi.instance.getProfile();
       if (!mounted) return;
       AppHaptics.selectionClick();

@@ -2484,6 +2484,7 @@ class AuthApi {
       'POST',
       'profile/security/biometric/key/',
       body: <String, dynamic>{'public_key': publicKey, 'password': password},
+      encryptProfileBody: true,
       extraHeaders: <String, String>{'X-Device-ID': deviceId},
     );
     _throwIfUnsuccessful(response);

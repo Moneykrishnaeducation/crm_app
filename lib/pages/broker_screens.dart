@@ -223,11 +223,18 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               ? account.freeMargin
               : (_number(account.equity) - account.margin)),
     );
+    final currencyCodes = accounts
+        .map((account) => account.currency.trim().toUpperCase())
+        .toSet();
+    final hasUnknownCurrency =
+        accounts.any((account) => account.currency.trim().isEmpty);
+    final isMixedCurrency =
+        currencyCodes.length > 1 || hasUnknownCurrency;
     final currency = accounts.isEmpty
         ? 'USD'
-        : accounts.map((a) => a.currency).toSet().length == 1
-        ? accounts.first.currency
-        : 'Mixed currencies';
+        : isMixedCurrency
+        ? 'Mixed currencies'
+        : accounts.first.currency.trim();
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
@@ -278,34 +285,38 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  _PortfolioSummaryCard(
-                    balance: balance,
-                    equity: equity,
-                    pnl: pnl,
-                    margin: margin,
-                    freeMargin: freeMargin,
-                    currency: currency,
-                    accountCount: accounts.length,
-                    visible: widget.balanceVisible,
-                    onToggle: widget.onToggleBalance,
-                  ),
-                  const SizedBox(height: 14),
-                  _DashboardPerformanceCard(
-                    values: _realizedPerformance,
-                    dates: _realizedPerformanceDates,
-                    loading: _loadingDetails,
-                    error: _detailsError,
-                    onRetry: _loadDashboardDetails,
-                  ),
-                  const SizedBox(height: 14),
-                  _DashboardPositionSummary(
-                    count: _openPositionCount,
-                    pnl: _openPositionPnl,
-                    loading: _loadingDetails,
-                    currency: currency,
-                    error: _detailsError,
-                    onRetry: _loadDashboardDetails,
-                  ),
+                  if (isMixedCurrency)
+                    _MixedCurrencyPortfolioNotice(accountCount: accounts.length)
+                  else ...[
+                    _PortfolioSummaryCard(
+                      balance: balance,
+                      equity: equity,
+                      pnl: pnl,
+                      margin: margin,
+                      freeMargin: freeMargin,
+                      currency: currency,
+                      accountCount: accounts.length,
+                      visible: widget.balanceVisible,
+                      onToggle: widget.onToggleBalance,
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardPerformanceCard(
+                      values: _realizedPerformance,
+                      dates: _realizedPerformanceDates,
+                      loading: _loadingDetails,
+                      error: _detailsError,
+                      onRetry: _loadDashboardDetails,
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardPositionSummary(
+                      count: _openPositionCount,
+                      pnl: _openPositionPnl,
+                      loading: _loadingDetails,
+                      currency: currency,
+                      error: _detailsError,
+                      onRetry: _loadDashboardDetails,
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   _DashboardSectionHeading(
                     title: 'Quick actions',
@@ -349,6 +360,56 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
+  }
+}
+
+class _MixedCurrencyPortfolioNotice extends StatelessWidget {
+  const _MixedCurrencyPortfolioNotice({required this.accountCount});
+
+  final int accountCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.currency_exchange_rounded, color: colors.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Separate currency accounts',
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '$accountCount accounts use different or unspecified currencies. '
+                  'Combined balance, equity and P&L are hidden until reliable FX conversion is available.',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -91,7 +91,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
     final profitNum = parseDouble(profitRaw);
     final profitFormatted = _loading || profitRaw == null
         ? '—'
-        : '${profitNum < 0 ? '-' : ''}\${profitNum.abs().toStringAsFixed(2)}';
+        : '${profitNum < 0 ? '-' : ''}\$${profitNum.abs().toStringAsFixed(2)}';
     final displayedPositions = _positions;
 
     return SafeArea(

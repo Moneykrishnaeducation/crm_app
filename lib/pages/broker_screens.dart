@@ -4499,33 +4499,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20),
+                  color: isDark ? const Color(0xFF17263D) : const Color(0xFFEAF0F8),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF10B981),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'ACCOUNT ACTIVITY',
-                      style: TextStyle(
-                        color: Color(0xFF059669),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.45,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  switch (_activeTab) {
+                    0 => '${_currentOpenPositions.length} open',
+                    1 => '${_currentPendingOrders.length} pending',
+                    2 => '${_currentClosedPositions.length} closed',
+                    _ => '${_currentFunds.length} transactions',
+                  },
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],

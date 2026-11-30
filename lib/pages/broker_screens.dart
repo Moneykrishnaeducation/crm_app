@@ -2608,7 +2608,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         : '${from.year.toString().padLeft(4, '0')}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
     try {
       final Map<String, dynamic> response;
-      if (_fundsFilter == 'Pending') {
+      if (fundsFilter == 'Pending') {
         Map<String, dynamic>? pendingResp;
         try {
           pendingResp = await AuthApi.instance.getPendingTransactions(
@@ -4604,7 +4604,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                     const SizedBox(width: 5),
                     const Text(
-                      'LIVE DATA',
+                      'ACCOUNT ACTIVITY',
                       style: TextStyle(
                         color: Color(0xFF059669),
                         fontSize: 9,

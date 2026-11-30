@@ -44,6 +44,8 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
   int _currency = 0;
   int _payout = 0;
   bool _isSubmitting = false;
+  bool _isPickingProof = false;
+  int _withdrawalInfoRequestId = 0;
   String? _uploadedProofName;
   List<int>? _proofBytes;
   int _selectedAccountIndex = 0;
@@ -224,13 +226,28 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
   }
 
   Future<void> _refreshWithdrawalInfo() async {
-    if (!widget.withdrawal || _tradingAccounts.isEmpty) return;
+    final requestId = ++_withdrawalInfoRequestId;
+    if (!widget.withdrawal || _tradingAccounts.isEmpty) {
+      if (mounted) setState(() => _withdrawalInfo = null);
+      return;
+    }
     final currentAccId = _activeTradingAccount['id']?.toString() ?? '';
-    if (currentAccId.isEmpty || currentAccId == '—') return;
+    if (currentAccId.isEmpty || currentAccId == '—') {
+      if (mounted) setState(() => _withdrawalInfo = null);
+      return;
+    }
+    // Never display the previous account's fee while the new rules load.
+    if (mounted) setState(() => _withdrawalInfo = null);
     try {
       final info = await AuthApi.instance.getWithdrawalInfo(currentAccId);
-      if (mounted) setState(() => _withdrawalInfo = info);
-    } catch (_) {}
+      if (!mounted || requestId != _withdrawalInfoRequestId ||
+          (_activeTradingAccount['id']?.toString() ?? '') != currentAccId) return;
+      setState(() => _withdrawalInfo = info);
+    } catch (_) {
+      if (mounted && requestId == _withdrawalInfoRequestId) {
+        setState(() => _withdrawalInfo = null);
+      }
+    }
   }
 
   Map<String, dynamic> get _activeTradingAccount =>
@@ -828,7 +845,9 @@ return Container(
           const SizedBox(height: 12),
           if (_uploadedProofName == null) ...[
             OutlinedButton.icon(
-              onPressed: () async {
+              onPressed: _isPickingProof ? null : () async {
+                if (_isPickingProof) return;
+                setState(() => _isPickingProof = true);
                 try {
                   final files = await FilePicker.pickFiles(
                     type: FileType.custom,
@@ -855,6 +874,8 @@ return Container(
                   if (mounted) {
                     showAppMessage('Could not read the selected proof file.');
                   }
+                } finally {
+                  if (mounted) setState(() => _isPickingProof = false);
                 }
               },
               icon: const Icon(LucideIcons.cloudUpload, size: 16),
@@ -1731,7 +1752,10 @@ return Container(
             const SizedBox(height: 10),
             for (var i = 0; i < _tradingAccounts.length; i++) ...[
               _buildAccountOptionTile(i, isDark, () {
-                setState(() => _selectedAccountIndex = i);
+                setState(() {
+                  _selectedAccountIndex = i;
+                  _withdrawalInfo = null;
+                });
                 Navigator.pop(ctx);
                 unawaited(_refreshWithdrawalInfo());
               }),
@@ -2395,7 +2419,10 @@ return Container(
   void _showWithdrawConfirmationSheet(BuildContext context, double amount) {
     final acc = _activeTradingAccount;
     final methodName = _payout == 0 ? 'Bank Transfer' : 'Crypto Wallet (USDT)';
-    final fee = (_withdrawalInfo?['withdrawal_fee'] as num?)?.toDouble() ?? 0.0;
+    final rawFee = _withdrawalInfo?['withdrawal_fee'];
+    final fee = rawFee is num && rawFee.isFinite && rawFee >= 0
+        ? rawFee.toDouble()
+        : null;
     final settlementTime =
         _payout == 0 ? '1–3 Business Days' : 'Near-Instant (~10–30m)';
 
@@ -2766,7 +2793,7 @@ class _WithdrawConfirmationSheet extends StatefulWidget {
   final String accountName;
   final String accountTier;
   final String methodName;
-  final double fee;
+  final double? fee;
   final String settlementTime;
   final FutureOr<void> Function() onConfirm;
 
@@ -2872,12 +2899,18 @@ class _WithdrawConfirmationSheetState
                 const SizedBox(height: 10),
                 _detailRow(
                   'Broker Processing Fee',
-                  widget.fee > 0
-                      ? '\$${widget.fee.toStringAsFixed(2)}'
-                      : 'Free (\$0.00)',
+                  widget.fee == null
+                      ? 'Not provided'
+                      : widget.fee! > 0
+                          ? '\${widget.fee!.toStringAsFixed(2)}'
+                          : 'Free (\$0.00)',
                   isDark,
                   muted,
-                  widget.fee > 0 ? textPrimary : const Color(0xFF10B981),
+                  widget.fee == null
+                      ? muted
+                      : widget.fee! > 0
+                          ? textPrimary
+                          : const Color(0xFF10B981),
                 ),
                 const SizedBox(height: 10),
                 _detailRow('Estimated Settlement', widget.settlementTime, isDark, muted, textPrimary),

@@ -4745,60 +4745,113 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      for (final category in categories)
-                        Builder(
-                          builder: (context) {
-                            final count = category == 'All'
-                                ? accounts.length
-                                : accounts
-                                      .where(
-                                        (a) => _accountCategory(a) == category,
-                                      )
-                                      .length;
-                            final active = selectedCategory == category;
-                            final color = categoryColor(category);
-                            return ChoiceChip(
-                              selected: active,
-                              showCheckmark: false,
-                              onSelected: (_) => sheetSetState(
-                                () => selectedCategory = category,
-                              ),
-                              avatar: category == 'All'
-                                  ? null
-                                  : Icon(
-                                      categoryIcon(category),
-                                      size: 13,
-                                      color: active ? Colors.white : color,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final chipWidth = (constraints.maxWidth - 7) / 2;
+                      return Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final category in categories)
+                            SizedBox(
+                              width: chipWidth,
+                              child: Builder(
+                                builder: (context) {
+                                  final count = category == 'All'
+                                      ? accounts.length
+                                      : accounts
+                                            .where(
+                                              (a) =>
+                                                  _accountCategory(a) ==
+                                                  category,
+                                            )
+                                            .length;
+                                  final active = selectedCategory == category;
+                                  final color = categoryColor(category);
+                                  final foreground = active
+                                      ? Colors.white
+                                      : scheme.onSurface;
+                                  return Semantics(
+                                    button: true,
+                                    selected: active,
+                                    label: '$category, $count accounts',
+                                    child: SizedBox(
+                                      height: 36,
+                                      child: Material(
+                                        color: active
+                                            ? (category == 'Demo'
+                                                  ? color
+                                                  : scheme.primary)
+                                            : dark
+                                            ? const Color(0xFF1A2A42)
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: InkWell(
+                                          onTap: () => sheetSetState(
+                                            () => selectedCategory = category,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: active
+                                                    ? Colors.transparent
+                                                    : scheme.outlineVariant,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  categoryIcon(category),
+                                                  size: 13,
+                                                  color: active
+                                                      ? Colors.white
+                                                      : color,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    category,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: foreground,
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '· $count',
+                                                  style: TextStyle(
+                                                    color: foreground,
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                              label: Text('$category · $count'),
-                              labelStyle: TextStyle(
-                                color: active ? Colors.white : scheme.onSurface,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
+                                  );
+                                },
                               ),
-                              backgroundColor: dark
-                                  ? const Color(0xFF1A2A42)
-                                  : Colors.white,
-                              selectedColor: category == 'Demo'
-                                  ? color
-                                  : scheme.primary,
-                              side: BorderSide(
-                                color: active
-                                    ? Colors.transparent
-                                    : scheme.outlineVariant,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                              ),
-                              visualDensity: VisualDensity.compact,
-                            );
-                          },
-                        ),
-                    ],
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 Padding(

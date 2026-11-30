@@ -16,11 +16,7 @@ import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.security.interfaces.ECPublicKey
 import java.security.PrivateKey
-import java.security.UnrecoverableKeyException
-import javax.crypto.SecretKey
-import java.security.spec.InvalidKeySpecException
 import java.security.KeyFactory
-import java.security.interfaces.ECPrivateKey
 
 /**
  * Per-use biometric protected P-256 signing key.

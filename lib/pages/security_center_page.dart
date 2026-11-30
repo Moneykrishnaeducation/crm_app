@@ -245,9 +245,18 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           _showSnack('Biometric verification was not completed.');
           return;
         }
-        await bio.setEnabled(true);
+        // Create a per-use hardware-backed key and bind its public key to
+        // this already trusted server device before enabling the UI preference.
+        final publicKey = await bio.createSigningKey();
+        try {
+          await AuthApi.instance.registerBiometricKey(publicKey);
+          await bio.setEnabled(true);
+        } catch (_) {
+          await bio.deleteSigningKey();
+          rethrow;
+        }
         if (mounted) setState(() => _biometricEnabled = true);
-        _showSnack('Biometric sign-in enabled');
+        _showSnack('Hardware-backed biometric sign-in enabled');
       } on PlatformException catch (error) {
         _showSnack(error.message ?? 'Biometric authentication failed.');
       } catch (_) {
@@ -255,9 +264,17 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       }
     } else {
       try {
+        // Delete the private key locally first so this device can no longer
+        // produce valid signatures, then revoke its server-side public key.
+        await bio.deleteSigningKey();
         await bio.setEnabled(false);
         if (mounted) setState(() => _biometricEnabled = false);
-        _showSnack('Biometric sign-in disabled');
+        try {
+          await AuthApi.instance.revokeBiometricKey();
+          _showSnack('Biometric sign-in disabled');
+        } catch (_) {
+          _showSnack('Biometric sign-in disabled locally. Server key cleanup will retry on the next authenticated session.');
+        }
       } catch (_) {
         _showSnack('Could not disable biometric sign-in.');
       }

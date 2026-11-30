@@ -1,36 +1,72 @@
-# Phase 3 / Phase 4 verification notes
+# VTIndex CRM — Phase 3 / Phase 4 Engineering Audit
 
-Repository pairing:
-- Flutter Android application: Moneykrishnaeducation/crm_app, branch main.
-- Django backend: Twoface002/VT-Index_CRM, branch Application_BE.
+**Updated:** 2026-11-30  
+**Client:** `Moneykrishnaeducation/crm_app` — `main`  
+**Backend:** `Twoface002/VT-Index_CRM` — `Application_BE`
 
-Verified existing implementation before this update:
-- Flutter RSA response-key generation is asynchronous and cached in AuthApi.
-- Primary tabs use Offstage/TickerMode/IgnorePointer.
-- App lifecycle pauses Dart monitoring and resumes native portfolio monitoring.
-- Android release signing requires external keystore configuration and enables R8/resource shrinking.
-- Backend includes Django test modules for balance caching, authorization/IDOR, document security, trusted devices, etc.
+## Executive assessment
 
-Phase 3 observations:
-- Dart monitor uses per-account adaptive polling (15s active / 60s idle), request in-flight guard, and parallel requests only for due accounts.
-- Android native service polls from a single-thread scheduled executor and keeps per-account adaptive intervals.
-- The native service startup guard previously only checked `executor == null || isShutdown`; it now also checks `isTerminated`.
-- The Dart native-service start path now shares an in-flight start future to collapse concurrent starts and avoids retaining the fallback Dart timer when native startup is active.
+**Release status: CONDITIONAL BLOCKED.** Source-level fixes and hardening are in place, but the current Flutter test suite has not been rerun after the latest changes, backend tests have not been executed in this environment, and no signed Android artifact or physical-device profile has been produced.
 
-Phase 4 known validation status (from committed audit dated 2026-11-28):
-- flutter analyze: passed, no issues.
-- flutter test: failed, 157 passed / 57 failed; failures need triage.
-- This GitHub connector cannot execute Flutter, Android SDK/Gradle, Django runtime, database/Redis/MT5 integration, or physical-device profiling.
-- No test, release build, runtime profile, or physical-device result is claimed by this change.
+This review inspected the current Flutter and Django source. It is not a penetration test or a production runtime verification.
 
-Remaining release blockers:
-- Triage and fix the existing 57 failing Flutter tests.
-- Run current Flutter analyze/test in a Flutter SDK environment.
-- Run `python manage.py check` and the complete Django test suite using production-equivalent test settings/dependencies.
-- Add or verify end-to-end API authorization and transaction concurrency tests.
-- Build signed APK/AAB using protected release keystore credentials.
-- Profile on physical Android hardware, including process death, app resume/pause, battery/CPU/memory, and large account/trade reports.
-- Validate debug-only cleartext exception is absent from release packaged manifest/network config.
-- Validate server-backed re-verification and status synchronization findings from prior client audit.
+## Phase 3 — Performance and lifecycle
 
-Release assessment: CONDITIONAL BLOCKED — runtime and physical-device checks have not been performed; existing widget suite is red.
+Verified in current source:
+- RSA response-key generation is offloaded to an isolate and cached.
+- Primary navigation tabs use offstage/ticker/interaction gating to avoid keeping all tab trees active.
+- Portfolio polling is adaptive per account: 15 seconds for active positions and 60 seconds for idle accounts.
+- Dart polling pauses while the app is backgrounded; the app requests native portfolio monitoring on resume.
+- The Android foreground service uses a single-thread scheduled executor and per-account polling state.
+- The Dart monitor now coalesces concurrent start requests and does not keep a fallback Dart timer running when native monitoring is active.
+- The native executor startup guard now treats a terminated executor as restartable.
+
+### Remaining Phase 3 work
+- Profile CPU, memory, frame times and battery consumption on physical Android devices.
+- Verify background operation across screen lock, task removal, process reclamation, reboot, token expiry and Android foreground-service time limits.
+- Measure request count and backend latency with multiple live/demo accounts.
+- Profile long trade histories and report screens with production-sized datasets.
+- Reassess native service token refresh and recovery after authentication expiry.
+
+## Phase 4 — Security and release readiness
+
+### Findings rechecked against current source
+
+| Finding | Current assessment |
+|---|---|
+| Security Center password re-verification | **Addressed in source.** The modal calls `AuthApi.verifyProfilePassword`; backend `ProfilePasswordVerifyView` validates the submitted password and returns `verified: true`. |
+| MAM trading status synchronization | **Addressed in source.** Client requires a canonical status in the server response and rejects unconfirmed status. |
+| Android release signing | **Addressed in source.** Release signing requires externally supplied keystore credentials; release minification and resource shrinking are enabled. |
+| Cleartext local-domain exception | **Addressed in this update.** Removed the local-domain cleartext exception; network security now denies cleartext globally. |
+| Predictive back | **Addressed in source.** Manifest has `enableOnBackInvokedCallback=true`. |
+| Biometric credential storage | **Open — P1.** Current biometric sign-in stores a reusable account password in secure storage. A proper fix requires a backend-issued, device-bound, revocable biometric credential or challenge flow. Secure storage alone does not eliminate the risk of a replayable password. |
+| Flutter test reliability | **Open — P1.** The last recorded full run on 2026-11-28 reported 157 passing and 57 failing tests. This result is historical and has not been rerun after the latest commits. |
+
+### Backend coverage inspected
+The backend branch contains test modules for balance-cache invalidation, trading-group IDOR, demo-account security, trusted devices, document security and other client/admin security areas. The presence of tests does not establish that they currently pass.
+
+## Validation record
+
+| Validation | Result |
+|---|---|
+| Flutter analyze | Passed in the 2026-11-28 audit; not rerun after subsequent commits |
+| Flutter full test suite | Last recorded: 157 passed / 57 failed on 2026-11-28 |
+| Django system checks | Not run in this environment |
+| Django full test suite | Not run in this environment |
+| Android debug/release build | Not run in this environment |
+| Signed APK/AAB verification | Not run |
+| Physical-device performance/lifecycle testing | Not run |
+| Production API / MT5 / Redis integration | Not run |
+
+## Release blockers and execution plan
+
+1. Triage the 57 historically failing Flutter tests by failure class; update stale UI assertions and make asynchronous widget tests deterministic.
+2. Implement device-bound biometric authentication on the backend. Do not replace the stored password with a long-lived static API token.
+3. Run `flutter analyze`, targeted tests and the complete Flutter test suite on the current branch.
+4. Run Django checks and the complete backend test suite with the supported database, cache and environment configuration.
+5. Add end-to-end tests for client authorization, transaction idempotency/concurrency, notification delivery and session expiry.
+6. Build and inspect signed APK/AAB using protected CI signing secrets.
+7. Perform physical-device lifecycle, security and performance regression testing.
+8. Review iOS signing, entitlements, secure storage and lifecycle separately before an iOS release.
+
+**No pull request was created.** Source-level status updates must not be treated as a passing build or production sign-off.

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../biometric_sign_in.dart';
 import 'auth_http_client.dart';
@@ -170,6 +171,11 @@ class AuthApi {
   final Map<String, String> _cookies = <String, String>{};
   String? _accessToken;
   static const _accessTokenStorageKey = 'vtindex_client_access_token';
+  static const _secureAccessTokenStorageKey = 'vtindex_client_access_token_v1';
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: true),
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
+  );
   String? _pushToken;
   static const _pushTokenStorageKey = 'vtindex_client_push_token';
   Future<void>? _restoreFuture;
@@ -224,6 +230,7 @@ class AuthApi {
     _cookies.clear();
     _accessToken = null;
     _pushToken = null;
+    await _secureStorage.delete(key: _secureAccessTokenStorageKey);
   }
 
   static String _normalizeEndpointPath(String path) {
@@ -283,7 +290,17 @@ class AuthApi {
     unawaited(_getOrCreateResponseEncryptionKeyPair());
     try {
       final preferences = await SharedPreferences.getInstance();
-      _accessToken ??= preferences.getString(_accessTokenStorageKey);
+      _accessToken ??= await _secureStorage.read(key: _secureAccessTokenStorageKey);
+      if (_accessToken == null || _accessToken!.isEmpty) {
+        // One-time migration for existing installations. Remove the plaintext
+        // preference immediately after writing the token to platform secure storage.
+        final legacyToken = preferences.getString(_accessTokenStorageKey);
+        if (legacyToken != null && legacyToken.isNotEmpty) {
+          await _secureStorage.write(key: _secureAccessTokenStorageKey, value: legacyToken);
+          _accessToken = legacyToken;
+        }
+      }
+      await preferences.remove(_accessTokenStorageKey);
       _pushToken ??= preferences.getString(_pushTokenStorageKey);
     } catch (_) {
       // A missing local session is handled by the API's 401 response.
@@ -293,8 +310,9 @@ class AuthApi {
   Future<void> _persistAccessToken() async {
     final token = _accessToken;
     if (token == null || token.isEmpty) return;
+    await _secureStorage.write(key: _secureAccessTokenStorageKey, value: token);
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_accessTokenStorageKey, token);
+    await preferences.remove(_accessTokenStorageKey);
   }
 
   static Uri _normalizeBaseUrl(String raw) {
@@ -778,6 +796,7 @@ class AuthApi {
     final host = _headers['Host'];
     return <String, String>{
       'url': _uri('open-positions/$id/').toString(),
+      'accessToken': token,
       if (host != null && host.isNotEmpty) 'host': host,
     };
   }
@@ -815,6 +834,7 @@ class AuthApi {
     final host = _headers['Host'];
     return <String, String>{
       'accountsJson': jsonEncode(accounts),
+      'accessToken': token,
       if (host != null && host.isNotEmpty) 'host': host,
     };
   }
@@ -1469,6 +1489,7 @@ class AuthApi {
           final preferences = await SharedPreferences.getInstance();
           await preferences.remove(_accessTokenStorageKey);
           await preferences.remove(_pushTokenStorageKey);
+          await _secureStorage.delete(key: _secureAccessTokenStorageKey);
         } catch (_) {}
         _restoreFuture = null;
       }

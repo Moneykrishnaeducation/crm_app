@@ -167,22 +167,26 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
           if (widget.loadError == null && (filtered.isNotEmpty || (widget.isLoading && widget.accounts.isEmpty)))
             SliverPadding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, bottomNavPadding),
-              sliver: SliverToBoxAdapter(
-                child: AppSkeletonizer(
-                  enabled: widget.isLoading && widget.accounts.isEmpty,
-                  child: Column(
-                    children: [
-                      for (final account in (widget.isLoading && widget.accounts.isEmpty ? _skeletonAccounts : filtered)) ...[
-                        _ReferenceAccountCard(
-                          account: account,
-                          isFavorite: widget.favoriteLogins.contains(account.login),
-                          onToggleFavorite: () => widget.onToggleFavorite(account.login),
-                          onTap: () => widget.onAccountSelected(account),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+              sliver: SliverList.builder(
+                itemCount: widget.isLoading && widget.accounts.isEmpty
+                    ? _skeletonAccounts.length
+                    : filtered.length,
+                itemBuilder: (context, index) {
+                  final loadingSkeleton =
+                      widget.isLoading && widget.accounts.isEmpty;
+                  final account = loadingSkeleton
+                      ? _skeletonAccounts[index]
+                      : filtered[index];
+                  return AppSkeletonizer(
+                    enabled: loadingSkeleton,
+                    child: _ReferenceAccountCard(
+                      account: account,
+                      isFavorite: widget.favoriteLogins.contains(account.login),
+                      onToggleFavorite: () => widget.onToggleFavorite(account.login),
+                      onTap: () => widget.onAccountSelected(account),
+                    ),
+                  );
+                },
               ),
             ),
         ],

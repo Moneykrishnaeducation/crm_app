@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +22,7 @@ class BiometricSignIn {
             );
 
   static final BiometricSignIn instance = BiometricSignIn();
+  static const MethodChannel _keyChannel = MethodChannel('com.vtindex.crm/biometric_keys');
   static const enabledPreferenceKey = 'vtindex_biometric_sign_in_enabled';
   static const _legacyIdentifierStorageKey = 'vtindex_biometric_identifier';
   static const _legacyPasswordStorageKey = 'vtindex_biometric_password';
@@ -78,6 +80,56 @@ class BiometricSignIn {
       await _secureStorage.delete(key: _legacyPasswordStorageKey);
     } catch (_) {
       // Best-effort migration cleanup; sign-in remains password-capable.
+    }
+  }
+
+  /// Creates a per-use biometric-protected signing key in Android Keystore
+  /// or the iOS Secure Enclave. Returns the DER SubjectPublicKeyInfo as base64.
+  Future<String> createSigningKey() async {
+    final publicKey = await _keyChannel.invokeMethod<String>('createKey');
+    if (publicKey == null || publicKey.isEmpty) {
+      throw const PlatformException(
+        code: 'BIOMETRIC_KEY_CREATE_FAILED',
+        message: 'The device did not return a biometric public key.',
+      );
+    }
+    return publicKey;
+  }
+
+  /// Signs a server-issued challenge. The native key store presents the
+  /// biometric prompt and releases signing capability for this operation only.
+  Future<String> signMessage(String message) async {
+    if (message.isEmpty) throw ArgumentError.value(message, 'message');
+    final signature = await _keyChannel.invokeMethod<String>(
+      'sign',
+      <String, dynamic>{'message': message},
+    );
+    if (signature == null || signature.isEmpty) {
+      throw const PlatformException(
+        code: 'BIOMETRIC_SIGN_FAILED',
+        message: 'The biometric signature was not returned.',
+      );
+    }
+    return signature;
+  }
+
+  Future<bool> isSigningKeyAvailable() async {
+    try {
+      return await _keyChannel.invokeMethod<bool>('isKeyAvailable') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> deleteSigningKey() async {
+    try {
+      await _keyChannel.invokeMethod<bool>('deleteKey');
+    } on PlatformException {
+      // Continue local disable even if a stale native key cannot be removed.
+    } on MissingPluginException {
+      // Native plugin is unavailable on unsupported platforms.
     }
   }
 

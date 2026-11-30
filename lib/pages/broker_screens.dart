@@ -5359,6 +5359,135 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
   }
 
+  Widget _buildActivityMt5Details(
+    BuildContext context, {
+    required bool isDark,
+    required Map<String, dynamic> details,
+    required Map<String, dynamic> rawData,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final normalizedEntries = details.entries
+        .where((entry) => entry.value != null && entry.value.toString().trim().isNotEmpty)
+        .toList();
+    final rawEntries = rawData.entries
+        .where((entry) => entry.value != null)
+        .toList();
+
+    String labelFor(String key) {
+      final spaced = key
+          .replaceAll(RegExp(r'([a-z0-9])([A-Z])'), r'$1 $2')
+          .replaceAll('_', ' ')
+          .replaceAll('-', ' ')
+          .trim();
+      return spaced
+          .split(RegExp(r'\\s+'))
+          .where((word) => word.isNotEmpty)
+          .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
+          .join(' ');
+    }
+
+    String valueFor(dynamic value) {
+      if (value is bool) return value ? 'Yes' : 'No';
+      if (value is Map || value is List) return value.toString();
+      final text = value.toString().trim();
+      return text.isEmpty ? '—' : text;
+    }
+
+    Widget entryRow(String label, dynamic value) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 4,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 6,
+              child: SelectableText(
+                valueFor(value),
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0E1B2D) : const Color(0xFFF5F7FB),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.database, size: 15, color: scheme.primary),
+              const SizedBox(width: 7),
+              Text(
+                'COMPLETE MT5 DATA',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.55,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${normalizedEntries.length + rawEntries.length} fields',
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          for (var i = 0; i < normalizedEntries.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 8,
+                color: scheme.outlineVariant.withValues(alpha: 0.55),
+              ),
+            entryRow(normalizedEntries[i].key, normalizedEntries[i].value),
+          ],
+          for (var i = 0; i < rawEntries.length; i++) ...[
+            Divider(
+              height: 8,
+              color: scheme.outlineVariant.withValues(alpha: 0.55),
+            ),
+            entryRow(labelFor(rawEntries[i].key), rawEntries[i].value),
+          ],
+          if (normalizedEntries.isEmpty && rawEntries.isEmpty)
+            Text(
+              'No additional trade data was returned by the server.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildClosedPositionCard(
     BuildContext context,
     ActivityClosedPosition pos,

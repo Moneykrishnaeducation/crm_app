@@ -120,7 +120,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.fingerprint));
       await tester.pumpAndSettle();
 
-      expect(biometricSignIn.authenticationCount, 1);
+      expect(biometricSignIn.authenticationCount, 0);
+      expect(biometricSignIn.signCount, 0);
       expect(biometricSignIn.readCredentialsCount, 0);
       expect(credentialLoginCalled, isFalse);
       expect(loginCalled, isFalse);
@@ -159,6 +160,7 @@ class _FakeBiometricSignIn extends BiometricSignIn {
   final bool available;
   final bool authenticated;
   int authenticationCount = 0;
+  int signCount = 0;
   int readCredentialsCount = 0;
 
   @override
@@ -166,6 +168,15 @@ class _FakeBiometricSignIn extends BiometricSignIn {
 
   @override
   Future<bool> isAvailable({TargetPlatform? platform}) async => available;
+
+  @override
+  Future<bool> isSigningKeyAvailable() async => true;
+
+  @override
+  Future<String> signMessage(String message) async {
+    signCount += 1;
+    return 'test-signature';
+  }
 
   @override
   Future<bool> authenticate({required String localizedReason}) async {

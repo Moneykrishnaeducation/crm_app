@@ -2728,15 +2728,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     setState(() {
       _accountsLoading = true;
       _accountsError = null;
-      _positionsLoading = _activeTab == 0 && _selectedLogin.isNotEmpty;
-      _pendingLoading = _activeTab == 1 && _selectedLogin.isNotEmpty;
+      final hasSelectedAccount = _selectedLogin.isNotEmpty;
+      _positionsLoading = hasSelectedAccount;
+      _pendingLoading = hasSelectedAccount;
+      _closedPositionsLoading = hasSelectedAccount;
+      _transactionsLoading = hasSelectedAccount;
       _positionsError = null;
       _pendingError = null;
+      _closedPositionsError = null;
+      _transactionsError = null;
       _remoteOpenPositions = null;
       _remotePendingOrders = null;
-      _closedPositionsLoading = _activeTab == 2 && _selectedLogin.isNotEmpty;
-      _closedPositionsError = null;
       _remoteClosedPositions = null;
+      _remoteFunds = null;
     });
     try {
       final response = await AuthApi.instance.getUserTradingAccounts(
@@ -2840,15 +2844,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   Future<void> _loadActivityTab(String accountId) async {
     if (accountId.isEmpty) return;
-    if (_activeTab == 0) {
-      await _loadOpenPositions(accountId);
-    } else if (_activeTab == 1) {
-      await _loadPendingOrders(accountId);
-    } else if (_activeTab == 2) {
-      await _loadClosedPositions(accountId);
-    } else if (_activeTab == 3) {
-      await _loadUserTransactions();
-    }
+
+    // Fetch all tab datasets together so every tab count is ready on entry.
+    await Future.wait([
+      _loadOpenPositions(accountId),
+      _loadPendingOrders(accountId),
+      _loadClosedPositions(accountId),
+      _loadUserTransactions(),
+    ]);
   }
 
   double _parseCurrency(String value) =>

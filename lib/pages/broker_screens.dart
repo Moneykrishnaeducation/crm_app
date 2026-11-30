@@ -5034,21 +5034,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   Widget _buildPendingOrderCard(BuildContext context, ActivityPendingOrder order, bool isDark) {
     final isBuy = order.orderType.toLowerCase().contains('buy');
+    final isCancelling =
+        _cancellingOrderTickets.contains('$_selectedLogin:${order.id.trim()}');
 
     return Container(
           margin: const EdgeInsets.only(bottom: 9),
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF162238) : Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            color: isDark ? const Color(0xFF142238) : Colors.white,
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: isDark ? const Color(0xFF223452) : const Color(0xFFE2E7EF),
+              color: isDark ? const Color(0xFF263B59) : const Color(0xFFE2E9F3),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
+                color: const Color(0xFF102B57).withValues(alpha: isDark ? 0.12 : 0.045),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
@@ -5174,7 +5176,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   InkWell(
-                    onTap: () => _cancelPendingOrder(order),
+                    onTap: isCancelling ? null : () => _cancelPendingOrder(order),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -5183,10 +5185,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
                       ),
-                      child: const Text(
-                        'Cancel',
+                      child: Text(
+                        isCancelling ? 'Cancelling…' : 'Cancel order',
                         style: TextStyle(
-                          color: Color(0xFFDC2626),
+                          color: isCancelling
+                              ? Theme.of(context).colorScheme.onSurfaceVariant
+                              : const Color(0xFFDC2626),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),

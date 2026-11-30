@@ -308,7 +308,6 @@ class _LoginPageState extends State<LoginPage> {
       await _authenticateWithCredentials(
         identifier: email,
         password: password,
-        fromBiometric: false,
       );
     } finally {
       if (mounted) setState(() => _loginBusy = false);
@@ -359,7 +358,6 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _authenticateWithCredentials({
     required String identifier,
     required String password,
-    required bool fromBiometric,
   }) async {
     try {
       var response = widget.credentialLogin != null
@@ -411,17 +409,6 @@ class _LoginPageState extends State<LoginPage> {
       AppHaptics.selectionClick();
       widget.onLogin?.call();
     } on AuthApiException catch (error) {
-      if (fromBiometric &&
-          (error.statusCode == 400 ||
-              error.statusCode == 401 ||
-              error.statusCode == 403)) {
-        // Stored password is no longer accepted by the server; clear it so the
-        // user can sign in once with their updated credentials.
-        await _biometricService.clearCredentials();
-        if (mounted && _emailController.text.trim().isEmpty) {
-          _emailController.text = identifier;
-        }
-      }
       if (mounted) showAppMessage(error.message);
     } catch (error) {
       if (mounted) {

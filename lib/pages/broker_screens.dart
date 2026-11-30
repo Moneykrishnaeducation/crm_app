@@ -2468,9 +2468,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _closedPositionsLoading = false;
   String? _closedPositionsError;
   int _closedPositionsRequestId = 0;
-  final Set<String> _expandedClosedTradeIds = <String>{};
-  final Set<String> _expandedOpenTradeIds = <String>{};
-  final Set<String> _expandedPendingOrderIds = <String>{};
+  String? _expandedClosedTradeId;
+  String? _expandedOpenTradeId;
+  String? _expandedPendingOrderId;
   List<ActivityPendingOrder>? _remotePendingOrders;
   bool _pendingLoading = false;
   String? _pendingError;
@@ -4903,19 +4903,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   ],
                 ),
                 IconButton(
-                  tooltip: _expandedOpenTradeIds.contains(pos.id)
+                  tooltip: _expandedOpenTradeId == pos.id
                       ? 'Hide MT5 trade details'
                       : 'View complete MT5 trade details',
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                   padding: EdgeInsets.zero,
                   onPressed: () => setState(() {
-                    if (!_expandedOpenTradeIds.add(pos.id)) {
-                      _expandedOpenTradeIds.remove(pos.id);
-                    }
+                    _expandedOpenTradeId =
+                        _expandedOpenTradeId == pos.id ? null : pos.id;
                   }),
                   icon: AnimatedRotation(
-                    turns: _expandedOpenTradeIds.contains(pos.id) ? 0.5 : 0,
+                    turns: _expandedOpenTradeId == pos.id ? 0.5 : 0,
                     duration: const Duration(milliseconds: 180),
                     child: Icon(LucideIcons.chevronDown, size: 19, color: scheme.onSurfaceVariant),
                   ),
@@ -4925,7 +4924,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             const SizedBox(height: 14),
             AnimatedCrossFade(
               duration: const Duration(milliseconds: 200),
-              crossFadeState: _expandedOpenTradeIds.contains(pos.id)
+              crossFadeState: _expandedOpenTradeId == pos.id
                   ? CrossFadeState.showSecond
                   : CrossFadeState.showFirst,
               firstChild: const SizedBox(width: double.infinity, height: 0),
@@ -5162,19 +5161,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                   ),
                   IconButton(
-                    tooltip: _expandedPendingOrderIds.contains(order.id)
+                    tooltip: _expandedPendingOrderId == order.id
                         ? 'Hide MT5 order details'
                         : 'View complete MT5 order details',
                     visualDensity: VisualDensity.compact,
                     constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                     padding: EdgeInsets.zero,
                     onPressed: () => setState(() {
-                      if (!_expandedPendingOrderIds.add(order.id)) {
-                        _expandedPendingOrderIds.remove(order.id);
-                      }
+                      _expandedPendingOrderId =
+                          _expandedPendingOrderId == order.id ? null : order.id;
                     }),
                     icon: AnimatedRotation(
-                      turns: _expandedPendingOrderIds.contains(order.id) ? 0.5 : 0,
+                      turns: _expandedPendingOrderId == order.id ? 0.5 : 0,
                       duration: const Duration(milliseconds: 180),
                       child: Icon(
                         LucideIcons.chevronDown,
@@ -5187,7 +5185,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
               AnimatedCrossFade(
                 duration: const Duration(milliseconds: 200),
-                crossFadeState: _expandedPendingOrderIds.contains(order.id)
+                crossFadeState: _expandedPendingOrderId == order.id
                     ? CrossFadeState.showSecond
                     : CrossFadeState.showFirst,
                 firstChild: const SizedBox(width: double.infinity, height: 0),
@@ -5499,7 +5497,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         isProfit ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
     final tradeKey =
         pos.id.isNotEmpty ? pos.id : '${pos.symbol}_${pos.closeTime}';
-    final isExpanded = _expandedClosedTradeIds.contains(tradeKey);
+    final isExpanded = _expandedClosedTradeId == tradeKey;
     final rawEntries =
         pos.rawData.entries.where((entry) => entry.value != null).toList();
     // Always show the normalized fields used by this card. Some backend
@@ -5638,11 +5636,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 padding: EdgeInsets.zero,
                 onPressed: () {
                   setState(() {
-                    if (isExpanded) {
-                      _expandedClosedTradeIds.remove(tradeKey);
-                    } else {
-                      _expandedClosedTradeIds.add(tradeKey);
-                    }
+                    _expandedClosedTradeId =
+                        isExpanded ? null : tradeKey;
                   });
                 },
                 icon: AnimatedRotation(

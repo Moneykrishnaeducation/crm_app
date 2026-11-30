@@ -105,7 +105,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('PammPage analytics card actions are wired to pool trades and pattern analysis', (tester) async {
+  testWidgets('PammPage does not expose fabricated manager cards when live data is unavailable', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);

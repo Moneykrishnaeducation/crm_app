@@ -4238,10 +4238,25 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   },
                   onLongPress: () => _openTradeReportModal(context),
                   borderRadius: BorderRadius.circular(12),
-                  child: const SizedBox(
-                    width: 38,
-                    height: 36,
-                    child: Icon(LucideIcons.chartNoAxesCombined, color: Colors.white, size: 17),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.chartNoAxesCombined, color: Colors.white, size: 15),
+                        SizedBox(width: 6),
+                        Text(
+                          'Trade Report',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(width: 3),
+                        Icon(LucideIcons.chevronRight, color: Colors.white, size: 13),
+                      ],
+                    ),
                   ),
                 ),
               ),

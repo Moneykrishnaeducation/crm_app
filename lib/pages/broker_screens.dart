@@ -4687,203 +4687,247 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   Widget _buildOpenPositionCard(BuildContext context, ActivityOpenPosition pos, bool isDark) {
     final scheme = Theme.of(context).colorScheme;
     final isProfit = pos.profit >= 0;
-    final profitColor = isProfit ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final profitColor = isProfit ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
+    final sideColor = pos.isBuy ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
     final isClosing = _closingPositionTickets.contains('$_selectedLogin:${pos.id}');
-    final sideColor = pos.isBuy ? const Color(0xFF0D8B67) : const Color(0xFFDC4C4C);
 
-    Widget metric(String label, String value, {TextAlign align = TextAlign.start}) {
+    Widget priceTile(String label, String value, {bool emphasize = false}) {
       return Expanded(
-        child: Column(
-          crossAxisAlignment: align == TextAlign.end
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.82),
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0E1B2D) : const Color(0xFFF4F7FC),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.45,
+                ),
               ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              value.isEmpty ? '—' : value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: align,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(height: 5),
+              Text(
+                value.isEmpty ? '—' : value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: emphasize ? FontWeight.w800 : FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 11),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF142238) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? const Color(0xFF263B59) : const Color(0xFFE2E9F3),
+          color: isDark ? const Color(0xFF263B59) : const Color(0xFFE4EAF3),
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF102B57).withValues(alpha: isDark ? 0.12 : 0.045),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: const Color(0xFF102B57).withValues(alpha: isDark ? 0.10 : 0.045),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 3,
-              color: sideColor.withValues(alpha: 0.85),
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: sideColor.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    pos.isBuy ? LucideIcons.trendingUp : LucideIcons.trendingDown,
+                    color: sideColor,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pos.symbol,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Text(
+                            pos.isBuy ? 'BUY' : 'SELL',
+                            style: TextStyle(
+                              color: sideColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            width: 3,
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurfaceVariant,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Text(
+                            '${pos.lots.toStringAsFixed(2)} lots',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'FLOATING P&L',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.45,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${isProfit ? '+' : '−'}$${pos.profit.abs().toStringAsFixed(2)}',
+                      style: TextStyle(
+                        color: profitColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                priceTile('OPEN PRICE', '${pos.openPrice}', emphasize: true),
+                const SizedBox(width: 9),
+                priceTile('CURRENT PRICE', '${pos.currentPrice}', emphasize: true),
+              ],
+            ),
+            const SizedBox(height: 9),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF192B43) : const Color(0xFFF8FAFD),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF263B59) : const Color(0xFFEDF1F7),
+                ),
+              ),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                pos.symbol,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: scheme.onSurface,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: sideColor.withValues(alpha: 0.10),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                pos.isBuy ? 'BUY' : 'SELL',
-                                style: TextStyle(
-                                  color: sideColor,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.35,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Flexible(
-                              child: Text(
-                                '${pos.lots.toStringAsFixed(2)} Lots',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: profitColor.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
-                          style: TextStyle(
-                            color: profitColor,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
+                  Icon(LucideIcons.slidersHorizontal, size: 13, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 7),
+                  Text(
+                    'Stop Loss',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10, fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0E1B2D) : const Color(0xFFF5F7FB),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        metric('OPEN PRICE', '${pos.openPrice}'),
-                        metric('CURRENT PRICE', '${pos.currentPrice}'),
-                        metric('SL / TP', '${pos.sl} / ${pos.tp}', align: TextAlign.end),
-                      ],
-                    ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${pos.sl}',
+                    style: TextStyle(color: scheme.onSurface, fontSize: 10.5, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 11),
-                  Row(
-                    children: [
-                      Icon(LucideIcons.clock3, size: 12, color: scheme.onSurfaceVariant),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          'Opened ${pos.openTime}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 34,
-                        child: OutlinedButton(
-                          onPressed: isClosing ? null : () => _closePosition(pos),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFFDC2626),
-                            side: BorderSide(
-                              color: const Color(0xFFDC2626).withValues(alpha: 0.35),
-                            ),
-                            backgroundColor: const Color(0xFFEF4444).withValues(alpha: 0.06),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: Text(
-                            isClosing ? 'Closing…' : 'Close position',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  const Spacer(),
+                  Text(
+                    'Take Profit',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${pos.tp}',
+                    style: TextStyle(color: scheme.onSurface, fontSize: 10.5, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(LucideIcons.clock3, size: 13, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    'Opened ${pos.openTime}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 36,
+                  child: FilledButton(
+                    onPressed: isClosing ? null : () => _closePosition(pos),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFFEEEE),
+                      foregroundColor: const Color(0xFFD93645),
+                      disabledBackgroundColor: scheme.surfaceContainerHighest,
+                      disabledForegroundColor: scheme.onSurfaceVariant,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                    child: Text(
+                      isClosing ? 'Closing…' : 'Close position',
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

@@ -567,6 +567,7 @@ class BrokerAccount {
   const BrokerAccount(this.name, this.login, this.leverage, this.balance, this.equity, this.type, {
     this.server, this.currency = 'USD', this.floatingPnl,
     this.margin = 0, this.freeMargin = 0, this.marginLevel = 0, this.credit = 0,
+    this.hasMarginValue = false, this.hasFreeMarginValue = false,
     this.groupName = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false,
     this.algoTradingEnabled = false, this.isCentAccount = false,
     this.equityHistory = const [], this.openPositions = const [], this.recentTrades = const [],
@@ -577,6 +578,7 @@ class BrokerAccount {
   final double? floatingPnl;
   final bool isMt5Connected;
   final double margin, freeMargin, marginLevel, credit;
+  final bool hasMarginValue, hasFreeMarginValue;
   final bool algoTradingEnabled, isCentAccount;
   final List<double> equityHistory;
   final List<BrokerOpenPosition> openPositions;
@@ -596,6 +598,8 @@ class BrokerAccount {
     double? freeMargin,
     double? marginLevel,
     double? credit,
+    bool? hasMarginValue,
+    bool? hasFreeMarginValue,
     String? groupName,
     String? accountType,
     String? accountStatus,
@@ -620,6 +624,8 @@ class BrokerAccount {
       freeMargin: freeMargin ?? this.freeMargin,
       marginLevel: marginLevel ?? this.marginLevel,
       credit: credit ?? this.credit,
+      hasMarginValue: hasMarginValue ?? this.hasMarginValue,
+      hasFreeMarginValue: hasFreeMarginValue ?? this.hasFreeMarginValue,
       groupName: groupName ?? this.groupName,
       accountType: accountType ?? this.accountType,
       accountStatus: accountStatus ?? this.accountStatus,

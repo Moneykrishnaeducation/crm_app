@@ -605,6 +605,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           : profit == null ? equity - balance : _accountNumber(profit),
       margin: _accountNumber(item['margin'] ?? item['used_margin'] ?? item['usedMargin']),
       freeMargin: _accountNumber(item['free_margin'] ?? item['freeMargin']),
+      hasMarginValue: (item.containsKey('margin') && item['margin'] != null) ||
+          (item.containsKey('used_margin') && item['used_margin'] != null) ||
+          (item.containsKey('usedMargin') && item['usedMargin'] != null),
+      hasFreeMarginValue: (item.containsKey('free_margin') && item['free_margin'] != null) ||
+          (item.containsKey('freeMargin') && item['freeMargin'] != null),
       marginLevel: _accountNumber(item['margin_level'] ?? item['marginLevel']),
       credit: _accountNumber(item['credit']),
       groupName: group,
@@ -987,6 +992,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     server: toAcc.server,
                     currency: toAcc.currency,
                     floatingPnl: toAcc.floatingPnl,
+                    hasMarginValue: toAcc.hasMarginValue,
+                    hasFreeMarginValue: toAcc.hasFreeMarginValue,
+                    margin: toAcc.margin,
+                    freeMargin: toAcc.freeMargin,
+                    marginLevel: toAcc.marginLevel,
+                    credit: toAcc.credit,
                     equityHistory: toAcc.equityHistory,
                     openPositions: toAcc.openPositions,
                     recentTrades: toAcc.recentTrades,
@@ -1214,6 +1225,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         ),
                                         onSelectPage: _selectPage,
                                         onOpenReport: _openDashboardTradeReport,
+                                        accountsLoading: _accountsLoading,
+                                        accountsError: _accountsError,
                                         scrollController:
                                             _dashboardScrollController,
                                       ),

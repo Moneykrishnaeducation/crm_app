@@ -13,6 +13,8 @@ class BrokerDashboardPage extends StatefulWidget {
     required this.onOpenReport,
     required this.accounts,
     required this.onRefreshAccounts,
+    this.accountsLoading = false,
+    this.accountsError,
     this.scrollController,
   });
   final bool balanceVisible;
@@ -21,6 +23,8 @@ class BrokerDashboardPage extends StatefulWidget {
   final VoidCallback onOpenReport;
   final List<BrokerAccount> accounts;
   final Future<void> Function() onRefreshAccounts;
+  final bool accountsLoading;
+  final String? accountsError;
   final ScrollController? scrollController;
 
   @override
@@ -30,7 +34,11 @@ class BrokerDashboardPage extends StatefulWidget {
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   bool _loadingDetails = false;
+  bool _openPositionsAvailable = false;
+  bool _closedTradesAvailable = false;
   String? _detailsError;
+  int _requestGeneration = 0;
+  bool _refreshingAccounts = false;
   int _openPositionCount = 0;
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
@@ -47,38 +55,74 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadDashboardDetails());
   }
 
+  String _accountSignature(List<BrokerAccount> accounts) => accounts
+      .map((account) => '${account.login}:${account.balance}:${account.equity}:${account.currency}')
+      .join('|');
+
   @override
   void didUpdateWidget(covariant BrokerDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.accounts != widget.accounts) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadDashboardDetails());
+    if (!_refreshingAccounts &&
+        _accountSignature(oldWidget.accounts) != _accountSignature(widget.accounts)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_refreshingAccounts) _loadDashboardDetails();
+      });
+    }
+  }
+
+  Future<void> _refreshDashboard() async {
+    _refreshingAccounts = true;
+    try {
+      await widget.onRefreshAccounts();
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _refreshingAccounts = false;
+        _loadDashboardDetails();
+      });
     }
   }
 
   Future<void> _loadDashboardDetails() async {
+    final generation = ++_requestGeneration;
     final accounts = widget.accounts;
     if (accounts.isEmpty) {
       if (mounted) {
         setState(() {
+          _openPositionsAvailable = false;
+          _closedTradesAvailable = false;
           _openPositionCount = 0;
           _openPositionPnl = 0;
           _realizedPerformance = const [];
           _realizedPerformanceDates = const [];
           _loadingDetails = false;
+          _detailsError = null;
         });
       }
       return;
     }
-    setState(() { _loadingDetails = true; _detailsError = null; });
+
+    setState(() {
+      _loadingDetails = true;
+      _detailsError = null;
+    });
+
     try {
       final results = await Future.wait(accounts.map((account) async {
-        final values = await Future.wait([
-          AuthApi.instance.getOpenPositions(account.login).then<dynamic>((v) => v).catchError((_) => <Map<String, dynamic>>[]),
-          AuthApi.instance.getClosedPositions(account.login, daysBack: 90).then<dynamic>((v) => v).catchError((_) => <Map<String, dynamic>>[]),
+        final responses = await Future.wait([
+          AuthApi.instance
+              .getOpenPositions(account.login)
+              .then<dynamic>((value) => value)
+              .catchError((_) => null),
+          AuthApi.instance
+              .getClosedPositions(account.login, daysBack: 90)
+              .then<dynamic>((value) => value)
+              .catchError((_) => null),
         ]);
-        final positions = values[0] as List<Map<String, dynamic>>;
-        final trades = values[1] as List<Map<String, dynamic>>;
-        final profits = trades.map((row) {
+        final positions = responses[0] as List<Map<String, dynamic>>?;
+        final trades = responses[1] as List<Map<String, dynamic>>?;
+
+        final profits = (trades ?? const <Map<String, dynamic>>[]).map((row) {
           final rawDate = row['close_time'] ??
               row['time_close'] ??
               row['closeTime'] ??
@@ -87,26 +131,38 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               row['time'] ??
               row['date'];
           final normalizedDate = rawDate?.toString().replaceFirstMapped(
-            RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
-            (match) => '${match[1]}-${match[2]}-${match[3]}',
+                RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+                (match) => '${match[1]}-${match[2]}-${match[3]}',
+              );
+          final parsedDate =
+              normalizedDate == null ? null : DateTime.tryParse(normalizedDate);
+          final netProfit = row['net_profit'] ?? row['netProfit'];
+          final tradeProfit = _number(
+            row['profit'] ?? row['pnl'] ?? row['closed_profit'],
           );
-          final parsedDate = normalizedDate == null
-              ? null
-              : DateTime.tryParse(normalizedDate);
           return (
-            date: parsedDate?.toUtc().toIso8601String().substring(0, 10),
-            value: _number(
-              row['profit'] ??
-                  row['net_profit'] ??
-                  row['pnl'] ??
-                  row['closed_profit'],
-            ),
+            date: parsedDate?.toIso8601String().substring(0, 10),
+            value: netProfit != null
+                ? _number(netProfit)
+                : tradeProfit + _number(row['commission']) + _number(row['swap']),
           );
         }).where((item) => item.date != null).toList();
-        return (positions: positions, profits: profits);
+
+        return (positions: positions, trades: trades, profits: profits);
       }));
-      if (!mounted) return;
-      final allPositions = results.expand((item) => item.positions).toList();
+
+      if (!mounted || generation != _requestGeneration) return;
+
+      final positionResponses = results
+          .map((item) => item.positions)
+          .whereType<List<Map<String, dynamic>>>()
+          .toList();
+      final tradeResponses = results
+          .map((item) => item.trades)
+          .whereType<List<Map<String, dynamic>>>()
+          .toList();
+      final allPositions = positionResponses.expand((rows) => rows).toList();
+
       final daily = <String, double>{};
       for (final result in results) {
         for (final trade in result.profits) {
@@ -114,6 +170,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           daily[key] = (daily[key] ?? 0) + trade.value;
         }
       }
+
       var cumulative = 0.0;
       final series = daily.keys.toList()..sort();
       final points = <double>[];
@@ -121,88 +178,216 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         cumulative += daily[key]!;
         points.add(cumulative);
       }
-      var chartPoints = points.length > 40
-          ? points.sublist(points.length - 40)
-          : points;
-      var chartDates = series.length > 40
-          ? series.sublist(series.length - 40)
-          : series;
-      if (chartPoints.length == 1 && chartPoints.single != 0) {
-        chartPoints = [0, chartPoints.single];
-        chartDates = [chartDates.first, chartDates.first];
-      }
+      final chartPoints =
+          points.length > 40 ? points.sublist(points.length - 40) : points;
+      final chartDates =
+          series.length > 40 ? series.sublist(series.length - 40) : series;
+      final allPositionResponsesAvailable =
+          positionResponses.length == accounts.length;
+      final allTradeResponsesAvailable = tradeResponses.length == accounts.length;
+
       setState(() {
+        _openPositionsAvailable = allPositionResponsesAvailable;
+        _closedTradesAvailable = allTradeResponsesAvailable;
         _openPositionCount = allPositions.length;
-        _openPositionPnl = allPositions.fold<double>(0, (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']));
-        _realizedPerformance = chartPoints;
-        _realizedPerformanceDates = chartDates;
+        _openPositionPnl = allPositions.fold<double>(
+          0,
+          (sum, row) =>
+              sum +
+              _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']) +
+              _number(row['swap']),
+        );
+        _realizedPerformance =
+            allTradeResponsesAvailable ? chartPoints : const [];
+        _realizedPerformanceDates =
+            allTradeResponsesAvailable ? chartDates : const [];
         _loadingDetails = false;
+        _detailsError = allPositionResponsesAvailable &&
+                allTradeResponsesAvailable
+            ? null
+            : 'Some account activity is unavailable. Combined activity totals are hidden until every account can be refreshed.';
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() { _loadingDetails = false; _detailsError = 'Some account activity could not be refreshed.'; });
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _loadingDetails = false;
+        _detailsError = 'Some account activity could not be refreshed.';
+      });
     }
   }
-
   @override
   Widget build(BuildContext context) {
     final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex);
-    final quickTradeItem = marketItems.isNotEmpty ? marketItems.first : _allDashboardMarketItems.first;
+    final quickTradeItem =
+        marketItems.isNotEmpty ? marketItems.first : _allDashboardMarketItems.first;
     final accounts = widget.accounts;
-    final balance = accounts.fold<double>(0, (sum, account) => sum + _number(account.balance));
-    final equity = accounts.fold<double>(0, (sum, account) => sum + _number(account.equity));
-    final pnl = accounts.fold<double>(0, (sum, account) => sum + (account.floatingPnl ?? (_number(account.equity) - _number(account.balance))));
-    final margin = accounts.fold<double>(0, (sum, account) => sum + account.margin);
-    final freeMargin = accounts.fold<double>(0, (sum, account) => sum + (account.freeMargin > 0 ? account.freeMargin : (_number(account.equity) - account.margin)));
-    final currency = accounts.isEmpty ? 'USD' : accounts.map((a) => a.currency).toSet().length == 1 ? accounts.first.currency : 'Mixed currencies';
+    final balance =
+        accounts.fold<double>(0, (sum, account) => sum + _number(account.balance));
+    final equity =
+        accounts.fold<double>(0, (sum, account) => sum + _number(account.equity));
+    final pnl = accounts.fold<double>(
+      0,
+      (sum, account) =>
+          sum +
+          (account.floatingPnl ??
+              (_number(account.equity) - _number(account.balance))),
+    );
+    final marginAvailable = accounts.isNotEmpty &&
+        accounts.every((account) =>
+            account.hasMarginValue || account.margin != 0);
+    final freeMarginAvailable = accounts.isNotEmpty &&
+        accounts.every((account) =>
+            account.hasFreeMarginValue || account.freeMargin != 0);
+    final margin =
+        accounts.fold<double>(0, (sum, account) => sum + account.margin);
+    final freeMargin =
+        accounts.fold<double>(0, (sum, account) => sum + account.freeMargin);
+    final currencies = accounts
+        .map((account) => account.currency)
+        .where((value) => value.trim().isNotEmpty)
+        .toSet();
+    final hasMixedCurrencies = currencies.length > 1;
+    final currency = currencies.isEmpty
+        ? 'USD'
+        : currencies.length == 1
+            ? currencies.first
+            : 'Multiple currencies';
+    final hasAccounts = accounts.isNotEmpty;
+    final theme = Theme.of(context);
+
     return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: theme.scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: RefreshIndicator(
-            onRefresh: () async { await widget.onRefreshAccounts(); await _loadDashboardDetails(); },
+            onRefresh: _refreshDashboard,
             child: SingleChildScrollView(
               controller: widget.scrollController,
-              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 112),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_dashboardGreeting(), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 25, fontWeight: FontWeight.w800, letterSpacing: -.7)),
-                    const SizedBox(height: 5),
-                    Text('Your combined trading portfolio', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
-                  ])),
-                ]),
-                const SizedBox(height: 18),
-                _PortfolioSummaryCard(
-                  balance: balance, equity: equity, pnl: pnl, margin: margin,
-                  freeMargin: freeMargin, currency: currency,
-                  accountCount: accounts.length,
-                  visible: widget.balanceVisible, onToggle: widget.onToggleBalance,
-                ),
-                const SizedBox(height: 14),
-                _DashboardPerformanceCard(
-                  values: _realizedPerformance,
-                  dates: _realizedPerformanceDates,
-                  loading: _loadingDetails,
-                  error: _detailsError,
-                ),
-                const SizedBox(height: 14),
-                _DashboardPositionSummary(count: _openPositionCount, pnl: _openPositionPnl, loading: _loadingDetails, currency: currency, error: _detailsError),
-                const SizedBox(height: 22),
-                _DashboardSectionHeading(title: 'Quick actions', subtitle: 'Manage your trading funds'),
-                const SizedBox(height: 10),
-                _QuickActionsRow(onSelectPage: widget.onSelectPage, onOpenReport: widget.onOpenReport),
-                const SizedBox(height: 20),
-                _DashboardSectionHeading(title: 'Explore', subtitle: 'Tools and opportunities'),
-                const SizedBox(height: 10),
-                _DualFeatureCards(onSelectPage: widget.onSelectPage, quickTradeItem: quickTradeItem),
-                const SizedBox(height: 14),
-                const _MarketInsightsBanner(),
-                const SizedBox(height: 24),
-                _MarketsSection(onSelectPage: widget.onSelectPage, selectedTabIndex: _selectedMarketTabIndex, onTabSelected: (index) => setState(() => _selectedMarketTabIndex = index)),
-              ]),
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                116 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _dashboardGreeting(),
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 27,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.8,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    hasAccounts
+                        ? 'Your combined trading portfolio'
+                        : 'Your trading overview',
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (hasAccounts) ...[
+                    _PortfolioSummaryCard(
+                      balance: balance,
+                      equity: equity,
+                      pnl: pnl,
+                      margin: margin,
+                      freeMargin: freeMargin,
+                      marginAvailable: marginAvailable,
+                      freeMarginAvailable: freeMarginAvailable,
+                      hasMixedCurrencies: hasMixedCurrencies,
+                      currency: currency,
+                      accountCount: accounts.length,
+                      visible: widget.balanceVisible,
+                      onToggle: widget.onToggleBalance,
+                    ),
+                    if (widget.accountsError != null) ...[
+                      const SizedBox(height: 10),
+                      _DashboardAccountsErrorCard(
+                        message: widget.accountsError!,
+                        onRetry: _refreshDashboard,
+                      ),
+                    ],
+                  ] else if (widget.accountsLoading)
+                    const _DashboardAccountsLoadingCard()
+                  else if (widget.accountsError != null)
+                    _DashboardAccountsErrorCard(
+                      message: widget.accountsError!,
+                      onRetry: _refreshDashboard,
+                    )
+                  else
+                    _DashboardEmptyAccountsCard(
+                      onOpenAccounts: () =>
+                          widget.onSelectPage('Trading Accounts'),
+                    ),
+                  if (hasAccounts && hasMixedCurrencies) ...[
+                    const SizedBox(height: 12),
+                    const _DashboardCurrencyNotice(),
+                  ],
+                  if (hasAccounts && !hasMixedCurrencies) ...[
+                    const SizedBox(height: 14),
+                    if (_loadingDetails ||
+                        _closedTradesAvailable ||
+                        _detailsError != null)
+                      _DashboardPerformanceCard(
+                        values: _realizedPerformance,
+                        dates: _realizedPerformanceDates,
+                        currency: currency,
+                        loading: _loadingDetails,
+                        error: _detailsError,
+                      ),
+                    if (_openPositionsAvailable) ...[
+                      const SizedBox(height: 14),
+                      _DashboardPositionSummary(
+                        count: _openPositionCount,
+                        pnl: _openPositionPnl,
+                        loading: _loadingDetails,
+                        currency: currency,
+                        error: _detailsError,
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 22),
+                  _DashboardSectionHeading(
+                    title: 'Quick actions',
+                    subtitle: 'Manage your trading funds',
+                  ),
+                  const SizedBox(height: 10),
+                  _QuickActionsRow(
+                    onSelectPage: widget.onSelectPage,
+                    onOpenReport: widget.onOpenReport,
+                  ),
+                  const SizedBox(height: 20),
+                  _DashboardSectionHeading(
+                    title: 'Explore',
+                    subtitle: 'Tools and opportunities',
+                  ),
+                  const SizedBox(height: 10),
+                  _DualFeatureCards(
+                    onSelectPage: widget.onSelectPage,
+                    quickTradeItem: quickTradeItem,
+                  ),
+                  const SizedBox(height: 14),
+                  const _MarketInsightsBanner(),
+                  const SizedBox(height: 24),
+                  _MarketsSection(
+                    onSelectPage: widget.onSelectPage,
+                    selectedTabIndex: _selectedMarketTabIndex,
+                    onTabSelected: (index) =>
+                        setState(() => _selectedMarketTabIndex = index),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -219,8 +404,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 }
 
 class _PortfolioSummaryCard extends StatelessWidget {
-  const _PortfolioSummaryCard({required this.balance, required this.equity, required this.pnl, required this.margin, required this.freeMargin, required this.currency, required this.accountCount, required this.visible, required this.onToggle});
+  const _PortfolioSummaryCard({required this.balance, required this.equity, required this.pnl, required this.margin, required this.freeMargin, required this.marginAvailable, required this.freeMarginAvailable, required this.hasMixedCurrencies, required this.currency, required this.accountCount, required this.visible, required this.onToggle});
   final double balance, equity, pnl, margin, freeMargin;
+  final bool marginAvailable, freeMarginAvailable, hasMixedCurrencies;
   final String currency;
   final int accountCount;
   final bool visible;
@@ -243,22 +429,155 @@ class _PortfolioSummaryCard extends StatelessWidget {
           IconButton(onPressed: onToggle, visualDensity: VisualDensity.compact, icon: Icon(visible ? LucideIcons.eye : LucideIcons.eyeOff, color: Colors.white, size: 18)),
         ]),
         const SizedBox(height: 5),
-        Text(visible ? _money(balance) : '••••••••', style: GoogleFonts.inter(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: -.8)),
+        Text(
+          visible ? (hasMixedCurrencies ? 'Multiple currencies' : _money(balance)) : '••••••••',
+          style: GoogleFonts.inter(
+            color: Colors.white,
+            fontSize: hasMixedCurrencies ? 21 : 29,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -.8,
+          ),
+        ),
         const SizedBox(height: 4),
-        Text('$accountCount trading accounts · combined balance', style: TextStyle(color: Colors.white.withValues(alpha: .68), fontSize: 10)),
-        const SizedBox(height: 17),
-        Row(children: [
-          Expanded(child: _PortfolioMetric(label: 'Total equity', value: visible ? _money(equity) : '••••••', color: Colors.white)),
-          Expanded(child: _PortfolioMetric(label: 'Total floating P&L', value: visible ? '${pnl >= 0 ? '+' : '-'}${_money(pnl)}' : '••••••', color: pnlColor)),
-        ]),
-        const SizedBox(height: 14),
-        Container(height: 1, color: Colors.white.withValues(alpha: .18)),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _PortfolioMetric(label: 'Used margin', value: visible ? _money(margin) : '••••', color: Colors.white)),
-          Expanded(child: _PortfolioMetric(label: 'Free margin', value: visible ? _money(freeMargin) : '••••', color: Colors.white)),
-        ]),
+        Text(
+          hasMixedCurrencies
+              ? '$accountCount trading accounts · balances kept separate'
+              : '$accountCount trading accounts · combined balance',
+          style: TextStyle(color: Colors.white.withValues(alpha: .68), fontSize: 10),
+        ),
+        if (!hasMixedCurrencies) ...[
+          const SizedBox(height: 17),
+          Row(children: [
+            Expanded(child: _PortfolioMetric(label: 'Total equity', value: visible ? _money(equity) : '••••••', color: Colors.white)),
+            Expanded(child: _PortfolioMetric(label: 'Total floating P&L', value: visible ? '${pnl >= 0 ? '+' : '-'}${_money(pnl)}' : '••••••', color: pnlColor)),
+          ]),
+        ],
+        if (!hasMixedCurrencies && (marginAvailable || freeMarginAvailable)) ...[
+          const SizedBox(height: 14),
+          Container(height: 1, color: Colors.white.withValues(alpha: .18)),
+          const SizedBox(height: 12),
+          Row(children: [
+            if (marginAvailable)
+              Expanded(child: _PortfolioMetric(label: 'Used margin', value: visible ? _money(margin) : '••••', color: Colors.white)),
+            if (freeMarginAvailable)
+              Expanded(child: _PortfolioMetric(label: 'Free margin', value: visible ? _money(freeMargin) : '••••', color: Colors.white)),
+          ]),
+        ],
       ]),
+    );
+  }
+}
+
+class _DashboardAccountsLoadingCard extends StatelessWidget {
+  const _DashboardAccountsLoadingCard();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(22),
+    decoration: BoxDecoration(
+      color: Theme.of(context).cardColor,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .65)),
+    ),
+    child: const Column(
+      children: [
+        SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+        SizedBox(height: 12),
+        Text('Loading your trading accounts', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+      ],
+    ),
+  );
+}
+
+class _DashboardAccountsErrorCard extends StatelessWidget {
+  const _DashboardAccountsErrorCard({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Theme.of(context).cardColor,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: Theme.of(context).colorScheme.error.withValues(alpha: .35)),
+    ),
+    child: Row(
+      children: [
+        Icon(LucideIcons.wifiOff, color: Theme.of(context).colorScheme.error),
+        const SizedBox(width: 12),
+        Expanded(child: Text(message, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12))),
+        TextButton(onPressed: onRetry, child: const Text('Retry')),
+      ],
+    ),
+  );
+}
+
+class _DashboardCurrencyNotice extends StatelessWidget {
+  const _DashboardCurrencyNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .6)),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.info, size: 17, color: theme.colorScheme.primary),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              'Accounts use different currencies. Portfolio totals and combined P&L are kept separate to avoid misleading conversions.',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardEmptyAccountsCard extends StatelessWidget {
+  const _DashboardEmptyAccountsCard({required this.onOpenAccounts});
+  final VoidCallback onOpenAccounts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF10264B), Color(0xFF1D559B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(LucideIcons.wallet, color: Colors.white, size: 25),
+          const SizedBox(height: 14),
+          const Text('No trading accounts yet', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text('Connect a trading account to see your balance, equity and trading activity here.', style: TextStyle(color: Colors.white.withValues(alpha: .76), fontSize: 12, height: 1.45)),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: onOpenAccounts,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFFFD166),
+              foregroundColor: const Color(0xFF10264B),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            ),
+            child: const Text('View accounts', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -293,13 +612,22 @@ class _DashboardPositionSummary extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Open positions', style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
-        AppSkeletonizer(
-          enabled: loading,
-          child: Row(children: [
-            Expanded(child: _PositionStat(label: 'Active trades', value: loading ? '3' : '$count', icon: LucideIcons.layers)),
-            Expanded(child: _PositionStat(label: 'Open P&L', value: loading ? r'+$142.50' : '${pnl >= 0 ? '+' : '-'}$money', icon: LucideIcons.trendingUp, positive: pnl >= 0)),
+        if (loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        else
+          Row(children: [
+            Expanded(child: _PositionStat(label: 'Active trades', value: '$count', icon: LucideIcons.layers)),
+            Expanded(child: _PositionStat(label: 'Open P&L', value: '${pnl >= 0 ? '+' : '-'}$money', icon: pnl >= 0 ? LucideIcons.trendingUp : LucideIcons.trendingDown, positive: pnl >= 0)),
           ]),
-        ),
         if (error != null) Padding(padding: const EdgeInsets.only(top: 7), child: Text(error!, style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 10))),
       ]),
     );
@@ -327,12 +655,14 @@ class _DashboardPerformanceCard extends StatelessWidget {
   const _DashboardPerformanceCard({
     required this.values,
     required this.dates,
+    required this.currency,
     required this.loading,
     required this.error,
   });
 
   final List<double> values;
   final List<String> dates;
+  final String currency;
   final bool loading;
   final String? error;
 
@@ -441,7 +771,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _dashboardPnlLabel(values.last),
+                        _dashboardPnlLabel(values.last, currency),
                         style: TextStyle(
                           color: pnlColor,
                           fontSize: 12,
@@ -455,11 +785,18 @@ class _DashboardPerformanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (loading)
-            AppSkeletonizer(
-              enabled: true,
-              child: chartSurface(
-                const [100.0, 150.0, 120.0, 180.0, 220.0],
-                const ['', '', '', '', ''],
+            Container(
+              height: 170,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor.withValues(alpha: .28),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: theme.dividerColor.withValues(alpha: .45)),
+              ),
+              child: const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
           else if (!hasChart)
@@ -497,6 +834,17 @@ class _DashboardPerformanceCard extends StatelessWidget {
             )
           else ...[
             chartSurface(values, dates),
+            if (error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                error!,
+                style: TextStyle(
+                  color: theme.colorScheme.error,
+                  fontSize: 10,
+                  height: 1.35,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [
@@ -530,8 +878,10 @@ class _DashboardPerformanceCard extends StatelessWidget {
   }
 }
 
-String _dashboardPnlLabel(double value) =>
-    '${value < 0 ? '-\$' : '+\$'}${value.abs().toStringAsFixed(2)}';
+String _dashboardPnlLabel(double value, String currency) {
+  final prefix = currency.toUpperCase() == 'USD' ? r'$' : '$currency ';
+  return '${value < 0 ? '-' : '+'}$prefix${value.abs().toStringAsFixed(2)}';
+}
 
 class _DashboardPortfolioLinePainter extends CustomPainter {
   const _DashboardPortfolioLinePainter({
@@ -1513,7 +1863,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Explore instruments and indicative prices',
+                    'Sample instruments · preview only',
                     style: TextStyle(
                       fontSize: 11,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,

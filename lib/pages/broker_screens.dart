@@ -2449,6 +2449,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   String? _positionsError;
   int _positionRequestId = 0;
   final Set<String> _closingPositionTickets = <String>{};
+  final Set<String> _cancellingOrderTickets = <String>{};
+  int _accountsRequestId = 0;
+  int _transactionsRequestId = 0;
   List<ActivityClosedPosition>? _remoteClosedPositions;
   bool _closedPositionsLoading = false;
   String? _closedPositionsError;
@@ -2470,9 +2473,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             : '');
   }
 
+  void _invalidateActivityRequests() {
+    _accountsRequestId++;
+    _transactionsRequestId++;
+    _positionRequestId++;
+    _pendingRequestId++;
+    _closedPositionsRequestId++;
+    _transactionSearchDebounce?.cancel();
+  }
+
   @override
   void dispose() {
-    _transactionSearchDebounce?.cancel();
+    _invalidateActivityRequests();
     super.dispose();
   }
 
@@ -2490,6 +2502,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (widget.selectedAccountLogin != null &&
         _allAccounts.any((a) => a.login == widget.selectedAccountLogin) &&
         widget.selectedAccountLogin != _selectedLogin) {
+      _invalidateActivityRequests();
       _selectedLogin = widget.selectedAccountLogin!;
       _remoteOpenPositions = null;
       _remotePendingOrders = null;
@@ -2564,21 +2577,26 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   Future<void> _loadUserTransactions() async {
     if (!AuthApi.instance.hasToken) return;
+    final requestId = ++_transactionsRequestId;
+    final selectedLogin = _selectedLogin;
+    final fundsFilter = _fundsFilter;
+    final search = _activitySearch;
+    final dateFilter = _activityDateFilter;
     setState(() {
       _transactionsLoading = true;
       _transactionsError = null;
     });
-    final type = switch (_fundsFilter) {
+    final type = switch (fundsFilter) {
       'Deposits' => 'deposit',
       'Withdrawals' => 'withdrawal',
       'Transfers' => 'internal_transfer',
       _ => null,
     };
     final now = DateTime.now();
-    final dateTo = _activityDateFilter == 'All time'
+    final dateTo = dateFilter == 'All time'
         ? null
         : '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final daysBack = switch (_activityDateFilter) {
+    final daysBack = switch (dateFilter) {
       'Today' => 0,
       '7 days' => 6,
       '30 days' => 29,
@@ -2595,7 +2613,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         try {
           pendingResp = await AuthApi.instance.getPendingTransactions(
             type: type,
-            search: _activitySearch,
+            search: search,
             dateFrom: dateFrom,
             dateTo: dateTo,
             page: 1,
@@ -2604,15 +2622,20 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         } catch (_) {
           pendingResp = null;
         }
+        final pendingData = pendingResp?['data'];
         if (pendingResp != null &&
             (pendingResp['results'] is List ||
                 pendingResp['transactions'] is List ||
-                pendingResp['data'] is List)) {
+                pendingResp['data'] is List ||
+                (pendingData is Map &&
+                    (pendingData['results'] is List ||
+                        pendingData['transactions'] is List ||
+                        pendingData['data'] is List)))) {
           response = pendingResp;
         } else {
           response = await AuthApi.instance.getUserTransactions(
             type: type,
-            search: _activitySearch,
+            search: search,
             dateFrom: dateFrom,
             dateTo: dateTo,
             page: 1,
@@ -2622,7 +2645,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       } else {
         response = await AuthApi.instance.getUserTransactions(
           type: type,
-          search: _activitySearch,
+          search: search,
           dateFrom: dateFrom,
           dateTo: dateTo,
           page: 1,
@@ -2652,15 +2675,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         final destination = (item['to_account'] ?? item['destination_account'] ?? (isTransfer ? null : rawTradingAccount))?.toString();
         final source = (item['from_account'] ?? item['source_account'] ?? (isTransfer ? null : rawTradingAccount))?.toString();
         final amountValue = item['amount'] ?? item['raw_amount'] ?? 0;
-        final amount = amountValue is num
-            ? amountValue.toDouble()
-            : double.tryParse(amountValue.toString()) ?? 0;
+        final amount = _asDouble(amountValue).abs();
         final date = item['created_at'] ?? item['createdAt'] ?? item['created'] ?? item['date'];
-        final defaultStatus = _fundsFilter == 'Pending' ? 'Pending' : 'Completed';
+        final defaultStatus = fundsFilter == 'Pending' ? 'Pending' : 'Completed';
         return ActivityFundTransaction(
           id: '${item['id'] ?? item['transaction_id'] ?? ''}',
           isDeposit: isTransfer
-              ? destination == _selectedLogin
+              ? destination == selectedLogin
               : !(normalizedType.contains('withdraw') || normalizedType == 'debit'),
           method: isTransfer ? 'Internal Transfer' : rawType,
           amount: amount.abs(),
@@ -2672,13 +2693,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           isTransfer: isTransfer,
         );
       }).toList();
-      if (!mounted) return;
+      if (!mounted ||
+          requestId != _transactionsRequestId ||
+          selectedLogin != _selectedLogin) {
+        return;
+      }
       setState(() {
         _remoteFunds = funds;
         _transactionsLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          requestId != _transactionsRequestId ||
+          selectedLogin != _selectedLogin) {
+        return;
+      }
       setState(() {
         _transactionsError = error is AuthApiException
             ? error.message
@@ -2691,6 +2720,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   Future<void> _loadTradingAccounts({bool fresh = true}) async {
     if (!AuthApi.instance.hasToken) return;
+    final requestId = ++_accountsRequestId;
+    _transactionsRequestId++;
+    _positionRequestId++;
+    _pendingRequestId++;
+    _closedPositionsRequestId++;
     setState(() {
       _accountsLoading = true;
       _accountsError = null;
@@ -2708,6 +2742,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final response = await AuthApi.instance.getUserTradingAccounts(
         fresh: fresh,
       );
+      if (!mounted || requestId != _accountsRequestId) return;
       final rows = response['accounts'];
       final accounts = (rows is List ? rows : const <dynamic>[])
           .whereType<Map>()
@@ -2768,7 +2803,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         await _loadActivityTab(selectedLogin);
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _accountsRequestId) return;
       setState(() {
         _remoteAccounts = const [];
         _selectedLogin = '';
@@ -2791,7 +2826,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   double _asDouble(dynamic value, {double fallback = 0}) {
     if (value is num) return value.toDouble();
-    return double.tryParse(value?.toString() ?? '') ?? fallback;
+    if (value == null) return fallback;
+    final raw = value.toString().trim();
+    if (raw.isEmpty) return fallback;
+    final accountingNegative = raw.startsWith('(') && raw.endsWith(')');
+    final normalized = raw
+        .replaceAll(',', '')
+        .replaceAll(RegExp(r'[^0-9eE.+-]'), '');
+    final parsed = double.tryParse(normalized);
+    if (parsed == null || !parsed.isFinite) return fallback;
+    return accountingNegative ? -parsed.abs() : parsed;
   }
 
   Future<void> _loadActivityTab(String accountId) async {
@@ -2990,6 +3034,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   void _selectAccount(String login) {
     if (login.isEmpty) return;
     if (login != _selectedLogin) {
+      _invalidateActivityRequests();
       setState(() {
         _selectedLogin = login;
         _remoteOpenPositions = null;
@@ -3130,13 +3175,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
 
     if (confirmed != true || !mounted) return;
-    setState(() => _closingPositionTickets.add(ticket));
+    if (_selectedLogin != accountId) {
+      showAppMessage('The selected trading account changed. Please review the position again.');
+      return;
+    }
+    final closingKey = '$accountId:$ticket';
+    if (_closingPositionTickets.contains(closingKey)) return;
+    setState(() => _closingPositionTickets.add(closingKey));
     try {
       final result = await AuthApi.instance.closePosition(
         accountId: accountId,
         ticket: ticket,
       );
-      if (!mounted) return;
+      if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
         throw AuthApiException(
           (result['message'] ?? 'MT5 could not close this position.').toString(),
@@ -3156,12 +3207,20 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       showAppMessage(errorMsg);
     } finally {
       if (mounted) {
-        setState(() => _closingPositionTickets.remove(ticket));
+        setState(() => _closingPositionTickets.remove(closingKey));
       }
     }
   }
 
   Future<void> _cancelPendingOrder(ActivityPendingOrder order) async {
+    final accountId = _selectedLogin.trim();
+    final ticket = order.id.trim();
+    if (accountId.isEmpty || ticket.isEmpty) {
+      showAppMessage('This pending order is missing its trading account or MT5 ticket.');
+      return;
+    }
+    final cancellationKey = '$accountId:$ticket';
+    if (_cancellingOrderTickets.contains(cancellationKey)) return;
     final scheme = Theme.of(context).colorScheme;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -3275,20 +3334,37 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
 
     if (confirmed != true || !mounted) return;
+    if (_selectedLogin != accountId) {
+      showAppMessage('The selected trading account changed. Please review the order again.');
+      return;
+    }
+    if (_cancellingOrderTickets.contains(cancellationKey)) return;
+    setState(() => _cancellingOrderTickets.add(cancellationKey));
     try {
       final result = await AuthApi.instance.closePendingOrder(
-        accountId: _selectedLogin,
-        ticket: order.id,
+        accountId: accountId,
+        ticket: ticket,
       );
+      if (!mounted || _selectedLogin != accountId) return;
+      if (result['success'] == false) {
+        throw AuthApiException(
+          (result['message'] ?? 'MT5 could not cancel this pending order.').toString(),
+        );
+      }
       final msg = result['message'] is String
           ? result['message'] as String
           : 'Pending order cancelled successfully on MT5.';
       showAppMessage(msg);
-      unawaited(_loadPendingOrders(_selectedLogin));
+      unawaited(_loadPendingOrders(accountId));
     } catch (e) {
+      if (!mounted) return;
       final errorMsg =
           e is AuthApiException ? e.message : 'Failed to cancel pending order: $e';
       showAppMessage(errorMsg);
+    } finally {
+      if (mounted) {
+        setState(() => _cancellingOrderTickets.remove(cancellationKey));
+      }
     }
   }
 

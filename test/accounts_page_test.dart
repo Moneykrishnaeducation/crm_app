@@ -49,77 +49,53 @@ void main() {
     expect(find.text('1D'), findsOneWidget);
   });
 
-  testWidgets('created live account sheet stays open and shows credentials', (tester) async {
+  testWidgets('live account creation requires a server-confirmed account number', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-
     BrokerAccount? createdAccount;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrokerAccountsPage(
-          onSelectPage: (_) {},
-          accounts: const [],
-          onAccountCreated: (account) => createdAccount = account,
-          onAccountSelected: (_) {},
-          favoriteLogins: const {},
-          onToggleFavorite: (_) {},
-        ),
-      ),
-    ));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BrokerAccountsPage(
+      onSelectPage: (_) {}, accounts: const [],
+      onAccountCreated: (account) => createdAccount = account,
+      onAccountSelected: (_) {}, favoriteLogins: const {},
+      onToggleFavorite: (_) {},
+    ))));
     await _pumpUi(tester);
-
     await tester.tap(find.text('Open live account'));
     await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).last, 'Test Trader');
     await tester.tap(find.text('CREATE LIVE ACCOUNT'));
     await _pumpUi(tester);
-
-    expect(createdAccount, isNotNull);
-    expect(find.text('Account Created'), findsOneWidget);
-    expect(find.text('Account number'), findsOneWidget);
-    expect(find.text('Master password'), findsOneWidget);
-    expect(find.text('Investor password'), findsOneWidget);
-    expect(find.text(createdAccount!.login), findsOneWidget);
-    expect(find.text('DONE'), findsOneWidget);
-    expect(find.text('Open Live Account'), findsNothing);
+    expect(createdAccount, isNull);
+    expect(find.text('Account Created'), findsNothing);
+    expect(find.text('Account number'), findsNothing);
+    expect(find.text('Master password'), findsNothing);
+    expect(find.text('Investor password'), findsNothing);
+    expect(find.text('Open Live Account'), findsOneWidget);
   });
 
-  testWidgets('created demo account sheet stays open and shows credentials', (tester) async {
+  testWidgets('demo account creation requires a server-confirmed account number', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-
     BrokerAccount? createdAccount;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrokerDemoAccountsPage(
-          onAccountCreated: (account) => createdAccount = account,
-        ),
-      ),
-    ));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BrokerDemoAccountsPage(
+      onAccountCreated: (account) => createdAccount = account,
+    ))));
     await _pumpUi(tester);
-
     await tester.tap(find.text('Create Demo'));
     await _pumpUi(tester);
-    await tester.enterText(
-      find.byType(TextField).at(1),
-      'Practice Trader',
-    );
+    await tester.enterText(find.byType(TextField).at(1), 'Practice Trader');
     await tester.tap(find.text('CREATE DEMO ACCOUNT'));
     await _pumpUi(tester);
-
-    expect(createdAccount, isNotNull);
-    expect(createdAccount!.type, 'Demo MT5');
-    expect(find.text('Demo Account Created'), findsOneWidget);
-    expect(find.text('Account number'), findsOneWidget);
-    expect(find.text('Master password'), findsOneWidget);
-    expect(find.text('Investor password'), findsOneWidget);
-    expect(find.byType(SelectableText), findsNWidgets(3));
-    expect(find.text('DONE'), findsOneWidget);
-    expect(find.text('Create Demo Account'), findsNothing);
+    expect(createdAccount, isNull);
+    expect(find.text('Demo Account Created'), findsNothing);
+    expect(find.text('Account number'), findsNothing);
+    expect(find.text('Master password'), findsNothing);
+    expect(find.text('Investor password'), findsNothing);
+    expect(find.text('Create Demo Account'), findsOneWidget);
   });
 
   testWidgets('settings button opens change investor password bottom popup and flows through continue, confirm, and done in same sheet', (tester) async {

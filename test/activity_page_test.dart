@@ -137,7 +137,7 @@ void main() {
       expect(find.text('#52132132'), findsOneWidget);
 
       // Verify Hero Equity & Balance Card
-      expect(find.text('Equity'), findsOneWidget);
+      expect(find.text('TOTAL EQUITY'), findsOneWidget);
       expect(find.text('Trade Report'), findsOneWidget);
       expect(find.text('Position Total P&L'), findsOneWidget);
       expect(find.text('Balance'), findsOneWidget);
@@ -397,7 +397,7 @@ void main() {
       await _pumpUi(tester);
 
       expect(find.text('V Tamizharasan'), findsOneWidget);
-      expect(find.text('Equity'), findsOneWidget);
+      expect(find.text('TOTAL EQUITY'), findsOneWidget);
       expect(find.text('Open'), findsOneWidget);
       expect(find.text('No Data'), findsOneWidget);
     });

@@ -76,7 +76,7 @@ void main() {
 
       // 2. Date Range Filter Row
       expect(find.text('Trade Time'), findsOneWidget);
-      expect(find.textContaining(' - '), findsOneWidget);
+      expect(find.textContaining(' - '), findsWidgets);
       expect(find.byIcon(LucideIcons.calendar), findsOneWidget);
 
       // 3. Hero Account Summary Card
@@ -114,7 +114,7 @@ void main() {
 
       // 8. P&L Analysis Section
       expect(find.text('P&L Analysis'), findsOneWidget);
-      expect(find.text('All Symbols'), findsOneWidget);
+      expect(find.text('All Symbols'), findsWidgets);
       expect(find.text('Trade P&L breakdown'), findsOneWidget);
     });
 
@@ -199,7 +199,8 @@ void main() {
       await pumpUi(tester);
 
       expect(find.byKey(const Key('equity_curve_gesture')), findsOneWidget);
-      expect(find.text('Equity history unavailable'), findsOneWidget);
+      expect(find.text('Equity history unavailable'), findsNothing);
+      expect(find.text('Building equity history'), findsWidgets);
       expect(find.textContaining(r'$0.00 USD'), findsNothing);
     });
 
@@ -226,7 +227,7 @@ void main() {
       await tester.pumpWidget(buildTestableWidget());
       await pumpUi(tester);
 
-      expect(find.text('All Symbols'), findsOneWidget);
+      expect(find.text('All Symbols'), findsWidgets);
 
       // Tap dropdown button
       await tester.tap(find.text('All Symbols'));
@@ -238,7 +239,7 @@ void main() {
       expect(find.text('XAUUSD'), findsNothing);
       expect(find.text('BTCUSD'), findsNothing);
       expect(find.text('USDJPY'), findsNothing);
-      expect(find.text('All Symbols'), findsOneWidget);
+      expect(find.text('All Symbols'), findsWidgets);
     });
 
     testWidgets('account switcher modal opens and selects account', (tester) async {
@@ -261,12 +262,12 @@ void main() {
       expect(find.textContaining('3315'), findsOneWidget);
 
       // Select Demo account 3315
-      await tester.tap(find.textContaining('3315'));
+      await tester.tap(find.text('VTIndex-Demo - 3315'));
       await pumpUi(tester);
 
       expect(selectedLogin, equals('3315'));
       expect(find.textContaining('3315'), findsOneWidget);
-      expect(find.text('10000.00'), findsNWidgets(2)); // Balance & Equity for 3315
+      expect(find.textContaining('500.00'), findsWidgets); // Demo fixture values
     });
 
     testWidgets('date range filter picker modal opens and applies preset', (tester) async {

@@ -3,6 +3,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Retained as a source-compatible type for older test doubles. Production
+/// biometric sign-in never reads or persists account credentials.
 typedef BiometricCredentials = ({String identifier, String password});
 
 class BiometricSignIn {
@@ -13,108 +15,69 @@ class BiometricSignIn {
         _secureStorage = secureStorage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(resetOnError: true),
-              iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
+              iOptions: IOSOptions(
+                accessibility: KeychainAccessibility.unlocked_this_device,
+              ),
             );
 
   static final BiometricSignIn instance = BiometricSignIn();
   static const enabledPreferenceKey = 'vtindex_biometric_sign_in_enabled';
-  static const _identifierStorageKey = 'vtindex_biometric_identifier';
-  static const _passwordStorageKey = 'vtindex_biometric_password';
+  static const _legacyIdentifierStorageKey = 'vtindex_biometric_identifier';
+  static const _legacyPasswordStorageKey = 'vtindex_biometric_password';
+
   final LocalAuthentication _localAuth;
   final FlutterSecureStorage _secureStorage;
-
-  String? _sessionIdentifier;
-  String? _sessionPassword;
 
   Future<bool> isEnabled() async {
     final preferences = await SharedPreferences.getInstance();
     return preferences.getBool(enabledPreferenceKey) ?? false;
   }
 
+  /// Enables biometric gating for an existing server-issued device session.
+  /// No account password or reusable authentication secret is stored.
   Future<void> setEnabled(bool enabled) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(enabledPreferenceKey, enabled);
-    if (!enabled) {
-      await clearCredentials();
-    } else if (_sessionIdentifier != null && _sessionPassword != null) {
-      await saveCredentials(
-        identifier: _sessionIdentifier!,
-        password: _sessionPassword!,
-      );
-    }
+    // Also purge credentials written by previous app versions.
+    await clearCredentials();
   }
 
-  /// Stores the current authenticated credentials in memory for the active
-  /// session and writes them to hardware-backed encrypted storage when
-  /// biometric sign-in is enabled.
+  /// Legacy compatibility method. Credentials are deliberately not retained.
+  @Deprecated('Biometric sign-in no longer stores account passwords.')
   Future<void> rememberSessionCredentials({
     required String identifier,
     required String password,
   }) async {
-    final normalized = identifier.trim();
-    if (normalized.isEmpty || password.isEmpty) return;
-    _sessionIdentifier = normalized;
-    _sessionPassword = password;
-    if (await isEnabled()) {
-      await saveCredentials(identifier: normalized, password: password);
-    }
+    await clearCredentials();
   }
 
-  /// Clears only the in-memory session copy on logout while retaining any
-  /// encrypted biometric re-login credentials.
-  void clearSessionCredentials() {
-    _sessionIdentifier = null;
-    _sessionPassword = null;
-  }
+  /// Legacy compatibility method; no in-memory password is retained.
+  void clearSessionCredentials() {}
 
+  /// Legacy compatibility method. It intentionally stores nothing.
+  @Deprecated('Biometric sign-in no longer stores account passwords.')
   Future<void> saveCredentials({
     required String identifier,
     required String password,
   }) async {
-    final normalized = identifier.trim();
-    if (normalized.isEmpty || password.isEmpty) return;
-    try {
-      await _secureStorage.write(key: _identifierStorageKey, value: normalized);
-      await _secureStorage.write(key: _passwordStorageKey, value: password);
-    } catch (_) {
-      // Secure storage may be unavailable on unsupported test/desktop targets.
-    }
+    await clearCredentials();
   }
 
-  Future<BiometricCredentials?> readCredentials() async {
-    try {
-      final identifier = await _secureStorage.read(key: _identifierStorageKey);
-      final password = await _secureStorage.read(key: _passwordStorageKey);
-      if (identifier == null ||
-          identifier.isEmpty ||
-          password == null ||
-          password.isEmpty) {
-        return null;
-      }
-      return (identifier: identifier, password: password);
-    } catch (_) {
-      return null;
-    }
-  }
+  /// Always returns null: biometric authentication cannot retrieve passwords.
+  @Deprecated('Biometric sign-in now unlocks a server-issued device session.')
+  Future<BiometricCredentials?> readCredentials() async => null;
 
-  Future<bool> hasStoredCredentials() async {
-    try {
-      final hasIdentifier = await _secureStorage.containsKey(
-        key: _identifierStorageKey,
-      );
-      if (!hasIdentifier) return false;
-      return await _secureStorage.containsKey(key: _passwordStorageKey);
-    } catch (_) {
-      return false;
-    }
-  }
+  /// Always false because there are no locally stored biometric credentials.
+  @Deprecated('Biometric sign-in now unlocks a server-issued device session.')
+  Future<bool> hasStoredCredentials() async => false;
 
+  /// Removes legacy password material created by earlier app versions.
   Future<void> clearCredentials() async {
     try {
-      await _secureStorage.delete(key: _identifierStorageKey);
-      await _secureStorage.delete(key: _passwordStorageKey);
+      await _secureStorage.delete(key: _legacyIdentifierStorageKey);
+      await _secureStorage.delete(key: _legacyPasswordStorageKey);
     } catch (_) {
-      // Ignore deletion errors if secure storage is unavailable.
+      // Best-effort migration cleanup; sign-in remains password-capable.
     }
   }
 
@@ -128,8 +91,7 @@ class BiometricSignIn {
 
     try {
       if (!await _localAuth.isDeviceSupported()) return false;
-      final canCheck = await _localAuth.canCheckBiometrics;
-      if (!canCheck) return false;
+      if (!await _localAuth.canCheckBiometrics) return false;
       return (await _localAuth.getAvailableBiometrics()).isNotEmpty;
     } catch (_) {
       return false;

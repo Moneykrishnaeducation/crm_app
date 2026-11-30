@@ -217,20 +217,19 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    final identifier = _emailController.text.trim();
+    if (identifier.isEmpty) {
+      showAppMessage('Enter your email address before using biometric sign-in.');
+      return;
+    }
+
     setState(() => _biometricBusy = true);
     try {
-      // Restore the existing trusted session first, then require the server
-      // to verify a fresh signature from the biometric-bound native key.
-      await AuthApi.instance.restoreSession();
-      final restored = await AuthApi.instance.tryCookieAutoLogin();
-      if (!restored) {
-        showAppMessage(
-          'Your trusted session has expired. Sign in with your login ID and password again.',
-        );
-        return;
-      }
-      await AuthApi.instance.verifyBiometricSession(
-        _biometricService.signMessage,
+      // A biometric signature is the login credential for this enrolled device.
+      // The API obtains a fresh challenge without sending any previous session.
+      await AuthApi.instance.biometricLogin(
+        identifier: identifier,
+        signMessage: _biometricService.signMessage,
       );
       await AuthApi.instance.getProfile();
       if (!mounted) return;
@@ -239,7 +238,7 @@ class _LoginPageState extends State<LoginPage> {
     } on AuthApiException catch (error) {
       if (mounted) {
         showAppMessage(
-          'Biometric session could not be restored. ${error.message} Sign in with your password.',
+          'Biometric sign-in failed. ${error.message}',
         );
       }
     } on PlatformException {
@@ -257,7 +256,7 @@ class _LoginPageState extends State<LoginPage> {
     } catch (_) {
       if (mounted) {
         showAppMessage(
-          'Unable to verify your trusted session. Check your connection or sign in with your password.',
+          'Unable to complete biometric sign-in. Check your connection or use your password.',
         );
       }
     } finally {

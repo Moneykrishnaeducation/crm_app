@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crm_app/main.dart';
 
+Future<void> _pumpUi(WidgetTester tester) async {
+  // Do not wait for repeating shimmer/pulse tickers to become idle.
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+}
+
 void main() {
   testWidgets('account list and detail use the dashboard performance chart', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
@@ -22,7 +28,7 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     expect(find.byKey(const ValueKey('account_list_performance_chart')), findsOneWidget);
 
     const detailAccount = BrokerAccount('Detail Trader', '1002', '1:100', '\$1,000.00', '\$1,020.00', 'Live MT5', equityHistory: [1000, 1012, 1008, 1020]);
@@ -37,7 +43,7 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     expect(find.text('Account performance'), findsOneWidget);
     expect(find.byKey(const ValueKey('account_detail_performance_chart')), findsOneWidget);
     expect(find.text('1D'), findsOneWidget);
@@ -62,13 +68,13 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     await tester.tap(find.text('Open live account'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).last, 'Test Trader');
     await tester.tap(find.text('CREATE LIVE ACCOUNT'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(createdAccount, isNotNull);
     expect(find.text('Account Created'), findsOneWidget);
@@ -94,16 +100,16 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     await tester.tap(find.text('Create Demo'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     await tester.enterText(
       find.byType(TextField).at(1),
       'Practice Trader',
     );
     await tester.tap(find.text('CREATE DEMO ACCOUNT'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(createdAccount, isNotNull);
     expect(createdAccount!.type, 'Demo MT5');
@@ -135,13 +141,13 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     final settingsBtn = find.text('Settings');
     expect(settingsBtn, findsOneWidget);
 
     await tester.tap(settingsBtn);
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Step 0: Settings Menu view with functions listed one by one
     expect(find.text('Account Settings'), findsOneWidget);
@@ -150,7 +156,7 @@ void main() {
 
     // Tap Change Investor Password to open the selected function
     await tester.tap(find.text('Change Investor Password'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Step 1: Input view
     expect(find.text('Change Investor Password'), findsOneWidget);
@@ -158,11 +164,11 @@ void main() {
     expect(find.text('CONTINUE'), findsOneWidget);
 
     await tester.tap(find.text('Generate Strong Password'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Tap CONTINUE -> Step 2: Confirm view
     await tester.tap(find.text('CONTINUE'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.text('Confirm Password Change'), findsOneWidget);
     expect(find.text('SUMMARY OF CHANGES'), findsOneWidget);
@@ -171,20 +177,20 @@ void main() {
 
     // Test CANCEL button returns to input step
     await tester.tap(find.text('CANCEL'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.text('Change Investor Password'), findsOneWidget);
     expect(find.text('CONTINUE'), findsOneWidget);
 
     // Move to confirm again
     await tester.tap(find.text('CONTINUE'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.text('Confirm Password Change'), findsOneWidget);
 
     // Tap CONFIRM -> Step 3: Success view
     await tester.tap(find.text('CONFIRM'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.text('Investor Password Preview Ready'), findsOneWidget);
     expect(find.text('This password is shown for preview only and has not been applied to MT5.'), findsOneWidget);
@@ -195,7 +201,7 @@ void main() {
 
     // Tap DONE -> closes sheet
     await tester.tap(find.text('DONE'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.text('Investor Password Changed!'), findsNothing);
     expect(find.text('Trading snapshot'), findsOneWidget);
@@ -220,14 +226,14 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Verify initial leverage
     expect(find.text('1:500'), findsWidgets);
 
     // Open Settings bottom sheet
     await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Menu shows functions
     expect(find.text('Account Settings'), findsOneWidget);
@@ -235,7 +241,7 @@ void main() {
 
     // Select Update Leverage
     await tester.tap(find.text('Update Leverage'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // In Update Leverage view
     expect(find.text('CHOOSE NEW LEVERAGE RATIO'), findsOneWidget);
@@ -243,11 +249,11 @@ void main() {
 
     // Select 1:200
     await tester.tap(find.text('1:200'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Confirm leverage change
     await tester.tap(find.text('CONFIRM LEVERAGE'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Success view
     expect(find.text('Leverage Successfully Updated'), findsOneWidget);
@@ -256,7 +262,7 @@ void main() {
 
     // Close sheet
     await tester.tap(find.text('DONE'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     // Leverage on account details page updated to 1:200
     expect(find.text('1:200'), findsWidgets);

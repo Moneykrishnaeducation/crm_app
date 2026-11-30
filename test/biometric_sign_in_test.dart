@@ -29,6 +29,16 @@ void main() {
     expect(await biometricSignIn.isEnabled(), isFalse);
   });
 
+  test('clearEnrollment removes the local key and disables biometric sign-in', () async {
+    final biometricSignIn = BiometricSignIn();
+    await biometricSignIn.setEnabled(true);
+    expect(await biometricSignIn.isEnabled(), isTrue);
+
+    await biometricSignIn.clearEnrollment();
+
+    expect(await biometricSignIn.isEnabled(), isFalse);
+  });
+
   test(
     'legacy account password material is deleted and never readable',
     () async {

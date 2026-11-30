@@ -38,7 +38,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   List<String> _realizedPerformanceDates = const [];
 
   double _number(dynamic value) =>
-      _parseFinancialNumber(value) ?? 0;
+      parseFinancialNumber(value) ?? 0;
 
   @override
   void initState() {

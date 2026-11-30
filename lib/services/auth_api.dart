@@ -2491,6 +2491,60 @@ class AuthApi {
     return response;
   }
 
+  /// Authenticates from a fully signed-out state using the enrolled device key.
+  /// No existing access token, refresh token, or cookie is sent to either endpoint.
+  Future<Map<String, dynamic>> biometricLogin({
+    required String identifier,
+    required Future<String> Function(String message) signMessage,
+  }) async {
+    final accountIdentifier = identifier.trim();
+    if (accountIdentifier.isEmpty) {
+      throw const AuthApiException('Enter your email address to continue.');
+    }
+    final device = await getDeviceInfo();
+    final deviceId = (device['device_id'] ?? '').toString();
+    if (deviceId.isEmpty) {
+      throw const AuthApiException('This device could not be identified.');
+    }
+    final headers = <String, String>{'X-Device-ID': deviceId};
+    final challenge = await _request(
+      'POST',
+      'profile/security/biometric/login/challenge/',
+      body: <String, dynamic>{
+        'identifier': accountIdentifier,
+        'device_id': deviceId,
+      },
+      includeSessionHeaders: false,
+      extraHeaders: headers,
+    );
+    final challengeId = _findString(challenge, const ['challenge_id']);
+    final message = _findString(challenge, const ['message']);
+    if (challengeId == null || message == null) {
+      throw const AuthApiException('The server returned an invalid biometric challenge.');
+    }
+
+    final signature = await signMessage(message);
+    final verified = await _request(
+      'POST',
+      'profile/security/biometric/login/verify/',
+      body: <String, dynamic>{
+        'challenge_id': challengeId,
+        'signature': signature,
+      },
+      includeSessionHeaders: false,
+      extraHeaders: headers,
+    );
+    _throwIfUnsuccessful(verified);
+    if (verified['success'] != true || verified['authenticated'] != true) {
+      throw AuthApiException(_messageFrom(verified));
+    }
+    final accessToken = _findString(verified, const ['access', 'access_token', 'token']);
+    if (accessToken == null || accessToken.isEmpty || !hasToken) {
+      throw const AuthApiException('The server did not issue a new authenticated session.');
+    }
+    return verified;
+  }
+
   /// Requests and verifies a one-time server challenge using the native
   /// biometric-bound private key. The private key never enters Dart or storage.
   Future<void> verifyBiometricSession(

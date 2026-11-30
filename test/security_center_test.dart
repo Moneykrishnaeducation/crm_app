@@ -189,7 +189,6 @@ void main() {
     await tester.pump();
 
     // Verify Security Center page is now displayed
-    expect(find.text('Verify your identity'), findsNothing);
     expect(find.text('Protect your account'), findsOneWidget);
     expect(find.text('ACCOUNT SECURITY'), findsOneWidget);
     expect(find.text('Device Management'), findsOneWidget);

@@ -34,6 +34,35 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.vtindex.crm/biometric_keys").setMethodCallHandler { call, result ->
+            val manager = BiometricKeyManager(this)
+            when (call.method) {
+                "createKey" -> {
+                    try {
+                        result.success(manager.createKey())
+                    } catch (error: Exception) {
+                        result.error("BIOMETRIC_KEY_CREATE_FAILED", error.message, null)
+                    }
+                }
+                "sign" -> {
+                    val message = call.argument<String>("message")
+                    if (message.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "A signing message is required.", null)
+                    } else {
+                        manager.sign(message, result)
+                    }
+                }
+                "deleteKey" -> {
+                    manager.deleteKey()
+                    result.success(true)
+                }
+                "isKeyAvailable" -> {
+                    result.success(manager.isKeyAvailable())
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         createLiveNotificationChannel()
         adaptToHighestRefreshRate()
 

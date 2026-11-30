@@ -2771,9 +2771,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             final name = '${item['account_name'] ?? 'Trading account'}';
             final balance = _asDouble(item['balance']);
             final equity = _asDouble(item['equity'], fallback: balance);
+            final rawAccountType = '${item['account_type'] ?? item['accountType'] ?? item['account_role'] ?? item['role'] ?? item['account_category'] ?? ''}'.trim();
+            final rawGroup = '${item['group_name'] ?? item['group'] ?? item['group_alias'] ?? ''}';
             final isDemo = item['is_demo'] == true ||
-                '${item['account_type']}'.toLowerCase() == 'demo';
-            final rawAccountType = '${item['account_type'] ?? item['accountType'] ?? ''}'.trim();
+                rawAccountType.toLowerCase().contains('demo') ||
+                rawGroup.toLowerCase().contains('demo');
             final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
             return BrokerAccount(
               name,
@@ -2784,7 +2786,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               isDemo ? 'Demo' : 'Live MT5',
               floatingPnl: equity - balance,
               accountType: accountType,
-              groupName: '${item['group_name'] ?? item['group'] ?? ''}',
+              groupName: rawGroup,
             );
           })
           .where((account) => account.login.isNotEmpty)
@@ -3755,6 +3757,29 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   // ─── End skeleton helpers ──────────────────────────────────────────────────
 
+  String _accountCategory(BrokerAccount account) {
+    final metadata = '${account.accountType} ${account.groupName} ${account.name}'
+        .toLowerCase()
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ');
+    if (account.type.toLowerCase().contains('demo') ||
+        metadata.contains('demo')) {
+      return 'Demo';
+    }
+    final isMam = metadata.contains('mam');
+    final isPamm = metadata.contains('pamm');
+    final isManager = metadata.contains('manager') ||
+        metadata.contains('master');
+    final isInvestor = metadata.contains('investor');
+    if (isMam && isManager) return 'MAM Manager';
+    if (isMam && isInvestor) return 'MAM Investor';
+    if (isPamm && isManager) return 'PAMM Manager';
+    if (isPamm && isInvestor) return 'PAMM Investor';
+    if (isMam) return 'MAM Manager';
+    if (isPamm) return 'PAMM Manager';
+    return 'Real Account';
+  }
+
   void _openAccountSwitchSheet(BuildContext context) {
     if (_accountsLoading) {
       showAppMessage('Trading accounts are still loading.');
@@ -3765,185 +3790,404 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       showAppMessage('Refreshing trading accounts. Please try again shortly.');
       return;
     }
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accounts = _allAccounts;
 
-    showModalBottomSheet<void>(
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final scheme = theme.colorScheme;
+    final accounts = _allAccounts;
+    final searchController = TextEditingController();
+    const categories = [
+      'All',
+      'Real Account',
+      'MAM Manager',
+      'MAM Investor',
+      'PAMM Manager',
+      'PAMM Investor',
+      'Demo',
+    ];
+    String selectedCategory = 'All';
+    String searchQuery = '';
+
+    Color categoryColor(String category) {
+      switch (category) {
+        case 'Demo':
+          return const Color(0xFF9B6AE6);
+        case 'MAM Manager':
+        case 'MAM Investor':
+          return const Color(0xFF0D9F91);
+        case 'PAMM Manager':
+        case 'PAMM Investor':
+          return const Color(0xFFD69A27);
+        default:
+          return const Color(0xFF3478D4);
+      }
+    }
+
+    IconData categoryIcon(String category) {
+      switch (category) {
+        case 'Demo':
+          return LucideIcons.flaskConical;
+        case 'MAM Manager':
+        case 'PAMM Manager':
+          return LucideIcons.users;
+        case 'MAM Investor':
+        case 'PAMM Investor':
+          return LucideIcons.userRound;
+        default:
+          return LucideIcons.walletCards;
+      }
+    }
+
+    final sheetFuture = showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF131D2E) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, sheetSetState) {
+          final filtered = accounts.where((account) {
+            final category = _accountCategory(account);
+            final matchesCategory =
+                selectedCategory == 'All' || category == selectedCategory;
+            final query = searchQuery.trim().toLowerCase();
+            final matchesSearch = query.isEmpty ||
+                account.login.toLowerCase().contains(query) ||
+                account.name.toLowerCase().contains(query) ||
+                account.accountType.toLowerCase().contains(query) ||
+                account.groupName.toLowerCase().contains(query);
+            return matchesCategory && matchesSearch;
+          }).toList();
+
+          return Container(
+            height: MediaQuery.sizeOf(ctx).height * 0.88,
+            decoration: BoxDecoration(
+              color: dark ? const Color(0xFF101B2D) : const Color(0xFFF5F7FB),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Theme.of(context).dividerColor,
-                    borderRadius: BorderRadius.circular(2),
+                    color: scheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(5),
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Select Trading Account',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(LucideIcons.x, size: 20),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (accounts.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'No trading accounts found.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              for (final acc in accounts) ...[
-                InkWell(
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _selectAccount(acc.login);
-                  },
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: acc.login == _selectedLogin
-                          ? const Color(0xFF1658C9).withValues(alpha: 0.08)
-                          : (isDark ? const Color(0xFF1A283E) : const Color(0xFFF8FAFC)),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: acc.login == _selectedLogin
-                            ? const Color(0xFF1658C9)
-                            : (isDark ? const Color(0xFF283B58) : const Color(0xFFE2E9F3)),
-                        width: acc.login == _selectedLogin ? 1.5 : 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: acc.login == _selectedLogin
-                                ? const Color(0xFF1658C9)
-                                : (isDark ? const Color(0xFF243650) : const Color(0xFFE5EDF7)),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            LucideIcons.wallet,
-                            color: acc.login == _selectedLogin
-                                ? Colors.white
-                                : const Color(0xFF1658C9),
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      acc.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Theme.of(context).colorScheme.onSurface,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      acc.type,
-                                      style: const TextStyle(
-                                        color: Color(0xFF10B981),
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                'Login: ${acc.login} • Lev: ${acc.leverage}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                  padding: const EdgeInsets.fromLTRB(18, 17, 12, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              acc.balance,
+                              'Trading Accounts',
                               style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            if (acc.login == _selectedLogin)
-                              const Icon(
-                                LucideIcons.checkCircle2,
-                                color: Color(0xFF1658C9),
-                                size: 16,
+                            const SizedBox(height: 3),
+                            Text(
+                              '${accounts.length} accounts · Select an account to view activity',
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
                               ),
+                            ),
                           ],
                         ),
-                      ],
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(LucideIcons.x, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: TextField(
+                    controller: searchController,
+                    onChanged: (value) =>
+                        sheetSetState(() => searchQuery = value),
+                    decoration: InputDecoration(
+                      hintText: 'Search name or account number',
+                      prefixIcon: const Icon(LucideIcons.search, size: 19),
+                      filled: true,
+                      fillColor: dark ? const Color(0xFF1A2A42) : Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: scheme.outlineVariant),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: scheme.outlineVariant),
+                      ),
                     ),
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: [
+                      for (final category in categories)
+                        Builder(builder: (context) {
+                          final count = category == 'All'
+                              ? accounts.length
+                              : accounts
+                                  .where((a) => _accountCategory(a) == category)
+                                  .length;
+                          final active = selectedCategory == category;
+                          final color = categoryColor(category);
+                          return ChoiceChip(
+                            selected: active,
+                            showCheckmark: false,
+                            onSelected: (_) => sheetSetState(
+                              () => selectedCategory = category,
+                            ),
+                            avatar: category == 'All'
+                                ? null
+                                : Icon(
+                                    categoryIcon(category),
+                                    size: 13,
+                                    color: active ? Colors.white : color,
+                                  ),
+                            label: Text('$category · $count'),
+                            labelStyle: TextStyle(
+                              color: active ? Colors.white : scheme.onSurface,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            backgroundColor:
+                                dark ? const Color(0xFF1A2A42) : Colors.white,
+                            selectedColor: category == 'Demo'
+                                ? color
+                                : scheme.primary,
+                            side: BorderSide(
+                              color: active ? Colors.transparent : scheme.outlineVariant,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            visualDensity: VisualDensity.compact,
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 9),
+                  child: Row(
+                    children: [
+                      Text(
+                        selectedCategory == 'All'
+                            ? 'ALL ACCOUNTS'
+                            : selectedCategory.toUpperCase(),
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${filtered.length} shown',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No accounts in this category.',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final account = filtered[index];
+                            final category = _accountCategory(account);
+                            final color = categoryColor(category);
+                            final isDemo = category == 'Demo';
+                            final isSelected =
+                                account.login == _selectedLogin;
+                            return Material(
+                              color: isDemo
+                                  ? (dark
+                                      ? const Color(0xFF281E3D)
+                                      : const Color(0xFFF4EDFF))
+                                  : (dark
+                                      ? const Color(0xFF17263B)
+                                      : Colors.white),
+                              borderRadius: BorderRadius.circular(17),
+                              child: InkWell(
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  _selectAccount(account.login);
+                                },
+                                borderRadius: BorderRadius.circular(17),
+                                child: Container(
+                                  padding: const EdgeInsets.all(13),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(17),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? scheme.primary
+                                          : isDemo
+                                              ? color.withValues(alpha: 0.45)
+                                              : scheme.outlineVariant.withValues(alpha: 0.7),
+                                      width: isSelected ? 1.6 : 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          color: color.withValues(alpha: 0.13),
+                                          borderRadius: BorderRadius.circular(13),
+                                        ),
+                                        child: Icon(
+                                          categoryIcon(category),
+                                          color: color,
+                                          size: 19,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 11),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    account.name,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: scheme.onSurface,
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 7,
+                                                    vertical: 4,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: color.withValues(alpha: 0.13),
+                                                    borderRadius: BorderRadius.circular(7),
+                                                  ),
+                                                  child: Text(
+                                                    isDemo ? 'DEMO' : category.toUpperCase(),
+                                                    style: TextStyle(
+                                                      color: color,
+                                                      fontSize: 8,
+                                                      fontWeight: FontWeight.w900,
+                                                      letterSpacing: 0.3,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              'Login ${account.login}  ·  ${account.leverage}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: scheme.onSurfaceVariant,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Row(
+                                              children: [
+                                                _accountSheetMetric('Balance', account.balance, scheme),
+                                                const SizedBox(width: 15),
+                                                _accountSheetMetric('Equity', account.equity, scheme),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (isSelected) ...[
+                                        const SizedBox(width: 7),
+                                        Icon(
+                                          LucideIcons.checkCircle2,
+                                          color: scheme.primary,
+                                          size: 19,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
               ],
-            ],
+            ),
+          );
+        },
+      ),
+    );
+    sheetFuture.whenComplete(searchController.dispose);
+  }
+
+  Widget _accountSheetMetric(
+    String label,
+    String value,
+    ColorScheme scheme,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 9,
+            fontWeight: FontWeight.w600,
           ),
         ),
-      ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
     );
   }
 

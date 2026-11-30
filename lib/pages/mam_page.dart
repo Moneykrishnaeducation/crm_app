@@ -572,17 +572,23 @@ class MamPageState extends State<MamPage> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 580),
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
-                      children: [
-                        if (_tab == 0) ..._buildManagerTab(),
-                        if (_tab == 1) ..._buildInvestorTab(),
-                        if (_tab == 2) ..._buildAvailableTab(),
-                      ],
-                    ),
+                    child: _tab == 0
+                        ? CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            slivers: _buildManagerTabSlivers(),
+                          )
+                        : ListView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
+                            children: [
+                              if (_tab == 1) ..._buildInvestorTab(),
+                              if (_tab == 2) ..._buildAvailableTab(),
+                            ],
+                          ),
                   ),
                 ),
               ),
@@ -829,6 +835,112 @@ class MamPageState extends State<MamPage> {
   // ---------------------------------------------------------------------------
   // TAB 0: MAM MANAGER
   // ---------------------------------------------------------------------------
+  List<MamMaster> _filteredManagerMasters() {
+    final query = _managerSearchQuery.toLowerCase();
+    return _masters.where((master) {
+      final statusMatches = _managerStatusFilter == 'All Masters' ||
+          master.status == _managerStatusFilter;
+      final queryMatches = query.isEmpty ||
+          master.name.toLowerCase().contains(query) ||
+          master.login.contains(query);
+      return statusMatches && queryMatches;
+    }).toList(growable: false);
+  }
+
+  List<Widget> _buildManagerTabSlivers() {
+    final filtered = _filteredManagerMasters();
+    final header = <Widget>[
+      _buildCreateMasterNodeBanner(),
+      const SizedBox(height: 12),
+      _buildManagerSummaryMetrics(),
+      const SizedBox(height: 14),
+      _buildManagerSearchAndFilters(),
+      const SizedBox(height: 12),
+    ];
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+        sliver: SliverList(
+          delegate: SliverChildListDelegate(header),
+        ),
+      ),
+      if (_isLoadingMamAccounts && _masters.isEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverList.builder(
+            itemCount: _skeletonMasters.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppSkeletonizer(
+                enabled: true,
+                child: _buildMasterNodeCard(_skeletonMasters[index]),
+              ),
+            ),
+          ),
+        )
+      else if (_mamAccountsError != null && _masters.isEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverToBoxAdapter(child: _buildManagerLoadError()),
+        )
+      else if (filtered.isEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverToBoxAdapter(child: _buildEmptyManagerSearch()),
+        )
+      else
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 90),
+          sliver: SliverList.builder(
+            itemCount: filtered.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildMasterNodeCard(filtered[index]),
+            ),
+          ),
+        ),
+      if (_isLoadingMamAccounts && _masters.isNotEmpty)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(14, 8, 14, 90),
+            child: Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildManagerLoadError() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: _c.card,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _c.border),
+    ),
+    child: Column(
+      children: [
+        Text(
+          _mamAccountsError!,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _c.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _loadMamAccounts,
+          icon: const Icon(LucideIcons.refreshCw, size: 15),
+          label: const Text('Retry'),
+        ),
+      ],
+    ),
+  );
+
   List<Widget> _buildManagerTab() {
     final q = _managerSearchQuery.toLowerCase();
     final filtered = _masters.where((m) {

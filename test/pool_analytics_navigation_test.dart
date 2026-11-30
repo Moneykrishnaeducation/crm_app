@@ -23,6 +23,17 @@ void main() {
           body: PoolTradesModal(
             poolLogin: '3503',
             poolName: 'MohanTest',
+            initialPositions: [
+              PoolOpenPosition(
+                ticket: 'T-1',
+                symbol: 'EURUSD',
+                type: 'BUY',
+                volume: '0.10',
+                openPrice: '1.1000',
+                currentPrice: '1.1010',
+                profit: 10.0,
+              ),
+            ],
           ),
         ),
       ),
@@ -110,30 +121,15 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // The app must not expose sample manager accounts when the live API is
+    // unavailable. The loading skeleton is allowed briefly, then the page
+    // should resolve to its honest empty state.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
 
-    // In the managed PAMM pool list, tap the "Details" button of MohanTest
-    final detailsBtn = find.widgetWithText(OutlinedButton, 'Details');
-    expect(detailsBtn, findsOneWidget);
-    await tester.tap(detailsBtn);
-    await tester.pumpAndSettle();
-
-    // Verify Analytics and activity card exists
-    expect(find.text('Analytics and activity'), findsOneWidget);
-    expect(find.text('View pool trades'), findsOneWidget);
-    expect(find.text('Trade pattern analysis'), findsOneWidget);
-
-    // Tap "Trade pattern analysis"
-    await tester.tap(find.text('Trade pattern analysis'));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(navigatedPage, 'Trade Pattern Analysis');
-
-    // Tap "View pool trades"
-    await tester.tap(find.text('View pool trades'));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.text('Live Open Positions'), findsOneWidget);
-    expect(find.textContaining('Account 3503'), findsOneWidget);
+    expect(find.text('No Managed Pools Found'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Details'), findsNothing);
+    expect(find.text('MohanTest'), findsNothing);
+    expect(navigatedPage, isNull);
   });
 }

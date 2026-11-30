@@ -4821,7 +4821,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${isProfit ? '+' : '−'}$${pos.profit.abs().toStringAsFixed(2)}',
+                      '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
                       style: TextStyle(
                         color: profitColor,
                         fontSize: 15,

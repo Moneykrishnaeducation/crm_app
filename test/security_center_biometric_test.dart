@@ -134,7 +134,7 @@ void main() {
         find.text('Confirm your CRM password to access Security Center.'),
         findsOneWidget,
       );
-      expect(find.text('CRM Password'), findsOneWidget);
+      expect(find.text('CRM PASSWORD'), findsOneWidget);
       expect(
         find.text('Protected by 256-bit encryption. Your password is not stored.'),
         findsOneWidget,
@@ -246,6 +246,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                   );
                 },
                 child: const Text('Open'),

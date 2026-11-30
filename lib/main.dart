@@ -886,6 +886,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
     AppNotificationCenter.instance.resetToDefault();
     try {
+      // Stop foreground FCM callbacks and drain in-flight token registration
+      // before the authenticated endpoint unregisters this installation.
+      await PushMessagingService.instance.dispose();
+    } catch (_) {}
+    try {
       await AuthApi.instance.logout();
     } catch (_) {
       // Local credentials are cleared by AuthApi even when the request fails.

@@ -49,6 +49,7 @@ class TradeLiveUpdateService : Service() {
     private val channelId = "vt_live_updates_channel"
     private val prefs by lazy { getSharedPreferences("vt_trade_live_service", Context.MODE_PRIVATE) }
     private var executor: ScheduledExecutorService? = null
+    @Volatile private var accessToken: String? = null
 
     private val accountLastPolledTimes = mutableMapOf<String, Long>()
     private val accountOpenPositionCounts = mutableMapOf<String, Int>()
@@ -64,6 +65,7 @@ class TradeLiveUpdateService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.let { incoming ->
+            accessToken = incoming.getStringExtra("accessToken")
             prefs.edit()
                 .putString("url", incoming.getStringExtra("url"))
                 .putString("host", incoming.getStringExtra("host"))
@@ -118,9 +120,8 @@ class TradeLiveUpdateService : Service() {
         val accounts = try { JSONArray(accountsJson) } catch (e: Exception) { return }
         if (accounts.length() == 0) return
 
-        val accessToken = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            .getString("flutter.vtindex_client_access_token", null)
-        if (accessToken.isNullOrBlank()) {
+        val sessionToken = accessToken
+        if (sessionToken.isNullOrBlank()) {
             updateBody("Reopen VTIndex to restore secure portfolio synchronization")
             return
         }
@@ -443,6 +444,7 @@ class TradeLiveUpdateService : Service() {
     override fun onDestroy() {
         executor?.shutdownNow()
         executor = null
+        accessToken = null
         accountLastPolledTimes.clear()
         accountOpenPositionCounts.clear()
         accountCachedPositions.clear()

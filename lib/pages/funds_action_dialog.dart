@@ -106,7 +106,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
   Future<void> _loadLiveRatesAndAccounts() async {
     try {
       final rate = await AuthApi.instance.getUsdInrRate();
-      if (mounted && rate > 0) {
+      if (mounted && rate != null && rate > 0) {
         setState(() => _usdInrRate = rate);
       }
     } catch (_) {}

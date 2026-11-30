@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -45,6 +46,12 @@ class BiometricKeyManager(private val activity: FragmentActivity) {
     }
 
     fun createKey(): String {
+        val biometricStatus = BiometricManager.from(activity).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        )
+        if (biometricStatus != BiometricManager.BIOMETRIC_SUCCESS) {
+            throw IllegalStateException("A strong biometric authenticator is required on this device.")
+        }
         val store = keyStore()
         if (store.containsAlias(KEY_ALIAS)) {
             val existing = store.getCertificate(KEY_ALIAS)?.publicKey as? ECPublicKey

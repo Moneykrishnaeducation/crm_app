@@ -122,7 +122,7 @@ class _LoginPageState extends State<LoginPage> {
     // persisted, server-issued device session before automatic restoration.
     await _loadBiometricSignIn();
     if (!mounted) return;
-    if (_biometricEnabled && _biometricAvailable) return;
+    if (_biometricEnabled) return; // Fail closed if biometric unlock is unavailable.
     if (await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
     }

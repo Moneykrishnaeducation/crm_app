@@ -140,48 +140,13 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
       }
     }
 
-    if (list.isEmpty) {
-      list.addAll(const [
-        TradePatternAccountOption(
-          accountId: '3503',
-          accountName: 'MohanTest (PAMM Master)',
-          balance: 3840.50,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3315',
-          accountName: 'Standard MT5',
-          balance: 2742.50,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3311',
-          accountName: 'ECN MT5',
-          balance: 1180.20,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3312',
-          accountName: 'Pro MT5',
-          balance: 5320.00,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3420',
-          accountName: 'Naveen Test (PAMM)',
-          balance: 1450.00,
-          currency: 'USD',
-        ),
-      ]);
-    }
-
     _accountOptions = list;
 
     if (widget.initialAccountLogin != null &&
         _accountOptions.any((a) => a.accountId == widget.initialAccountLogin)) {
       _selectedAccount = widget.initialAccountLogin!;
     } else {
-      _selectedAccount = _accountOptions.first.accountId;
+      _selectedAccount = _accountOptions.isEmpty ? '' : _accountOptions.first.accountId;
     }
   }
 
@@ -207,9 +172,9 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
     if (!AuthApi.instance.hasToken || _selectedAccount.isEmpty) {
       if (mounted) {
         setState(() {
-          _liveClosedPositions = null;
+          _liveClosedPositions = const [];
           _loadingPositions = false;
-          _loadError = null;
+          _loadError = 'Sign in to view closed-trade analytics for this account.';
         });
       }
       return;
@@ -274,15 +239,15 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
     return DateTime.tryParse(normalized);
   }
 
-  String _bucketKeyForPosition(Map<String, dynamic> item) {
+  String? _bucketKeyForPosition(Map<String, dynamic> item) {
     final openTime = _parsePositionTime(
       item['open_time'] ?? item['time_open'] ?? item['openTime'] ?? item['opened_at'],
     );
     final closeTime = _parsePositionTime(
       item['close_time'] ?? item['time_close'] ?? item['closeTime'] ?? item['closed_at'],
     );
-    if (openTime == null || closeTime == null) {
-      return 'intraday_short';
+    if (openTime == null || closeTime == null || closeTime.isBefore(openTime)) {
+      return null;
     }
     final seconds = closeTime.difference(openTime).inSeconds.abs();
     if (seconds < 60) return 'ultra_scalp';
@@ -300,6 +265,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
 
     for (final item in positions) {
       final key = _bucketKeyForPosition(item);
+      if (key == null) continue;
       final netProfit = _asDouble(item['profit'] ?? item['net_profit'] ?? item['pnl']) +
           _asDouble(item['commission']) +
           _asDouble(item['swap']);
@@ -401,145 +367,55 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
   }
 
   List<TradePatternItem> _getPatternsForCurrentSelection() {
-    if (_liveClosedPositions != null) {
-      var liveList = _buildLivePatterns(_liveClosedPositions!);
-      if (_filterStatus == 'profitable') {
-        liveList = liveList.where((p) => p.isProfitable).toList();
-      } else if (_filterStatus == 'loss') {
-        liveList = liveList.where((p) => !p.isProfitable).toList();
-      }
-      if (_sortBy == 'profit') {
-        liveList.sort((a, b) => b.profit.compareTo(a.profit));
-      } else if (_sortBy == 'trades') {
-        liveList.sort((a, b) => b.count.compareTo(a.count));
-      } else if (_sortBy == 'winrate') {
-        liveList.sort((a, b) => b.winRate.compareTo(a.winRate));
-      }
-      return liveList;
-    }
+    final positions = _liveClosedPositions;
+    if (positions == null) return const [];
 
-    // Offline / unauthenticated fallback sample patterns for preview/tests
-    final tfFactor = switch (_timeframe) {
-      '2' => 0.25,
-      '5' => 0.5,
-      '7' => 0.75,
-      '10' => 1.0,
-      '30' => 2.2,
-      '90' => 4.5,
-      'all' => 8.0,
-      _ => 1.0,
-    };
-
-    final isPamm = _selectedAccount == '3503' || _selectedAccount == '3420';
-
-    final baseData = [
-      TradePatternItem(
-        key: 'ultra_scalp',
-        label: 'Ultra Scalp (< 60s)',
-        tag: 'High Frequency',
-        duration: '< 60 seconds',
-        description:
-            'Rapid momentum entries closed almost immediately. Highly sensitive to bid/ask spreads.',
-        color: const Color(0xFFF59E0B),
-        count: math.max(1, (12 * tfFactor).round()),
-        winCount: math.max(1, (7 * tfFactor).round()),
-        profit: (isPamm ? 42.50 : 28.20) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
-      ),
-      TradePatternItem(
-        key: 'scalp',
-        label: 'Scalp (1m - 5m)',
-        tag: 'Scalping',
-        duration: '1 to 5 minutes',
-        description:
-            'Short-horizon micro trend trades targeting fast volatility waves.',
-        color: const Color(0xFF3B82F6),
-        count: math.max(1, (18 * tfFactor).round()),
-        winCount: math.max(1, (14 * tfFactor).round()),
-        profit: (isPamm ? 118.40 : 86.50) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
-      ),
-      TradePatternItem(
-        key: 'intraday_short',
-        label: 'Intraday Short (5m - 1h)',
-        tag: 'Intraday Momentum',
-        duration: '5 min to 1 hour',
-        description:
-            'Session breakout & liquidity impulse trades executed within standard market sessions.',
-        color: const Color(0xFF8B5CF6),
-        count: math.max(1, (24 * tfFactor).round()),
-        winCount: math.max(1, (19 * tfFactor).round()),
-        profit: (isPamm ? 194.50 : 142.10) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
-      ),
-      TradePatternItem(
-        key: 'intraday_swing',
-        label: 'Intraday Swing (1h - 24h)',
-        tag: 'Session Cycle',
-        duration: '1 to 24 hours (same day)',
-        description:
-            'Full daily cycle trades closed before daily rollover, avoiding overnight rollover swap.',
-        color: const Color(0xFF06B6D4),
-        count: math.max(1, (10 * tfFactor).round()),
-        winCount: math.max(1, (8 * tfFactor).round()),
-        profit: (isPamm ? 96.20 : 64.80) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
-      ),
-      TradePatternItem(
-        key: 'swing',
-        label: 'Multi-Day Swing (1d - 7d)',
-        tag: 'Multi-Day Swing',
-        duration: '1 to 7 days',
-        description:
-            'Multi-day trend expansion capturing macro market swings across institutional sessions.',
-        color: const Color(0xFF10B981),
-        count: math.max(1, (5 * tfFactor).round()),
-        winCount: math.max(1, (3 * tfFactor).round()),
-        profit: (isPamm ? -18.40 : 14.50) * tfFactor,
-        recommendation: isPamm
-            ? 'Review this pattern and reduce risk'
-            : 'Continue this because past trade is positive',
-      ),
-      TradePatternItem(
-        key: 'positional',
-        label: 'Positional (> 7d)',
-        tag: 'Macro Position',
-        duration: 'Over 7 days',
-        description:
-            'Macro thematic positioning held through intermediate cycles with low turnover.',
-        color: const Color(0xFFEC4899),
-        count: math.max(1, (2 * tfFactor).round()),
-        winCount: 1,
-        profit: (isPamm ? 15.40 : -8.60) * tfFactor,
-        recommendation: isPamm
-            ? 'Continue this because past trade is positive'
-            : 'Review this pattern and reduce risk',
-      ),
-    ];
-
-    var list = baseData;
-
-    // Filter
+    var liveList = _buildLivePatterns(positions);
     if (_filterStatus == 'profitable') {
-      list = list.where((p) => p.isProfitable).toList();
+      liveList = liveList.where((p) => p.isProfitable).toList();
     } else if (_filterStatus == 'loss') {
-      list = list.where((p) => !p.isProfitable).toList();
+      liveList = liveList.where((p) => !p.isProfitable).toList();
     }
-
-    // Sort
     if (_sortBy == 'profit') {
-      list.sort((a, b) => b.profit.compareTo(a.profit));
+      liveList.sort((a, b) => b.profit.compareTo(a.profit));
     } else if (_sortBy == 'trades') {
-      list.sort((a, b) => b.count.compareTo(a.count));
+      liveList.sort((a, b) => b.count.compareTo(a.count));
     } else if (_sortBy == 'winrate') {
-      list.sort((a, b) => b.winRate.compareTo(a.winRate));
+      liveList.sort((a, b) => b.winRate.compareTo(a.winRate));
     }
-
-    return list;
+    return liveList;
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_accountOptions.isEmpty) {
+      return Scaffold(
+        backgroundColor: _bg,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.wallet, size: 34, color: _muted),
+                  const SizedBox(height: 12),
+                  Text('No trading accounts available',
+                      style: GoogleFonts.inter(color: _text, fontSize: 16, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('Create or load a trading account before viewing trade-pattern analytics.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(color: _muted, fontSize: 12, height: 1.4)),
+                  const SizedBox(height: 14),
+                  if (widget.onBack != null)
+                    TextButton(onPressed: widget.onBack, child: const Text('Back')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final patterns = _getPatternsForCurrentSelection();
 
     final totalTrades = patterns.fold(0, (sum, p) => sum + p.count);

@@ -104,7 +104,7 @@ class TradeLiveUpdateService : Service() {
             return START_NOT_STICKY
         }
 
-        if (executor == null || executor?.isShutdown == true) {
+        if (executor == null || executor?.isShutdown == true || executor?.isTerminated == true) {
             executor = Executors.newSingleThreadScheduledExecutor()
             executor?.scheduleWithFixedDelay({ refreshPortfolio() }, 0, TICK_INTERVAL_SECONDS, TimeUnit.SECONDS)
         }

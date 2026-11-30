@@ -183,7 +183,7 @@ void main() {
     );
   });
 
-  test('HTTP 403 triggers logout API call, clears session, and emits event', () async {
+  test('HTTP 403 with auth/session failure triggers logout API call, clears session, and emits event', () async {
     final requestedPaths = <String>[];
     final events = <int>[];
     final sub = AuthApi.instance.onUnauthorizedSession.listen(events.add);
@@ -195,7 +195,7 @@ void main() {
         requestedPaths.add(request.url.path);
         if (request.url.path.endsWith('/mobile/accounts/')) {
           return http.Response(
-            jsonEncode(<String, dynamic>{'detail': 'Forbidden'}),
+            jsonEncode(<String, dynamic>{'detail': 'Session token expired.'}),
             403,
             headers: <String, String>{'content-type': 'application/json'},
           );
@@ -218,6 +218,43 @@ void main() {
     expect(requestedPaths.where((p) => p.endsWith('/logout/')).length, 1);
     expect(events, <int>[403]);
     expect(AuthApi.instance.hasToken, isFalse);
+  });
+
+  test('HTTP 403 business-rule denial preserves session and does not trigger logout', () async {
+    final requestedPaths = <String>[];
+    final events = <int>[];
+    final sub = AuthApi.instance.onUnauthorizedSession.listen(events.add);
+    addTearDown(sub.cancel);
+
+    AuthApi.instance.setSessionForTesting(accessToken: 'active-token');
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        requestedPaths.add(request.url.path);
+        if (request.url.path.endsWith('/withdrawal/request/')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'detail': 'KYC verification required before withdrawal.',
+            }),
+            403,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+
+    await expectLater(
+      AuthApi.instance.requestWithdrawal(
+        accountId: '3503',
+        amount: 50,
+        method: 'bank',
+      ),
+      throwsA(isA<AuthApiException>().having((e) => e.statusCode, 'statusCode', 403)),
+    );
+
+    expect(requestedPaths.where((p) => p.endsWith('/logout/')), isEmpty);
+    expect(events, isEmpty);
+    expect(AuthApi.instance.hasToken, isTrue);
   });
 
   test('non-JSON 401 response and 401 from logout endpoint do not loop', () async {
@@ -320,13 +357,13 @@ void main() {
           logoutCalls++;
           return http.Response('{"success": true}', 200);
         }
-        return http.Response('{"detail": "Forbidden"}', 403);
+        return http.Response('{"detail": "Unauthorized"}', 401);
       }),
     );
 
     await expectLater(
       AuthApi.instance.getProfileImageBytes(),
-      throwsA(isA<AuthApiException>().having((e) => e.statusCode, 'statusCode', 403)),
+      throwsA(isA<AuthApiException>().having((e) => e.statusCode, 'statusCode', 401)),
     );
 
     expect(logoutCalls, 1);
@@ -367,7 +404,7 @@ void main() {
     expect(find.byType(AppShell), findsNothing);
   });
 
-  testWidgets('AppShell automatically triggers logout API and leaves AppShell on 403', (
+  testWidgets('AppShell automatically triggers logout API and leaves AppShell on auth 403', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -384,7 +421,7 @@ void main() {
           return http.Response('{"success": true}', 200);
         }
         if (request.url.path.endsWith('/notifications/')) {
-          return http.Response('{"detail": "Forbidden"}', 403);
+          return http.Response('{"detail": "Session expired. Please login again."}', 403);
         }
         return http.Response('{"accounts": []}', 200);
       }),
@@ -457,8 +494,10 @@ void main() {
     expect(AuthApi.instance.hasToken, isTrue);
 
     await Future<void>.delayed(Duration.zero);
-    var prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('vtindex_client_access_token'), 'encrypted-login-jwt');
+    expect(
+      await const FlutterSecureStorage().read(key: 'vtindex_client_access_token_v1'),
+      'encrypted-login-jwt',
+    );
 
     final otpResult = await AuthApi.instance.verifyOtp(
       email: 'trader@vtindex.com',
@@ -469,8 +508,10 @@ void main() {
     expect(AuthApi.instance.hasToken, isTrue);
 
     await Future<void>.delayed(Duration.zero);
-    prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('vtindex_client_access_token'), 'encrypted-otp-jwt');
+    expect(
+      await const FlutterSecureStorage().read(key: 'vtindex_client_access_token_v1'),
+      'encrypted-otp-jwt',
+    );
   });
 
   test('in-flight request finishing after logout does not resurrect session', () async {
@@ -694,8 +735,30 @@ void main() {
       ),
     );
 
-    expect(logoutCalls, 1);
-    expect(events, <int>[403]);
-    expect(AuthApi.instance.hasToken, isFalse);
+    expect(logoutCalls, 0);
+    expect(events, isEmpty);
+    expect(AuthApi.instance.hasToken, isTrue);
+  });
+
+  test('malformed encrypted response envelope throws AuthApiException', () async {
+    AuthApi.instance.setSessionForTesting(accessToken: 'active-token');
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'encrypted': true,
+            'wrapped_key': 123,
+            'nonce': 'abc',
+            'ciphertext': 'def',
+          }),
+          200,
+        );
+      }),
+    );
+
+    await expectLater(
+      AuthApi.instance.getProfile(),
+      throwsA(isA<AuthApiException>()),
+    );
   });
 }

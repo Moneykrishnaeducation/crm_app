@@ -883,6 +883,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _isLoggingOut = true;
     _notificationRefreshTimer?.cancel();
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
+    AppNotificationCenter.instance.resetToDefault();
     try {
       await AuthApi.instance.logout();
     } catch (_) {
@@ -1101,13 +1102,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             accounts: _accounts,
             selectedAccountLogin: _selectedAccount?.login,
             onAccountChanged: (login) {
-              if (!mounted) return;
+              final index = _accounts.indexWhere((a) => a.login == login);
+              if (index < 0 || !mounted) return;
               setState(() {
-                final acc = _accounts.firstWhere(
-                  (a) => a.login == login,
-                  orElse: () => _accounts.first,
-                );
-                _selectedAccount = acc;
+                _selectedAccount = _accounts[index];
               });
             },
             onBack: _handleBack,

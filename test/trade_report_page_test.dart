@@ -138,7 +138,7 @@ void main() {
       expect(find.text('Trade Report'), findsOneWidget);
     });
 
-    testWidgets('toggles eye icon to obscure and reveal Net Deposit', (tester) async {
+    testWidgets('does not expose cash-flow visibility toggle before report data loads', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -147,22 +147,10 @@ void main() {
       await tester.pumpWidget(buildTestableWidget());
       await pumpUi(tester);
 
-      // Initially eye is visible, value is 0.00
-      expect(find.byIcon(LucideIcons.eye), findsOneWidget);
-      expect(find.text('••••••'), findsNothing);
-
-      // Tap eye icon to hide Net Deposit
-      await tester.tap(find.byIcon(LucideIcons.eye));
-      await pumpUi(tester);
-
-      expect(find.byIcon(LucideIcons.eyeOff), findsOneWidget);
-      expect(find.text('••••••'), findsOneWidget);
-
-      // Tap again to restore
-      await tester.tap(find.byIcon(LucideIcons.eyeOff));
-      await pumpUi(tester);
-
-      expect(find.byIcon(LucideIcons.eye), findsOneWidget);
+      // The API-backed report section withholds the visibility control while
+      // data is loading or unavailable; no synthetic cash-flow value is shown.
+      expect(find.byIcon(LucideIcons.eye), findsNothing);
+      expect(find.byIcon(LucideIcons.eyeOff), findsNothing);
       expect(find.text('••••••'), findsNothing);
     });
 

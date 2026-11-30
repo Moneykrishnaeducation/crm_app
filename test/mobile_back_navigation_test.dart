@@ -4,6 +4,12 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crm_app/main.dart';
 
+Future<void> _pumpUi(WidgetTester tester) async {
+  // Do not wait for repeating shimmer/pulse tickers to become idle.
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -32,7 +38,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // 1. Initial page is Dashboard, canPop should be true
         expect(find.text('Total balance'), findsOneWidget);
@@ -40,7 +46,7 @@ void main() {
 
         // 2. Navigate to Trading Accounts
         await tester.tap(find.text('Accounts').first);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('Trading Accounts'), findsWidgets);
         expect(getPopScope(tester).canPop, isFalse);
 
@@ -48,7 +54,7 @@ void main() {
         final accountCard = find.text('3315');
         expect(accountCard, findsOneWidget);
         await tester.tap(accountCard);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         expect(find.text('Overview'), findsOneWidget);
         expect(getPopScope(tester).canPop, isFalse);
@@ -56,7 +62,7 @@ void main() {
         // 4. Simulate mobile system back button from Account Details -> returns to Trading Accounts
         final handledOnDetails = await tester.binding.handlePopRoute();
         expect(handledOnDetails, isTrue);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         expect(find.text('Trading Accounts'), findsWidgets);
         expect(getPopScope(tester).canPop, isFalse);
@@ -64,7 +70,7 @@ void main() {
         // 5. Simulate mobile system back button from Trading Accounts -> returns to Dashboard
         final handledOnAccounts = await tester.binding.handlePopRoute();
         expect(handledOnAccounts, isTrue);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         expect(find.text('Total balance'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
@@ -86,38 +92,38 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // 1. Navigate to More tab
         await tester.tap(find.text('More').first);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('INVESTMENT & PARTNERSHIPS'), findsOneWidget);
 
         // 2. Tap Settings in More menu
         await tester.tap(find.text('Settings').first);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('Personalize your experience'), findsOneWidget);
 
         // 3. Tap Theme Mode in Settings
         await tester.tap(find.text('Theme Mode').first);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('Theme Settings'), findsOneWidget);
         expect(find.text('Auto'), findsOneWidget);
 
         // 4. Press back once -> returns to Settings
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('Personalize your experience'), findsOneWidget);
         expect(find.text('Theme Settings'), findsNothing);
 
         // 5. Press back second time -> returns to More
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('INVESTMENT & PARTNERSHIPS'), findsOneWidget);
 
         // 6. Press back third time -> returns to Dashboard
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('Total balance'), findsOneWidget);
 
         // 7. On Dashboard, canPop is true
@@ -134,16 +140,16 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // Open quick actions bottom sheet
         await tester.tap(find.byIcon(LucideIcons.plus).last);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.byType(BottomSheet), findsOneWidget);
 
         // Mobile back dismisses bottom sheet
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         expect(find.byType(BottomSheet), findsNothing);
         expect(find.text('Total balance'), findsOneWidget);
@@ -160,21 +166,21 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // Open quick actions then Create Demo Account
         await tester.tap(find.byIcon(LucideIcons.plus).last);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         await tester.tap(find.text('Create demo account'));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // The demo account modal sheet is displayed
         expect(find.text('CREATE DEMO ACCOUNT'), findsOneWidget);
 
         // Mobile back should dismiss modal sheet
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         expect(find.text('CREATE DEMO ACCOUNT'), findsNothing);
         expect(find.text('Total balance'), findsOneWidget);
@@ -191,19 +197,19 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // Tap Deposit quick action on Dashboard
         await tester.ensureVisible(find.text('Deposit').first);
         await tester.tap(find.text('Deposit').first);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // Verify Deposit page is visible and header back button exists
         expect(find.byTooltip('Back'), findsOneWidget);
 
         // Tap the header back button
         await tester.tap(find.byTooltip('Back'));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // Verify back on Dashboard
         expect(find.text('Total balance'), findsOneWidget);

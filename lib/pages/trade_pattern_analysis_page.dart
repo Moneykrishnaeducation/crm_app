@@ -368,7 +368,9 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
 
   List<TradePatternItem> _getPatternsForCurrentSelection() {
     final positions = _liveClosedPositions;
-    if (positions == null) return const [];
+    if (positions == null || positions.isEmpty || _loadError != null) {
+      return const [];
+    }
 
     var liveList = _buildLivePatterns(positions);
     if (_filterStatus == 'profitable') {

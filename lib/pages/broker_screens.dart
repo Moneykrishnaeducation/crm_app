@@ -5254,163 +5254,339 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
   }
 
-  Widget _buildClosedPositionCard(BuildContext context, ActivityClosedPosition pos, bool isDark) {
+  Widget _buildClosedPositionCard(
+    BuildContext context,
+    ActivityClosedPosition pos,
+    bool isDark,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
     final isProfit = pos.netProfit >= 0;
-    final profitColor = isProfit ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final profitColor =
+        isProfit ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final tradeKey =
+        pos.id.isNotEmpty ? pos.id : '${pos.symbol}_${pos.closeTime}';
+    final isExpanded = _expandedClosedTradeIds.contains(tradeKey);
+    final rawEntries =
+        pos.rawData.entries.where((entry) => entry.value != null).toList();
+
+    String displayLabel(String key) {
+      final spaced = key
+          .replaceAll(RegExp(r'([a-z0-9])([A-Z])'), r'$1 $2')
+          .replaceAll('_', ' ')
+          .replaceAll('-', ' ')
+          .trim();
+      if (spaced.isEmpty) return 'Other';
+      return spaced
+          .split(RegExp(r'\s+'))
+          .map((word) => word.isEmpty
+              ? word
+              : '${word[0].toUpperCase()}${word.substring(1)}')
+          .join(' ');
+    }
+
+    String displayValue(dynamic value) {
+      if (value is bool) return value ? 'Yes' : 'No';
+      if (value is Map || value is List) return value.toString();
+      final text = value.toString().trim();
+      return text.isEmpty ? '—' : text;
+    }
 
     return Container(
-          margin: const EdgeInsets.only(bottom: 9),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF162238) : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isDark ? const Color(0xFF223452) : const Color(0xFFE2E7EF),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF162238) : Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: isDark ? const Color(0xFF223452) : const Color(0xFFE2E7EF),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.035),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Text(
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
                         pos.symbol,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 15,
+                          color: scheme.onSurface,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
+                    ),
+                    const SizedBox(width: 7),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (pos.isBuy
+                                ? const Color(0xFF10B981)
+                                : const Color(0xFFEF4444))
+                            .withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        pos.isBuy ? 'BUY' : 'SELL',
+                        style: TextStyle(
                           color: pos.isBuy
-                              ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                              : const Color(0xFFEF4444).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          pos.isBuy ? 'BUY' : 'SELL',
-                          style: TextStyle(
-                            color: pos.isBuy ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFEF4444),
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
                         '${pos.lots.toStringAsFixed(2)} Lots',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 10,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: profitColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text(
-                      '${isProfit ? '+' : '-'}\$${pos.netProfit.abs().toStringAsFixed(2)}',
-                      style: TextStyle(
-                        color: profitColor,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: Theme.of(context).dividerColor),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Open Price',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${pos.openPrice}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+              const SizedBox(width: 5),
+              Text(
+                '${isProfit ? '+' : '-'}\$${pos.netProfit.abs().toStringAsFixed(2)}',
+                style: TextStyle(
+                  color: profitColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 2),
+              IconButton(
+                tooltip: isExpanded
+                    ? 'Hide MT5 trade details'
+                    : 'View complete MT5 trade details',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () {
+                  setState(() {
+                    if (isExpanded) {
+                      _expandedClosedTradeIds.remove(tradeKey);
+                    } else {
+                      _expandedClosedTradeIds.add(tradeKey);
+                    }
+                  });
+                },
+                icon: AnimatedRotation(
+                  turns: isExpanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(
+                    LucideIcons.chevronDown,
+                    size: 19,
+                    color: scheme.onSurfaceVariant,
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Close Price',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${pos.closePrice}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'Closed Time',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        pos.closeTime,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ],
           ),
-        );
+          const SizedBox(height: 10),
+          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.7)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _closedTradeMetric(
+                  context,
+                  'Open Price',
+                  '${pos.openPrice}',
+                  alignEnd: false,
+                ),
+              ),
+              Expanded(
+                child: _closedTradeMetric(
+                  context,
+                  'Close Price',
+                  '${pos.closePrice}',
+                  alignEnd: false,
+                ),
+              ),
+              Expanded(
+                child: _closedTradeMetric(
+                  context,
+                  'Closed Time',
+                  pos.closeTime,
+                  alignEnd: true,
+                ),
+              ),
+            ],
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            crossFadeState: isExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Divider(
+                    height: 1,
+                    color: scheme.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.database,
+                        size: 15,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        'COMPLETE MT5 TRADE DATA',
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.55,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${rawEntries.length} fields',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 9),
+                  if (rawEntries.isEmpty)
+                    Text(
+                      'The server did not return additional MT5 fields for this trade.',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0E1B2D)
+                            : const Color(0xFFF5F7FB),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < rawEntries.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 14,
+                                color: scheme.outlineVariant
+                                    .withValues(alpha: 0.55),
+                              ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 4,
+                                  child: Text(
+                                    displayLabel(rawEntries[i].key),
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 6,
+                                  child: SelectableText(
+                                    displayValue(rawEntries[i].value),
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(
+                                      color: scheme.onSurface,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _closedTradeMetric(
+    BuildContext context,
+    String label,
+    String value, {
+    required bool alignEnd,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment:
+          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 10,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value.isEmpty ? '—' : value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildFundsTab(BuildContext context, bool isDark) {

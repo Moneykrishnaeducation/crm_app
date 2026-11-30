@@ -188,7 +188,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
             ),
             const SizedBox(height: 14),
             Divider(color: colors.border, height: 1),
-            if (!_loading && _loadError != null)
+            if (!_loading && _loadError != null && displayedPositions.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
                 child: Row(
@@ -233,7 +233,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                     Expanded(
                       child: _loading
                           ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: colors.blue))
-                           : (displayedPositions.isEmpty)
+                           : (_loadError != null && displayedPositions.isEmpty)
                           ? Center(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 24),

@@ -61,6 +61,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                     onVerified: () {
                       verifiedCallbackCalled = true;
                     },
@@ -80,7 +81,7 @@ void main() {
       expect(verifiedCallbackCalled, isTrue);
       expect(result, isTrue);
       // Bottom sheet should NOT be shown
-      expect(find.text('Security Verification'), findsNothing);
+      expect(find.text('Verify your identity'), findsNothing);
     },
   );
 
@@ -105,6 +106,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                     onVerified: () {
                       verifiedCallbackCalled = true;
                     },
@@ -121,7 +123,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Bottom sheet should be open
-      expect(find.text('Security Verification'), findsOneWidget);
+      expect(find.text('Verify your identity'), findsOneWidget);
       expect(
         find.text('Enter your CRM password to access Security Center.'),
         findsOneWidget,
@@ -153,7 +155,7 @@ void main() {
       await tester.tap(find.text('Verify & Continue'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Security Verification'), findsNothing);
+      expect(find.text('Verify your identity'), findsNothing);
       expect(verifiedCallbackCalled, isTrue);
       expect(result, isTrue);
     },
@@ -194,12 +196,12 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Security Verification'), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
 
     await tester.tap(find.byIcon(LucideIcons.x));
     await tester.pumpAndSettle();
 
-    expect(find.text('Security Verification'), findsNothing);
+    expect(find.text('Verify your identity'), findsNothing);
     expect(verifiedCallbackCalled, isFalse);
     expect(result, isFalse);
 
@@ -207,13 +209,13 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Security Verification'), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
 
     // Tap outside bottom sheet on barrier
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
 
-    expect(find.text('Security Verification'), findsNothing);
+    expect(find.text('Verify your identity'), findsNothing);
     expect(verifiedCallbackCalled, isFalse);
     expect(result, isNull);
   });
@@ -252,7 +254,7 @@ void main() {
 
       expect(fakeBio.authenticationCount, 1);
       // Fallback bottom sheet opened
-      expect(find.text('Security Verification'), findsOneWidget);
+      expect(find.text('Verify your identity'), findsOneWidget);
       expect(find.text('Use Fingerprint instead'), findsOneWidget);
 
       // Now authenticate via fingerprint shortcut button in bottom sheet
@@ -261,7 +263,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fakeBio.authenticationCount, 2);
-      expect(find.text('Security Verification'), findsNothing);
+      expect(find.text('Verify your identity'), findsNothing);
       expect(result, isTrue);
     },
   );
@@ -299,7 +301,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fakeBio.authenticationCount, 1);
-      expect(find.text('Security Verification'), findsOneWidget);
+      expect(find.text('Verify your identity'), findsOneWidget);
 
       // Verify with password
       await tester.enterText(

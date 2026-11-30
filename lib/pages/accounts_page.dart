@@ -2545,6 +2545,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() {
         _livePositions = positions;
+        _visiblePositionCount = _detailListPageSize;
         _positionsLoading = false;
       });
     } on AuthApiException catch (error) {
@@ -2573,6 +2574,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         _transactions = rows is List
             ? rows.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList()
             : <Map<String, dynamic>>[];
+        _visibleTransactionCount = _detailListPageSize;
         _historyLoading = false;
       });
     } on AuthApiException catch (error) {
@@ -3135,7 +3137,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     child: TextButton(
                       onPressed: () => setState(() {
                         _visiblePositionCount = (_visiblePositionCount + _detailListPageSize)
-                            .clamp(0, _livePositions.length);
+                            .clamp(0, _livePositions.length).toInt();
                       }),
                       child: Text('Load more positions (${_livePositions.length - _visiblePositionCount} remaining)'),
                     ),
@@ -3192,7 +3194,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     child: TextButton(
                       onPressed: () => setState(() {
                         _visibleTransactionCount = (_visibleTransactionCount + _detailListPageSize)
-                            .clamp(0, _transactions.length);
+                            .clamp(0, _transactions.length).toInt();
                       }),
                       child: Text('Load more transactions (${_transactions.length - _visibleTransactionCount} remaining)'),
                     ),

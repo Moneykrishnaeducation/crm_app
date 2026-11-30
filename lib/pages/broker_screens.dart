@@ -38,20 +38,30 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   double _number(dynamic value) {
     if (value is num) return value.toDouble();
-    return double.tryParse((value ?? '').toString().replaceAll(',', '').replaceAll(RegExp(r'[^0-9.+-]'), '')) ?? 0;
+    return double.tryParse(
+          (value ?? '')
+              .toString()
+              .replaceAll(',', '')
+              .replaceAll(RegExp(r'[^0-9.+-]'), ''),
+        ) ??
+        0;
   }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDashboardDetails());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _loadDashboardDetails(),
+    );
   }
 
   @override
   void didUpdateWidget(covariant BrokerDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accounts != widget.accounts) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadDashboardDetails());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _loadDashboardDetails(),
+      );
     }
   }
 
@@ -69,42 +79,57 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       }
       return;
     }
-    setState(() { _loadingDetails = true; _detailsError = null; });
+    setState(() {
+      _loadingDetails = true;
+      _detailsError = null;
+    });
     try {
-      final results = await Future.wait(accounts.map((account) async {
-        final values = await Future.wait([
-          AuthApi.instance.getOpenPositions(account.login).then<dynamic>((v) => v).catchError((_) => <Map<String, dynamic>>[]),
-          AuthApi.instance.getClosedPositions(account.login, daysBack: 90).then<dynamic>((v) => v).catchError((_) => <Map<String, dynamic>>[]),
-        ]);
-        final positions = values[0] as List<Map<String, dynamic>>;
-        final trades = values[1] as List<Map<String, dynamic>>;
-        final profits = trades.map((row) {
-          final rawDate = row['close_time'] ??
-              row['time_close'] ??
-              row['closeTime'] ??
-              row['closed_at'] ??
-              row['created_at'] ??
-              row['time'] ??
-              row['date'];
-          final normalizedDate = rawDate?.toString().replaceFirstMapped(
-            RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
-            (match) => '${match[1]}-${match[2]}-${match[3]}',
-          );
-          final parsedDate = normalizedDate == null
-              ? null
-              : DateTime.tryParse(normalizedDate);
-          return (
-            date: parsedDate?.toUtc().toIso8601String().substring(0, 10),
-            value: _number(
-              row['profit'] ??
-                  row['net_profit'] ??
-                  row['pnl'] ??
-                  row['closed_profit'],
-            ),
-          );
-        }).where((item) => item.date != null).toList();
-        return (positions: positions, profits: profits);
-      }));
+      final results = await Future.wait(
+        accounts.map((account) async {
+          final values = await Future.wait([
+            AuthApi.instance
+                .getOpenPositions(account.login)
+                .then<dynamic>((v) => v)
+                .catchError((_) => <Map<String, dynamic>>[]),
+            AuthApi.instance
+                .getClosedPositions(account.login, daysBack: 90)
+                .then<dynamic>((v) => v)
+                .catchError((_) => <Map<String, dynamic>>[]),
+          ]);
+          final positions = values[0] as List<Map<String, dynamic>>;
+          final trades = values[1] as List<Map<String, dynamic>>;
+          final profits = trades
+              .map((row) {
+                final rawDate =
+                    row['close_time'] ??
+                    row['time_close'] ??
+                    row['closeTime'] ??
+                    row['closed_at'] ??
+                    row['created_at'] ??
+                    row['time'] ??
+                    row['date'];
+                final normalizedDate = rawDate?.toString().replaceFirstMapped(
+                  RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+                  (match) => '${match[1]}-${match[2]}-${match[3]}',
+                );
+                final parsedDate = normalizedDate == null
+                    ? null
+                    : DateTime.tryParse(normalizedDate);
+                return (
+                  date: parsedDate?.toUtc().toIso8601String().substring(0, 10),
+                  value: _number(
+                    row['profit'] ??
+                        row['net_profit'] ??
+                        row['pnl'] ??
+                        row['closed_profit'],
+                  ),
+                );
+              })
+              .where((item) => item.date != null)
+              .toList();
+          return (positions: positions, profits: profits);
+        }),
+      );
       if (!mounted) return;
       final allPositions = results.expand((item) => item.positions).toList();
       final daily = <String, double>{};
@@ -133,76 +158,170 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       }
       setState(() {
         _openPositionCount = allPositions.length;
-        _openPositionPnl = allPositions.fold<double>(0, (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']));
+        _openPositionPnl = allPositions.fold<double>(
+          0,
+          (sum, row) =>
+              sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+        );
         _realizedPerformance = chartPoints;
         _realizedPerformanceDates = chartDates;
         _loadingDetails = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() { _loadingDetails = false; _detailsError = 'Some account activity could not be refreshed.'; });
+      setState(() {
+        _loadingDetails = false;
+        _detailsError = 'Some account activity could not be refreshed.';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex);
-    final quickTradeItem = marketItems.isNotEmpty ? marketItems.first : _allDashboardMarketItems.first;
+    final quickTradeItem = marketItems.isNotEmpty
+        ? marketItems.first
+        : _allDashboardMarketItems.first;
     final accounts = widget.accounts;
-    final balance = accounts.fold<double>(0, (sum, account) => sum + _number(account.balance));
-    final equity = accounts.fold<double>(0, (sum, account) => sum + _number(account.equity));
-    final pnl = accounts.fold<double>(0, (sum, account) => sum + (account.floatingPnl ?? (_number(account.equity) - _number(account.balance))));
-    final margin = accounts.fold<double>(0, (sum, account) => sum + account.margin);
-    final freeMargin = accounts.fold<double>(0, (sum, account) => sum + (account.freeMargin > 0 ? account.freeMargin : (_number(account.equity) - account.margin)));
-    final currency = accounts.isEmpty ? 'USD' : accounts.map((a) => a.currency).toSet().length == 1 ? accounts.first.currency : 'Mixed currencies';
+    final balance = accounts.fold<double>(
+      0,
+      (sum, account) => sum + _number(account.balance),
+    );
+    final equity = accounts.fold<double>(
+      0,
+      (sum, account) => sum + _number(account.equity),
+    );
+    final pnl = accounts.fold<double>(
+      0,
+      (sum, account) =>
+          sum +
+          (account.floatingPnl ??
+              (_number(account.equity) - _number(account.balance))),
+    );
+    final margin = accounts.fold<double>(
+      0,
+      (sum, account) => sum + account.margin,
+    );
+    final freeMargin = accounts.fold<double>(
+      0,
+      (sum, account) =>
+          sum +
+          (account.freeMargin > 0
+              ? account.freeMargin
+              : (_number(account.equity) - account.margin)),
+    );
+    final currency = accounts.isEmpty
+        ? 'USD'
+        : accounts.map((a) => a.currency).toSet().length == 1
+        ? accounts.first.currency
+        : 'Mixed currencies';
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: RefreshIndicator(
-            onRefresh: () async { await widget.onRefreshAccounts(); await _loadDashboardDetails(); },
+            onRefresh: () async {
+              await widget.onRefreshAccounts();
+              await _loadDashboardDetails();
+            },
             child: SingleChildScrollView(
               controller: widget.scrollController,
-              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 112),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_dashboardGreeting(), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 25, fontWeight: FontWeight.w800, letterSpacing: -.7)),
-                    const SizedBox(height: 5),
-                    Text('Your combined trading portfolio', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
-                  ])),
-                ]),
-                const SizedBox(height: 18),
-                _PortfolioSummaryCard(
-                  balance: balance, equity: equity, pnl: pnl, margin: margin,
-                  freeMargin: freeMargin, currency: currency,
-                  accountCount: accounts.length,
-                  visible: widget.balanceVisible, onToggle: widget.onToggleBalance,
-                ),
-                const SizedBox(height: 14),
-                _DashboardPerformanceCard(
-                  values: _realizedPerformance,
-                  dates: _realizedPerformanceDates,
-                  loading: _loadingDetails,
-                  error: _detailsError,
-                ),
-                const SizedBox(height: 14),
-                _DashboardPositionSummary(count: _openPositionCount, pnl: _openPositionPnl, loading: _loadingDetails, currency: currency, error: _detailsError),
-                const SizedBox(height: 22),
-                _DashboardSectionHeading(title: 'Quick actions', subtitle: 'Manage your trading funds'),
-                const SizedBox(height: 10),
-                _QuickActionsRow(onSelectPage: widget.onSelectPage, onOpenReport: widget.onOpenReport),
-                const SizedBox(height: 20),
-                _DashboardSectionHeading(title: 'Explore', subtitle: 'Tools and opportunities'),
-                const SizedBox(height: 10),
-                _DualFeatureCards(onSelectPage: widget.onSelectPage, quickTradeItem: quickTradeItem),
-                const SizedBox(height: 14),
-                const _MarketInsightsBanner(),
-                const SizedBox(height: 24),
-                _MarketsSection(onSelectPage: widget.onSelectPage, selectedTabIndex: _selectedMarketTabIndex, onTabSelected: (index) => setState(() => _selectedMarketTabIndex = index)),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _dashboardGreeting(),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.7,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Your combined trading portfolio',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _PortfolioSummaryCard(
+                    balance: balance,
+                    equity: equity,
+                    pnl: pnl,
+                    margin: margin,
+                    freeMargin: freeMargin,
+                    currency: currency,
+                    accountCount: accounts.length,
+                    visible: widget.balanceVisible,
+                    onToggle: widget.onToggleBalance,
+                  ),
+                  const SizedBox(height: 14),
+                  _DashboardPerformanceCard(
+                    values: _realizedPerformance,
+                    dates: _realizedPerformanceDates,
+                    loading: _loadingDetails,
+                    error: _detailsError,
+                  ),
+                  const SizedBox(height: 14),
+                  _DashboardPositionSummary(
+                    count: _openPositionCount,
+                    pnl: _openPositionPnl,
+                    loading: _loadingDetails,
+                    currency: currency,
+                    error: _detailsError,
+                  ),
+                  const SizedBox(height: 22),
+                  _DashboardSectionHeading(
+                    title: 'Quick actions',
+                    subtitle: 'Manage your trading funds',
+                  ),
+                  const SizedBox(height: 10),
+                  _QuickActionsRow(
+                    onSelectPage: widget.onSelectPage,
+                    onOpenReport: widget.onOpenReport,
+                  ),
+                  const SizedBox(height: 20),
+                  _DashboardSectionHeading(
+                    title: 'Explore',
+                    subtitle: 'Tools and opportunities',
+                  ),
+                  const SizedBox(height: 10),
+                  _DualFeatureCards(
+                    onSelectPage: widget.onSelectPage,
+                    quickTradeItem: quickTradeItem,
+                  ),
+                  const SizedBox(height: 14),
+                  const _MarketInsightsBanner(),
+                  const SizedBox(height: 24),
+                  _MarketsSection(
+                    onSelectPage: widget.onSelectPage,
+                    selectedTabIndex: _selectedMarketTabIndex,
+                    onTabSelected: (index) =>
+                        setState(() => _selectedMarketTabIndex = index),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -219,7 +338,17 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 }
 
 class _PortfolioSummaryCard extends StatelessWidget {
-  const _PortfolioSummaryCard({required this.balance, required this.equity, required this.pnl, required this.margin, required this.freeMargin, required this.currency, required this.accountCount, required this.visible, required this.onToggle});
+  const _PortfolioSummaryCard({
+    required this.balance,
+    required this.equity,
+    required this.pnl,
+    required this.margin,
+    required this.freeMargin,
+    required this.currency,
+    required this.accountCount,
+    required this.visible,
+    required this.onToggle,
+  });
   final double balance, equity, pnl, margin, freeMargin;
   final String currency;
   final int accountCount;
@@ -233,50 +362,162 @@ class _PortfolioSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pnlColor = pnl >= 0 ? const Color(0xFF70E2B0) : const Color(0xFFFFA4A4);
+    final pnlColor = pnl >= 0
+        ? const Color(0xFF70E2B0)
+        : const Color(0xFFFFA4A4);
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), gradient: const LinearGradient(colors: [Color(0xFF10264B), Color(0xFF1D559B)], begin: Alignment.topLeft, end: Alignment.bottomRight), boxShadow: const [BoxShadow(color: Color(0x220A1D45), blurRadius: 18, offset: Offset(0, 7))]),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Expanded(child: Text('TOTAL TRADING PORTFOLIO', style: TextStyle(color: Color(0xFFBBD1F4), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.1))),
-          IconButton(onPressed: onToggle, visualDensity: VisualDensity.compact, icon: Icon(visible ? LucideIcons.eye : LucideIcons.eyeOff, color: Colors.white, size: 18)),
-        ]),
-        const SizedBox(height: 5),
-        Text(visible ? _money(balance) : '••••••••', style: GoogleFonts.inter(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: -.8)),
-        const SizedBox(height: 4),
-        Text('$accountCount trading accounts · combined balance', style: TextStyle(color: Colors.white.withValues(alpha: .68), fontSize: 10)),
-        const SizedBox(height: 17),
-        Row(children: [
-          Expanded(child: _PortfolioMetric(label: 'Total equity', value: visible ? _money(equity) : '••••••', color: Colors.white)),
-          Expanded(child: _PortfolioMetric(label: 'Total floating P&L', value: visible ? '${pnl >= 0 ? '+' : '-'}${_money(pnl)}' : '••••••', color: pnlColor)),
-        ]),
-        const SizedBox(height: 14),
-        Container(height: 1, color: Colors.white.withValues(alpha: .18)),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _PortfolioMetric(label: 'Used margin', value: visible ? _money(margin) : '••••', color: Colors.white)),
-          Expanded(child: _PortfolioMetric(label: 'Free margin', value: visible ? _money(freeMargin) : '••••', color: Colors.white)),
-        ]),
-      ]),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF10264B), Color(0xFF1D559B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x220A1D45),
+            blurRadius: 18,
+            offset: Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'TOTAL TRADING PORTFOLIO',
+                  style: TextStyle(
+                    color: Color(0xFFBBD1F4),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onToggle,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  visible ? LucideIcons.eye : LucideIcons.eyeOff,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            visible ? _money(balance) : '••••••••',
+            style: GoogleFonts.inter(
+              color: Colors.white,
+              fontSize: 29,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.8,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$accountCount trading accounts · combined balance',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .68),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 17),
+          Row(
+            children: [
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Total equity',
+                  value: visible ? _money(equity) : '••••••',
+                  color: Colors.white,
+                ),
+              ),
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Total floating P&L',
+                  value: visible
+                      ? '${pnl >= 0 ? '+' : '-'}${_money(pnl)}'
+                      : '••••••',
+                  color: pnlColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(height: 1, color: Colors.white.withValues(alpha: .18)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Used margin',
+                  value: visible ? _money(margin) : '••••',
+                  color: Colors.white,
+                ),
+              ),
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Free margin',
+                  value: visible ? _money(freeMargin) : '••••',
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
 class _PortfolioMetric extends StatelessWidget {
-  const _PortfolioMetric({required this.label, required this.value, required this.color});
+  const _PortfolioMetric({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
   final String label, value;
   final Color color;
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(label, style: TextStyle(color: Colors.white.withValues(alpha: .68), fontSize: 10, fontWeight: FontWeight.w600)),
-    const SizedBox(height: 5),
-    Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w800)),
-  ]);
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: .68),
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: color,
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ],
+  );
 }
 
 class _DashboardPositionSummary extends StatelessWidget {
-  const _DashboardPositionSummary({required this.count, required this.pnl, required this.loading, required this.currency, required this.error});
+  const _DashboardPositionSummary({
+    required this.count,
+    required this.pnl,
+    required this.loading,
+    required this.currency,
+    required this.error,
+  });
   final int count;
   final double pnl;
   final bool loading;
@@ -289,38 +530,110 @@ class _DashboardPositionSummary extends StatelessWidget {
     final money = '$prefix${pnl.abs().toStringAsFixed(2)}';
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(18), border: Border.all(color: theme.dividerColor.withValues(alpha: .6))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Open positions', style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
-        AppSkeletonizer(
-          enabled: loading,
-          child: Row(children: [
-            Expanded(child: _PositionStat(label: 'Active trades', value: loading ? '3' : '$count', icon: LucideIcons.layers)),
-            Expanded(child: _PositionStat(label: 'Open P&L', value: loading ? r'+$142.50' : '${pnl >= 0 ? '+' : '-'}$money', icon: LucideIcons.trendingUp, positive: pnl >= 0)),
-          ]),
-        ),
-        if (error != null) Padding(padding: const EdgeInsets.only(top: 7), child: Text(error!, style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 10))),
-      ]),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Open positions',
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppSkeletonizer(
+            enabled: loading,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _PositionStat(
+                    label: 'Active trades',
+                    value: loading ? '3' : '$count',
+                    icon: LucideIcons.layers,
+                  ),
+                ),
+                Expanded(
+                  child: _PositionStat(
+                    label: 'Open P&L',
+                    value: loading
+                        ? r'+$142.50'
+                        : '${pnl >= 0 ? '+' : '-'}$money',
+                    icon: LucideIcons.trendingUp,
+                    positive: pnl >= 0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Text(
+                error!,
+                style: TextStyle(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 10,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
 
 class _PositionStat extends StatelessWidget {
-  const _PositionStat({required this.label, required this.value, required this.icon, this.positive = true});
+  const _PositionStat({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.positive = true,
+  });
   final String label, value;
   final IconData icon;
   final bool positive;
   @override
-  Widget build(BuildContext context) => Row(children: [
-    Icon(icon, size: 15, color: positive ? const Color(0xFF169B68) : const Color(0xFFD34B4B)),
-    const SizedBox(width: 7),
-    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
-      const SizedBox(height: 3),
-      Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13, fontWeight: FontWeight.w800)),
-    ])),
-  ]);
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(
+        icon,
+        size: 15,
+        color: positive ? const Color(0xFF169B68) : const Color(0xFFD34B4B),
+      ),
+      const SizedBox(width: 7),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 10,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _DashboardPerformanceCard extends StatelessWidget {
@@ -342,8 +655,8 @@ class _DashboardPerformanceCard extends StatelessWidget {
     final hasChart = !loading && values.length >= 2;
     final pnlColor = hasChart
         ? values.last < 0
-            ? theme.colorScheme.error
-            : const Color(0xFF16A36A)
+              ? theme.colorScheme.error
+              : const Color(0xFF16A36A)
         : theme.colorScheme.primary;
     final uniqueDateCount = dates.toSet().length;
 
@@ -375,7 +688,11 @@ class _DashboardPerformanceCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(18), border: Border.all(color: theme.dividerColor.withValues(alpha: .6))),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .6)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -423,9 +740,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: pnlColor.withValues(alpha: .10),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: pnlColor.withValues(alpha: .25),
-                    ),
+                    border: Border.all(color: pnlColor.withValues(alpha: .25)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -483,8 +798,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      error ??
-                          'No closed trades yet. Your realized P&L trend will appear here after trades close.',
+                      error ?? 'No closed trades yet. Your realized P&L trend will appear here after trades close.',
                       style: TextStyle(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 11,
@@ -500,11 +814,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                Icon(
-                  Icons.circle,
-                  size: 7,
-                  color: pnlColor,
-                ),
+                Icon(Icons.circle, size: 7, color: pnlColor),
                 const SizedBox(width: 6),
                 Text(
                   '$uniqueDateCount ${uniqueDateCount == 1 ? 'trading day' : 'trading days'} plotted',
@@ -576,8 +886,18 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     final date = DateTime.tryParse(value);
     if (date == null) return value;
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[date.month - 1]} ${date.day}';
   }
@@ -691,11 +1011,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
           textAlign: TextAlign.center,
         );
       } else {
-        _drawLabel(
-          canvas,
-          startDate,
-          Offset(plot.left, plot.bottom + 6),
-        );
+        _drawLabel(canvas, startDate, Offset(plot.left, plot.bottom + 6));
         final endWidth = _measureLabel(endDate);
         _drawLabel(
           canvas,
@@ -728,10 +1044,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
 }
 
 class _DashboardSectionHeading extends StatelessWidget {
-  const _DashboardSectionHeading({
-    required this.title,
-    required this.subtitle,
-  });
+  const _DashboardSectionHeading({required this.title, required this.subtitle});
 
   final String title;
   final String subtitle;
@@ -864,31 +1177,35 @@ class _QuickActionItem extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-            Container(
-              width: compact ? 40 : 44,
-              height: compact ? 40 : 44,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1B2E4E) : const Color(0xFFEEF4FF),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D5AFF),
-                size: compact ? 18 : 20,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: compact ? 10 : 12,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
+                Container(
+                  width: compact ? 40 : 44,
+                  height: compact ? 40 : 44,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF1B2E4E)
+                        : const Color(0xFFEEF4FF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    color: isDark
+                        ? const Color(0xFF60A5FA)
+                        : const Color(0xFF1D5AFF),
+                    size: compact ? 18 : 20,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: compact ? 10 : 12,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
               ],
             ),
           ),
@@ -899,10 +1216,7 @@ class _QuickActionItem extends StatelessWidget {
 }
 
 class _DualFeatureCards extends StatelessWidget {
-  const _DualFeatureCards({
-    required this.onSelectPage,
-    this.quickTradeItem,
-  });
+  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem});
   final ValueChanged<String> onSelectPage;
   final _DashboardMarketItem? quickTradeItem;
 
@@ -910,7 +1224,9 @@ class _DualFeatureCards extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = Theme.of(context).cardColor;
-    final borderColor = isDark ? const Color(0xFF223656) : const Color(0xFFE5EBF5);
+    final borderColor = isDark
+        ? const Color(0xFF223656)
+        : const Color(0xFFE5EBF5);
     final shadowColor = Colors.black.withValues(alpha: isDark ? 0.2 : 0.035);
     final compact = MediaQuery.sizeOf(context).width < 360;
     final item = quickTradeItem ?? _allDashboardMarketItems.first;
@@ -952,12 +1268,16 @@ class _DualFeatureCards extends StatelessWidget {
                     width: 28,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1B2E4E) : const Color(0xFFEEF4FF),
+                      color: isDark
+                          ? const Color(0xFF1B2E4E)
+                          : const Color(0xFFEEF4FF),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       LucideIcons.zap,
-                      color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D5AFF),
+                      color: isDark
+                          ? const Color(0xFF60A5FA)
+                          : const Color(0xFF1D5AFF),
                       size: 15,
                     ),
                   ),
@@ -1047,12 +1367,16 @@ class _DualFeatureCards extends StatelessWidget {
                     width: 28,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1B2E4E) : const Color(0xFFEEF4FF),
+                      color: isDark
+                          ? const Color(0xFF1B2E4E)
+                          : const Color(0xFFEEF4FF),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       LucideIcons.userPlus,
-                      color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D5AFF),
+                      color: isDark
+                          ? const Color(0xFF60A5FA)
+                          : const Color(0xFF1D5AFF),
                       size: 15,
                     ),
                   ),
@@ -1093,7 +1417,10 @@ class _MarketInsightsBanner extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final compact = MediaQuery.sizeOf(context).width < 360;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 16, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 11 : 16,
+        vertical: 14,
+      ),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
@@ -1166,9 +1493,7 @@ class _StackedCoinsBadge extends StatelessWidget {
       width: 58,
       height: 42,
       child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _StackedCoinsPainter(),
-        ),
+        child: CustomPaint(painter: _StackedCoinsPainter()),
       ),
     );
   }
@@ -1183,10 +1508,30 @@ class _StackedCoinsPainter extends CustomPainter {
     final coinHeight = size.height * 0.76;
 
     final coins = [
-      (dx: size.width * 0.18, dy: size.height * 0.50, opacity: 0.45, scale: 0.82),
-      (dx: size.width * 0.36, dy: size.height * 0.48, opacity: 0.70, scale: 0.90),
-      (dx: size.width * 0.54, dy: size.height * 0.46, opacity: 0.90, scale: 0.97),
-      (dx: size.width * 0.72, dy: size.height * 0.44, opacity: 1.00, scale: 1.00),
+      (
+        dx: size.width * 0.18,
+        dy: size.height * 0.50,
+        opacity: 0.45,
+        scale: 0.82,
+      ),
+      (
+        dx: size.width * 0.36,
+        dy: size.height * 0.48,
+        opacity: 0.70,
+        scale: 0.90,
+      ),
+      (
+        dx: size.width * 0.54,
+        dy: size.height * 0.46,
+        opacity: 0.90,
+        scale: 0.97,
+      ),
+      (
+        dx: size.width * 0.72,
+        dy: size.height * 0.44,
+        opacity: 1.00,
+        scale: 1.00,
+      ),
     ];
 
     for (final c in coins) {
@@ -1525,13 +1870,17 @@ class _MarketsSectionState extends State<_MarketsSection> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF382F1C) : const Color(0xFFFFF5DD),
+                color: isDark
+                    ? const Color(0xFF382F1C)
+                    : const Color(0xFFFFF5DD),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
                 'SAMPLE QUOTES',
                 style: TextStyle(
-                  color: isDark ? const Color(0xFFFFD98A) : const Color(0xFF956300),
+                  color: isDark
+                      ? const Color(0xFFFFD98A)
+                      : const Color(0xFF956300),
                   fontSize: 8,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.45,
@@ -1564,13 +1913,18 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   decoration: BoxDecoration(
                     color: active
-                        ? (isDark ? const Color(0xFF1B3158) : const Color(0xFFEBF2FF))
+                        ? (isDark
+                              ? const Color(0xFF1B3158)
+                              : const Color(0xFFEBF2FF))
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: active
-                          ? (isDark ? const Color(0xFF294A7B) : const Color(0xFFD6E4FF))
-                          : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45),
+                          ? (isDark
+                                ? const Color(0xFF294A7B)
+                                : const Color(0xFFD6E4FF))
+                          : Theme.of(context).colorScheme.outlineVariant
+                                .withValues(alpha: 0.45),
                     ),
                   ),
                   child: Text(
@@ -1579,7 +1933,9 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       fontSize: compactLayout ? 12 : 13,
                       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                       color: active
-                          ? (isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D5AFF))
+                          ? (isDark
+                                ? const Color(0xFF60A5FA)
+                                : const Color(0xFF1D5AFF))
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -1589,69 +1945,72 @@ class _MarketsSectionState extends State<_MarketsSection> {
           }),
         ),
         const SizedBox(height: 16),
-        if (hasQuotes) Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              Text(
-                'Product / Change',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              Spacer(),
-              SizedBox(
-                width: quoteColumnWidth,
-                child: Text(
-                  'Sell',
-                  textAlign: TextAlign.right,
+        if (hasQuotes)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                Text(
+                  'Product / Change',
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ),
-              SizedBox(width: quoteColumnGap),
-              SizedBox(
-                width: quoteColumnWidth,
-                child: Text(
-                  'Buy',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                Spacer(),
+                SizedBox(
+                  width: quoteColumnWidth,
+                  child: Text(
+                    'Sell',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                SizedBox(width: quoteColumnGap),
+                SizedBox(
+                  width: quoteColumnWidth,
+                  child: Text(
+                    'Buy',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
         if (hasQuotes) const SizedBox(height: 8),
         if (hasQuotes) const Divider(height: 1, thickness: 0.8, color: _border),
         if (hasQuotes)
-          ...items.map((item) => _MarketQuoteRow(
-            badge: item.badge,
-            symbol: item.symbol,
-            change: item.change,
-            isChangePositive: item.isChangePositive,
-            time: item.time,
-            sell: item.sell,
-            buy: item.buy,
-            sellColor: item.sellColor,
-            buyColor: item.buyColor,
-            onTap: () => _showQuickTradeDialog(
-              context,
+          ...items.map(
+            (item) => _MarketQuoteRow(
+              badge: item.badge,
               symbol: item.symbol,
-              sellPrice: item.sellPrice,
-              buyPrice: item.buyPrice,
-              sellDisplay: item.sell,
-              buyDisplay: item.buy,
+              change: item.change,
+              isChangePositive: item.isChangePositive,
+              time: item.time,
+              sell: item.sell,
+              buy: item.buy,
+              sellColor: item.sellColor,
+              buyColor: item.buyColor,
+              onTap: () => _showQuickTradeDialog(
+                context,
+                symbol: item.symbol,
+                sellPrice: item.sellPrice,
+                buyPrice: item.buyPrice,
+                sellDisplay: item.sell,
+                buyDisplay: item.buy,
+              ),
             ),
-          ))
+          )
         else
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1666,7 +2025,8 @@ class _MarketsSectionState extends State<_MarketsSection> {
                 color: Theme.of(context).cardColor.withValues(alpha: 0.48),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.55),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: 0.55),
                 ),
               ),
               child: Column(
@@ -1676,7 +2036,8 @@ class _MarketsSectionState extends State<_MarketsSection> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.10),
+                      color: Theme.of(context).colorScheme.primary
+                          .withValues(alpha: 0.10),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -1710,9 +2071,14 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 11),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -1771,8 +2137,9 @@ class _MarketQuoteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onSurface = Theme.of(context).colorScheme.onSurface;
-    final changeColor =
-        isChangePositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final changeColor = isChangePositive
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1787,9 +2154,7 @@ class _MarketQuoteRow extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               decoration: const BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: _border, width: 0.6),
-                ),
+                border: Border(bottom: BorderSide(color: _border, width: 0.6)),
               ),
               child: Row(
                 children: [
@@ -1834,7 +2199,9 @@ class _MarketQuoteRow extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w500,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -1893,9 +2260,7 @@ class _EUFlagBadge extends StatelessWidget {
         shape: BoxShape.circle,
         color: Color(0xFF003399),
       ),
-      child: const CustomPaint(
-        painter: _EUFlagPainter(),
-      ),
+      child: const CustomPaint(painter: _EUFlagPainter()),
     );
   }
 }
@@ -1933,9 +2298,7 @@ class _UKFlagBadge extends StatelessWidget {
         width: 22,
         height: 22,
         color: const Color(0xFF012169),
-        child: const CustomPaint(
-          painter: _UKFlagPainter(),
-        ),
+        child: const CustomPaint(painter: _UKFlagPainter()),
       ),
     );
   }
@@ -1991,11 +2354,7 @@ class _HKFlagBadge extends StatelessWidget {
         color: Color(0xFFDE2910),
       ),
       child: const Center(
-        child: Icon(
-          LucideIcons.flower2,
-          size: 13,
-          color: Colors.white,
-        ),
+        child: Icon(LucideIcons.flower2, size: 13, color: Colors.white),
       ),
     );
   }
@@ -2038,10 +2397,7 @@ class _CryptoBadge extends StatelessWidget {
     return Container(
       width: 22,
       height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: Center(
         child: Text(
           symbol,
@@ -2066,12 +2422,19 @@ void _showQuickTradeDialog(
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
-  final displaySell = sellDisplay ??
-      (sellPrice >= 100 ? sellPrice.toStringAsFixed(2) : sellPrice.toStringAsFixed(5));
-  final displayBuy = buyDisplay ??
-      (buyPrice >= 100 ? buyPrice.toStringAsFixed(2) : buyPrice.toStringAsFixed(5));
+  final displaySell =
+      sellDisplay ??
+      (sellPrice >= 100
+          ? sellPrice.toStringAsFixed(2)
+          : sellPrice.toStringAsFixed(5));
+  final displayBuy =
+      buyDisplay ??
+      (buyPrice >= 100
+          ? buyPrice.toStringAsFixed(2)
+          : buyPrice.toStringAsFixed(5));
   final spreadPips =
-      ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000)).toStringAsFixed(1);
+      ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000))
+          .toStringAsFixed(1);
 
   showModalBottomSheet<void>(
     context: context,
@@ -2093,7 +2456,9 @@ void _showQuickTradeDialog(
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF334B6E) : const Color(0xFFE2E8F0),
+                    color: isDark
+                        ? const Color(0xFF334B6E)
+                        : const Color(0xFFE2E8F0),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -2114,9 +2479,14 @@ void _showQuickTradeDialog(
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1B2E4E) : const Color(0xFFEEF4FF),
+                          color: isDark
+                              ? const Color(0xFF1B2E4E)
+                              : const Color(0xFFEEF4FF),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -2124,7 +2494,9 @@ void _showQuickTradeDialog(
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
-                            color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D5AFF),
+                            color: isDark
+                                ? const Color(0xFF60A5FA)
+                                : const Color(0xFF1D5AFF),
                           ),
                         ),
                       ),
@@ -2156,7 +2528,9 @@ void _showQuickTradeDialog(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 8),
-                          backgroundColor: active ? _brokerBlue : Colors.transparent,
+                          backgroundColor: active
+                              ? _brokerBlue
+                              : Colors.transparent,
                           foregroundColor: active
                               ? Colors.white
                               : Theme.of(ctx).colorScheme.onSurface,
@@ -2164,8 +2538,8 @@ void _showQuickTradeDialog(
                             color: active
                                 ? _brokerBlue
                                 : (isDark
-                                    ? const Color(0xFF334B6E)
-                                    : const Color(0xFFCBD5E1)),
+                                      ? const Color(0xFF334B6E)
+                                      : const Color(0xFFCBD5E1)),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
@@ -2186,12 +2560,19 @@ void _showQuickTradeDialog(
               ),
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 9,
+                ),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF382F1C) : const Color(0xFFFFF5DD),
+                  color: isDark
+                      ? const Color(0xFF382F1C)
+                      : const Color(0xFFFFF5DD),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: isDark ? const Color(0xFF66501F) : const Color(0xFFF2D99B),
+                    color: isDark
+                        ? const Color(0xFF66501F)
+                        : const Color(0xFFF2D99B),
                   ),
                 ),
                 child: Row(
@@ -2199,14 +2580,18 @@ void _showQuickTradeDialog(
                     Icon(
                       LucideIcons.info,
                       size: 15,
-                      color: isDark ? const Color(0xFFFFD98A) : const Color(0xFF956300),
+                      color: isDark
+                          ? const Color(0xFFFFD98A)
+                          : const Color(0xFF956300),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Demo ticket only. Orders are not submitted to a trading account.',
                         style: TextStyle(
-                          color: isDark ? const Color(0xFFFFD98A) : const Color(0xFF805700),
+                          color: isDark
+                              ? const Color(0xFFFFD98A)
+                              : const Color(0xFF805700),
                           fontSize: 10.5,
                           height: 1.3,
                           fontWeight: FontWeight.w600,
@@ -2230,18 +2615,26 @@ void _showQuickTradeDialog(
                       ),
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        showAppMessage('Demo preview only — no SELL order was placed.');
+                        showAppMessage(
+                          'Demo preview only — no SELL order was placed.',
+                        );
                       },
                       child: Column(
                         children: [
                           const Text(
                             'SELL',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             displaySell,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                       ),
@@ -2259,18 +2652,26 @@ void _showQuickTradeDialog(
                       ),
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        showAppMessage('Demo preview only — no BUY order was placed.');
+                        showAppMessage(
+                          'Demo preview only — no BUY order was placed.',
+                        );
                       },
                       child: Column(
                         children: [
                           const Text(
                             'BUY',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             displayBuy,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                       ),
@@ -2446,7 +2847,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   late String _selectedLogin;
   bool _hideEquity = false;
   int _activeTab = 0; // 0: Open, 1: Pending, 2: Closed, 3: Funds
-  String _fundsFilter = 'Pending'; // 'Pending', 'Deposits', 'Withdrawals', 'Transfers'
+  String _fundsFilter =
+      'Pending'; // 'Pending', 'Deposits', 'Withdrawals', 'Transfers'
   String _activitySearch = '';
   String _activityDateFilter = 'All time';
   List<ActivityFundTransaction>? _remoteFunds;
@@ -2475,14 +2877,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _pendingLoading = false;
   String? _pendingError;
   int _pendingRequestId = 0;
-  bool _hasLoadedTradingData = false;
 
   final Map<String, double> _accountBalances = <String, double>{};
 
   @override
   void initState() {
     super.initState();
-    _selectedLogin = widget.selectedAccountLogin ??
+    _selectedLogin =
+        widget.selectedAccountLogin ??
         (widget.accounts != null && widget.accounts!.isNotEmpty
             ? widget.accounts!.first.login
             : '');
@@ -2510,7 +2912,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final explicitlySelected =
         widget.isActive && widget.refreshToken != oldWidget.refreshToken;
     if (becameActive || explicitlySelected) {
-      _hasLoadedTradingData = true;
       // Reuse the app-shell account cache on every normal Activity visit.
       unawaited(_loadTradingAccounts());
     }
@@ -2578,8 +2979,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     for (final tx in list) {
       if (_selectedLogin.isNotEmpty) {
-        final matches = (tx.tradingAccount != null && tx.tradingAccount == _selectedLogin) ||
-            (tx.destinationLogin != null && tx.destinationLogin == _selectedLogin) ||
+        final matches =
+            (tx.tradingAccount != null &&
+                tx.tradingAccount == _selectedLogin) ||
+            (tx.destinationLogin != null &&
+                tx.destinationLogin == _selectedLogin) ||
             (tx.sourceLogin != null && tx.sourceLogin == _selectedLogin);
         if (!matches) continue;
       }
@@ -2617,7 +3021,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       '30 days' => 29,
       _ => null,
     };
-    final from = daysBack == null ? null : now.subtract(Duration(days: daysBack));
+    final from = daysBack == null
+        ? null
+        : now.subtract(Duration(days: daysBack));
     final dateFrom = from == null
         ? null
         : '${from.year.toString().padLeft(4, '0')}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
@@ -2668,43 +3074,61 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         );
       }
       final nested = response['data'];
-      final payload = nested is Map
-          ? nested.cast<String, dynamic>()
-          : response;
-      final rows = payload['results'] ??
-          payload['transactions'] ??
-          payload['data'];
-      final list = rows is List ? rows : (response['data'] is List ? response['data'] as List : const []);
+      final payload = nested is Map ? nested.cast<String, dynamic>() : response;
+      final rows =
+          payload['results'] ?? payload['transactions'] ?? payload['data'];
+      final list = rows is List
+          ? rows
+          : (response['data'] is List ? response['data'] as List : const []);
       final funds = list.whereType<Map>().map((raw) {
         final item = raw.cast<String, dynamic>();
-        final rawType = '${item['transaction_type_display'] ?? item['transaction_type'] ?? item['type'] ?? ''}';
+        final rawType =
+            '${item['transaction_type_display'] ?? item['transaction_type'] ?? item['type'] ?? ''}';
         final normalizedType = rawType.toLowerCase();
         final isTransfer = normalizedType.contains('transfer');
-        final rawTradingAccount = (item['trading_account'] ??
-                item['trading_account_id'] ??
-                item['account_id'] ??
-                item['account'] ??
-                item['login'] ??
-                item['account_number'])
-            ?.toString();
-        final destination = (item['to_account'] ?? item['destination_account'] ?? (isTransfer ? null : rawTradingAccount))?.toString();
-        final source = (item['from_account'] ?? item['source_account'] ?? (isTransfer ? null : rawTradingAccount))?.toString();
+        final rawTradingAccount =
+            (item['trading_account'] ??
+                    item['trading_account_id'] ??
+                    item['account_id'] ??
+                    item['account'] ??
+                    item['login'] ??
+                    item['account_number'])
+                ?.toString();
+        final destination =
+            (item['to_account'] ??
+                    item['destination_account'] ??
+                    (isTransfer ? null : rawTradingAccount))
+                ?.toString();
+        final source =
+            (item['from_account'] ??
+                    item['source_account'] ??
+                    (isTransfer ? null : rawTradingAccount))
+                ?.toString();
         final amountValue = item['amount'] ?? item['raw_amount'] ?? 0;
         final amount = _asDouble(amountValue).abs();
-        final date = item['created_at'] ?? item['createdAt'] ?? item['created'] ?? item['date'];
-        final defaultStatus = fundsFilter == 'Pending' ? 'Pending' : 'Completed';
+        final date =
+            item['created_at'] ??
+            item['createdAt'] ??
+            item['created'] ??
+            item['date'];
+        final defaultStatus = fundsFilter == 'Pending'
+            ? 'Pending'
+            : 'Completed';
         return ActivityFundTransaction(
           id: '${item['id'] ?? item['transaction_id'] ?? ''}',
           isDeposit: isTransfer
               ? destination == selectedLogin
-              : !(normalizedType.contains('withdraw') || normalizedType == 'debit'),
+              : !(normalizedType.contains('withdraw') ||
+                    normalizedType == 'debit'),
           method: isTransfer ? 'Internal Transfer' : rawType,
           amount: amount.abs(),
           date: date?.toString() ?? '',
           status: '${item['status'] ?? defaultStatus}',
           sourceLogin: source,
           destinationLogin: destination,
-          tradingAccount: rawTradingAccount ?? (isTransfer ? null : (destination ?? source)),
+          tradingAccount:
+              rawTradingAccount ??
+              (isTransfer ? null : (destination ?? source)),
           isTransfer: isTransfer,
         );
       }).toList();
@@ -2750,12 +3174,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (!fresh && providedAccounts != null && providedAccounts.isNotEmpty) {
       final requestId = ++_accountsRequestId;
       final requestedLogin = widget.selectedAccountLogin;
-      final selectedLogin = providedAccounts.any((a) => a.login == _selectedLogin)
+      final selectedLogin =
+          providedAccounts.any((a) => a.login == _selectedLogin)
           ? _selectedLogin
           : requestedLogin != null &&
-                  providedAccounts.any((a) => a.login == requestedLogin)
-              ? requestedLogin
-              : providedAccounts.first.login;
+                providedAccounts.any((a) => a.login == requestedLogin)
+          ? requestedLogin
+          : providedAccounts.first.login;
       setState(() {
         _remoteAccounts = List<BrokerAccount>.unmodifiable(providedAccounts);
         _selectedLogin = selectedLogin;
@@ -2807,15 +3232,25 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             final name = '${item['account_name'] ?? 'Trading account'}';
             final balance = _asDouble(item['balance']);
             final equity = _asDouble(item['equity'], fallback: balance);
-            final sourceAccountType = '${item['account_type'] ?? item['accountType'] ?? item['type'] ?? ''}'.trim();
-            final accountRole = '${item['account_role'] ?? item['role'] ?? item['account_category'] ?? item['trading_role'] ?? ''}'.trim();
-            final rawAccountType = accountRole.isNotEmpty ? accountRole : sourceAccountType;
-            final rawGroup = '${item['group_name'] ?? item['group'] ?? item['group_alias'] ?? ''}';
-            final isDemo = item['is_demo'] == true ||
+            final sourceAccountType =
+                '${item['account_type'] ?? item['accountType'] ?? item['type'] ?? ''}'
+                    .trim();
+            final accountRole =
+                '${item['account_role'] ?? item['role'] ?? item['account_category'] ?? item['trading_role'] ?? ''}'
+                    .trim();
+            final rawAccountType = accountRole.isNotEmpty
+                ? accountRole
+                : sourceAccountType;
+            final rawGroup =
+                '${item['group_name'] ?? item['group'] ?? item['group_alias'] ?? ''}';
+            final isDemo =
+                item['is_demo'] == true ||
                 sourceAccountType.toLowerCase().contains('demo') ||
                 rawAccountType.toLowerCase().contains('demo') ||
                 rawGroup.toLowerCase().contains('demo');
-            final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
+            final accountType = rawAccountType.isNotEmpty
+                ? rawAccountType
+                : 'Standard';
             return BrokerAccount(
               name,
               login,
@@ -2849,8 +3284,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         _accountsLoading = false;
         if (accounts.isNotEmpty) {
           for (final account in accounts) {
-            _accountBalances[account.login] =
-                _parseCurrency(account.balance);
+            _accountBalances[account.login] = _parseCurrency(account.balance);
           }
         }
         if (selectedLogin.isEmpty) {
@@ -2931,25 +3365,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     try {
       final rows = await AuthApi.instance.getOpenPositions(accountId);
       final positions = rows.map((item) {
-            final type = '${item['type'] ?? ''}'.toLowerCase();
-            return ActivityOpenPosition(
-              id:
-                  '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
-              symbol: '${item['symbol'] ?? ''}',
-              isBuy: type.contains('buy'),
-              lots: _asDouble(item['volume']),
-              openPrice: _asDouble(item['open_price'] ?? item['openPrice']),
-              currentPrice: _asDouble(
-                item['current_price'] ?? item['currentPrice'],
-              ),
-              profit: _asDouble(item['profit']),
-              sl: _asDouble(item['sl']),
-              tp: _asDouble(item['tp']),
-              openTime: '${item['open_time'] ?? item['openTime'] ?? ''}',
-              rawData: Map<String, dynamic>.from(item),
-            );
-          })
-          .toList();
+        final type = '${item['type'] ?? ''}'.toLowerCase();
+        return ActivityOpenPosition(
+          id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
+          symbol: '${item['symbol'] ?? ''}',
+          isBuy: type.contains('buy'),
+          lots: _asDouble(item['volume']),
+          openPrice: _asDouble(item['open_price'] ?? item['openPrice']),
+          currentPrice: _asDouble(
+            item['current_price'] ?? item['currentPrice'],
+          ),
+          profit: _asDouble(item['profit']),
+          sl: _asDouble(item['sl']),
+          tp: _asDouble(item['tp']),
+          openTime: '${item['open_time'] ?? item['openTime'] ?? ''}',
+          rawData: Map<String, dynamic>.from(item),
+        );
+      }).toList();
       if (!mounted || requestId != _positionRequestId) return;
       setState(() {
         _remoteOpenPositions = positions;
@@ -2985,7 +3417,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     try {
       final response = await AuthApi.instance.getPendingOrders(accountId);
       final nested = response['data'];
-      final rows = response['orders'] ??
+      final rows =
+          response['orders'] ??
           (nested is Map ? nested['orders'] : null) ??
           (nested is List ? nested : null);
       final orders = (rows is List ? rows : const <dynamic>[])
@@ -3053,8 +3486,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         final type = '${item['type'] ?? item['position_type'] ?? ''}'
             .toLowerCase();
         return ActivityClosedPosition(
-          id:
-              '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
+          id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
           symbol: '${item['symbol'] ?? ''}',
           isBuy: type.contains('buy'),
           lots: _asDouble(item['volume'] ?? item['volume_closed']),
@@ -3084,7 +3516,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   double get _currentBalance =>
-      _accountBalances[_selectedLogin] ?? _parseCurrency(_currentAccount.balance);
+      _accountBalances[_selectedLogin] ??
+      _parseCurrency(_currentAccount.balance);
 
   double get _currentTotalPL =>
       _currentOpenPositions.fold(0.0, (sum, p) => sum + p.profit);
@@ -3159,16 +3592,33 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       color: const Color(0xFFEF4444).withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(LucideIcons.xCircle, color: Color(0xFFEF4444), size: 22),
+                    child: const Icon(
+                      LucideIcons.xCircle,
+                      color: Color(0xFFEF4444),
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Close Position', style: TextStyle(color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text(
+                          'Close Position',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                         const SizedBox(height: 3),
-                        Text(position.symbol, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                        Text(
+                          position.symbol,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -3177,7 +3627,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               const SizedBox(height: 16),
               Text(
                 'Are you sure you want to close this position at the current market price?',
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13, height: 1.45),
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
               ),
               const SizedBox(height: 14),
               Container(
@@ -3189,15 +3643,25 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
                 child: Column(
                   children: [
-                    _activityConfirmRow('Volume', '${position.lots.toStringAsFixed(2)} Lots', scheme),
+                    _activityConfirmRow(
+                      'Volume',
+                      '${position.lots.toStringAsFixed(2)} Lots',
+                      scheme,
+                    ),
                     const SizedBox(height: 10),
-                    _activityConfirmRow('Market Price', '${position.currentPrice}', scheme),
+                    _activityConfirmRow(
+                      'Market Price',
+                      '${position.currentPrice}',
+                      scheme,
+                    ),
                     const SizedBox(height: 10),
                     _activityConfirmRow(
                       'Floating P&L',
                       '${position.profit >= 0 ? '+' : '-'}\$ ${position.profit.abs().toStringAsFixed(2)} USD',
                       scheme,
-                      valueColor: position.profit >= 0 ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
+                      valueColor: position.profit >= 0
+                          ? const Color(0xFF16A34A)
+                          : const Color(0xFFEF4444),
                     ),
                   ],
                 ),
@@ -3212,9 +3676,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         minimumSize: const Size.fromHeight(48),
                         foregroundColor: scheme.onSurface,
                         side: BorderSide(color: scheme.outlineVariant),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
                       ),
-                      child: const Text('Keep Position', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'Keep Position',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -3225,9 +3694,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         minimumSize: const Size.fromHeight(48),
                         backgroundColor: const Color(0xFFEF4444),
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
                       ),
-                      child: const Text('Confirm Close', style: TextStyle(fontWeight: FontWeight.w800)),
+                      child: const Text(
+                        'Confirm Close',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ),
                 ],
@@ -3240,7 +3714,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     if (confirmed != true || !mounted) return;
     if (_selectedLogin != accountId) {
-      showAppMessage('The selected trading account changed. Please review the position again.');
+      showAppMessage(
+        'The selected trading account changed. Please review the position again.',
+      );
       return;
     }
     if (_closingPositionTickets.contains(closingKey)) return;
@@ -3253,7 +3729,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
         throw AuthApiException(
-          (result['message'] ?? 'MT5 could not close this position.').toString(),
+          (result['message'] ?? 'MT5 could not close this position.')
+              .toString(),
         );
       }
       final msg = result['message'] is String
@@ -3265,8 +3742,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       unawaited(_loadTradingAccounts(fresh: true));
     } catch (e) {
       if (!mounted) return;
-      final errorMsg =
-          e is AuthApiException ? e.message : 'Failed to close position: $e';
+      final errorMsg = e is AuthApiException
+          ? e.message
+          : 'Failed to close position: $e';
       showAppMessage(errorMsg);
     } finally {
       if (mounted) {
@@ -3279,7 +3757,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final accountId = _selectedLogin.trim();
     final ticket = order.id.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
-      showAppMessage('This pending order is missing its trading account or MT5 ticket.');
+      showAppMessage(
+        'This pending order is missing its trading account or MT5 ticket.',
+      );
       return;
     }
     final cancellationKey = '$accountId:$ticket';
@@ -3322,16 +3802,33 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       color: const Color(0xFFEF4444).withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(LucideIcons.alertCircle, color: Color(0xFFEF4444), size: 22),
+                    child: const Icon(
+                      LucideIcons.alertCircle,
+                      color: Color(0xFFEF4444),
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Cancel Pending Order', style: TextStyle(color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text(
+                          'Cancel Pending Order',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                         const SizedBox(height: 3),
-                        Text('${order.orderType} • ${order.symbol}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                        Text(
+                          '${order.orderType} • ${order.symbol}',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -3340,7 +3837,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               const SizedBox(height: 16),
               Text(
                 'Do you want to cancel this pending order? This action will remove it from your pending orders.',
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13, height: 1.45),
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
               ),
               const SizedBox(height: 14),
               Container(
@@ -3354,9 +3855,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   children: [
                     _activityConfirmRow('Order Type', order.orderType, scheme),
                     const SizedBox(height: 10),
-                    _activityConfirmRow('Volume', '${order.lots.toStringAsFixed(2)} Lots', scheme),
+                    _activityConfirmRow(
+                      'Volume',
+                      '${order.lots.toStringAsFixed(2)} Lots',
+                      scheme,
+                    ),
                     const SizedBox(height: 10),
-                    _activityConfirmRow('Order Price', '${order.orderPrice}', scheme),
+                    _activityConfirmRow(
+                      'Order Price',
+                      '${order.orderPrice}',
+                      scheme,
+                    ),
                   ],
                 ),
               ),
@@ -3370,9 +3879,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         minimumSize: const Size.fromHeight(48),
                         foregroundColor: scheme.onSurface,
                         side: BorderSide(color: scheme.outlineVariant),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
                       ),
-                      child: const Text('Keep Order', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'Keep Order',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -3383,9 +3897,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         minimumSize: const Size.fromHeight(48),
                         backgroundColor: const Color(0xFFEF4444),
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
                       ),
-                      child: const Text('Cancel Order', style: TextStyle(fontWeight: FontWeight.w800)),
+                      child: const Text(
+                        'Cancel Order',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ),
                 ],
@@ -3398,7 +3917,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     if (confirmed != true || !mounted) return;
     if (_selectedLogin != accountId) {
-      showAppMessage('The selected trading account changed. Please review the order again.');
+      showAppMessage(
+        'The selected trading account changed. Please review the order again.',
+      );
       return;
     }
     if (_cancellingOrderTickets.contains(cancellationKey)) return;
@@ -3411,7 +3932,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
         throw AuthApiException(
-          (result['message'] ?? 'MT5 could not cancel this pending order.').toString(),
+          (result['message'] ?? 'MT5 could not cancel this pending order.')
+              .toString(),
         );
       }
       final msg = result['message'] is String
@@ -3421,8 +3943,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       unawaited(_loadPendingOrders(accountId));
     } catch (e) {
       if (!mounted) return;
-      final errorMsg =
-          e is AuthApiException ? e.message : 'Failed to cancel pending order: $e';
+      final errorMsg = e is AuthApiException
+          ? e.message
+          : 'Failed to cancel pending order: $e';
       showAppMessage(errorMsg);
     } finally {
       if (mounted) {
@@ -3440,13 +3963,24 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(width: 12),
         Flexible(
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: TextStyle(color: valueColor ?? scheme.onSurface, fontSize: 12, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: valueColor ?? scheme.onSurface,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       ],
@@ -3475,14 +4009,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(children: [
-                  Container(width: 60, height: 16, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
-                  const SizedBox(width: 8),
-                  Container(width: 36, height: 20, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(6))),
-                  const SizedBox(width: 6),
-                  Container(width: 48, height: 14, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
-                ]),
-                Container(width: 64, height: 26, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(8))),
+                Row(
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 36,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 48,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  width: 64,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -3492,19 +4056,50 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var i = 0; i < 3; i++)
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(width: 52, height: 10, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                    const SizedBox(height: 4),
-                    Container(width: 44, height: 13, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                  ]),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: Colors.grey,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 44,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: Colors.grey,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
             const SizedBox(height: 11),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(width: 120, height: 10, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                Container(width: 60, height: 28, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(8))),
+                Container(
+                  width: 120,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                Container(
+                  width: 60,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
               ],
             ),
           ],
@@ -3533,12 +4128,35 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(children: [
-                  Container(width: 60, height: 16, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
-                  const SizedBox(width: 8),
-                  Container(width: 72, height: 20, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(6))),
-                ]),
-                Container(width: 60, height: 14, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
+                Row(
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 72,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  width: 60,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -3548,18 +4166,42 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var i = 0; i < 3; i++)
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(width: 52, height: 10, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                    const SizedBox(height: 4),
-                    Container(width: 44, height: 13, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                  ]),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: Colors.grey,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 44,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: Colors.grey,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
             const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Container(width: 68, height: 28, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(8))),
+                Container(
+                  width: 68,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
               ],
             ),
           ],
@@ -3588,14 +4230,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(children: [
-                  Container(width: 60, height: 16, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
-                  const SizedBox(width: 8),
-                  Container(width: 36, height: 20, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(6))),
-                  const SizedBox(width: 6),
-                  Container(width: 48, height: 14, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
-                ]),
-                Container(width: 64, height: 26, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(8))),
+                Row(
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 36,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 48,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  width: 64,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -3605,11 +4277,28 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var i = 0; i < 3; i++)
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(width: 52, height: 10, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                    const SizedBox(height: 4),
-                    Container(width: 44, height: 13, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
-                  ]),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: Colors.grey,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 44,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: Colors.grey,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ],
@@ -3647,18 +4336,46 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(width: 90, height: 13, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
+                  Container(
+                    width: 90,
+                    height: 13,
+                    decoration: BoxDecoration(
+                      color: Colors.grey,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
                   const SizedBox(height: 5),
-                  Container(width: 140, height: 10, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(3))),
+                  Container(
+                    width: 140,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: Colors.grey,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
                 ],
               ),
             ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Container(width: 60, height: 14, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
+                Container(
+                  width: 60,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
                 const SizedBox(height: 5),
-                Container(width: 46, height: 18, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(6))),
+                Container(
+                  width: 46,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: Colors.grey,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
               ],
             ),
           ],
@@ -3718,10 +4435,24 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
               const SizedBox(height: 14),
               // "Equity" label
-              Container(width: 48, height: 12, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(4))),
+              Container(
+                width: 48,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
               const SizedBox(height: 8),
               // Equity value
-              Container(width: 180, height: 26, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(6))),
+              Container(
+                width: 180,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
               const Spacer(),
               // P&L + Balance row
               Row(
@@ -3730,9 +4461,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(width: 70, height: 10, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(3))),
+                        Container(
+                          width: 70,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
                         const SizedBox(height: 5),
-                        Container(width: 56, height: 14, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(4))),
+                        Container(
+                          width: 56,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -3740,9 +4485,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(width: 50, height: 10, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(3))),
+                        Container(
+                          width: 50,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
                         const SizedBox(height: 5),
-                        Container(width: 68, height: 14, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(4))),
+                        Container(
+                          width: 68,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -3776,14 +4535,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 child: Container(
                   margin: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
-                    color: i == 0 ? Colors.grey.withValues(alpha: 0.35) : Colors.transparent,
+                    color: i == 0
+                        ? Colors.grey.withValues(alpha: 0.35)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Center(
                     child: Container(
                       width: 48,
                       height: 12,
-                      decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4)),
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                     ),
                   ),
                 ),
@@ -3798,19 +4562,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   // ─── End skeleton helpers ──────────────────────────────────────────────────
 
   String _accountCategory(BrokerAccount account) {
-    final metadata = '${account.accountType} ${account.groupName} ${account.name}'
-        .toLowerCase()
-        .replaceAll('_', ' ')
-        .replaceAll('-', ' ');
+    final metadata =
+        '${account.accountType} ${account.groupName} ${account.name}'
+            .toLowerCase()
+            .replaceAll('_', ' ')
+            .replaceAll('-', ' ');
     if (account.type.toLowerCase().contains('demo') ||
         metadata.contains('demo')) {
       return 'Demo';
     }
     final isMam = metadata.contains('mam');
     final isPamm = metadata.contains('pamm');
-    final isManager = metadata.contains('manager') ||
-        metadata.contains('master');
-    final isInvestor = metadata.contains('investor') ||
+    final isManager =
+        metadata.contains('manager') || metadata.contains('master');
+    final isInvestor =
+        metadata.contains('investor') ||
         metadata.contains('investment') ||
         metadata.contains('participant');
     if (isMam && isManager) return 'MAM Manager';
@@ -3892,7 +4658,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             final matchesCategory =
                 selectedCategory == 'All' || category == selectedCategory;
             final query = searchQuery.trim().toLowerCase();
-            final matchesSearch = query.isEmpty ||
+            final matchesSearch =
+                query.isEmpty ||
                 account.login.toLowerCase().contains(query) ||
                 account.name.toLowerCase().contains(query) ||
                 account.accountType.toLowerCase().contains(query) ||
@@ -3904,7 +4671,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             height: MediaQuery.sizeOf(ctx).height * 0.88,
             decoration: BoxDecoration(
               color: dark ? const Color(0xFF101B2D) : const Color(0xFFF5F7FB),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
             ),
             child: Column(
               children: [
@@ -3981,45 +4750,54 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     runSpacing: 7,
                     children: [
                       for (final category in categories)
-                        Builder(builder: (context) {
-                          final count = category == 'All'
-                              ? accounts.length
-                              : accounts
-                                  .where((a) => _accountCategory(a) == category)
-                                  .length;
-                          final active = selectedCategory == category;
-                          final color = categoryColor(category);
-                          return ChoiceChip(
-                            selected: active,
-                            showCheckmark: false,
-                            onSelected: (_) => sheetSetState(
-                              () => selectedCategory = category,
-                            ),
-                            avatar: category == 'All'
-                                ? null
-                                : Icon(
-                                    categoryIcon(category),
-                                    size: 13,
-                                    color: active ? Colors.white : color,
-                                  ),
-                            label: Text('$category · $count'),
-                            labelStyle: TextStyle(
-                              color: active ? Colors.white : scheme.onSurface,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            backgroundColor:
-                                dark ? const Color(0xFF1A2A42) : Colors.white,
-                            selectedColor: category == 'Demo'
-                                ? color
-                                : scheme.primary,
-                            side: BorderSide(
-                              color: active ? Colors.transparent : scheme.outlineVariant,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                            visualDensity: VisualDensity.compact,
-                          );
-                        }),
+                        Builder(
+                          builder: (context) {
+                            final count = category == 'All'
+                                ? accounts.length
+                                : accounts
+                                      .where(
+                                        (a) => _accountCategory(a) == category,
+                                      )
+                                      .length;
+                            final active = selectedCategory == category;
+                            final color = categoryColor(category);
+                            return ChoiceChip(
+                              selected: active,
+                              showCheckmark: false,
+                              onSelected: (_) => sheetSetState(
+                                () => selectedCategory = category,
+                              ),
+                              avatar: category == 'All'
+                                  ? null
+                                  : Icon(
+                                      categoryIcon(category),
+                                      size: 13,
+                                      color: active ? Colors.white : color,
+                                    ),
+                              label: Text('$category · $count'),
+                              labelStyle: TextStyle(
+                                color: active ? Colors.white : scheme.onSurface,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              backgroundColor: dark
+                                  ? const Color(0xFF1A2A42)
+                                  : Colors.white,
+                              selectedColor: category == 'Demo'
+                                  ? color
+                                  : scheme.primary,
+                              side: BorderSide(
+                                color: active
+                                    ? Colors.transparent
+                                    : scheme.outlineVariant,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            );
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -4064,23 +4842,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
                           itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 8),
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (context, index) {
                             final account = filtered[index];
                             final category = _accountCategory(account);
                             final color = categoryColor(category);
                             final isDemo = category == 'Demo';
-                            final isSelected =
-                                account.login == _selectedLogin;
+                            final isSelected = account.login == _selectedLogin;
                             return Material(
                               color: isDemo
                                   ? (dark
-                                      ? const Color(0xFF281E3D)
-                                      : const Color(0xFFF4EDFF))
+                                        ? const Color(0xFF281E3D)
+                                        : const Color(0xFFF4EDFF))
                                   : (dark
-                                      ? const Color(0xFF17263B)
-                                      : Colors.white),
+                                        ? const Color(0xFF17263B)
+                                        : Colors.white),
                               borderRadius: BorderRadius.circular(17),
                               child: InkWell(
                                 onTap: () {
@@ -4096,8 +4872,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                       color: isSelected
                                           ? scheme.primary
                                           : isDemo
-                                              ? color.withValues(alpha: 0.45)
-                                              : scheme.outlineVariant.withValues(alpha: 0.7),
+                                          ? color.withValues(alpha: 0.45)
+                                          : scheme.outlineVariant.withValues(
+                                              alpha: 0.7,
+                                            ),
                                       width: isSelected ? 1.6 : 1,
                                     ),
                                   ),
@@ -4108,7 +4886,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                         height: 42,
                                         decoration: BoxDecoration(
                                           color: color.withValues(alpha: 0.13),
-                                          borderRadius: BorderRadius.circular(13),
+                                          borderRadius: BorderRadius.circular(
+                                            13,
+                                          ),
                                         ),
                                         child: Icon(
                                           categoryIcon(category),
@@ -4119,7 +4899,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                       const SizedBox(width: 11),
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Row(
                                               children: [
@@ -4127,30 +4908,42 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                                   child: Text(
                                                     account.name,
                                                     maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                     style: TextStyle(
                                                       color: scheme.onSurface,
                                                       fontSize: 13,
-                                                      fontWeight: FontWeight.w800,
+                                                      fontWeight:
+                                                          FontWeight.w800,
                                                     ),
                                                   ),
                                                 ),
                                                 const SizedBox(width: 6),
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(
-                                                    horizontal: 7,
-                                                    vertical: 4,
-                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 7,
+                                                        vertical: 4,
+                                                      ),
                                                   decoration: BoxDecoration(
-                                                    color: color.withValues(alpha: 0.13),
-                                                    borderRadius: BorderRadius.circular(7),
+                                                    color: color.withValues(
+                                                      alpha: 0.13,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          7,
+                                                        ),
                                                   ),
                                                   child: Text(
-                                                    isDemo ? 'DEMO' : category.toUpperCase(),
+                                                    isDemo
+                                                        ? 'DEMO'
+                                                        : category
+                                                              .toUpperCase(),
                                                     style: TextStyle(
                                                       color: color,
                                                       fontSize: 8,
-                                                      fontWeight: FontWeight.w900,
+                                                      fontWeight:
+                                                          FontWeight.w900,
                                                       letterSpacing: 0.3,
                                                     ),
                                                   ),
@@ -4171,9 +4964,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                             const SizedBox(height: 8),
                                             Row(
                                               children: [
-                                                _accountSheetMetric('Balance', account.balance, scheme),
+                                                _accountSheetMetric(
+                                                  'Balance',
+                                                  account.balance,
+                                                  scheme,
+                                                ),
                                                 const SizedBox(width: 15),
-                                                _accountSheetMetric('Equity', account.equity, scheme),
+                                                _accountSheetMetric(
+                                                  'Equity',
+                                                  account.equity,
+                                                  scheme,
+                                                ),
                                               ],
                                             ),
                                           ],
@@ -4204,11 +5005,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     sheetFuture.whenComplete(searchController.dispose);
   }
 
-  Widget _accountSheetMetric(
-    String label,
-    String value,
-    ColorScheme scheme,
-  ) {
+  Widget _accountSheetMetric(String label, String value, ColorScheme scheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4304,7 +5101,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     context,
                     'Total Net Profit',
                     '${totalNet >= 0 ? '+' : '-'}\$${totalNet.abs().toStringAsFixed(2)}',
-                    totalNet >= 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                    totalNet >= 0
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFFDC2626),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -4345,10 +5144,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF1658C9),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Close Report', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: const Text(
+                'Close Report',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -4356,7 +5160,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
   }
 
-  Widget _buildMetricTile(BuildContext context, String label, String value, Color valueColor) {
+  Widget _buildMetricTile(
+    BuildContext context,
+    String label,
+    String value,
+    Color valueColor,
+  ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.all(12),
@@ -4415,8 +5224,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final plColor = totalPL > 0
         ? const Color(0xFF4ADE80)
         : totalPL < 0
-            ? const Color(0xFFFF7777)
-            : Colors.white;
+        ? const Color(0xFFFF7777)
+        : Colors.white;
 
     Widget summaryMetric(String label, String value, Color valueColor) {
       return Expanded(
@@ -4469,7 +5278,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0B3475).withValues(alpha: isDark ? 0.25 : 0.20),
+            color: const Color(0xFF0B3475)
+                .withValues(alpha: isDark ? 0.25 : 0.20),
             blurRadius: 20,
             offset: const Offset(0, 9),
           ),
@@ -4486,7 +5296,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   borderRadius: BorderRadius.circular(15),
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 52),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.13),
                       borderRadius: BorderRadius.circular(15),
@@ -4538,11 +5351,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: accountAccent.withValues(alpha: 0.20),
+                                      color: accountAccent.withValues(
+                                        alpha: 0.20,
+                                      ),
                                       borderRadius: BorderRadius.circular(5),
                                     ),
                                     child: Text(
-                                      activeIsDemo ? 'DEMO' : activeCategory.toUpperCase(),
+                                      activeIsDemo
+                                          ? 'DEMO'
+                                          : activeCategory.toUpperCase(),
                                       style: TextStyle(
                                         color: accountAccent,
                                         fontSize: 8,
@@ -4558,7 +5375,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.76),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.76,
+                                        ),
                                         fontSize: 9,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -4603,7 +5422,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(LucideIcons.chartNoAxesCombined, color: Colors.white, size: 15),
+                        Icon(
+                          LucideIcons.chartNoAxesCombined,
+                          color: Colors.white,
+                          size: 15,
+                        ),
                         SizedBox(width: 6),
                         Text(
                           'Trade Report',
@@ -4614,7 +5437,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           ),
                         ),
                         SizedBox(width: 3),
-                        Icon(LucideIcons.chevronRight, color: Colors.white, size: 13),
+                        Icon(
+                          LucideIcons.chevronRight,
+                          color: Colors.white,
+                          size: 13,
+                        ),
                       ],
                     ),
                   ),
@@ -4717,12 +5544,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   child: Semantics(
                     button: true,
                     selected: _activeTab == index,
-                    label: '${tabs[index].$1} activity, ${tabs[index].$2} items',
+                    label:
+                        '${tabs[index].$1} activity, ${tabs[index].$2} items',
                     child: Material(
                       color: _activeTab == index
                           ? (theme.brightness == Brightness.dark
-                              ? const Color(0xFF1D3D70)
-                              : Colors.white)
+                                ? const Color(0xFF1D3D70)
+                                : Colors.white)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
@@ -4796,7 +5624,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                 style: TextStyle(
                                   color: _activeTab == index
                                       ? scheme.primary
-                                      : scheme.onSurfaceVariant.withValues(alpha: 0.78),
+                                      : scheme.onSurfaceVariant.withValues(
+                                          alpha: 0.78,
+                                        ),
                                   fontSize: 9,
                                   height: 1,
                                   fontWeight: FontWeight.w800,
@@ -4825,15 +5655,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           const SizedBox(
             width: 200,
             height: 180,
-            child: CustomPaint(
-              painter: _EmptyBoxPlanePainter(),
-            ),
+            child: CustomPaint(painter: _EmptyBoxPlanePainter()),
           ),
           const SizedBox(height: 16),
           Text(
             'No Data',
             style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+              color: Theme.of(context).colorScheme.onSurfaceVariant
+                  .withValues(alpha: 0.8),
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -4859,7 +5688,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   bool _matchesActivity(String query, String dateValue) {
     final normalizedQuery = _activitySearch.trim().toLowerCase();
-    if (normalizedQuery.isNotEmpty && !query.toLowerCase().contains(normalizedQuery)) {
+    if (normalizedQuery.isNotEmpty &&
+        !query.toLowerCase().contains(normalizedQuery)) {
       return false;
     }
 
@@ -4876,7 +5706,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         return !activityDay.isBefore(today.subtract(const Duration(days: 6))) &&
             !activityDay.isAfter(today);
       case '30 days':
-        return !activityDay.isBefore(today.subtract(const Duration(days: 29))) &&
+        return !activityDay.isBefore(
+              today.subtract(const Duration(days: 29)),
+            ) &&
             !activityDay.isAfter(today);
       default:
         return true;
@@ -4911,7 +5743,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF17263D) : const Color(0xFFEAF0F8),
+                  color: isDark
+                      ? const Color(0xFF17263D)
+                      : const Color(0xFFEAF0F8),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Text(
@@ -4949,7 +5783,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
                 fontSize: 13,
               ),
-              prefixIcon: Icon(LucideIcons.search, size: 19, color: scheme.onSurfaceVariant),
+              prefixIcon: Icon(
+                LucideIcons.search,
+                size: 19,
+                color: scheme.onSurfaceVariant,
+              ),
               suffixIcon: _activitySearch.isEmpty
                   ? null
                   : IconButton(
@@ -4966,14 +5804,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               isDense: true,
               filled: true,
               fillColor: isDark ? const Color(0xFF121F33) : Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.8)),
+                borderSide: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.8),
+                ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.8)),
+                borderSide: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.8),
+                ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(15),
@@ -4984,7 +5829,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(LucideIcons.calendarDays, size: 15, color: scheme.onSurfaceVariant),
+              Icon(
+                LucideIcons.calendarDays,
+                size: 15,
+                color: scheme.onSurfaceVariant,
+              ),
               const SizedBox(width: 6),
               Text(
                 'Date range',
@@ -5012,9 +5861,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   PopupMenuItem(value: '30 days', child: Text('Last 30 days')),
                 ],
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF17263D) : const Color(0xFFEAF0F8),
+                    color: isDark
+                        ? const Color(0xFF17263D)
+                        : const Color(0xFFEAF0F8),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -5028,7 +5882,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Icon(LucideIcons.chevronDown, size: 14, color: scheme.onSurfaceVariant),
+                      Icon(
+                        LucideIcons.chevronDown,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ],
                   ),
                 ),
@@ -5060,7 +5918,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               Text(
                 _positionsError!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12,
+                ),
               ),
               TextButton.icon(
                 onPressed: () => unawaited(_loadOpenPositions(_selectedLogin)),
@@ -5072,24 +5933,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ),
       );
     }
-    final positions = _currentOpenPositions.where((p) => _matchesActivity('${p.symbol} ${p.id} ${p.isBuy ? 'buy' : 'sell'}', p.openTime)).toList();
-    if (positions.isEmpty) return SliverToBoxAdapter(child: _buildEmptyState(context));
+    final positions = _currentOpenPositions
+        .where(
+          (p) => _matchesActivity(
+            '${p.symbol} ${p.id} ${p.isBuy ? 'buy' : 'sell'}',
+            p.openTime,
+          ),
+        )
+        .toList();
+    if (positions.isEmpty) {
+      return SliverToBoxAdapter(child: _buildEmptyState(context));
+    }
 
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
       sliver: SliverList.builder(
         itemCount: positions.length,
-        itemBuilder: (context, index) => _buildOpenPositionCard(context, positions[index], isDark),
+        itemBuilder: (context, index) =>
+            _buildOpenPositionCard(context, positions[index], isDark),
       ),
     );
   }
 
-  Widget _buildOpenPositionCard(BuildContext context, ActivityOpenPosition pos, bool isDark) {
+  Widget _buildOpenPositionCard(
+    BuildContext context,
+    ActivityOpenPosition pos,
+    bool isDark,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final isProfit = pos.profit >= 0;
-    final profitColor = isProfit ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
-    final sideColor = pos.isBuy ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
-    final isClosing = _closingPositionTickets.contains('$_selectedLogin:${pos.id}');
+    final profitColor = isProfit
+        ? const Color(0xFF0D9B6C)
+        : const Color(0xFFE04452);
+    final sideColor = pos.isBuy
+        ? const Color(0xFF0D9B6C)
+        : const Color(0xFFE04452);
+    final isClosing = _closingPositionTickets.contains(
+      '$_selectedLogin:${pos.id}',
+    );
 
     Widget priceTile(String label, String value, {bool emphasize = false}) {
       return Expanded(
@@ -5139,7 +6020,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF102B57).withValues(alpha: isDark ? 0.10 : 0.045),
+            color: const Color(0xFF102B57)
+                .withValues(alpha: isDark ? 0.10 : 0.045),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -5161,7 +6043,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: Icon(
-                    pos.isBuy ? LucideIcons.trendingUp : LucideIcons.trendingDown,
+                    pos.isBuy
+                        ? LucideIcons.trendingUp
+                        : LucideIcons.trendingDown,
                     color: sideColor,
                     size: 18,
                   ),
@@ -5252,16 +6136,24 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       ? 'Hide MT5 trade details'
                       : 'View complete MT5 trade details',
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 32,
+                  ),
                   padding: EdgeInsets.zero,
                   onPressed: () => setState(() {
-                    _expandedOpenTradeId =
-                        _expandedOpenTradeId == pos.id ? null : pos.id;
+                    _expandedOpenTradeId = _expandedOpenTradeId == pos.id
+                        ? null
+                        : pos.id;
                   }),
                   icon: AnimatedRotation(
                     turns: _expandedOpenTradeId == pos.id ? 0.5 : 0,
                     duration: const Duration(milliseconds: 180),
-                    child: Icon(LucideIcons.chevronDown, size: 19, color: scheme.onSurfaceVariant),
+                    child: Icon(
+                      LucideIcons.chevronDown,
+                      size: 19,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -5298,7 +6190,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               children: [
                 priceTile('OPEN PRICE', '${pos.openPrice}', emphasize: true),
                 const SizedBox(width: 9),
-                priceTile('CURRENT PRICE', '${pos.currentPrice}', emphasize: true),
+                priceTile(
+                  'CURRENT PRICE',
+                  '${pos.currentPrice}',
+                  emphasize: true,
+                ),
               ],
             ),
             const SizedBox(height: 9),
@@ -5306,34 +6202,58 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF192B43) : const Color(0xFFF8FAFD),
+                color: isDark
+                    ? const Color(0xFF192B43)
+                    : const Color(0xFFF8FAFD),
                 borderRadius: BorderRadius.circular(11),
                 border: Border.all(
-                  color: isDark ? const Color(0xFF263B59) : const Color(0xFFEDF1F7),
+                  color: isDark
+                      ? const Color(0xFF263B59)
+                      : const Color(0xFFEDF1F7),
                 ),
               ),
               child: Row(
                 children: [
-                  Icon(LucideIcons.slidersHorizontal, size: 13, color: scheme.onSurfaceVariant),
+                  Icon(
+                    LucideIcons.slidersHorizontal,
+                    size: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 7),
                   Text(
                     'Stop Loss',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(width: 5),
                   Text(
                     '${pos.sl}',
-                    style: TextStyle(color: scheme.onSurface, fontSize: 10.5, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const Spacer(),
                   Text(
                     'Take Profit',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(width: 5),
                   Text(
                     '${pos.tp}',
-                    style: TextStyle(color: scheme.onSurface, fontSize: 10.5, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
@@ -5341,7 +6261,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Icon(LucideIcons.clock3, size: 13, color: scheme.onSurfaceVariant),
+                Icon(
+                  LucideIcons.clock3,
+                  size: 13,
+                  color: scheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
@@ -5373,7 +6297,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                     child: Text(
                       isClosing ? 'Closing…' : 'Close position',
-                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -5386,8 +6313,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Widget _buildPendingOrdersSliver(BuildContext context, bool isDark) {
-    if ((_accountsLoading && _remotePendingOrders == null) ||
-        _pendingLoading) {
+    if ((_accountsLoading && _remotePendingOrders == null) || _pendingLoading) {
       return SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
         sliver: SliverList.builder(
@@ -5416,7 +6342,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
                 const SizedBox(height: 10),
                 TextButton.icon(
-                  onPressed: () => unawaited(_loadPendingOrders(_selectedLogin)),
+                  onPressed: () =>
+                      unawaited(_loadPendingOrders(_selectedLogin)),
                   icon: const Icon(LucideIcons.refreshCw, size: 15),
                   label: const Text('Retry'),
                 ),
@@ -5427,233 +6354,263 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       );
     }
 
-    final orders = _currentPendingOrders.where((o) => _matchesActivity('${o.symbol} ${o.orderType} ${o.id}', o.placedTime)).toList();
-    if (orders.isEmpty) return SliverToBoxAdapter(child: _buildEmptyState(context));
+    final orders = _currentPendingOrders
+        .where(
+          (o) => _matchesActivity(
+            '${o.symbol} ${o.orderType} ${o.id}',
+            o.placedTime,
+          ),
+        )
+        .toList();
+    if (orders.isEmpty) {
+      return SliverToBoxAdapter(child: _buildEmptyState(context));
+    }
 
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
       sliver: SliverList.builder(
         itemCount: orders.length,
-        itemBuilder: (context, index) => _buildPendingOrderCard(context, orders[index], isDark),
+        itemBuilder: (context, index) =>
+            _buildPendingOrderCard(context, orders[index], isDark),
       ),
     );
   }
 
-  Widget _buildPendingOrderCard(BuildContext context, ActivityPendingOrder order, bool isDark) {
+  Widget _buildPendingOrderCard(
+    BuildContext context,
+    ActivityPendingOrder order,
+    bool isDark,
+  ) {
     final isBuy = order.orderType.toLowerCase().contains('buy');
-    final isCancelling =
-        _cancellingOrderTickets.contains('$_selectedLogin:${order.id.trim()}');
+    final isCancelling = _cancellingOrderTickets.contains(
+      '$_selectedLogin:${order.id.trim()}',
+    );
 
     return Container(
-          margin: const EdgeInsets.only(bottom: 9),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF142238) : Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isDark ? const Color(0xFF263B59) : const Color(0xFFE2E9F3),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF102B57).withValues(alpha: isDark ? 0.12 : 0.045),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF142238) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? const Color(0xFF263B59) : const Color(0xFFE2E9F3),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF102B57)
+                .withValues(alpha: isDark ? 0.12 : 0.045),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        order.symbol,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isBuy
-                              ? const Color(0xFF1658C9).withValues(alpha: 0.15)
-                              : const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          order.orderType.toUpperCase(),
-                          style: TextStyle(
-                            color: isBuy ? const Color(0xFF1658C9) : const Color(0xFFD97706),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                   Text(
-                    '${order.lots.toStringAsFixed(2)} Lots',
+                    order.symbol,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  IconButton(
-                    tooltip: _expandedPendingOrderId == order.id
-                        ? 'Hide MT5 order details'
-                        : 'View complete MT5 order details',
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                    padding: EdgeInsets.zero,
-                    onPressed: () => setState(() {
-                      _expandedPendingOrderId =
-                          _expandedPendingOrderId == order.id ? null : order.id;
-                    }),
-                    icon: AnimatedRotation(
-                      turns: _expandedPendingOrderId == order.id ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 180),
-                      child: Icon(
-                        LucideIcons.chevronDown,
-                        size: 19,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isBuy
+                          ? const Color(0xFF1658C9).withValues(alpha: 0.15)
+                          : const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      order.orderType.toUpperCase(),
+                      style: TextStyle(
+                        color: isBuy
+                            ? const Color(0xFF1658C9)
+                            : const Color(0xFFD97706),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
                 ],
               ),
-              AnimatedCrossFade(
-                duration: const Duration(milliseconds: 200),
-                crossFadeState: _expandedPendingOrderId == order.id
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                firstChild: const SizedBox(width: double.infinity, height: 0),
-                secondChild: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: _buildActivityMt5Details(
-                    context,
-                    isDark: isDark,
-                    details: <String, dynamic>{
-                      'Ticket': order.id,
-                      'Symbol': order.symbol,
-                      'Order Type': order.orderType,
-                      'Volume': order.lots,
-                      'Order Price': order.orderPrice,
-                      'Current Price': order.currentPrice,
-                      'Placed Time': order.placedTime,
-                    },
-                    rawData: order.rawData,
+              Text(
+                '${order.lots.toStringAsFixed(2)} Lots',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              IconButton(
+                tooltip: _expandedPendingOrderId == order.id
+                    ? 'Hide MT5 order details'
+                    : 'View complete MT5 order details',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () => setState(() {
+                  _expandedPendingOrderId = _expandedPendingOrderId == order.id
+                      ? null
+                      : order.id;
+                }),
+                icon: AnimatedRotation(
+                  turns: _expandedPendingOrderId == order.id ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(
+                    LucideIcons.chevronDown,
+                    size: 19,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: Theme.of(context).dividerColor),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            ],
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            crossFadeState: _expandedPendingOrderId == order.id
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _buildActivityMt5Details(
+                context,
+                isDark: isDark,
+                details: <String, dynamic>{
+                  'Ticket': order.id,
+                  'Symbol': order.symbol,
+                  'Order Type': order.orderType,
+                  'Volume': order.lots,
+                  'Order Price': order.orderPrice,
+                  'Current Price': order.currentPrice,
+                  'Placed Time': order.placedTime,
+                },
+                rawData: order.rawData,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: Theme.of(context).dividerColor),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Order Price',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${order.orderPrice}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Order Price',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Current Price',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${order.currentPrice}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'Placed Time',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        order.placedTime,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 3),
+                  Text(
+                    '${order.orderPrice}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    onTap: isCancelling ? null : () => _cancelPendingOrder(order),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
-                      ),
-                      child: Text(
-                        isCancelling ? 'Cancelling…' : 'Cancel order',
-                        style: TextStyle(
-                          color: isCancelling
-                              ? Theme.of(context).colorScheme.onSurfaceVariant
-                              : const Color(0xFFDC2626),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                  Text(
+                    'Current Price',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${order.currentPrice}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Placed Time',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    order.placedTime,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
             ],
           ),
-        );
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              InkWell(
+                onTap: isCancelling ? null : () => _cancelPendingOrder(order),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    isCancelling ? 'Cancelling…' : 'Cancel order',
+                    style: TextStyle(
+                      color: isCancelling
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                          : const Color(0xFFDC2626),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildClosedPositionsSliver(BuildContext context, bool isDark) {
@@ -5681,7 +6638,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
               TextButton.icon(
-                onPressed: () => unawaited(_loadClosedPositions(_selectedLogin)),
+                onPressed: () =>
+                    unawaited(_loadClosedPositions(_selectedLogin)),
                 icon: const Icon(LucideIcons.refreshCw, size: 15),
                 label: const Text('Retry'),
               ),
@@ -5690,14 +6648,24 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ),
       );
     }
-    final positions = _currentClosedPositions.where((p) => _matchesActivity('${p.symbol} ${p.id} ${p.isBuy ? 'buy' : 'sell'}', p.closeTime)).toList();
-    if (positions.isEmpty) return SliverToBoxAdapter(child: _buildEmptyState(context));
+    final positions = _currentClosedPositions
+        .where(
+          (p) => _matchesActivity(
+            '${p.symbol} ${p.id} ${p.isBuy ? 'buy' : 'sell'}',
+            p.closeTime,
+          ),
+        )
+        .toList();
+    if (positions.isEmpty) {
+      return SliverToBoxAdapter(child: _buildEmptyState(context));
+    }
 
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
       sliver: SliverList.builder(
         itemCount: positions.length,
-        itemBuilder: (context, index) => _buildClosedPositionCard(context, positions[index], isDark),
+        itemBuilder: (context, index) =>
+            _buildClosedPositionCard(context, positions[index], isDark),
       ),
     );
   }
@@ -5710,7 +6678,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final normalizedEntries = details.entries
-        .where((entry) => entry.value != null && entry.value.toString().trim().isNotEmpty)
+        .where(
+          (entry) =>
+              entry.value != null && entry.value.toString().trim().isNotEmpty,
+        )
         .toList();
     final rawEntries = rawData.entries
         .where((entry) => entry.value != null)
@@ -5838,13 +6809,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final isProfit = pos.netProfit >= 0;
-    final profitColor =
-        isProfit ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
-    final tradeKey =
-        pos.id.isNotEmpty ? pos.id : '${pos.symbol}_${pos.closeTime}';
+    final profitColor = isProfit
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
+    final tradeKey = pos.id.isNotEmpty
+        ? pos.id
+        : '${pos.symbol}_${pos.closeTime}';
     final isExpanded = _expandedClosedTradeId == tradeKey;
-    final rawEntries =
-        pos.rawData.entries.where((entry) => entry.value != null).toList();
+    final rawEntries = pos.rawData.entries
+        .where((entry) => entry.value != null)
+        .toList();
     // Always show the normalized fields used by this card. Some backend
     // responses contain only these mapped values, or an older cached object
     // may not retain the raw response map.
@@ -5868,9 +6842,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       if (spaced.isEmpty) return 'Other';
       return spaced
           .split(RegExp(r'\s+'))
-          .map((word) => word.isEmpty
-              ? word
-              : '${word[0].toUpperCase()}${word.substring(1)}')
+          .map(
+            (word) => word.isEmpty
+                ? word
+                : '${word[0].toUpperCase()}${word.substring(1)}',
+          )
           .join(' ');
     }
 
@@ -5925,10 +6901,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: (pos.isBuy
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFFEF4444))
-                            .withValues(alpha: 0.13),
+                        color:
+                            (pos.isBuy
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFFEF4444))
+                                .withValues(alpha: 0.13),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -5981,8 +6958,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 padding: EdgeInsets.zero,
                 onPressed: () {
                   setState(() {
-                    _expandedClosedTradeId =
-                        isExpanded ? null : tradeKey;
+                    _expandedClosedTradeId = isExpanded ? null : tradeKey;
                   });
                 },
                 icon: AnimatedRotation(
@@ -5998,7 +6974,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.7)),
+          Divider(
+            height: 1,
+            color: scheme.outlineVariant.withValues(alpha: 0.7),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -6088,7 +7067,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           if (i > 0)
                             Divider(
                               height: 14,
-                              color: scheme.outlineVariant.withValues(alpha: 0.55),
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.55,
+                              ),
                             ),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -6123,7 +7104,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         for (var i = 0; i < rawEntries.length; i++) ...[
                           Divider(
                             height: 14,
-                            color: scheme.outlineVariant.withValues(alpha: 0.55),
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.55,
+                            ),
                           ),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -6175,15 +7158,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     return Column(
-      crossAxisAlignment:
-          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: 10,
-          ),
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10),
         ),
         const SizedBox(height: 4),
         Text(
@@ -6202,21 +7183,47 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Widget _buildFundsTab(BuildContext context, bool isDark) {
-    final allFunds = _currentFunds.where((f) => _matchesActivity('${f.method} ${f.id} ${f.status} ${f.sourceLogin ?? ''} ${f.destinationLogin ?? ''}', f.date)).toList();
+    final allFunds = _currentFunds
+        .where(
+          (f) => _matchesActivity(
+            '${f.method} ${f.id} ${f.status} ${f.sourceLogin ?? ''} ${f.destinationLogin ?? ''}',
+            f.date,
+          ),
+        )
+        .toList();
     final filteredFunds = switch (_fundsFilter) {
       'Pending' => allFunds.where((f) {
-          final s = f.status.toLowerCase();
-          return s.contains('pending') ||
-              s.contains('process') ||
-              s.contains('review') ||
-              s.contains('submit') ||
-              s.contains('hold') ||
-              s == 'initiated' ||
-              s == 'waiting';
-        }).toList(),
-      'Deposits' => allFunds.where((f) => f.isDeposit && !f.isTransfer && f.method != 'Internal Transfer').toList(),
-      'Withdrawals' => allFunds.where((f) => !f.isDeposit && !f.isTransfer && f.method != 'Internal Transfer').toList(),
-      'Transfers' => allFunds.where((f) => f.isTransfer || f.method == 'Internal Transfer').toList(),
+        final s = f.status.toLowerCase();
+        return s.contains('pending') ||
+            s.contains('process') ||
+            s.contains('review') ||
+            s.contains('submit') ||
+            s.contains('hold') ||
+            s == 'initiated' ||
+            s == 'waiting';
+      }).toList(),
+      'Deposits' =>
+        allFunds
+            .where(
+              (f) =>
+                  f.isDeposit &&
+                  !f.isTransfer &&
+                  f.method != 'Internal Transfer',
+            )
+            .toList(),
+      'Withdrawals' =>
+        allFunds
+            .where(
+              (f) =>
+                  !f.isDeposit &&
+                  !f.isTransfer &&
+                  f.method != 'Internal Transfer',
+            )
+            .toList(),
+      'Transfers' =>
+        allFunds
+            .where((f) => f.isTransfer || f.method == 'Internal Transfer')
+            .toList(),
       _ => allFunds,
     };
 
@@ -6261,7 +7268,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           style: TextStyle(
                             color: _fundsFilter == filter
                                 ? Colors.white
-                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -6277,7 +7286,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
             child: Column(
-              children: List.generate(5, (_) => _buildFundTransactionSkeleton(isDark)),
+              children: List.generate(
+                5,
+                (_) => _buildFundTransactionSkeleton(isDark),
+              ),
             ),
           )
         else if (_transactionsError != null)
@@ -6288,7 +7300,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 Text(
                   _transactionsError!,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () => unawaited(_loadUserTransactions()),
@@ -6308,7 +7323,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             itemCount: filteredFunds.length,
             itemBuilder: (context, index) {
               final tx = filteredFunds[index];
-              final isTransfer = tx.isTransfer || tx.method == 'Internal Transfer';
+              final isTransfer =
+                  tx.isTransfer || tx.method == 'Internal Transfer';
               final title = isTransfer
                   ? (tx.isDeposit ? 'Transfer In' : 'Transfer Out')
                   : (tx.isDeposit ? 'Deposit' : 'Withdrawal');
@@ -6328,17 +7344,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
               final icon = isTransfer
                   ? LucideIcons.arrowLeftRight
-                  : (tx.isDeposit ? LucideIcons.arrowDownLeft : LucideIcons.arrowUpRight);
+                  : (tx.isDeposit
+                        ? LucideIcons.arrowDownLeft
+                        : LucideIcons.arrowUpRight);
 
               final iconColor = isTransfer
                   ? const Color(0xFF1658C9)
-                  : (tx.isDeposit ? const Color(0xFF10B981) : const Color(0xFFD97706));
+                  : (tx.isDeposit
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFFD97706));
 
               final iconBg = isTransfer
                   ? const Color(0xFF1658C9).withValues(alpha: 0.12)
                   : (tx.isDeposit
-                      ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                      : const Color(0xFFF59E0B).withValues(alpha: 0.12));
+                        ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                        : const Color(0xFFF59E0B).withValues(alpha: 0.12));
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
@@ -6347,7 +7367,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   color: isDark ? const Color(0xFF162238) : Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: isDark ? const Color(0xFF223452) : const Color(0xFFE2E7EF),
+                    color: isDark
+                        ? const Color(0xFF223452)
+                        : const Color(0xFFE2E7EF),
                   ),
                 ),
                 child: Row(
@@ -6359,11 +7381,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         color: iconBg,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(
-                        icon,
-                        color: iconColor,
-                        size: 20,
-                      ),
+                      child: Icon(icon, color: iconColor, size: 20),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -6375,7 +7393,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                               Text(
                                 title,
                                 style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurface,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -6383,9 +7403,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                               if (isTransfer) ...[
                                 const SizedBox(width: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF1658C9).withValues(alpha: 0.10),
+                                    color: const Color(0xFF1658C9)
+                                        .withValues(alpha: 0.10),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: const Text(
@@ -6405,7 +7429,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           Text(
                             subtitle,
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               fontSize: 10.5,
                             ),
                           ),
@@ -6427,23 +7453,43 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         const SizedBox(height: 4),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
-                            color: (tx.status.toLowerCase().contains('fail') || tx.status.toLowerCase().contains('reject')
-                                ? const Color(0xFFDC2626)
-                                : (tx.status.toLowerCase().contains('pending') || tx.status.toLowerCase().contains('process')
-                                    ? const Color(0xFFD97706)
-                                    : const Color(0xFF10B981))).withValues(alpha: 0.12),
+                            color:
+                                (tx.status.toLowerCase().contains('fail') ||
+                                            tx.status.toLowerCase().contains(
+                                              'reject',
+                                            )
+                                        ? const Color(0xFFDC2626)
+                                        : (tx.status.toLowerCase().contains(
+                                                    'pending',
+                                                  ) ||
+                                                  tx.status
+                                                      .toLowerCase()
+                                                      .contains('process')
+                                              ? const Color(0xFFD97706)
+                                              : const Color(0xFF10B981)))
+                                    .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             tx.status,
                             style: TextStyle(
-                              color: tx.status.toLowerCase().contains('fail') || tx.status.toLowerCase().contains('reject')
+                              color:
+                                  tx.status.toLowerCase().contains('fail') ||
+                                      tx.status.toLowerCase().contains('reject')
                                   ? const Color(0xFFDC2626)
-                                  : (tx.status.toLowerCase().contains('pending') || tx.status.toLowerCase().contains('process')
-                                      ? const Color(0xFFD97706)
-                                      : const Color(0xFF10B981)),
+                                  : (tx.status.toLowerCase().contains(
+                                              'pending',
+                                            ) ||
+                                            tx.status.toLowerCase().contains(
+                                              'process',
+                                            )
+                                        ? const Color(0xFFD97706)
+                                        : const Color(0xFF10B981)),
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
                             ),
@@ -6508,9 +7554,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ? _buildTabBarSkeleton()
                     : _buildTabBar(context, openCount, pendingCount),
               ),
-              SliverToBoxAdapter(
-                child: _buildActivityFilters(context, isDark),
-              ),
+              SliverToBoxAdapter(child: _buildActivityFilters(context, isDark)),
               // Tab Content Area
               switch (_activeTab) {
                 0 => _buildOpenPositionsSliver(context, isDark),
@@ -6519,9 +7563,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 3 => SliverToBoxAdapter(child: _buildFundsTab(context, isDark)),
                 _ => SliverToBoxAdapter(child: _buildEmptyState(context)),
               },
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 110),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 110)),
             ],
           ),
         ),
@@ -6774,7 +7816,12 @@ class BrokerBottomNavigation extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Container(
-              margin: EdgeInsets.fromLTRB(horizontalMargin, 2, horizontalMargin, 10),
+              margin: EdgeInsets.fromLTRB(
+                horizontalMargin,
+                2,
+                horizontalMargin,
+                10,
+              ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(28),
                 boxShadow: [
@@ -6792,10 +7839,14 @@ class BrokerBottomNavigation extends StatelessWidget {
                   child: Container(
                     padding: EdgeInsets.fromLTRB(navPadding, 6, navPadding, 6),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xEA0E1A2E) : const Color(0xEAFFFFFF),
+                      color: isDark
+                          ? const Color(0xEA0E1A2E)
+                          : const Color(0xEAFFFFFF),
                       borderRadius: BorderRadius.circular(28),
                       border: Border.all(
-                        color: isDark ? const Color(0x33475569) : const Color(0x66CBD5E1),
+                        color: isDark
+                            ? const Color(0x33475569)
+                            : const Color(0x66CBD5E1),
                         width: 1.1,
                       ),
                     ),
@@ -6873,7 +7924,8 @@ class _AnimatedQuickActionsSheet extends StatefulWidget {
   final ValueChanged<String> onSelect;
 
   @override
-  State<_AnimatedQuickActionsSheet> createState() => _AnimatedQuickActionsSheetState();
+  State<_AnimatedQuickActionsSheet> createState() =>
+      _AnimatedQuickActionsSheetState();
 }
 
 class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
@@ -6951,7 +8003,9 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
       top: false,
       bottom: false,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Align(
           alignment: Alignment.bottomCenter,
           heightFactor: 1,
@@ -6962,7 +8016,9 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
                 border: Border.all(color: border, width: 1.2),
                 boxShadow: [
                   BoxShadow(
@@ -6973,7 +8029,9 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                 ],
               ),
               child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Padding(
@@ -7007,7 +8065,11 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                                 color: scheme.primary.withValues(alpha: 0.10),
                                 borderRadius: BorderRadius.circular(15),
                               ),
-                              child: Icon(LucideIcons.sparkles, color: scheme.primary, size: 22),
+                              child: Icon(
+                                LucideIcons.sparkles,
+                                color: scheme.primary,
+                                size: 22,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -7026,10 +8088,17 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                                       ),
                                       const SizedBox(width: 8),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
                                         decoration: BoxDecoration(
-                                          color: scheme.primary.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(8),
+                                          color: scheme.primary.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           '5 ACTIONS',
@@ -7046,7 +8115,10 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                                   const SizedBox(height: 2),
                                   Text(
                                     'Instant operations for trading and funds',
-                                    style: TextStyle(color: muted, fontSize: 11),
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -7108,7 +8180,8 @@ class _CenterQuickActionButton extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_CenterQuickActionButton> createState() => _CenterQuickActionButtonState();
+  State<_CenterQuickActionButton> createState() =>
+      _CenterQuickActionButtonState();
 }
 
 class _CenterQuickActionButtonState extends State<_CenterQuickActionButton> {
@@ -7116,41 +8189,41 @@ class _CenterQuickActionButtonState extends State<_CenterQuickActionButton> {
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTapCancel: () => setState(() => _isPressed = false),
-          onTap: () {
-            AppHaptics.mediumImpact();
-            widget.onTap();
-          },
-          child: AnimatedScale(
-            scale: _isPressed ? .93 : 1,
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutCubic,
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: _brokerNavy,
-                shape: BoxShape.circle,
-                border: Border.all(color: _brokerGold, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x2610244B),
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
-                  ),
-                ],
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _isPressed = true),
+      onTapUp: (_) => setState(() => _isPressed = false),
+      onTapCancel: () => setState(() => _isPressed = false),
+      onTap: () {
+        AppHaptics.mediumImpact();
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        scale: _isPressed ? .93 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: _brokerNavy,
+            shape: BoxShape.circle,
+            border: Border.all(color: _brokerGold, width: 2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x2610244B),
+                blurRadius: 12,
+                offset: Offset(0, 4),
               ),
-              child: const Center(
-                child: Icon(LucideIcons.plus, color: _brokerGold, size: 25),
-              ),
-            ),
+            ],
+          ),
+          child: const Center(
+            child: Icon(LucideIcons.plus, color: _brokerGold, size: 25),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _QuickActionRow extends StatefulWidget {
@@ -7183,7 +8256,8 @@ class _QuickActionRowState extends State<_QuickActionRow> {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final isActive = _isPressed || _isHovered;
-    final isGold = widget.gradientColors?.first == _brokerGold ||
+    final isGold =
+        widget.gradientColors?.first == _brokerGold ||
         widget.gradientColors?.first == const Color(0xFFD8A82E);
     final iconColor = isGold
         ? (isDark ? const Color(0xFFFFD566) : const Color(0xFFB3861B))
@@ -7207,8 +8281,12 @@ class _QuickActionRowState extends State<_QuickActionRow> {
         ? (isDark ? const Color(0xFFFFD566) : const Color(0xFFB3861B))
         : (isDark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9));
     final cardBorder = isDark
-        ? (isActive ? (isGold ? const Color(0x66D8A82E) : const Color(0x661658C9)) : const Color(0xFF334B6E))
-        : (isActive ? (isGold ? const Color(0x66D8A82E) : const Color(0x661658C9)) : const Color(0xFFE7EDF5));
+        ? (isActive
+              ? (isGold ? const Color(0x66D8A82E) : const Color(0x661658C9))
+              : const Color(0xFF334B6E))
+        : (isActive
+              ? (isGold ? const Color(0x66D8A82E) : const Color(0x661658C9))
+              : const Color(0xFFE7EDF5));
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -7234,13 +8312,14 @@ class _QuickActionRowState extends State<_QuickActionRow> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: isActive
-                    ? (isDark ? const Color(0xFF223656) : const Color(0xFFF2F6FC))
-                    : (isDark ? const Color(0xFF1A283E) : const Color(0xFFF8FAFD)),
+                    ? (isDark
+                          ? const Color(0xFF223656)
+                          : const Color(0xFFF2F6FC))
+                    : (isDark
+                          ? const Color(0xFF1A283E)
+                          : const Color(0xFFF8FAFD)),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: cardBorder,
-                  width: 1,
-                ),
+                border: Border.all(color: cardBorder, width: 1),
                 boxShadow: isActive
                     ? [
                         BoxShadow(
@@ -7266,17 +8345,10 @@ class _QuickActionRowState extends State<_QuickActionRow> {
                         end: Alignment.bottomRight,
                         colors: iconGradient,
                       ),
-                      border: Border.all(
-                        color: iconBorder,
-                        width: 1.1,
-                      ),
+                      border: Border.all(color: iconBorder, width: 1.1),
                     ),
                     child: Center(
-                      child: Icon(
-                        widget.icon,
-                        color: iconColor,
-                        size: 20,
-                      ),
+                      child: Icon(widget.icon, color: iconColor, size: 20),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -7302,7 +8374,10 @@ class _QuickActionRowState extends State<_QuickActionRow> {
                             if (widget.category != null) ...[
                               const SizedBox(width: 7),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
                                 decoration: BoxDecoration(
                                   color: categoryBg,
                                   borderRadius: BorderRadius.circular(6),
@@ -7343,7 +8418,9 @@ class _QuickActionRowState extends State<_QuickActionRow> {
                     child: Icon(
                       LucideIcons.chevronRight,
                       color: isActive
-                          ? (isGold ? const Color(0xFFD8A82E) : const Color(0xFF1658C9))
+                          ? (isGold
+                                ? const Color(0xFFD8A82E)
+                                : const Color(0xFF1658C9))
                           : scheme.onSurfaceVariant,
                       size: 18,
                     ),
@@ -7431,7 +8508,9 @@ class _BrokerNavItem extends StatelessWidget {
                       style: TextStyle(
                         color: selected ? activeColor : inactiveColor,
                         fontSize: 9.5,
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -7455,7 +8534,6 @@ class _BrokerNavItem extends StatelessWidget {
   }
 }
 
-
 // -----------------------------------------------------------------------------
 // MAM / SOCIAL TRADING PAGE
 // Note: MamPage is in 'lib/pages/mam_page.dart'.
@@ -7469,4 +8547,3 @@ class BrokerMamManagerPage extends StatelessWidget {
     return const MamPage();
   }
 }
-

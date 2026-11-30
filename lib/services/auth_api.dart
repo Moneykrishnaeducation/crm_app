@@ -26,14 +26,18 @@ typedef _RawKeyPairData = ({
 _RawKeyPairData _generateSessionKeyPairInIsolate() {
   final random = Random.secure();
   final secureRandom = FortunaRandom()
-    ..seed(KeyParameter(Uint8List.fromList(
-      List<int>.generate(32, (_) => random.nextInt(256)),
-    )));
+    ..seed(
+      KeyParameter(
+        Uint8List.fromList(List<int>.generate(32, (_) => random.nextInt(256))),
+      ),
+    );
   final generator = RSAKeyGenerator()
-    ..init(ParametersWithRandom(
-      RSAKeyGeneratorParameters(BigInt.parse('65537'), 2048, 64),
-      secureRandom,
-    ));
+    ..init(
+      ParametersWithRandom(
+        RSAKeyGeneratorParameters(BigInt.parse('65537'), 2048, 64),
+        secureRandom,
+      ),
+    );
   final pair = generator.generateKeyPair();
   final publicKey = pair.publicKey;
   final privateKey = pair.privateKey;
@@ -75,7 +79,15 @@ _RawKeyPairData _generateSessionKeyPairInIsolate() {
   ]);
   final rsaEncryptionAlgorithm = derValue(0x30, <int>[
     ...derValue(0x06, <int>[
-      0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01,
+      0x2a,
+      0x86,
+      0x48,
+      0x86,
+      0xf7,
+      0x0d,
+      0x01,
+      0x01,
+      0x01,
     ]),
     ...derValue(0x05, const <int>[]),
   ]);
@@ -100,6 +112,42 @@ class AuthApi {
   AuthApi._();
 
   static final AuthApi instance = AuthApi._();
+  static bool? canonicalMamTradingStatus(Map<String, dynamic> response) {
+    for (final key in const [
+      'is_trading_enabled',
+      'is_enabled',
+      'status',
+      'trading_status',
+    ]) {
+      final value = response[key];
+      if (value is bool) return value;
+      if (value is num) return value != 0;
+      if (value is String) {
+        final normalized = value.trim().toLowerCase();
+        if (const {
+          'active',
+          'enabled',
+          'true',
+          '1',
+          'running',
+        }.contains(normalized)) {
+          return true;
+        }
+        if (const {
+          'paused',
+          'inactive',
+          'disabled',
+          'false',
+          '0',
+          'stopped',
+        }.contains(normalized)) {
+          return false;
+        }
+      }
+    }
+    return null;
+  }
+
   static const _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const _productionBaseUrl = 'https://client.hi5trader.com';
   static const _apiPrefix = String.fromEnvironment(
@@ -130,15 +178,19 @@ class AuthApi {
   int _sessionGeneration = 0;
   final StreamController<int> _unauthorizedSessionController =
       StreamController<int>.broadcast();
-  final Map<String, dynamic> _responseEncryptionPrivateKeys = <String, dynamic>{};
-  ({String publicKey, String keyId, RSAPrivateKey privateKey})? _cachedSessionKeyPair;
-  Future<({String publicKey, String keyId, RSAPrivateKey privateKey})>? _generatingSessionKeyPair;
+  final Map<String, dynamic> _responseEncryptionPrivateKeys =
+      <String, dynamic>{};
+  ({String publicKey, String keyId, RSAPrivateKey privateKey})?
+  _cachedSessionKeyPair;
+  Future<({String publicKey, String keyId, RSAPrivateKey privateKey})>?
+  _generatingSessionKeyPair;
   int _sessionKeyUseCount = 0;
   DateTime? _sessionKeyCreatedAt;
 
   /// Emits the HTTP status code (401 or 403) when an authenticated API call
   /// triggers an automatic session logout.
-  Stream<int> get onUnauthorizedSession => _unauthorizedSessionController.stream;
+  Stream<int> get onUnauthorizedSession =>
+      _unauthorizedSessionController.stream;
 
   @visibleForTesting
   void setHttpClientForTesting(http.Client? client) {
@@ -176,7 +228,9 @@ class AuthApi {
 
   static String _normalizeEndpointPath(String path) {
     final withoutQuery = path.split('?').first.trim();
-    return withoutQuery.startsWith('/') ? withoutQuery.substring(1) : withoutQuery;
+    return withoutQuery.startsWith('/')
+        ? withoutQuery.substring(1)
+        : withoutQuery;
   }
 
   static bool _isUnauthorizedExemptPath(String path) {
@@ -277,7 +331,9 @@ class AuthApi {
             .map((entry) => '${entry.key}=${entry.value}')
             .join('; ');
       }
-      if (_accessToken != null) headers['Authorization'] = 'Bearer $_accessToken';
+      if (_accessToken != null) {
+        headers['Authorization'] = 'Bearer $_accessToken';
+      }
     }
     return headers;
   }
@@ -377,11 +433,13 @@ class AuthApi {
     );
   }
 
-  Future<({String publicKey, String keyId})> _getOrCreateResponseEncryptionKeyPair() async {
+  Future<({String publicKey, String keyId})>
+  _getOrCreateResponseEncryptionKeyPair() async {
     final now = DateTime.now();
     final cached = _cachedSessionKeyPair;
     if (cached != null) {
-      final isExpired = _sessionKeyCreatedAt != null &&
+      final isExpired =
+          _sessionKeyCreatedAt != null &&
           now.difference(_sessionKeyCreatedAt!).inMinutes > 30;
       if (_sessionKeyUseCount < 100 && !isExpired) {
         _sessionKeyUseCount++;
@@ -407,7 +465,12 @@ class AuthApi {
       final pair = (
         publicKey: data.publicKey,
         keyId: data.keyId,
-        privateKey: RSAPrivateKey(data.modulus, data.privateExponent, data.p, data.q),
+        privateKey: RSAPrivateKey(
+          data.modulus,
+          data.privateExponent,
+          data.p,
+          data.q,
+        ),
       );
       _cachedSessionKeyPair = pair;
       _sessionKeyCreatedAt = DateTime.now();
@@ -452,7 +515,10 @@ class AuthApi {
     }
   }
 
-  dynamic _decryptResponseEnvelope(Map<String, dynamic> envelope, String keyId) {
+  dynamic _decryptResponseEnvelope(
+    Map<String, dynamic> envelope,
+    String keyId,
+  ) {
     RSAPrivateKey? privateKey;
     if (_cachedSessionKeyPair?.keyId == keyId) {
       privateKey = _cachedSessionKeyPair!.privateKey;
@@ -463,21 +529,28 @@ class AuthApi {
       }
     }
     if (privateKey is! RSAPrivateKey) {
-      throw const AuthApiException('The encrypted server response could not be opened.');
+      throw const AuthApiException(
+        'The encrypted server response could not be opened.',
+      );
     }
     final wrappedKey = base64Decode(envelope['wrapped_key'] as String);
     final nonce = base64Decode(envelope['nonce'] as String);
     final ciphertext = base64Decode(envelope['ciphertext'] as String);
-    final rsa = OAEPEncoding.withSHA256(RSAEngine(), Uint8List.fromList(utf8.encode('vtindex:user-info:v1')))
-      ..init(false, PrivateKeyParameter<RSAPrivateKey>(privateKey));
+    final rsa = OAEPEncoding.withSHA256(
+      RSAEngine(),
+      Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
+    )..init(false, PrivateKeyParameter<RSAPrivateKey>(privateKey));
     final aesKey = rsa.process(wrappedKey);
     final gcm = GCMBlockCipher(AESEngine())
-      ..init(false, AEADParameters(
-        KeyParameter(aesKey),
-        128,
-        nonce,
-        Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
-      ));
+      ..init(
+        false,
+        AEADParameters(
+          KeyParameter(aesKey),
+          128,
+          nonce,
+          Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
+        ),
+      );
     final plaintext = gcm.process(ciphertext);
     return jsonDecode(utf8.decode(plaintext));
   }
@@ -540,7 +613,8 @@ class AuthApi {
       await _handleUnauthorizedResponse((apiCode as num).toInt(), path);
     }
     final errorVal = data['error'] ?? data['errors'];
-    final hasErrorMessage = errorVal != null &&
+    final hasErrorMessage =
+        errorVal != null &&
         errorVal != false &&
         (errorVal is! String || errorVal.isNotEmpty) &&
         (errorVal is! List || errorVal.isNotEmpty) &&
@@ -580,7 +654,8 @@ class AuthApi {
         }
       }
     }
-    final decoded = payload ?? (response.body.isEmpty ? null : _tryDecode(response.body));
+    final decoded =
+        payload ?? (response.body.isEmpty ? null : _tryDecode(response.body));
     String? capturedToken;
     if (decoded is Map) {
       final nested = decoded['data'];
@@ -598,7 +673,8 @@ class AuthApi {
     if (capturedToken == null &&
         (_accessToken == null ||
             (allowCookieTokenOverwrite && rawCookies != null))) {
-      final cookieToken = _cookies['client_access_token'] ??
+      final cookieToken =
+          _cookies['client_access_token'] ??
           _cookies['access_token'] ??
           _cookies['jwt_token'];
       if (cookieToken != null && cookieToken.isNotEmpty) {
@@ -621,10 +697,18 @@ class AuthApi {
   }
 
   String _messageFrom(Map<String, dynamic> data) {
-    for (final key in const ['message', 'error', 'errors', 'detail', 'non_field_errors']) {
+    for (final key in const [
+      'message',
+      'error',
+      'errors',
+      'detail',
+      'non_field_errors',
+    ]) {
       final value = data[key];
       if (value is String && value.isNotEmpty) return value;
-      if (value is List && value.isNotEmpty) return value.map((e) => e.toString()).join(' ');
+      if (value is List && value.isNotEmpty) {
+        return value.map((e) => e.toString()).join(' ');
+      }
       if (value is Map && value.isNotEmpty) {
         final messages = <String>[];
         for (final entry in value.entries) {
@@ -641,7 +725,16 @@ class AuthApi {
     // Handle Django REST Framework field validation errors: { "field_name": ["error_text"] }
     final fieldMessages = <String>[];
     for (final entry in data.entries) {
-      if (['status', 'code', 'status_code', 'encrypted', 'success', 'data'].contains(entry.key)) continue;
+      if ([
+        'status',
+        'code',
+        'status_code',
+        'encrypted',
+        'success',
+        'data',
+      ].contains(entry.key)) {
+        continue;
+      }
       final v = entry.value;
       if (v is List && v.isNotEmpty) {
         fieldMessages.add('${entry.key}: ${v.join(', ')}');
@@ -660,14 +753,18 @@ class AuthApi {
     int limit = 50,
     bool unreadOnly = false,
   }) {
-    final query = Uri(queryParameters: {
-      'limit': '$limit',
-      'unread_only': unreadOnly ? 'true' : 'false',
-    }).query;
+    final query = Uri(
+      queryParameters: {
+        'limit': '$limit',
+        'unread_only': unreadOnly ? 'true' : 'false',
+      },
+    ).query;
     return _request('GET', 'notifications/?$query');
   }
 
-  Future<Map<String, String>?> getNativePositionMonitorConfig(String accountId) async {
+  Future<Map<String, String>?> getNativePositionMonitorConfig(
+    String accountId,
+  ) async {
     await restoreSession();
     // The Android service runs in a separate process lifecycle and reads the
     // Flutter SharedPreferences JWT directly. Await persistence here: session
@@ -701,13 +798,16 @@ class AuthApi {
         final item = raw.cast<String, dynamic>();
         final accountId = (item['account_id'] ?? '').toString().trim();
         if (accountId.isEmpty) continue;
-        final accountType = (item['account_type'] ?? '').toString().toLowerCase();
+        final accountType = (item['account_type'] ?? '')
+            .toString()
+            .toLowerCase();
         final isDemo = item['is_demo'] == true || accountType == 'demo';
         accounts.add(<String, dynamic>{
           'accountId': accountId,
           'accountName': (item['account_name'] ?? 'Trading account').toString(),
           'isDemo': isDemo,
-          'url': _uri('open-positions/${Uri.encodeComponent(accountId)}/').toString(),
+          'url': _uri('open-positions/${Uri.encodeComponent(accountId)}/')
+              .toString(),
         });
       }
     }
@@ -799,7 +899,6 @@ class AuthApi {
     return _request('GET', 'account-details/$id/');
   }
 
-
   Future<Map<String, dynamic>> _multipartRequest(
     String method,
     String path, {
@@ -818,11 +917,17 @@ class AuthApi {
         ..headers['X-Response-Encryption-Key'] = keyPair.publicKey
         ..fields.addAll(fields);
       if (fileField != null && fileName != null && fileBytes != null) {
-        request.files.add(http.MultipartFile.fromBytes(
-          fileField, fileBytes, filename: fileName,
-        ));
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            fileField,
+            fileBytes,
+            filename: fileName,
+          ),
+        );
       }
-      final streamed = await _httpClient.send(request).timeout(const Duration(seconds: 35));
+      final streamed = await _httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 35));
       response = await http.Response.fromStream(streamed);
     } catch (_) {
       _cleanupResponseKeyPair(keyPair.keyId);
@@ -850,8 +955,14 @@ class AuthApi {
     return grouped;
   }
 
-  Future<Map<String, dynamic>> changeSupportTicketStatus(int ticketId, String status) =>
-      _request('POST', 'tickets/$ticketId/change-status/', body: <String, dynamic>{'status': status});
+  Future<Map<String, dynamic>> changeSupportTicketStatus(
+    int ticketId,
+    String status,
+  ) => _request(
+    'POST',
+    'tickets/$ticketId/change-status/',
+    body: <String, dynamic>{'status': status},
+  );
 
   Future<Map<String, dynamic>> getSupportTicket(int ticketId) =>
       _request('GET', 'tickets/$ticketId/');
@@ -863,7 +974,8 @@ class AuthApi {
     String? fileName,
     List<int>? fileBytes,
   }) => _multipartRequest(
-    'POST', 'tickets/create/',
+    'POST',
+    'tickets/create/',
     fields: <String, String>{
       'subject': '[$department] $subject',
       'description': description,
@@ -879,7 +991,8 @@ class AuthApi {
     String? fileName,
     List<int>? fileBytes,
   }) => _multipartRequest(
-    'POST', 'tickets/$ticketId/send-message/',
+    'POST',
+    'tickets/$ticketId/send-message/',
     fields: <String, String>{'content': message},
     fileField: fileBytes == null ? null : 'file',
     fileName: fileName,
@@ -892,7 +1005,8 @@ class AuthApi {
     dynamic payload = response;
     for (var depth = 0; depth < 4 && payload is Map; depth++) {
       final map = payload.cast<String, dynamic>();
-      final positions = map['positions'] ??
+      final positions =
+          map['positions'] ??
           (map['data'] is Map ? map['data']['positions'] : null);
       if (positions is List) {
         return positions
@@ -918,7 +1032,8 @@ class AuthApi {
     );
     final raw = response['patterns'];
     if (raw is List) {
-      return raw.whereType<Map>()
+      return raw
+          .whereType<Map>()
           .map((item) => item.cast<String, dynamic>())
           .toList(growable: false);
     }
@@ -928,11 +1043,10 @@ class AuthApi {
   Future<Map<String, dynamic>> getPammOpenPositions(
     String accountId, {
     required bool isManager,
-  }) =>
-      _request(
-        'GET',
-        '${isManager ? 'open-positions' : 'get-trading-positions'}/${Uri.encodeComponent(accountId)}/',
-      );
+  }) => _request(
+    'GET',
+    '${isManager ? 'open-positions' : 'get-trading-positions'}/${Uri.encodeComponent(accountId)}/',
+  );
 
   Future<List<Map<String, dynamic>>> getClosedPositions(
     String accountId, {
@@ -947,7 +1061,10 @@ class AuthApi {
       if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
     };
     final queryString = Uri(queryParameters: query).query;
-    final response = await _request('GET', 'trading-account/$id/closed-positions/?$queryString');
+    final response = await _request(
+      'GET',
+      'trading-account/$id/closed-positions/?$queryString',
+    );
     dynamic payload = response;
     for (var depth = 0; depth < 4; depth++) {
       if (payload is List) {
@@ -958,17 +1075,18 @@ class AuthApi {
       }
       if (payload is! Map) break;
       final map = payload.cast<String, dynamic>();
-      final positions = map['closed_positions'] ??
+      final positions =
+          map['closed_positions'] ??
           map['positions'] ??
           map['history'] ??
           map['trades'] ??
           map['results'] ??
           (map['data'] is Map
               ? (map['data']['closed_positions'] ??
-                  map['data']['positions'] ??
-                  map['data']['history'] ??
-                  map['data']['trades'] ??
-                  map['data']['results'])
+                    map['data']['positions'] ??
+                    map['data']['history'] ??
+                    map['data']['trades'] ??
+                    map['data']['results'])
               : null);
       if (positions is List) {
         return positions
@@ -988,14 +1106,10 @@ class AuthApi {
     required String toDate,
   }) {
     final id = Uri.encodeComponent(accountId);
-    final query = Uri(queryParameters: {
-      'from_date': fromDate,
-      'to_date': toDate,
-    }).query;
-    return _request(
-      'GET',
-      'trading-account/$id/report-data/?$query',
-    );
+    final query = Uri(
+      queryParameters: {'from_date': fromDate, 'to_date': toDate},
+    ).query;
+    return _request('GET', 'trading-account/$id/report-data/?$query');
   }
 
   Future<Map<String, dynamic>> closePosition({
@@ -1014,7 +1128,9 @@ class AuthApi {
     );
   }
 
-  Future<List<Map<String, dynamic>>> getMobileAccounts({bool refresh = false}) async {
+  Future<List<Map<String, dynamic>>> getMobileAccounts({
+    bool refresh = false,
+  }) async {
     final response = await _request(
       'GET',
       refresh ? 'mobile/accounts/?fresh=true' : 'mobile/accounts/',
@@ -1035,11 +1151,8 @@ class AuthApi {
     );
   }
 
-  Future<Map<String, dynamic>> getCaptchaConfig() => _request(
-    'GET',
-    'security/captcha/config/',
-    includeSessionHeaders: false,
-  );
+  Future<Map<String, dynamic>> getCaptchaConfig() =>
+      _request('GET', 'security/captcha/config/', includeSessionHeaders: false);
   Future<Map<String, dynamic>> requestPasswordKey() => _request(
     'POST',
     'pub/rsa_key/',
@@ -1159,11 +1272,7 @@ class AuthApi {
 
   void _throwIfUnsuccessful(Map<String, dynamic> data) {
     if (data['success'] == false) {
-      throw AuthApiException(
-        _messageFrom(data),
-        statusCode: 200,
-        data: data,
-      );
+      throw AuthApiException(_messageFrom(data), statusCode: 200, data: data);
     }
   }
 
@@ -1329,7 +1438,8 @@ class AuthApi {
     final logoutGeneration = ++_sessionGeneration;
     try {
       try {
-        await const MethodChannel('com.vtindex.crm/live_updates').invokeMethod<void>('stopPositionService');
+        await const MethodChannel('com.vtindex.crm/live_updates')
+            .invokeMethod<void>('stopPositionService');
       } catch (_) {}
 
       // Detach this installation before invalidating the authenticated session.
@@ -1354,6 +1464,7 @@ class AuthApi {
         _accessToken = null;
         _pushToken = null;
         BiometricSignIn.instance.clearSessionCredentials();
+        await BiometricSignIn.instance.clearCredentials();
         try {
           final preferences = await SharedPreferences.getInstance();
           await preferences.remove(_accessTokenStorageKey);
@@ -1413,10 +1524,7 @@ class AuthApi {
       'page_size': '$pageSize',
     };
     final queryString = Uri(queryParameters: query).query;
-    return _request(
-      'GET',
-      'user-transactions/?$queryString',
-    );
+    return _request('GET', 'user-transactions/?$queryString');
   }
 
   Future<Map<String, dynamic>> getPendingTransactions({
@@ -1436,17 +1544,11 @@ class AuthApi {
       'page_size': '$pageSize',
     };
     final queryString = Uri(queryParameters: query).query;
-    return _request(
-      'GET',
-      'pending-transactions/?$queryString',
-    );
+    return _request('GET', 'pending-transactions/?$queryString');
   }
 
   Future<Map<String, dynamic>> getUserTradingAccounts({bool fresh = false}) =>
-      _request(
-        'GET',
-        'user-trading-accounts/${fresh ? '?fresh=true' : ''}',
-      );
+      _request('GET', 'user-trading-accounts/${fresh ? '?fresh=true' : ''}');
 
   Future<Map<String, dynamic>> getTradingPositions(String accountId) =>
       _request(
@@ -1473,10 +1575,7 @@ class AuthApi {
   }
 
   Future<Map<String, dynamic>> getPendingOrders(String accountId) =>
-      _request(
-        'GET',
-        'pending-orders/${Uri.encodeComponent(accountId)}/',
-      );
+      _request('GET', 'pending-orders/${Uri.encodeComponent(accountId)}/');
 
   Future<Map<String, dynamic>> closePendingOrder({
     required String accountId,
@@ -1499,20 +1598,18 @@ class AuthApi {
     required String accountId,
     dynamic ticket,
     bool cancelAll = false,
-  }) =>
-      closePendingOrder(
-        accountId: accountId,
-        ticket: ticket,
-        cancelAll: cancelAll,
-      );
+  }) => closePendingOrder(
+    accountId: accountId,
+    ticket: ticket,
+    cancelAll: cancelAll,
+  );
 
-  Future<Map<String, dynamic>> setCaptchaSettings(bool enabled) =>
-      _request(
-        'PATCH',
-        'profile/security/captcha/',
-        body: {'require_captcha_at_login': enabled},
-        encryptProfileBody: true,
-      );
+  Future<Map<String, dynamic>> setCaptchaSettings(bool enabled) => _request(
+    'PATCH',
+    'profile/security/captcha/',
+    body: {'require_captcha_at_login': enabled},
+    encryptProfileBody: true,
+  );
 
   Future<Map<String, dynamic>> setTwoFactorSettings(bool enabled) => _request(
     'PATCH',
@@ -1577,7 +1674,9 @@ class AuthApi {
     required String investorPassword,
     String accountType = 'real',
   }) {
-    final cleanLeverage = leverage.contains(':') ? leverage.split(':').last : leverage;
+    final cleanLeverage = leverage.contains(':')
+        ? leverage.split(':').last
+        : leverage;
     return _request(
       'POST',
       'create-trading-account/',
@@ -1599,7 +1698,9 @@ class AuthApi {
     String? masterPassword,
     String? investorPassword,
   }) {
-    final cleanLeverage = leverage.contains(':') ? leverage.split(':').last : leverage;
+    final cleanLeverage = leverage.contains(':')
+        ? leverage.split(':').last
+        : leverage;
     return _request(
       'POST',
       'create-demo-account/',
@@ -1637,21 +1738,19 @@ class AuthApi {
   /// Fetch the authenticated manager's MAM profit-share wallet summary.
   Future<Map<String, dynamic>> getMamProfitSummary({
     required String mamAccountId,
-  }) =>
-      _request(
-        'GET',
-        'mam/profit/summary/?mam_account_id=${Uri.encodeComponent(mamAccountId)}',
-      );
+  }) => _request(
+    'GET',
+    'mam/profit/summary/?mam_account_id=${Uri.encodeComponent(mamAccountId)}',
+  );
 
   /// Trigger settlement for a MAM master account owned by the current user.
   Future<Map<String, dynamic>> triggerMamProfitSettlement({
     required String mamAccountId,
-  }) =>
-      _request(
-        'POST',
-        'mam/profit/settlements/trigger/',
-        body: {'mam_account_id': mamAccountId},
-      );
+  }) => _request(
+    'POST',
+    'mam/profit/settlements/trigger/',
+    body: {'mam_account_id': mamAccountId},
+  );
 
   /// Fetch non-demo accounts (for internal transfer)
   Future<Map<String, dynamic>> getNonDemoAccounts({bool fresh = false}) =>
@@ -1663,17 +1762,16 @@ class AuthApi {
     required String toAccount,
     required double amount,
     String comment = 'Internal Transfer',
-  }) =>
-      _request(
-        'POST',
-        'internal-transfer/',
-        body: {
-          'from_account_id': fromAccount,
-          'to_account_id': toAccount,
-          'amount': amount,
-          'comment': comment,
-        },
-      );
+  }) => _request(
+    'POST',
+    'internal-transfer/',
+    body: {
+      'from_account_id': fromAccount,
+      'to_account_id': toAccount,
+      'amount': amount,
+      'comment': comment,
+    },
+  );
 
   /// Create a MAM master account through the authenticated Django API.
   Future<Map<String, dynamic>> createMamAccount({
@@ -1682,27 +1780,27 @@ class AuthApi {
     required double profitSharingPercentage,
     required String riskLevel,
     required String payoutFrequency,
-  }) =>
-      _request(
-        'POST',
-        'mam-accounts/create/',
-        encryptProfileBody: true,
-        body: {
-          'account_name': accountName.trim(),
-          'account_type': 'mam',
-          'balance': '0.00',
-          'leverage': leverage.contains(':') ? leverage.split(':').last : leverage,
-          'profit_sharing_percentage': profitSharingPercentage.toStringAsFixed(2),
-          'risk_level': riskLevel.toLowerCase() == 'low' ||
-                  riskLevel.toLowerCase() == 'low-risk'
-              ? 'low'
-              : (riskLevel.toLowerCase() == 'high' ||
-                      riskLevel.toLowerCase() == 'aggressive'
-                  ? 'high'
-                  : 'medium'),
-          'payout_frequency': payoutFrequency.toLowerCase().replaceAll(' ', '-'),
-        },
-      );
+  }) => _request(
+    'POST',
+    'mam-accounts/create/',
+    encryptProfileBody: true,
+    body: {
+      'account_name': accountName.trim(),
+      'account_type': 'mam',
+      'balance': '0.00',
+      'leverage': leverage.contains(':') ? leverage.split(':').last : leverage,
+      'profit_sharing_percentage': profitSharingPercentage.toStringAsFixed(2),
+      'risk_level':
+          riskLevel.toLowerCase() == 'low' ||
+              riskLevel.toLowerCase() == 'low-risk'
+          ? 'low'
+          : (riskLevel.toLowerCase() == 'high' ||
+                    riskLevel.toLowerCase() == 'aggressive'
+                ? 'high'
+                : 'medium'),
+      'payout_frequency': payoutFrequency.toLowerCase().replaceAll(' ', '-'),
+    },
+  );
 
   /// Fetch active MAM managers visible to the authenticated user.
   /// Supports server-side search and pagination through Django.
@@ -1729,30 +1827,25 @@ class AuthApi {
     required String managerId,
     required String investorPassword,
     String? masterPassword,
-  }) =>
-      _request(
-        'POST',
-        'mam/investments/',
-        body: {
-          'manager_id': managerId,
-          'password': investorPassword,
-          if (masterPassword != null && masterPassword.isNotEmpty)
-            'master_password': masterPassword,
-        },
-      );
+  }) => _request(
+    'POST',
+    'mam/investments/',
+    body: {
+      'manager_id': managerId,
+      'password': investorPassword,
+      if (masterPassword != null && masterPassword.isNotEmpty)
+        'master_password': masterPassword,
+    },
+  );
 
   /// Fetch the authenticated user's MAM investment accounts.
   Future<Map<String, dynamic>> getUserMamInvestments({
     int page = 1,
     int pageSize = 10,
-  }) =>
-      _request(
-        'GET',
-        'user-investments/?${Uri(queryParameters: {
-          'page': page.toString(),
-          'page_size': pageSize.toString(),
-        }).query}',
-      );
+  }) => _request(
+    'GET',
+    'user-investments/?${Uri(queryParameters: {'page': page.toString(), 'page_size': pageSize.toString()}).query}',
+  );
 
   /// Fetch the authenticated user's MAM master accounts.
   Future<List<Map<String, dynamic>>> getUserMamAccounts() async {
@@ -1773,14 +1866,11 @@ class AuthApi {
   Future<Map<String, dynamic>> setMamTradingEnabled({
     required String mamId,
     required bool enabled,
-  }) =>
-      _request(
-        'POST',
-        'toggle-mam-status/${Uri.encodeComponent(mamId)}/',
-        body: {
-          'enable_trading': enabled,
-        },
-      );
+  }) => _request(
+    'POST',
+    'toggle-mam-status/${Uri.encodeComponent(mamId)}/',
+    body: {'enable_trading': enabled},
+  );
 
   /// Toggle MT5 copy-trading permission for one investor linked to the user's MAM.
   Future<Map<String, dynamic>> toggleMamInvestorCopy(String accountId) =>
@@ -1794,19 +1884,15 @@ class AuthApi {
   Future<Map<String, dynamic>> setMamInvestorCopying({
     required String accountId,
     required bool enabled,
-  }) =>
-      _request(
-        'POST',
-        enabled ? 'start-copying/' : 'pause-copying/',
-        body: {'mam_id': accountId},
-      );
+  }) => _request(
+    'POST',
+    enabled ? 'start-copying/' : 'pause-copying/',
+    body: {'mam_id': accountId},
+  );
 
   /// Read the persisted MAM copy coefficient and cloning configuration.
   Future<Map<String, dynamic>> getMamCopyCoefficient(String accountId) =>
-      _request(
-        'GET',
-        'account-coefficient/${Uri.encodeComponent(accountId)}/',
-      );
+      _request('GET', 'account-coefficient/${Uri.encodeComponent(accountId)}/');
 
   /// Persist the investor's copy scaling and multi-order execution settings.
   Future<Map<String, dynamic>> saveMamCopyCoefficient({
@@ -1815,18 +1901,17 @@ class AuthApi {
     required double factor,
     required bool dualTradeEnabled,
     required int multiTradeCount,
-  }) =>
-      _request(
-        'POST',
-        'save-coefficient/',
-        body: {
-          'account_id': accountId,
-          'mode': mode,
-          'factor': factor,
-          'dual_trade_enabled': dualTradeEnabled,
-          'multi_trade_count': multiTradeCount,
-        },
-      );
+  }) => _request(
+    'POST',
+    'save-coefficient/',
+    body: {
+      'account_id': accountId,
+      'mode': mode,
+      'factor': factor,
+      'dual_trade_enabled': dualTradeEnabled,
+      'multi_trade_count': multiTradeCount,
+    },
+  );
 
   /// Fetch investor trading accounts linked to a MAM master account.
   Future<List<Map<String, dynamic>>> getMamInvestors(String mamId) async {
@@ -1860,14 +1945,18 @@ class AuthApi {
   /// Live USD to INR exchange rate
   Future<double> getUsdInrRate() async {
     try {
-      final res = await _request('GET', 'get-usd-inr-rate/')
-          .timeout(const Duration(seconds: 4));
+      final res = await _request(
+        'GET',
+        'get-usd-inr-rate/',
+      ).timeout(const Duration(seconds: 4));
       final rate = res['rate'];
       if (rate is num && rate > 0) return rate.toDouble();
     } catch (_) {
       try {
-        final res = await _request('GET', 'usd-inr-rate/')
-            .timeout(const Duration(seconds: 4));
+        final res = await _request(
+          'GET',
+          'usd-inr-rate/',
+        ).timeout(const Duration(seconds: 4));
         final rate = res['rate'];
         if (rate is num && rate > 0) return rate.toDouble();
       } catch (_) {}
@@ -1886,29 +1975,20 @@ class AuthApi {
       _request('GET', 'pamm/investments/', useRootApi: true);
 
   Future<Map<String, dynamic>> getPammInvestors(int pammId) =>
-      _request(
-        'GET',
-        'pamm/$pammId/investors/',
-        useRootApi: true,
-      );
+      _request('GET', 'pamm/$pammId/investors/', useRootApi: true);
 
   Future<Map<String, dynamic>> syncPammEquity(int pammId) =>
-      _request(
-        'POST',
-        'pamm/$pammId/sync-equity/',
-        useRootApi: true,
-      );
+      _request('POST', 'pamm/$pammId/sync-equity/', useRootApi: true);
 
   Future<Map<String, dynamic>> setPammPoolEnabled({
     required int pammId,
     required bool enabled,
-  }) =>
-      _request(
-        'POST',
-        'pamm/disable/',
-        body: {'pamm_id': pammId, 'enabled': enabled},
-        useRootApi: true,
-      );
+  }) => _request(
+    'POST',
+    'pamm/disable/',
+    body: {'pamm_id': pammId, 'enabled': enabled},
+    useRootApi: true,
+  );
 
   Future<Map<String, dynamic>> createPammAccount({
     required String name,
@@ -1916,30 +1996,28 @@ class AuthApi {
     required int leverage,
     required String masterPassword,
     required String investorPassword,
-  }) =>
-      _request(
-        'POST',
-        'pamm/create/',
-        useRootApi: true,
-        body: {
-          'name': name.trim(),
-          'profit_share': profitShare,
-          'leverage': leverage,
-          'master_password': masterPassword,
-          'invest_password': investorPassword,
-        },
-      );
+  }) => _request(
+    'POST',
+    'pamm/create/',
+    useRootApi: true,
+    body: {
+      'name': name.trim(),
+      'profit_share': profitShare,
+      'leverage': leverage,
+      'master_password': masterPassword,
+      'invest_password': investorPassword,
+    },
+  );
 
   Future<Map<String, dynamic>> investInPamm({
     required int pammId,
     required String investorName,
-  }) =>
-      _request(
-        'POST',
-        'pamm/invest/',
-        useRootApi: true,
-        body: {'pamm_id': pammId, 'investor_name': investorName.trim()},
-      );
+  }) => _request(
+    'POST',
+    'pamm/invest/',
+    useRootApi: true,
+    body: {'pamm_id': pammId, 'investor_name': investorName.trim()},
+  );
 
   Future<Map<String, dynamic>> submitPammDeposit({
     required String pammId,
@@ -1963,10 +2041,8 @@ class AuthApi {
     headers['X-Response-Encryption-Key'] = responseKeyPair.publicKey;
 
     final path = isManager ? 'pamm/manager-deposit/' : 'pamm/deposit/';
-    final request = http.MultipartRequest(
-      'POST',
-      _rootApiUri(path),
-    )..headers.addAll(headers);
+    final request = http.MultipartRequest('POST', _rootApiUri(path))
+      ..headers.addAll(headers);
     request.fields['pamm_id'] = pammId;
     request.fields['amount'] = amountUsd.toStringAsFixed(2);
     request.fields['method'] = method;
@@ -1980,9 +2056,9 @@ class AuthApi {
 
     http.Response response;
     try {
-      final streamed = await _httpClient.send(request).timeout(
-        const Duration(seconds: 75),
-      );
+      final streamed = await _httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 75));
       response = await http.Response.fromStream(streamed);
     } catch (_) {
       _cleanupResponseKeyPair(responseKeyPair.keyId);
@@ -2003,33 +2079,26 @@ class AuthApi {
     required double amount,
     required String method,
     required bool isManager,
-  }) =>
-      _request(
-        'POST',
-        isManager ? 'pamm/manager-withdraw/' : 'pamm/withdraw/',
-        useRootApi: true,
-        body: {
-          'pamm_id': pammId,
-          'amount': amount,
-          'method': method,
-        },
-      );
+  }) => _request(
+    'POST',
+    isManager ? 'pamm/manager-withdraw/' : 'pamm/withdraw/',
+    useRootApi: true,
+    body: {'pamm_id': pammId, 'amount': amount, 'method': method},
+  );
 
   // ==========================================
   // Introducing Broker (IB) / Partnership APIs
   // ==========================================
 
   /// Check user's IB status (approved, pending, rejected, etc.)
-  Future<Map<String, dynamic>> getIbStatus() =>
-      _request('GET', 'ib/status/');
+  Future<Map<String, dynamic>> getIbStatus() => _request('GET', 'ib/status/');
 
   /// Submit an application for the current user to become an Introducing Broker
   Future<Map<String, dynamic>> submitIbApplication() =>
       _request('POST', 'ib-request/');
 
   /// Fetch overview metrics, monthly telemetry, and client earnings for IB
-  Future<Map<String, dynamic>> getIbStats() =>
-      _request('GET', 'ib/stats/');
+  Future<Map<String, dynamic>> getIbStats() => _request('GET', 'ib/stats/');
 
   /// Fetch registered referral links and profiles
   Future<Map<String, dynamic>> getIbReferralLinks() =>
@@ -2040,32 +2109,25 @@ class AuthApi {
       _request('GET', 'ib/commission-transactions/');
 
   /// Fetch hierarchical client tree
-  Future<Map<String, dynamic>> getIbClientTree({int page = 1, int perPage = 1000}) =>
-      _request('GET', 'ib/client-tree/?page=$page&per_page=$perPage');
+  Future<Map<String, dynamic>> getIbClientTree({
+    int page = 1,
+    int perPage = 1000,
+  }) => _request('GET', 'ib/client-tree/?page=$page&per_page=$perPage');
 
   /// Submit IB nomination request for a downline client
   Future<Map<String, dynamic>> requestClientIb(dynamic clientId) =>
-      _request(
-        'POST',
-        'ib/request-client-ib/',
-        body: {'client_id': clientId},
-      );
+      _request('POST', 'ib/request-client-ib/', body: {'client_id': clientId});
 
   /// Request commission payout / transfer to a live MT5 account
   Future<Map<String, dynamic>> requestIbWithdrawal({
     required double amount,
     required String accountId,
     String comment = '',
-  }) =>
-      _request(
-        'POST',
-        'ib/request-withdrawal/',
-        body: {
-          'amount': amount,
-          'account_id': accountId,
-          'comment': comment,
-        },
-      );
+  }) => _request(
+    'POST',
+    'ib/request-withdrawal/',
+    body: {'amount': amount, 'account_id': accountId, 'comment': comment},
+  );
 
   /// Fetch IB withdrawal / transfer history transactions
   Future<Map<String, dynamic>> getIbWithdrawalTransactions() =>
@@ -2088,19 +2150,21 @@ class AuthApi {
       'country': ?country,
       'referral_code': ?referralCode,
     };
-    return _request(
-      'POST',
-      'ib/add-client/',
-      body: body,
-    );
+    return _request('POST', 'ib/add-client/', body: body);
   }
 
   /// Withdrawal information for an account
   Future<Map<String, dynamic>> getWithdrawalInfo(String accountId) async {
     try {
-      return await _request('GET', 'withdrawal/info/${Uri.encodeComponent(accountId)}/');
+      return await _request(
+        'GET',
+        'withdrawal/info/${Uri.encodeComponent(accountId)}/',
+      );
     } catch (_) {
-      return await _request('GET', 'withdraw-info/${Uri.encodeComponent(accountId)}/');
+      return await _request(
+        'GET',
+        'withdraw-info/${Uri.encodeComponent(accountId)}/',
+      );
     }
   }
 
@@ -2116,7 +2180,9 @@ class AuthApi {
       'mam_id': accountId,
       'amount': amount,
       'method': method,
-      'description': description.isNotEmpty ? description : 'Withdrawal via ${method.toUpperCase()}',
+      'description': description.isNotEmpty
+          ? description
+          : 'Withdrawal via ${method.toUpperCase()}',
     };
     // Use the enhanced withdrawal endpoint only. Do not retry a rejected
     // request against the legacy endpoint: a 403 is a business-rule denial
@@ -2129,32 +2195,30 @@ class AuthApi {
     required String accountId,
     required double amountUsd,
     required double amountInr,
-  }) =>
-      _request(
-        'POST',
-        'cheesepay-initiate/',
-        body: {
-          'account_id': accountId,
-          'mam_id': accountId,
-          'amount_usd': amountUsd.toStringAsFixed(2),
-          'amount_inr': amountInr.toStringAsFixed(2),
-        },
-      );
+  }) => _request(
+    'POST',
+    'cheesepay-initiate/',
+    body: {
+      'account_id': accountId,
+      'mam_id': accountId,
+      'amount_usd': amountUsd.toStringAsFixed(2),
+      'amount_inr': amountInr.toStringAsFixed(2),
+    },
+  );
 
   /// Initiate USDT deposit
   Future<Map<String, dynamic>> initiateUsdtDeposit({
     required String accountId,
     required double amountUsd,
-  }) =>
-      _request(
-        'POST',
-        'usdt-deposit/',
-        body: {
-          'mam_id': accountId,
-          'account_id': accountId,
-          'amount': amountUsd.toStringAsFixed(2),
-        },
-      );
+  }) => _request(
+    'POST',
+    'usdt-deposit/',
+    body: {
+      'mam_id': accountId,
+      'account_id': accountId,
+      'amount': amountUsd.toStringAsFixed(2),
+    },
+  );
 
   /// Submit manual wire deposit with proof
   Future<Map<String, dynamic>> submitManualDeposit({
@@ -2175,11 +2239,13 @@ class AuthApi {
     request.fields['amount'] = amountUsd.toStringAsFixed(2);
 
     if (proofBytes != null && proofBytes.isNotEmpty) {
-      request.files.add(http.MultipartFile.fromBytes(
-        'proof',
-        proofBytes,
-        filename: proofFileName ?? 'proof.jpg',
-      ));
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'proof',
+          proofBytes,
+          filename: proofFileName ?? 'proof.jpg',
+        ),
+      );
     }
 
     http.Response response;
@@ -2215,9 +2281,7 @@ class AuthApi {
           'response body was not JSON.',
         );
         _captureSession(response, requestGeneration: requestGeneration);
-        return <String, dynamic>{
-          'message': 'Manual deposit request accepted.',
-        };
+        return <String, dynamic>{'message': 'Manual deposit request accepted.'};
       }
       throw AuthApiException(
         'Invalid response from server.',
@@ -2242,9 +2306,7 @@ class AuthApi {
           'encrypted acknowledgement could not be decoded: $error',
         );
         _captureSession(response, requestGeneration: requestGeneration);
-        return <String, dynamic>{
-          'message': 'Manual deposit request accepted.',
-        };
+        return <String, dynamic>{'message': 'Manual deposit request accepted.'};
       }
     } else {
       _cleanupResponseKeyPair(responseKeyPair.keyId);
@@ -2311,18 +2373,17 @@ class AuthApi {
     required String accountNumber,
     String? branchName,
     String? ifscCode,
-  }) =>
-      _request(
-        'POST',
-        'profile/bank-details/',
-        body: {
-          'bank_name': bankName,
-          'account_number': accountNumber,
-          'branch_name': ?branchName,
-          'ifsc_code': ?ifscCode,
-        },
-        encryptProfileBody: true,
-      );
+  }) => _request(
+    'POST',
+    'profile/bank-details/',
+    body: {
+      'bank_name': bankName,
+      'account_number': accountNumber,
+      'branch_name': ?branchName,
+      'ifsc_code': ?ifscCode,
+    },
+    encryptProfileBody: true,
+  );
 
   /// Fetch the current user's crypto destination.
   Future<Map<String, dynamic>> getCryptoDetails() =>
@@ -2332,13 +2393,12 @@ class AuthApi {
   Future<Map<String, dynamic>> updateCryptoDetails({
     required String walletAddress,
     required String currency,
-  }) =>
-      _request(
-        'POST',
-        'profile/crypto-details/',
-        body: {'wallet_address': walletAddress, 'currency': currency},
-        encryptProfileBody: true,
-      );
+  }) => _request(
+    'POST',
+    'profile/crypto-details/',
+    body: {'wallet_address': walletAddress, 'currency': currency},
+    encryptProfileBody: true,
+  );
 
   /// Upload a profile photo. Django expects multipart field "profile_pic".
   Future<Map<String, dynamic>> uploadProfileImage(String filePath) =>
@@ -2377,7 +2437,7 @@ class AuthApi {
 
   /// Verify the CRM password and receive the protected document bytes.
   Future<({Uint8List bytes, String contentType, String fileName})>
-      getSecureProfileDocument({
+  getSecureProfileDocument({
     required String documentType,
     required String password,
   }) async {
@@ -2388,12 +2448,10 @@ class AuthApi {
     final headers = _headers
       ..['Accept'] = '*/*'
       ..['Content-Type'] = 'application/json';
-    final request = http.Request(
-      'POST',
-      _uri('profile/documents/$documentType/view/'),
-    )
-      ..headers.addAll(headers)
-      ..body = jsonEncode({'password': password});
+    final request =
+        http.Request('POST', _uri('profile/documents/$documentType/view/'))
+          ..headers.addAll(headers)
+          ..body = jsonEncode({'password': password});
     final streamed = await _httpClient
         .send(request)
         .timeout(const Duration(seconds: 30));
@@ -2424,7 +2482,8 @@ class AuthApi {
     final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
     return (
       bytes: response.bodyBytes,
-      contentType: response.headers['content-type'] ?? 'application/octet-stream',
+      contentType:
+          response.headers['content-type'] ?? 'application/octet-stream',
       fileName: match?.group(1) ?? '$documentType-document',
     );
   }
@@ -2464,19 +2523,17 @@ class AuthApi {
   }
 
   /// Fetch an authenticated profile photo as raw image bytes.
-  Future<Uint8List> getProfileImageBytes() =>
-      _getProfileImageBytes(
-        'profile/image/?t=${DateTime.now().millisecondsSinceEpoch}',
-        label: 'Profile photo',
-      );
+  Future<Uint8List> getProfileImageBytes() => _getProfileImageBytes(
+    'profile/image/?t=${DateTime.now().millisecondsSinceEpoch}',
+    label: 'Profile photo',
+  );
 
   /// The banner endpoint supports raw streaming with stream=1. This uses the
   /// same /api/profile/banner/ route exposed by the web client.
-  Future<Uint8List> getProfileBannerBytes() =>
-      _getProfileImageBytes(
-        'profile/banner/?stream=1&t=${DateTime.now().millisecondsSinceEpoch}',
-        label: 'Profile banner',
-      );
+  Future<Uint8List> getProfileBannerBytes() => _getProfileImageBytes(
+    'profile/banner/?stream=1&t=${DateTime.now().millisecondsSinceEpoch}',
+    label: 'Profile banner',
+  );
 
   Future<Uint8List> _getProfileImageBytes(
     String endpoint, {
@@ -2507,11 +2564,12 @@ class AuthApi {
       try {
         final payload = jsonDecode(response.body);
         if (payload is Map) {
-          serverMessage = (payload['detail'] ??
-                  payload['error'] ??
-                  payload['message'] ??
-                  '')
-              .toString();
+          serverMessage =
+              (payload['detail'] ??
+                      payload['error'] ??
+                      payload['message'] ??
+                      '')
+                  .toString();
         }
       } catch (_) {
         // The response may be an HTML error page or an empty body.
@@ -2538,9 +2596,8 @@ class AuthApi {
       try {
         final payload = jsonDecode(response.body);
         if (payload is Map) {
-          final message = payload['detail'] ??
-              payload['error'] ??
-              payload['message'];
+          final message =
+              payload['detail'] ?? payload['error'] ?? payload['message'];
           if (message != null) responseMessage = message.toString();
         }
       } catch (_) {

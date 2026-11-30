@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_notifications.dart';
@@ -513,12 +514,15 @@ class MamPageState extends State<MamPage> {
             child: MamInvestorPage(
               showBackButton: false,
               initialAccountId: _selectedInvestorAccountId,
-              initialAccountDetails: _investorAccounts.any(
-                (account) => account.accountId == _selectedInvestorAccountId,
-              )
+              initialAccountDetails:
+                  _investorAccounts.any(
+                    (account) =>
+                        account.accountId == _selectedInvestorAccountId,
+                  )
                   ? (() {
                       final account = _investorAccounts.firstWhere(
-                        (account) => account.accountId == _selectedInvestorAccountId,
+                        (account) =>
+                            account.accountId == _selectedInvestorAccountId,
                       );
                       return <String, dynamic>{
                         'account_id': account.accountId,
@@ -861,8 +865,11 @@ class MamPageState extends State<MamPage> {
           ),
           child: Column(
             children: [
-              Text(_mamAccountsError!, textAlign: TextAlign.center,
-                  style: TextStyle(color: _c.muted, fontSize: 12)),
+              Text(
+                _mamAccountsError!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _c.muted, fontSize: 12),
+              ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 onPressed: _loadMamAccounts,
@@ -882,10 +889,13 @@ class MamPageState extends State<MamPage> {
       if (_isLoadingMamAccounts && _masters.isNotEmpty)
         const Padding(
           padding: EdgeInsets.only(top: 8),
-          child: Center(child: SizedBox(
-            width: 18, height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )),
+          child: Center(
+            child: SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
         ),
     ];
   }
@@ -1180,7 +1190,10 @@ class MamPageState extends State<MamPage> {
               suffixIcon: _managerSearchQuery.isNotEmpty
                   ? IconButton(
                       icon: Icon(LucideIcons.x, color: _c.muted, size: 16),
-                      onPressed: () { AppHaptics.lightImpact(); _managerSearchController.clear(); },
+                      onPressed: () {
+                        AppHaptics.lightImpact();
+                        _managerSearchController.clear();
+                      },
                       constraints: const BoxConstraints(
                         minWidth: 44,
                         minHeight: 44,
@@ -1203,7 +1216,10 @@ class MamPageState extends State<MamPage> {
               final f = filters[index];
               final isSelected = _managerStatusFilter == f;
               return InkWell(
-                onTap: () { AppHaptics.selectionClick(); setState(() => _managerStatusFilter = f); },
+                onTap: () {
+                  AppHaptics.selectionClick();
+                  setState(() => _managerStatusFilter = f);
+                },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 36),
@@ -1290,377 +1306,412 @@ class MamPageState extends State<MamPage> {
 
     return RepaintBoundary(
       child: InkWell(
-        onTap: () { AppHaptics.lightImpact(); _openMasterDetails(master); },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              _c.card,
-              _c.isDark ? const Color(0xFF131F33) : const Color(0xFFFBFDFF),
+        onTap: () {
+          AppHaptics.lightImpact();
+          _openMasterDetails(master);
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                _c.card,
+                _c.isDark ? const Color(0xFF131F33) : const Color(0xFFFBFDFF),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _c.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: _c.isDark ? 0.25 : 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
             ],
           ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _c.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: _c.isDark ? 0.25 : 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.all(13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Row
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: isActive ? _c.greenLight : _c.goldLight,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: isActive
-                          ? _c.green.withValues(alpha: 0.35)
-                          : _c.goldBorder,
-                    ),
-                  ),
-                  child: Icon(
-                    isActive ? LucideIcons.radio : LucideIcons.pause,
-                    color: isActive ? _c.green : _c.gold,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FittedBox(
-                        alignment: Alignment.centerLeft,
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          master.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            color: _c.text,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              'MT5 Account: ${master.login} • ${master.allocationMethod}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: _c.muted, fontSize: 10.5),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          _RiskMeter(level: riskLevel),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
+          padding: const EdgeInsets.all(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header Row
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: isActive ? _c.greenLight : _c.goldLight,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: isActive
                             ? _c.green.withValues(alpha: 0.35)
                             : _c.goldBorder,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Icon(
+                      isActive ? LucideIcons.radio : LucideIcons.pause,
+                      color: isActive ? _c.green : _c.gold,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: statusColor.withValues(alpha: 0.6),
-                                blurRadius: 4,
-                                spreadRadius: 1,
-                              ),
-                            ],
+                        FittedBox(
+                          alignment: Alignment.centerLeft,
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            master.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              color: _c.text,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 4.5),
-                        Text(
-                          master.status.toUpperCase(),
-                          style: GoogleFonts.inter(
-                            color: statusColor,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.3,
-                          ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'MT5 Account: ${master.login} • ${master.allocationMethod}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _c.muted,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            _RiskMeter(level: riskLevel),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 11),
-
-            // 2x2 Grid for Mobile Card Layout
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: _c.subCard,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _c.subBorder),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _microStat(
-                          'Managed AUM',
-                          _formatCurrency(master.totalAum),
-                          icon: LucideIcons.wallet,
+                  const SizedBox(width: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isActive ? _c.greenLight : _c.goldLight,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: isActive
+                              ? _c.green.withValues(alpha: 0.35)
+                              : _c.goldBorder,
                         ),
                       ),
-                      Container(width: 1, height: 28, color: _c.subBorder),
-                      Expanded(
-                        child: _microStat(
-                          'Followers',
-                          '${master.investorsCount} active',
-                          icon: LucideIcons.users,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: statusColor,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: statusColor.withValues(alpha: 0.6),
+                                  blurRadius: 4,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 4.5),
+                          Text(
+                            master.status.toUpperCase(),
+                            style: GoogleFonts.inter(
+                              color: statusColor,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  Divider(height: 12, thickness: 1, color: _c.subBorder),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _microStat(
-                          'Performance Fee',
-                          '${master.profitShare.toStringAsFixed(0)}%',
-                          icon: LucideIcons.percent,
-                        ),
-                      ),
-                      Container(width: 1, height: 28, color: _c.subBorder),
-                      Expanded(
-                        child: _microStat(
-                          'Leverage / 30D Gain',
-                          '${master.leverage} • +${master.monthlyGain.toStringAsFixed(1)}%',
-                          icon: LucideIcons.trendingUp,
-                          valueColor: _c.green,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 11),
+              const SizedBox(height: 11),
 
-            // Responsive Action Section (min height 44px)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              // 2x2 Grid for Mobile Card Layout
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _c.subCard,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _c.subBorder),
+                ),
+                child: Column(
                   children: [
-                    // Row 1: Dual financial actions 50/50
                     Row(
                       children: [
                         Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: FilledButton.icon(
-                              onPressed: () { AppHaptics.mediumImpact(); _depositToMaster(master); },
-                              icon: const Icon(LucideIcons.plusCircle, size: 14),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Deposit Funds',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: _c.blue,
-                                  ),
-                                ),
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _c.blueLight,
-                                foregroundColor: _c.blue,
-                                elevation: 0,
-                                minimumSize: const Size.fromHeight(44),
-                                side: BorderSide(color: _c.blueBorder),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                            ),
+                          child: _microStat(
+                            'Managed AUM',
+                            _formatCurrency(master.totalAum),
+                            icon: LucideIcons.wallet,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        Container(width: 1, height: 28, color: _c.subBorder),
                         Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: FilledButton.icon(
-                              onPressed: () { AppHaptics.mediumImpact(); _withdrawFromMaster(master); },
-                              icon: Icon(
-                                LucideIcons.arrowUpRight,
-                                size: 14,
-                                color: _c.gold,
-                              ),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Withdraw Funds',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: _c.gold,
-                                  ),
-                                ),
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _c.goldLight,
-                                foregroundColor: _c.gold,
-                                elevation: 0,
-                                minimumSize: const Size.fromHeight(44),
-                                side: BorderSide(color: _c.goldBorder),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                            ),
+                          child: _microStat(
+                            'Followers',
+                            '${master.investorsCount} active',
+                            icon: LucideIcons.users,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    // Row 2: Node Status & Detail Actions 50/50
+                    Divider(height: 12, thickness: 1, color: _c.subBorder),
                     Row(
                       children: [
                         Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: OutlinedButton.icon(
-                              onPressed: _mamStatusUpdating.contains(master.login)
-                                  ? null
-                                  : () { AppHaptics.mediumImpact(); _toggleMasterStatus(master); },
-                              icon: _mamStatusUpdating.contains(master.login)
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : Icon(
-                                      isActive ? LucideIcons.pause : LucideIcons.play,
-                                      size: 14,
-                                      color: isActive ? _c.gold : _c.green,
-                                    ),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  isActive ? 'Pause Node' : 'Resume Node',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: GoogleFonts.inter(
-                                    color: isActive ? _c.gold : _c.green,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(
-                                  color: isActive
-                                      ? _c.goldBorder
-                                      : _c.green.withValues(alpha: 0.4),
-                                ),
-                                minimumSize: const Size.fromHeight(44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                            ),
+                          child: _microStat(
+                            'Performance Fee',
+                            '${master.profitShare.toStringAsFixed(0)}%',
+                            icon: LucideIcons.percent,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        Container(width: 1, height: 28, color: _c.subBorder),
                         Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: FilledButton.icon(
-                              onPressed: () { AppHaptics.lightImpact(); _openMasterDetails(master); },
-                              icon: const Icon(
-                                LucideIcons.settings2,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Account Details',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _brandBlue,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                minimumSize: const Size.fromHeight(44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                            ),
+                          child: _microStat(
+                            'Leverage / 30D Gain',
+                            '${master.leverage} • +${master.monthlyGain.toStringAsFixed(1)}%',
+                            icon: LucideIcons.trendingUp,
+                            valueColor: _c.green,
                           ),
                         ),
                       ],
                     ),
                   ],
-                );
-              },
-            ),
-          ],
+                ),
+              ),
+              const SizedBox(height: 11),
+
+              // Responsive Action Section (min height 44px)
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Row 1: Dual financial actions 50/50
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 44,
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  AppHaptics.mediumImpact();
+                                  _depositToMaster(master);
+                                },
+                                icon: const Icon(
+                                  LucideIcons.plusCircle,
+                                  size: 14,
+                                ),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Deposit Funds',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: _c.blue,
+                                    ),
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _c.blueLight,
+                                  foregroundColor: _c.blue,
+                                  elevation: 0,
+                                  minimumSize: const Size.fromHeight(44),
+                                  side: BorderSide(color: _c.blueBorder),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SizedBox(
+                              height: 44,
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  AppHaptics.mediumImpact();
+                                  _withdrawFromMaster(master);
+                                },
+                                icon: Icon(
+                                  LucideIcons.arrowUpRight,
+                                  size: 14,
+                                  color: _c.gold,
+                                ),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Withdraw Funds',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: _c.gold,
+                                    ),
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _c.goldLight,
+                                  foregroundColor: _c.gold,
+                                  elevation: 0,
+                                  minimumSize: const Size.fromHeight(44),
+                                  side: BorderSide(color: _c.goldBorder),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      // Row 2: Node Status & Detail Actions 50/50
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 44,
+                              child: OutlinedButton.icon(
+                                onPressed:
+                                    _mamStatusUpdating.contains(master.login)
+                                    ? null
+                                    : () {
+                                        AppHaptics.mediumImpact();
+                                        _toggleMasterStatus(master);
+                                      },
+                                icon: _mamStatusUpdating.contains(master.login)
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Icon(
+                                        isActive
+                                            ? LucideIcons.pause
+                                            : LucideIcons.play,
+                                        size: 14,
+                                        color: isActive ? _c.gold : _c.green,
+                                      ),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    isActive ? 'Pause Node' : 'Resume Node',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: GoogleFonts.inter(
+                                      color: isActive ? _c.gold : _c.green,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(
+                                    color: isActive
+                                        ? _c.goldBorder
+                                        : _c.green.withValues(alpha: 0.4),
+                                  ),
+                                  minimumSize: const Size.fromHeight(44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SizedBox(
+                              height: 44,
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  AppHaptics.lightImpact();
+                                  _openMasterDetails(master);
+                                },
+                                icon: const Icon(
+                                  LucideIcons.settings2,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Account Details',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _brandBlue,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  minimumSize: const Size.fromHeight(44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 
   Widget _microStat(
@@ -1738,7 +1789,14 @@ class MamPageState extends State<MamPage> {
       if (['true', '1', 'yes', 'enabled', 'active'].contains(normalized)) {
         return true;
       }
-      if (['false', '0', 'no', 'disabled', 'paused', 'inactive'].contains(normalized)) {
+      if ([
+        'false',
+        '0',
+        'no',
+        'disabled',
+        'paused',
+        'inactive',
+      ].contains(normalized)) {
         return false;
       }
     }
@@ -1760,15 +1818,18 @@ class MamPageState extends State<MamPage> {
       if (!mounted) return;
       AppHaptics.heavyImpact();
 
-      final confirmed = _apiBool(
-        response['is_trading_enabled'],
-        fallback: _apiBool(response['is_enabled'], fallback: enableTrading),
-      );
+      final confirmed = AuthApi.canonicalMamTradingStatus(response);
+      if (confirmed == null) {
+        throw const AuthApiException(
+          'The server did not confirm the MAM trading status.',
+        );
+      }
       setState(() {
         master.status = confirmed ? 'Active' : 'Paused';
       });
       showAppMessage(
-        (response['message'] ?? 'MAM trading ${confirmed ? 'resumed' : 'paused'} successfully.')
+        (response['message'] ??
+                'MAM trading ${confirmed ? 'resumed' : 'paused'} successfully.')
             .toString(),
       );
     } catch (error) {
@@ -1809,22 +1870,28 @@ class MamPageState extends State<MamPage> {
           i,
           i + chunkSize > accounts.length ? accounts.length : i + chunkSize,
         );
-        final chunkMasters = await Future.wait(chunk.map((account) async {
-          final master = _mamMasterFromApi(account);
-          try {
-            final investors = await AuthApi.instance.getMamInvestors(master.login);
-            master.investorsCount = investors.length;
-            final investorCapital = investors.fold<double>(
-              0.0,
-              (total, investor) => total + _apiDouble(investor['balance']),
-            );
-            // Managed AUM reflects the master balance plus linked investor capital.
-            master.totalAum = master.balance + investorCapital;
-          } catch (error) {
-            debugPrint('Could not load investors for MAM ${master.login}: $error');
-          }
-          return master;
-        }));
+        final chunkMasters = await Future.wait(
+          chunk.map((account) async {
+            final master = _mamMasterFromApi(account);
+            try {
+              final investors = await AuthApi.instance.getMamInvestors(
+                master.login,
+              );
+              master.investorsCount = investors.length;
+              final investorCapital = investors.fold<double>(
+                0.0,
+                (total, investor) => total + _apiDouble(investor['balance']),
+              );
+              // Managed AUM reflects the master balance plus linked investor capital.
+              master.totalAum = master.balance + investorCapital;
+            } catch (error) {
+              debugPrint(
+                'Could not load investors for MAM ${master.login}: $error',
+              );
+            }
+            return master;
+          }),
+        );
         masters.addAll(chunkMasters);
       }
 
@@ -1871,15 +1938,21 @@ class MamPageState extends State<MamPage> {
       leverage: leverageValue.isEmpty ? '—' : '1:$leverageValue',
       balance: balance,
       status: isTradingEnabled ? 'Active' : 'Paused',
-      risk: rawRisk.isEmpty ? '' : rawRisk[0].toUpperCase() + rawRisk.substring(1),
-      payout: rawPayout.isEmpty ? '' : rawPayout[0].toUpperCase() + rawPayout.substring(1),
+      risk: rawRisk.isEmpty
+          ? ''
+          : rawRisk[0].toUpperCase() + rawRisk.substring(1),
+      payout: rawPayout.isEmpty
+          ? ''
+          : rawPayout[0].toUpperCase() + rawPayout.substring(1),
       allocationMethod: (account['group_name'] ?? 'MT5 Master').toString(),
       investorsCount: 0,
       totalAum: balance,
       monthlyGain: 0.0,
       server: (account['server'] ?? '').toString(),
       tradingPlatform: 'MetaTrader 5 (MT5)',
-      algoTrading: _apiBool(account['is_algo_enabled']) ? 'Enabled' : 'Disabled',
+      algoTrading: _apiBool(account['is_algo_enabled'])
+          ? 'Enabled'
+          : 'Disabled',
       pendingRelease: _apiDouble(account['pending_release']),
       releasedPayout: _apiDouble(account['released_payout']),
       pendingWallet: _apiDouble(account['pending_wallet']),
@@ -1929,7 +2002,9 @@ class MamPageState extends State<MamPage> {
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                onPressed: _investorAccountsLoading ? null : _loadMamInvestments,
+                onPressed: _investorAccountsLoading
+                    ? null
+                    : _loadMamInvestments,
                 icon: const Icon(LucideIcons.refreshCw, size: 15),
                 label: const Text('Retry'),
               ),
@@ -1986,10 +2061,8 @@ class MamPageState extends State<MamPage> {
             Expanded(
               child: _metricCard(
                 label: 'CURRENT BALANCE',
-                value: '\$${_investorAccounts.fold<double>(
-                  0,
-                  (sum, account) => sum + account.balance,
-                ).toStringAsFixed(2)}',
+                value:
+                    '\$${_investorAccounts.fold<double>(0, (sum, account) => sum + account.balance).toStringAsFixed(2)}',
                 subtext: 'Across MAM accounts',
                 icon: Icons.show_chart,
                 accent: _c.green,
@@ -2062,186 +2135,191 @@ class MamPageState extends State<MamPage> {
 
     return RepaintBoundary(
       child: InkWell(
-        onTap: () { AppHaptics.lightImpact(); _openInvestorAccountDetails(account.accountId); },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              _c.card,
-              _c.isDark ? const Color(0xFF131F33) : const Color(0xFFFBFDFF),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _c.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: _c.isDark ? 0.25 : 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: account.isCopying ? _c.greenLight : _c.goldLight,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: account.isCopying
-                          ? _c.green.withValues(alpha: 0.35)
-                          : _c.goldBorder,
-                    ),
-                  ),
-                  child: Icon(
-                    account.isCopying ? LucideIcons.radio : LucideIcons.pause,
-                    color: statusColor,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        account.alias,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(
-                          color: _c.text,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Account ${account.accountId} • Master ${account.masterAccountId}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: _c.muted, fontSize: 10.5),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: account.isCopying ? _c.greenLight : _c.goldLight,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: account.isCopying
-                          ? _c.green.withValues(alpha: 0.35)
-                          : _c.goldBorder,
-                    ),
-                  ),
-                  child: Text(
-                    account.isCopying ? 'COPYING' : 'PAUSED',
-                    style: GoogleFonts.inter(
-                      color: statusColor,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+        onTap: () {
+          AppHaptics.lightImpact();
+          _openInvestorAccountDetails(account.accountId);
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                _c.card,
+                _c.isDark ? const Color(0xFF131F33) : const Color(0xFFFBFDFF),
               ],
             ),
-            const SizedBox(height: 11),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: _c.subCard,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _c.subBorder),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _c.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: _c.isDark ? 0.25 : 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
-              child: Column(
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _microStat(
-                          'Net Balance',
-                          '\$${account.balance.toStringAsFixed(2)}',
-                          icon: LucideIcons.wallet,
-                        ),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: account.isCopying ? _c.greenLight : _c.goldLight,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: account.isCopying
+                            ? _c.green.withValues(alpha: 0.35)
+                            : _c.goldBorder,
                       ),
-                      Container(width: 1, height: 28, color: _c.subBorder),
-                      Expanded(
-                        child: _microStat(
-                          'Total Profit',
-                          '${account.totalProfit >= 0 ? '+' : ''}\$${account.totalProfit.toStringAsFixed(2)}',
-                          icon: LucideIcons.trendingUp,
-                          valueColor: account.totalProfit >= 0
-                              ? _c.green
-                              : _c.red,
-                        ),
-                      ),
-                    ],
+                    ),
+                    child: Icon(
+                      account.isCopying ? LucideIcons.radio : LucideIcons.pause,
+                      color: statusColor,
+                      size: 18,
+                    ),
                   ),
-                  Divider(height: 12, thickness: 1, color: _c.subBorder),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _microStat(
-                          'Profit Share',
-                          '${account.profitShare.toStringAsFixed(0)}%',
-                          icon: LucideIcons.percent,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          account.alias,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            color: _c.text,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      Container(width: 1, height: 28, color: _c.subBorder),
-                      Expanded(
-                        child: _microStat(
-                          'Platform',
-                          'MetaTrader 5',
-                          icon: LucideIcons.monitor,
+                        const SizedBox(height: 2),
+                        Text(
+                          'Account ${account.accountId} • Master ${account.masterAccountId}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: _c.muted, fontSize: 10.5),
                         ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: account.isCopying ? _c.greenLight : _c.goldLight,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: account.isCopying
+                            ? _c.green.withValues(alpha: 0.35)
+                            : _c.goldBorder,
                       ),
-                    ],
+                    ),
+                    child: Text(
+                      account.isCopying ? 'COPYING' : 'PAUSED',
+                      style: GoogleFonts.inter(
+                        color: statusColor,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 11),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: FilledButton.icon(
-                onPressed: () => _openInvestorAccountDetails(account.accountId),
-                icon: const Icon(LucideIcons.settings2, size: 14),
-                label: Text(
-                  'Account Details',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
+              const SizedBox(height: 11),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _c.subCard,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _c.subBorder),
                 ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _brandBlue,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.fromHeight(44),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _microStat(
+                            'Net Balance',
+                            '\$${account.balance.toStringAsFixed(2)}',
+                            icon: LucideIcons.wallet,
+                          ),
+                        ),
+                        Container(width: 1, height: 28, color: _c.subBorder),
+                        Expanded(
+                          child: _microStat(
+                            'Total Profit',
+                            '${account.totalProfit >= 0 ? '+' : ''}\$${account.totalProfit.toStringAsFixed(2)}',
+                            icon: LucideIcons.trendingUp,
+                            valueColor: account.totalProfit >= 0
+                                ? _c.green
+                                : _c.red,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Divider(height: 12, thickness: 1, color: _c.subBorder),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _microStat(
+                            'Profit Share',
+                            '${account.profitShare.toStringAsFixed(0)}%',
+                            icon: LucideIcons.percent,
+                          ),
+                        ),
+                        Container(width: 1, height: 28, color: _c.subBorder),
+                        Expanded(
+                          child: _microStat(
+                            'Platform',
+                            'MetaTrader 5',
+                            icon: LucideIcons.monitor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 11),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: FilledButton.icon(
+                  onPressed: () =>
+                      _openInvestorAccountDetails(account.accountId),
+                  icon: const Icon(LucideIcons.settings2, size: 14),
+                  label: Text(
+                    'Account Details',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _brandBlue,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 
   void _openInvestorAccountDetails(String accountId) {
@@ -2275,11 +2353,12 @@ class MamPageState extends State<MamPage> {
     );
   }
 
-
   double _availableNumber(dynamic value) {
     if (value is num) return value.toDouble();
     if (value is String) {
-      final cleaned = value.replaceAll(',', '').replaceAll(RegExp(r'[^0-9.-]'), '');
+      final cleaned = value
+          .replaceAll(',', '')
+          .replaceAll(RegExp(r'[^0-9.-]'), '');
       return double.tryParse(cleaned) ?? 0;
     }
     return 0;
@@ -2288,9 +2367,9 @@ class MamPageState extends State<MamPage> {
   String _availableText(dynamic value) => value?.toString().trim() ?? '';
 
   String _investmentDisplayName(String name) => name.replaceAll(
-        RegExp(r'\bInvestment\s+#\s*', caseSensitive: false),
-        'Investment ',
-      );
+    RegExp(r'\bInvestment\s+#\s*', caseSensitive: false),
+    'Investment ',
+  );
 
   Future<void> _loadAvailableManagers() async {
     final requestId = ++_availableRequestId;
@@ -2306,42 +2385,77 @@ class MamPageState extends State<MamPage> {
       );
       final raw = response['results'] is List
           ? response['results'] as List
-          : response['data'] is List ? response['data'] as List : <dynamic>[];
-      final managers = raw.whereType<Map>().map((entry) {
-        final item = entry.cast<String, dynamic>();
-        final id = _availableText(item['accountId'] ?? item['mam_account_id'] ?? item['id']);
-        final riskValue = _availableText(item['risk_level'] ?? item['riskLevel']);
-        final risk = riskValue.isEmpty ? '' :
-            riskValue[0].toUpperCase() + riskValue.substring(1).toLowerCase();
-        final leverageValue = _availableText(item['leverage'] ?? item['package_leverage']);
-        final profitShare = _availableNumber(item['profit_sharing_percentage'] ?? item['profit_sharing'] ?? item['profitShare']);
-        return AvailableMamPool(
-          id: id,
-          name: _availableText(item['name'] ?? item['account_name']),
-          traderHandle: _availableText(item['manager_name']),
-          winRate: 0,
-          monthlyRoi: 0,
-          maxDrawdown: 0,
-          copiersCount: 0,
-          totalAum: _availableNumber(item['current_equity'] ?? item['equity']),
-          riskScore: risk,
-          performanceFee: profitShare,
-          minDeposit: 0,
-          pairs: const [],
-          isVerified: false,
-          managerName: _availableText(item['manager_name']),
-          leverage: leverageValue.isEmpty ? '' : (leverageValue.startsWith('1:') ? leverageValue : '1:$leverageValue'),
-          balance: _availableNumber(item['current_balance'] ?? item['balance']),
-          equity: _availableNumber(item['current_equity'] ?? item['equity']),
-          accountAge: _availableText(item['account_age'] ?? item['accountAge']),
-          totalProfit: _availableNumber(item['total_profit']),
-          totalDeposits: _availableNumber(item['total_deposits']),
-          totalWithdrawals: _availableNumber(item['total_withdrawals']),
-          profitSharingPercentage: profitShare,
-          historicalGrowth: _availableText(item['growth'] ?? item['growth_percentage'] ?? '0.00%'),
-          isEnabled: _apiBool(item['status'] ?? item['is_enabled'], fallback: true),
-        );
-      }).where((manager) => manager.id.isNotEmpty).toList();
+          : response['data'] is List
+          ? response['data'] as List
+          : <dynamic>[];
+      final managers = raw
+          .whereType<Map>()
+          .map((entry) {
+            final item = entry.cast<String, dynamic>();
+            final id = _availableText(
+              item['accountId'] ?? item['mam_account_id'] ?? item['id'],
+            );
+            final riskValue = _availableText(
+              item['risk_level'] ?? item['riskLevel'],
+            );
+            final risk = riskValue.isEmpty
+                ? ''
+                : riskValue[0].toUpperCase() +
+                      riskValue.substring(1).toLowerCase();
+            final leverageValue = _availableText(
+              item['leverage'] ?? item['package_leverage'],
+            );
+            final profitShare = _availableNumber(
+              item['profit_sharing_percentage'] ??
+                  item['profit_sharing'] ??
+                  item['profitShare'],
+            );
+            return AvailableMamPool(
+              id: id,
+              name: _availableText(item['name'] ?? item['account_name']),
+              traderHandle: _availableText(item['manager_name']),
+              winRate: 0,
+              monthlyRoi: 0,
+              maxDrawdown: 0,
+              copiersCount: 0,
+              totalAum: _availableNumber(
+                item['current_equity'] ?? item['equity'],
+              ),
+              riskScore: risk,
+              performanceFee: profitShare,
+              minDeposit: 0,
+              pairs: const [],
+              isVerified: false,
+              managerName: _availableText(item['manager_name']),
+              leverage: leverageValue.isEmpty
+                  ? ''
+                  : (leverageValue.startsWith('1:')
+                        ? leverageValue
+                        : '1:$leverageValue'),
+              balance: _availableNumber(
+                item['current_balance'] ?? item['balance'],
+              ),
+              equity: _availableNumber(
+                item['current_equity'] ?? item['equity'],
+              ),
+              accountAge: _availableText(
+                item['account_age'] ?? item['accountAge'],
+              ),
+              totalProfit: _availableNumber(item['total_profit']),
+              totalDeposits: _availableNumber(item['total_deposits']),
+              totalWithdrawals: _availableNumber(item['total_withdrawals']),
+              profitSharingPercentage: profitShare,
+              historicalGrowth: _availableText(
+                item['growth'] ?? item['growth_percentage'] ?? '0.00%',
+              ),
+              isEnabled: _apiBool(
+                item['status'] ?? item['is_enabled'],
+                fallback: true,
+              ),
+            );
+          })
+          .where((manager) => manager.id.isNotEmpty)
+          .toList();
 
       if (!mounted || requestId != _availableRequestId) return;
       setState(() {
@@ -2351,8 +2465,9 @@ class MamPageState extends State<MamPage> {
     } catch (error) {
       if (!mounted || requestId != _availableRequestId) return;
       setState(() {
-        _availableError = error is AuthApiException ? error.message :
-            'Could not load available MAM managers. Please try again.';
+        _availableError = error is AuthApiException
+            ? error.message
+            : 'Could not load available MAM managers. Please try again.';
         _availablePools = [];
         _availableTotal = 0;
       });
@@ -2376,56 +2491,73 @@ class MamPageState extends State<MamPage> {
       final raw = response['results'] is List
           ? response['results'] as List
           : response['data'] is List
-              ? response['data'] as List
-              : <dynamic>[];
+          ? response['data'] as List
+          : <dynamic>[];
       final accounts = <MamInvestorAccount>[];
       final subscriptions = <MamInvestmentSubscription>[];
       for (final entry in raw.whereType<Map>()) {
         final item = entry.cast<String, dynamic>();
         final accountId = _availableText(
-          item['accountId'] ?? item['trading_account_id'] ?? item['account_id'] ?? item['id'],
+          item['accountId'] ??
+              item['trading_account_id'] ??
+              item['account_id'] ??
+              item['id'],
         );
         if (accountId.isEmpty) continue;
         final masterId = _availableText(item['master_account_id']);
-        final balance = _availableNumber(item['current_balance'] ?? item['balance']);
-        final equity = _availableNumber(item['current_equity'] ?? item['equity']);
+        final balance = _availableNumber(
+          item['current_balance'] ?? item['balance'],
+        );
+        final equity = _availableNumber(
+          item['current_equity'] ?? item['equity'],
+        );
         final profit = _availableNumber(item['profit'] ?? item['total_profit']);
         final share = _availableNumber(
-          item['profit_sharing_percentage'] ?? item['profit_sharing'] ?? item['profitShare'],
+          item['profit_sharing_percentage'] ??
+              item['profit_sharing'] ??
+              item['profitShare'],
         );
         final status = _availableText(item['status']).toLowerCase();
-        final copying = status == 'copying' || status == 'running' ||
+        final copying =
+            status == 'copying' ||
+            status == 'running' ||
             _apiBool(item['is_enabled'], fallback: false);
         final alias = _investmentDisplayName(
           _availableText(item['name'] ?? item['mam_account_name']),
         );
-        accounts.add(MamInvestorAccount(
-          accountId: accountId,
-          alias: alias.isEmpty ? 'MAM Investment $accountId' : alias,
-          masterAccountId: masterId,
-          balance: balance,
-          totalProfit: profit,
-          profitShare: share,
-          isCopying: copying,
-          riskLevel: _availableText(item['risk_level'] ?? item['riskLevel']),
-          leverage: _availableText(item['leverage'] ?? item['package_leverage']),
-        ));
+        accounts.add(
+          MamInvestorAccount(
+            accountId: accountId,
+            alias: alias.isEmpty ? 'MAM Investment $accountId' : alias,
+            masterAccountId: masterId,
+            balance: balance,
+            totalProfit: profit,
+            profitShare: share,
+            isCopying: copying,
+            riskLevel: _availableText(item['risk_level'] ?? item['riskLevel']),
+            leverage: _availableText(
+              item['leverage'] ?? item['package_leverage'],
+            ),
+          ),
+        );
         final createdAt = _availableText(item['created_at']);
-        subscriptions.add(MamInvestmentSubscription(
-          id: accountId,
-          poolName: alias.isEmpty ? 'MAM Investment $accountId' : alias,
-          managerLogin: masterId,
-          initialCapital: _availableNumber(item['amount_invested']),
-          currentEquity: equity,
-          unrealizedPnl: _availableNumber(item['open_profit']),
-          allocationMethod: '—',
-          feePercentage: share,
-          joinedDate: createdAt.isEmpty ? '—' : createdAt.split('T').first,
-          isMirroringActive: copying,
-          riskLevel: _availableText(item['risk_level']).isEmpty
-              ? '—'
-              : _availableText(item['risk_level']),
-        ));
+        subscriptions.add(
+          MamInvestmentSubscription(
+            id: accountId,
+            poolName: alias.isEmpty ? 'MAM Investment $accountId' : alias,
+            managerLogin: masterId,
+            initialCapital: _availableNumber(item['amount_invested']),
+            currentEquity: equity,
+            unrealizedPnl: _availableNumber(item['open_profit']),
+            allocationMethod: '—',
+            feePercentage: share,
+            joinedDate: createdAt.isEmpty ? '—' : createdAt.split('T').first,
+            isMirroringActive: copying,
+            riskLevel: _availableText(item['risk_level']).isEmpty
+                ? '—'
+                : _availableText(item['risk_level']),
+          ),
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -2486,10 +2618,10 @@ class MamPageState extends State<MamPage> {
       final responseAccount = response['account'] is Map
           ? (response['account'] as Map).cast<String, dynamic>()
           : response['trading_account'] is Map
-              ? (response['trading_account'] as Map).cast<String, dynamic>()
-              : response['data'] is Map
-                  ? (response['data'] as Map).cast<String, dynamic>()
-                  : response;
+          ? (response['trading_account'] as Map).cast<String, dynamic>()
+          : response['data'] is Map
+          ? (response['data'] as Map).cast<String, dynamic>()
+          : response;
 
       final responseAccountId = _availableText(
         responseAccount['account_id'] ??
@@ -2501,13 +2633,15 @@ class MamPageState extends State<MamPage> {
       final refreshedAccountId = createdAccountId.isNotEmpty
           ? createdAccountId
           : responseAccountId.isNotEmpty
-              ? responseAccountId
-              : (_investorAccounts.isNotEmpty
-                    ? _investorAccounts.last.accountId
-                    : '');
+          ? responseAccountId
+          : (_investorAccounts.isNotEmpty
+                ? _investorAccounts.last.accountId
+                : '');
 
       if (refreshedAccountId.isNotEmpty &&
-          !_investorAccounts.any((account) => account.accountId == refreshedAccountId)) {
+          !_investorAccounts.any(
+            (account) => account.accountId == refreshedAccountId,
+          )) {
         final responseAlias = _investmentDisplayName(
           _availableText(
             responseAccount['name'] ??
@@ -2552,7 +2686,8 @@ class MamPageState extends State<MamPage> {
                 responseAccount['risk_level'] ?? responseAccount['riskLevel'],
               ),
               leverage: _availableText(
-                responseAccount['leverage'] ?? responseAccount['package_leverage'],
+                responseAccount['leverage'] ??
+                    responseAccount['package_leverage'],
               ),
             ),
           ];
@@ -2582,9 +2717,7 @@ class MamPageState extends State<MamPage> {
       AppHaptics.vibrate();
       if (mounted) {
         showAppMessage(
-          error is AuthApiException
-              ? error.message
-              : 'Could not create the MAM investment account. Please try again.',
+          error is AuthApiException ? error.message : 'Could not create the MAM investment account. Please try again.',
         );
       }
     } finally {
@@ -2652,10 +2785,7 @@ class MamPageState extends State<MamPage> {
                 Expanded(
                   child: Text(
                     label,
-                    style: GoogleFonts.inter(
-                      color: _c.muted,
-                      fontSize: 11.5,
-                    ),
+                    style: GoogleFonts.inter(color: _c.muted, fontSize: 11.5),
                   ),
                 ),
                 Text(
@@ -2682,9 +2812,7 @@ class MamPageState extends State<MamPage> {
           ),
           decoration: BoxDecoration(
             color: _c.card,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(28),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             border: Border.all(color: _c.border),
           ),
           child: SingleChildScrollView(
@@ -2742,7 +2870,9 @@ class MamPageState extends State<MamPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              manager.name.isEmpty ? 'MAM Manager' : manager.name,
+                              manager.name.isEmpty
+                                  ? 'MAM Manager'
+                                  : manager.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.inter(
@@ -2869,9 +2999,15 @@ class MamPageState extends State<MamPage> {
   // ---------------------------------------------------------------------------
   List<Widget> _buildAvailableTab() {
     final filtered = _availablePools.where((pool) {
-      if (_availableFilter == 'Low Risk') return pool.riskScore.toLowerCase() == 'low';
-      if (_availableFilter == 'Medium Risk') return pool.riskScore.toLowerCase() == 'medium';
-      if (_availableFilter == 'High Risk') return pool.riskScore.toLowerCase() == 'high';
+      if (_availableFilter == 'Low Risk') {
+        return pool.riskScore.toLowerCase() == 'low';
+      }
+      if (_availableFilter == 'Medium Risk') {
+        return pool.riskScore.toLowerCase() == 'medium';
+      }
+      if (_availableFilter == 'High Risk') {
+        return pool.riskScore.toLowerCase() == 'high';
+      }
       return true;
     }).toList();
     return [
@@ -2905,55 +3041,97 @@ class MamPageState extends State<MamPage> {
   }
 
   Widget _buildAvailableSummaryMetrics() {
-    return Row(children: [
-      Expanded(child: _metricCard(
-        label: 'AVAILABLE MANAGERS', value: '$_availableTotal',
-        subtext: 'Active MAM accounts', icon: LucideIcons.users, accent: _c.blue)),
-      const SizedBox(width: 8),
-      Expanded(child: _metricCard(
-        label: 'PAGE AVG SHARE', value: '${_avgProfitShare.toStringAsFixed(1)}%',
-        subtext: 'Returned by backend', icon: LucideIcons.percent, accent: _c.green)),
-    ]);
+    return Row(
+      children: [
+        Expanded(
+          child: _metricCard(
+            label: 'AVAILABLE MANAGERS',
+            value: '$_availableTotal',
+            subtext: 'Active MAM accounts',
+            icon: LucideIcons.users,
+            accent: _c.blue,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _metricCard(
+            label: 'PAGE AVG SHARE',
+            value: '${_avgProfitShare.toStringAsFixed(1)}%',
+            subtext: 'Returned by backend',
+            icon: LucideIcons.percent,
+            accent: _c.green,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildAvailableError() => Container(
     padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(color: _c.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _c.border)),
-    child: Column(children: [
-      Icon(LucideIcons.wifiOff, color: _c.red, size: 28),
-      const SizedBox(height: 8),
-      Text(_availableError!, textAlign: TextAlign.center, style: TextStyle(color: _c.text, fontSize: 12)),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(onPressed: _availableLoading ? null : _loadAvailableManagers,
-        icon: const Icon(LucideIcons.refreshCw, size: 15), label: const Text('Retry')),
-    ]),
+    decoration: BoxDecoration(
+      color: _c.card,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _c.border),
+    ),
+    child: Column(
+      children: [
+        Icon(LucideIcons.wifiOff, color: _c.red, size: 28),
+        const SizedBox(height: 8),
+        Text(
+          _availableError!,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _c.text, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _availableLoading ? null : _loadAvailableManagers,
+          icon: const Icon(LucideIcons.refreshCw, size: 15),
+          label: const Text('Retry'),
+        ),
+      ],
+    ),
   );
 
   Widget _buildAvailablePagination() {
     final pages = (_availableTotal / _availablePageSize).ceil();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text('Page $_availablePage of $pages', style: TextStyle(color: _c.muted, fontSize: 11)),
-        Row(children: [
-          IconButton(onPressed: _availablePage > 1 && !_availableLoading ? () {
-            setState(() => _availablePage--); _loadAvailableManagers();
-          } : null, icon: const Icon(LucideIcons.chevronLeft)),
-          IconButton(onPressed: _availablePage < pages && !_availableLoading ? () {
-            setState(() => _availablePage++); _loadAvailableManagers();
-          } : null, icon: const Icon(LucideIcons.chevronRight)),
-        ]),
-      ]),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'Page $_availablePage of $pages',
+            style: TextStyle(color: _c.muted, fontSize: 11),
+          ),
+          Row(
+            children: [
+              IconButton(
+                onPressed: _availablePage > 1 && !_availableLoading
+                    ? () {
+                        setState(() => _availablePage--);
+                        _loadAvailableManagers();
+                      }
+                    : null,
+                icon: const Icon(LucideIcons.chevronLeft),
+              ),
+              IconButton(
+                onPressed: _availablePage < pages && !_availableLoading
+                    ? () {
+                        setState(() => _availablePage++);
+                        _loadAvailableManagers();
+                      }
+                    : null,
+                icon: const Icon(LucideIcons.chevronRight),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildAvailableSearchAndFilters() {
-    final filters = [
-      'All Pools',
-      'Low Risk',
-      'Medium Risk',
-      'High Risk',
-    ];
+    final filters = ['All Pools', 'Low Risk', 'Medium Risk', 'High Risk'];
 
     return Column(
       children: [
@@ -2997,7 +3175,10 @@ class MamPageState extends State<MamPage> {
               final f = filters[index];
               final isSelected = _availableFilter == f;
               return InkWell(
-                onTap: () { AppHaptics.selectionClick(); setState(() => _availableFilter = f); },
+                onTap: () {
+                  AppHaptics.selectionClick();
+                  setState(() => _availableFilter = f);
+                },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 36),
@@ -3079,8 +3260,8 @@ class MamPageState extends State<MamPage> {
     final riskColor = risk.toLowerCase() == 'low'
         ? _c.green
         : risk.toLowerCase() == 'high'
-            ? _c.red
-            : _c.gold;
+        ? _c.red
+        : _c.gold;
     final isInvesting = _investingManagerIds.contains(manager.id);
     final managerTitle = manager.name.trim().isEmpty
         ? 'MAM Manager'
@@ -3173,10 +3354,7 @@ class MamPageState extends State<MamPage> {
               manager.managerName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(
-                color: _c.muted,
-                fontSize: 10.5,
-              ),
+              style: GoogleFonts.inter(color: _c.muted, fontSize: 10.5),
             ),
           ],
           const SizedBox(height: 15),
@@ -3331,8 +3509,8 @@ class MamPageState extends State<MamPage> {
     final riskColor = risk.toLowerCase() == 'low'
         ? _c.green
         : risk.toLowerCase() == 'high'
-            ? _c.red
-            : _c.gold;
+        ? _c.red
+        : _c.gold;
     final initial = manager.name.isEmpty
         ? 'M'
         : manager.name.substring(0, 1).toUpperCase();
@@ -3490,9 +3668,17 @@ class MamPageState extends State<MamPage> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    metric('Historical Growth', manager.historicalGrowth, color: _c.green),
+                    metric(
+                      'Historical Growth',
+                      manager.historicalGrowth,
+                      color: _c.green,
+                    ),
                     const SizedBox(width: 8),
-                    metric('Risk Profile', risk.isEmpty ? '—' : risk, color: risk.isEmpty ? _c.muted : riskColor),
+                    metric(
+                      'Risk Profile',
+                      risk.isEmpty ? '—' : risk,
+                      color: risk.isEmpty ? _c.muted : riskColor,
+                    ),
                     const SizedBox(width: 8),
                     metric('Leverage', manager.leverage),
                   ],
@@ -3527,7 +3713,9 @@ class MamPageState extends State<MamPage> {
                 child: SizedBox(
                   height: 42,
                   child: FilledButton(
-                    onPressed: !manager.isEnabled || _investingManagerIds.contains(manager.id)
+                    onPressed:
+                        !manager.isEnabled ||
+                            _investingManagerIds.contains(manager.id)
                         ? null
                         : () {
                             AppHaptics.mediumImpact();
@@ -3560,7 +3748,6 @@ class MamPageState extends State<MamPage> {
       ),
     );
   }
-
 }
 
 // -----------------------------------------------------------------------------
@@ -3570,10 +3757,7 @@ class MamPageState extends State<MamPage> {
 /// The backend creates the MT5 investor account and does not take a deposit
 /// amount, source account, allocation method, or drawdown guard in this call.
 class _InvestMamPasswordSheet extends StatefulWidget {
-  const _InvestMamPasswordSheet({
-    required this.pool,
-    required this.colors,
-  });
+  const _InvestMamPasswordSheet({required this.pool, required this.colors});
 
   final AvailableMamPool pool;
   final _MamColors colors;
@@ -3692,7 +3876,9 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
     final password = _passwordController.text;
     final confirmation = _confirmPasswordController.text;
     if (password.isEmpty || confirmation.isEmpty) {
-      setState(() => _validationError = 'Enter and confirm your investor password.');
+      setState(
+        () => _validationError = 'Enter and confirm your investor password.',
+      );
       return;
     }
     if (password != confirmation) {
@@ -3760,7 +3946,10 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
                 IconButton(
                   onPressed: () => Navigator.pop(context),
                   icon: Icon(Icons.close, color: c.muted),
-                  constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
                 ),
               ],
             ),
@@ -3783,7 +3972,11 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
                           color: c.blue.withValues(alpha: .12),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.person_outline, color: c.blue, size: 20),
+                        child: Icon(
+                          Icons.person_outline,
+                          color: c.blue,
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 9),
                       Expanded(
@@ -3812,7 +4005,10 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: c.green.withValues(alpha: .12),
                           borderRadius: BorderRadius.circular(20),
@@ -3851,10 +4047,7 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
                         valueColor: c.gold,
                       ),
                       const SizedBox(width: 7),
-                      _summaryMetric(
-                        'Leverage',
-                        pool.leverage,
-                      ),
+                      _summaryMetric('Leverage', pool.leverage),
                     ],
                   ),
                 ],
@@ -4353,7 +4546,10 @@ class _CreateMamMasterSheetState extends State<_CreateMamMasterSheet> {
               divisions: 9,
               activeColor: c.blue,
               inactiveColor: c.border,
-              onChanged: (val) { AppHaptics.selectionClick(); setState(() => _profitShare = val); },
+              onChanged: (val) {
+                AppHaptics.selectionClick();
+                setState(() => _profitShare = val);
+              },
             ),
             const SizedBox(height: 14),
 

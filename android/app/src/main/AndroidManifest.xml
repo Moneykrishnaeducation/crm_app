@@ -11,7 +11,7 @@
         android:label="VTIndex"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:enableOnBackInvokedCallback="false"
+        android:enableOnBackInvokedCallback="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="false">
         <service android:name=".TradeLiveUpdateService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />

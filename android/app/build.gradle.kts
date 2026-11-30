@@ -36,11 +36,69 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            val storeFilePathValue = System.getenv("VTINDEX_RELEASE_STORE_FILE")
+                ?: findProperty("VTINDEX_RELEASE_STORE_FILE") as String?
+            val storePasswordValue = System.getenv("VTINDEX_RELEASE_STORE_PASSWORD")
+                ?: findProperty("VTINDEX_RELEASE_STORE_PASSWORD") as String?
+            val keyAliasValue = System.getenv("VTINDEX_RELEASE_KEY_ALIAS")
+                ?: findProperty("VTINDEX_RELEASE_KEY_ALIAS") as String?
+            val keyPasswordValue = System.getenv("VTINDEX_RELEASE_KEY_PASSWORD")
+                ?: findProperty("VTINDEX_RELEASE_KEY_PASSWORD") as String?
+
+            if (storeFilePathValue != null) {
+                storeFile = file(storeFilePathValue)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            val storeFilePath = System.getenv("VTINDEX_RELEASE_STORE_FILE")
+                ?: findProperty("VTINDEX_RELEASE_STORE_FILE") as String?
+            val storePassword = System.getenv("VTINDEX_RELEASE_STORE_PASSWORD")
+                ?: findProperty("VTINDEX_RELEASE_STORE_PASSWORD") as String?
+            val keyAliasValue = System.getenv("VTINDEX_RELEASE_KEY_ALIAS")
+                ?: findProperty("VTINDEX_RELEASE_KEY_ALIAS") as String?
+            val keyPassword = System.getenv("VTINDEX_RELEASE_KEY_PASSWORD")
+                ?: findProperty("VTINDEX_RELEASE_KEY_PASSWORD") as String?
+            if (storeFilePath != null && storePassword != null &&
+                keyAliasValue != null && keyPassword != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val isReleaseBuild = allTasks.any { task ->
+        val taskName = task.name.lowercase()
+        taskName.contains("release")
+    }
+    if (isReleaseBuild) {
+        val missingSigningConfig = listOf(
+            "VTINDEX_RELEASE_STORE_FILE",
+            "VTINDEX_RELEASE_STORE_PASSWORD",
+            "VTINDEX_RELEASE_KEY_ALIAS",
+            "VTINDEX_RELEASE_KEY_PASSWORD",
+        ).filter { name ->
+            (System.getenv(name)
+                ?: findProperty(name) as String?) == null
+        }
+        if (missingSigningConfig.isNotEmpty()) {
+            throw GradleException(
+                "Release signing requires: ${missingSigningConfig.joinToString(", ")}"
+            )
         }
     }
 }

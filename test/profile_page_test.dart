@@ -26,9 +26,9 @@ void main() {
     await _pumpUi(tester);
     expect(find.byType(BrokerProfilePage), findsOneWidget);
     expect(find.text('Overview'), findsOneWidget);
-    expect(find.text('Personal Details'), findsOneWidget);
+    expect(find.text('Personal'), findsOneWidget);
     expect(find.text('Verification'), findsOneWidget);
-    expect(find.text('Payment Methods'), findsOneWidget);
+    expect(find.text('Payments'), findsOneWidget);
     expect(find.text('INR-DEVOP B'), findsNothing);
     expect(find.text('iyyanar@vtindex.com'), findsNothing);
     expect(find.text('7894561235'), findsNothing);
@@ -43,7 +43,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_buildProfile());
     await _pumpUi(tester);
-    await tester.tap(find.text('Personal Details'));
+    await tester.tap(find.text('Personal'));
     await _pumpUi(tester);
     expect(find.text('Full Legal Name'), findsOneWidget);
     expect(find.text('Residential Address'), findsOneWidget);
@@ -64,9 +64,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_buildProfile());
     await _pumpUi(tester);
-    await tester.tap(find.text('Payment Methods'));
+    await tester.tap(find.text('Payments'));
     await _pumpUi(tester);
-    expect(find.text('Payment Methods'), findsWidgets);
+    expect(find.text('Payments'), findsWidgets);
     expect(find.text('State Bank of India (SBI)'), findsNothing);
     expect(find.text('****3456'), findsNothing);
     expect(find.text('UNANG · 123456789asd'), findsNothing);

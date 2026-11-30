@@ -301,7 +301,7 @@ class _MamAvailablePageState extends State<MamAvailablePage> {
                   ),
                 ),
                 Text(
-                  'Verified Strategy Providers & Master Allocations',
+                  'Master provider catalogue',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(

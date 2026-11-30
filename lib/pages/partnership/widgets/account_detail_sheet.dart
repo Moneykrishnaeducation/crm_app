@@ -87,10 +87,11 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
     final balance = _loading ? '—' : (_details['balance']?.toString() ?? '—');
     final equity = _loading ? '—' : (_details['equity']?.toString() ?? '—');
     final margin = _loading ? '—' : (_details['margin']?.toString() ?? '—');
-    final profitRaw = _loading ? '0' : (_details['profit'] ?? '0');
+    final profitRaw = _loading ? null : _details['profit'];
     final profitNum = parseDouble(profitRaw);
-    final profitFormatted =
-        '${profitNum < 0 ? '-' : ''}\$${profitNum.abs().toStringAsFixed(2)}';
+    final profitFormatted = _loading || profitRaw == null
+        ? '—'
+        : '${profitNum < 0 ? '-' : ''}\${profitNum.abs().toStringAsFixed(2)}';
     final displayedPositions = _positions;
 
     return SafeArea(
@@ -187,6 +188,28 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
             ),
             const SizedBox(height: 14),
             Divider(color: colors.border, height: 1),
+            if (!_loading && _loadError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.alertCircle, color: colors.red, size: 15),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _loadError!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colors.red, fontSize: 10.5),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _fetchDetails,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
             // Open Positions Section
             Expanded(
               child: PartnershipSkeletonizer(
@@ -210,7 +233,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                     Expanded(
                       child: _loading
                           ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: colors.blue))
-                          : (_loadError != null && displayedPositions.isEmpty)
+                           : (displayedPositions.isEmpty)
                           ? Center(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -246,7 +269,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                                   Icon(LucideIcons.activity, size: 32, color: colors.muted),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'No open positions on this account',
+                                    _loadError == null ? 'No open positions on this account' : 'Positions unavailable',
                                     style: TextStyle(color: colors.muted, fontSize: 12.5),
                                   ),
                                 ],

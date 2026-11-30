@@ -2771,9 +2771,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             final name = '${item['account_name'] ?? 'Trading account'}';
             final balance = _asDouble(item['balance']);
             final equity = _asDouble(item['equity'], fallback: balance);
-            final rawAccountType = '${item['account_type'] ?? item['accountType'] ?? item['account_role'] ?? item['role'] ?? item['account_category'] ?? ''}'.trim();
+            final sourceAccountType = '${item['account_type'] ?? item['accountType'] ?? item['type'] ?? ''}'.trim();
+            final accountRole = '${item['account_role'] ?? item['role'] ?? item['account_category'] ?? item['trading_role'] ?? ''}'.trim();
+            final rawAccountType = accountRole.isNotEmpty ? accountRole : sourceAccountType;
             final rawGroup = '${item['group_name'] ?? item['group'] ?? item['group_alias'] ?? ''}';
             final isDemo = item['is_demo'] == true ||
+                sourceAccountType.toLowerCase().contains('demo') ||
                 rawAccountType.toLowerCase().contains('demo') ||
                 rawGroup.toLowerCase().contains('demo');
             final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
@@ -3770,7 +3773,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final isPamm = metadata.contains('pamm');
     final isManager = metadata.contains('manager') ||
         metadata.contains('master');
-    final isInvestor = metadata.contains('investor');
+    final isInvestor = metadata.contains('investor') ||
+        metadata.contains('investment') ||
+        metadata.contains('participant');
     if (isMam && isManager) return 'MAM Manager';
     if (isMam && isInvestor) return 'MAM Investor';
     if (isPamm && isManager) return 'PAMM Manager';

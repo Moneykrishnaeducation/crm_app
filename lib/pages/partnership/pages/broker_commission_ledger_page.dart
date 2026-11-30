@@ -19,6 +19,8 @@ class BrokerCommissionLedgerPage extends StatefulWidget {
 
 class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage> {
   bool _loading = true;
+  String? _loadError;
+  int _fetchSeq = 0;
   List<IbCommissionTxn> _txns = [];
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -118,7 +120,13 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
   }
 
   Future<void> _fetchLedger() async {
-    if (mounted) setState(() => _loading = true);
+    final seq = ++_fetchSeq;
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       final res = await AuthApi.instance.getIbCommissionTransactions();
       final rawList = extractPartnershipList(
@@ -126,14 +134,20 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
         keys: const ['results', 'transactions', 'data'],
       );
       final parsed = rawList.map(IbCommissionTxn.fromJson).toList();
-      if (!mounted) return;
+      if (!mounted || seq != _fetchSeq) return;
       setState(() {
         _txns = parsed;
+        _loadError = null;
         _loading = false;
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted || seq != _fetchSeq) return;
+      setState(() {
+        _loadError = e is AuthApiException
+            ? e.message
+            : 'Unable to load commission ledger. Please try again.';
+        _loading = false;
+      });
     }
   }
 
@@ -297,7 +311,34 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
                       ),
                     ),
                     const SizedBox(height: 14),
-                    if (!_loading && filtered.isEmpty)
+                    if (!_loading && _loadError != null && _txns.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 40),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              Icon(LucideIcons.triangleAlert, size: 38, color: colors.red),
+                              const SizedBox(height: 10),
+                              Text(
+                                _loadError!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: colors.text, fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 14),
+                              FilledButton.icon(
+                                onPressed: _fetchLedger,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: colors.blue,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                icon: const Icon(LucideIcons.refreshCw, size: 14),
+                                label: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (!_loading && filtered.isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 40),
                         child: Center(

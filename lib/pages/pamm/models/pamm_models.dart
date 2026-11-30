@@ -35,6 +35,8 @@ class PammPool {
   final bool hasPoolDetails;
   String status;
 
+  bool get isOpen => status == 'Open';
+
   /// Placeholder items used by [PammSkeletonizer] while lists load.
   static List<PammPool> skeletonSamples() => [
         PammPool(
@@ -75,6 +77,7 @@ class PammInvestment {
     this.pammId = '',
     this.managerProfitShare = 0,
     this.joinedOn = '',
+    this.poolStatus = '',
   });
 
   final String login;
@@ -88,6 +91,7 @@ class PammInvestment {
   final double share;
   final double managerProfitShare;
   final String joinedOn;
+  final String poolStatus;
 
   /// Placeholder items used by [PammSkeletonizer] while investments load.
   static List<PammInvestment> skeletonSamples() => [
@@ -461,6 +465,23 @@ PammInvestment pammInvestmentFromMap(Map<String, dynamic> row) {
           : '';
   final pammId = directPammId.isNotEmpty ? directPammId : nestedPammId;
 
+  final poolStatusRow = nestedPamm ?? row;
+  final hasPoolStatusSignal = nestedPamm != null ||
+      row.containsKey('pamm_status') ||
+      row.containsKey('pool_status') ||
+      row.containsKey('is_accepting_investors') ||
+      row.containsKey('status') ||
+      row.containsKey('is_active') ||
+      row.containsKey('enabled');
+  final poolStatus = !hasPoolStatusSignal
+      ? ''
+      : (_isClosedPammStatus(poolStatusRow) ||
+              _isClosedPammStatus({
+                'status': pammStringValue(row, const ['pamm_status', 'pool_status']),
+              }))
+          ? 'Closed'
+          : 'Open';
+
   return PammInvestment(
     login,
     resolvedName,
@@ -488,6 +509,7 @@ PammInvestment pammInvestmentFromMap(Map<String, dynamic> row) {
       row,
       const ['joined_on', 'created_at', 'date_joined'],
     ),
+    poolStatus: poolStatus,
   );
 }
 

@@ -73,20 +73,24 @@ Future<PammWithdrawalEligibility> fetchPammWithdrawalEligibility() async {
   }
 
   bool approvedDocument(String type) => documents.any((document) {
-        final docType =
-            pammStringValue(document, const ['document_type']).toLowerCase();
+        final docType = pammStringValue(document, const ['document_type'])
+            .trim()
+            .toLowerCase();
         final status = pammStringValue(
           document,
           const ['status', 'verification_status'],
-        ).toLowerCase();
+        ).trim().toLowerCase();
         return docType == type &&
             (status == 'approved' || status == 'verified');
       });
 
   final identityVerified = approvedDocument('identity') ||
-      pammStringValue(profile, const ['id_status']).toLowerCase() == 'approved';
+      pammStringValue(profile, const ['id_status']).trim().toLowerCase() ==
+          'approved';
   final residenceVerified = approvedDocument('residence') ||
-      pammStringValue(profile, const ['address_status']).toLowerCase() ==
+      pammStringValue(profile, const ['address_status'])
+              .trim()
+              .toLowerCase() ==
           'approved';
   final phone =
       pammStringValue(profile, const ['phone', 'phone_number']).trim();

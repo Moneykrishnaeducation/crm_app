@@ -726,6 +726,11 @@ class IbClient {
           json['joined_at'],
     );
 
+    final normalizedRole =
+        (json['role'] ?? '').toString().trim().toLowerCase();
+    final normalizedStatus =
+        (json['status'] ?? '').toString().trim().toLowerCase();
+
     return IbClient(
       id: _cleanString(json['id'] ?? json['client_id']),
       name: _cleanString(json['name'], 'Client'),
@@ -735,9 +740,12 @@ class IbClient {
       referralCode: refCode,
       commissionProfileName: profName,
       level: lvl,
-      isIb: json['is_ib'] == true || json['role'] == 'ib' || json['is_partner'] == true,
+      isIb: json['is_ib'] == true ||
+          normalizedRole == 'ib' ||
+          json['is_partner'] == true,
       ibRequestStatus: _cleanString(
-        json['ib_request_status'] ?? (json['status'] == 'pending' ? 'pending' : null),
+        json['ib_request_status'] ??
+            (normalizedStatus == 'pending' ? 'pending' : null),
       ),
       accounts: accList,
       clients: childList,

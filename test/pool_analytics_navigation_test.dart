@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:crm_app/widgets/pool_trades_modal.dart';
 import 'package:crm_app/pages/trade_pattern_analysis_page.dart';
 import 'package:crm_app/pages/pamm_page.dart';
+import 'package:crm_app/pages/mam_available_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,27 +33,59 @@ void main() {
     expect(find.text('EURUSD'), findsOneWidget);
   });
 
-  testWidgets('TradePatternAnalysisPage renders behavioral patterns, controls and KPIs', (tester) async {
-    tester.view.physicalSize = const Size(1200, 900);
+  testWidgets('TradePatternAnalysisPage does not invent accounts when none are supplied', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TradePatternAnalysisPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No trading accounts available'), findsOneWidget);
+    expect(find.textContaining('3503'), findsNothing);
+    expect(find.text('MohanTest (PAMM Master)'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TradePatternAnalysisPage never shows sample analytics without live data', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       const MaterialApp(
         home: TradePatternAnalysisPage(
-          initialAccountLogin: '3503',
+          accounts: [
+            {'login': '991122', 'name': 'Live Test Account', 'balance': 1000, 'currency': 'USD'},
+          ],
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Trade Pattern Analysis'), findsWidgets);
-    expect(find.text('Trading Analytics'), findsOneWidget);
-    expect(find.text('NET PROFIT'), findsOneWidget);
-    expect(find.text('OVERALL WIN RATE'), findsOneWidget);
-    expect(find.text('Ultra Scalp (< 60s)'), findsOneWidget);
-    expect(find.text('Intraday Short (5m - 1h)'), findsOneWidget);
-    expect(find.text('Strategy Guide'), findsOneWidget);
+    expect(find.text('Live Test Account (991122)'), findsOneWidget);
+    expect(find.text('Ultra Scalp (< 60s)'), findsNothing);
+    expect(find.textContaining('MohanTest'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MamAvailablePage displays an honest empty state instead of mock pools', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: MamAvailablePage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No live Master Pools available'), findsOneWidget);
+    expect(find.text('Quantum Hyper-Scalp'), findsNothing);
+    expect(find.text('+23.2%'), findsNothing);
+    expect(find.text('80.7%'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('PammPage analytics card actions are wired to pool trades and pattern analysis', (tester) async {

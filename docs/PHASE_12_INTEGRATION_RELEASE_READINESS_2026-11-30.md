@@ -15,7 +15,7 @@ Branch: `main`
 
 - Removed the Android foreground trade monitor's `PowerManager.isInteractive` early return. Its user-started foreground service now continues its 15/60-second polling schedule while the display is off, subject to Android Doze, OEM battery policy, network availability, force-stop, and foreground-service runtime restrictions.
 - Added iOS `UIBackgroundModes = remote-notification` to support background remote-notification handling. This does not replace the Push Notifications capability, APNs key, provisioning entitlement, or matching `GoogleService-Info.plist`.
-- Added a GitHub Actions Flutter quality workflow to run `flutter analyze` and the complete `flutter test` suite on pushes and pull requests.
+- Added a GitHub Actions Flutter quality workflow to run `flutter analyze` and the complete `flutter test` suite on pushes and pull requests. The first run reported 89 informational `deprecated_member_use` notices and no analyzer warnings/errors; the workflow now treats infos as non-fatal while preserving warning/error failures.
 - Expanded the backend's push/live-update setup documentation with the iOS configuration and exact current payload contract.
 
 ## Release blockers / owner configuration
@@ -28,4 +28,4 @@ Branch: `main`
 
 ## Verification limits
 
-Repository source and endpoint/payload contracts were reviewed. GitHub Actions is now configured to run the full Flutter analyzer/test suite; its result must be checked after the push. No physical Android/iOS device, APNs/FCM production delivery, release signing, or store submission was performed as part of this source change.
+Repository source and endpoint/payload contracts were reviewed. The initial CI run confirmed 89 info-level Flutter Material import deprecation notices and zero warnings/errors; the adjusted CI run must complete the analyzer and full test suite before release readiness can be claimed. No physical Android/iOS device, APNs/FCM production delivery, release signing, or store submission was performed as part of this source change.

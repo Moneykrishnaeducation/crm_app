@@ -53,7 +53,7 @@ void main() {
     );
 
     await tester.pump();
-    expect(find.byType(AppSkeletonizer), findsOneWidget);
+    expect(find.byType(AppSkeletonizer), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

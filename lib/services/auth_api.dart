@@ -1782,8 +1782,8 @@ class AuthApi {
       _request('GET', 'non-demo-accounts/${fresh ? '?fresh=true' : ''}');
 
   /// Internal transfer between trading accounts
-  /// Internal transfer with a persisted idempotency key. The key remains
-  /// available after timeouts/network errors so a retry cannot debit twice.
+  /// Internal transfer with persisted idempotency keys. Keys survive app
+  /// restarts and network timeouts, allowing safe retries of uncertain writes.
   Future<Map<String, dynamic>> createInternalTransfer({
     required String fromAccount,
     required String toAccount,
@@ -1796,31 +1796,33 @@ class AuthApi {
       'to': toAccount,
       'amount': amount.toStringAsFixed(2),
     });
-    const storageKey = 'pending_internal_transfer_v1';
-    String? idempotencyKey;
+    const storageKey = 'pending_internal_transfers_v1';
+    final pending = <String, String>{};
     final saved = prefs.getString(storageKey);
     if (saved != null) {
       try {
         final decoded = jsonDecode(saved) as Map<String, dynamic>;
-        if (decoded['fingerprint'] == fingerprint &&
-            decoded['key'] is String &&
-            (decoded['key'] as String).isNotEmpty) {
-          idempotencyKey = decoded['key'] as String;
-        }
+        decoded.forEach((key, value) {
+          if (value is String && value.isNotEmpty) pending[key] = value;
+        });
       } catch (_) {
-        // Invalid local state is replaced with a new key below.
+        // Replace invalid local state with a fresh key.
       }
     }
+
+    var idempotencyKey = pending[fingerprint];
     if (idempotencyKey == null) {
       final random = Random.secure();
       idempotencyKey = List<int>.generate(
         32,
         (_) => random.nextInt(256),
       ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-      await prefs.setString(storageKey, jsonEncode({
-        'fingerprint': fingerprint,
-        'key': idempotencyKey,
-      }));
+      pending[fingerprint] = idempotencyKey;
+      // Bound local storage while retaining keys for recent uncertain retries.
+      while (pending.length > 10) {
+        pending.remove(pending.keys.first);
+      }
+      await prefs.setString(storageKey, jsonEncode(pending));
     }
 
     final response = await _request(
@@ -1835,9 +1837,13 @@ class AuthApi {
       extraHeaders: {'Idempotency-Key': idempotencyKey},
     );
 
-    // Clear only after the server confirms completion (including an
-    // idempotent replay of the original successful transaction).
-    await prefs.remove(storageKey);
+    // Remove only this transfer's key after the server confirms completion.
+    pending.remove(fingerprint);
+    if (pending.isEmpty) {
+      await prefs.remove(storageKey);
+    } else {
+      await prefs.setString(storageKey, jsonEncode(pending));
+    }
     return response;
   }
 

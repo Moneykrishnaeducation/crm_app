@@ -30,6 +30,10 @@ class _TradeReportPageState extends State<TradeReportPage> {
   List<BrokerTradeRecord> _loadedTrades = <BrokerTradeRecord>[];
   int _requestGeneration = 0;
   int _reportRequestGeneration = 0;
+  List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
+  int _openPositionsRequestGeneration = 0;
+  bool _loadingOpenPositions = false;
+  bool _openPositionsUnavailable = false;
   bool _loadingReportData = false;
   String? _reportDataError;
   Map<String, dynamic>? _reportData;
@@ -57,6 +61,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
     _selectedPreset = '7days';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadTrades();
+      _loadOpenPositions();
       _loadReportData();
     });
   }
@@ -80,6 +85,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
       _requestGeneration++;
       _reportRequestGeneration++;
       _loadTrades();
+      _loadOpenPositions();
       _loadReportData();
     }
   }
@@ -171,6 +177,47 @@ class _TradeReportPageState extends State<TradeReportPage> {
         _loadingTrades = false;
         _tradeLoadError = 'Unable to load closed trades. Check your connection and retry.';
         _loadedTrades = <BrokerTradeRecord>[];
+      });
+    }
+  }
+
+  Future<void> _loadOpenPositions() async {
+    final account = _currentAccountOrNull;
+    final requestedLogin = _selectedLogin.trim();
+    final generation = ++_openPositionsRequestGeneration;
+    if (account == null || requestedLogin.isEmpty || account.login != requestedLogin) {
+      if (mounted) {
+        setState(() {
+          _openPositions = <Map<String, dynamic>>[];
+          _loadingOpenPositions = false;
+          _openPositionsUnavailable = true;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _loadingOpenPositions = true;
+        _openPositionsUnavailable = false;
+      });
+    }
+    try {
+      final positions = await AuthApi.instance.getOpenPositions(account.login);
+      if (!mounted || generation != _openPositionsRequestGeneration ||
+          _selectedLogin != requestedLogin) return;
+      setState(() {
+        _openPositions = positions;
+        _loadingOpenPositions = false;
+        _openPositionsUnavailable = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _openPositionsRequestGeneration ||
+          _selectedLogin != requestedLogin) return;
+      setState(() {
+        _openPositions = <Map<String, dynamic>>[];
+        _loadingOpenPositions = false;
+        _openPositionsUnavailable = true;
       });
     }
   }
@@ -673,7 +720,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
         backgroundColor: cardBg,
         onRefresh: () async {
           AppHaptics.lightImpact();
-          await Future.wait([_loadTrades(), _loadReportData()]);
+          await Future.wait([_loadTrades(), _loadOpenPositions(), _loadReportData()]);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -1167,9 +1214,26 @@ class _TradeReportPageState extends State<TradeReportPage> {
     bool isDark,
   ) {
     final closedPnL = _filteredTrades.fold<double>(0, (sum, trade) => sum + trade.profit);
-    const posPnL = 0.00;
-    const posTotalPnL = 0.00;
+    final posPnL = _openPositions.fold<double>(
+      0,
+      (sum, item) => sum + _tradeNumber(
+        item['profit'] ?? item['floating_profit'] ?? item['pnl'],
+      ),
+    );
+    final posTotalPnL = _openPositions.fold<double>(
+      0,
+      (sum, item) => sum +
+          _tradeNumber(item['profit'] ?? item['floating_profit'] ?? item['pnl']) +
+          _tradeNumber(item['commission']) +
+          _tradeNumber(item['swap']),
+    );
     final closedTotalPnL = closedPnL;
+    final positionPnLText = _loadingOpenPositions || _openPositionsUnavailable
+        ? '—'
+        : posPnL.toStringAsFixed(2);
+    final positionTotalPnLText = _loadingOpenPositions || _openPositionsUnavailable
+        ? '—'
+        : posTotalPnL.toStringAsFixed(2);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1218,7 +1282,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Position P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      positionPnLText,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1287,7 +1351,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Position Total P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      positionTotalPnLText,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,

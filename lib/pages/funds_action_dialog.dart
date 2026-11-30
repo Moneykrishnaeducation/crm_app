@@ -61,35 +61,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
       _amount.text = widget.initialAmount!.toStringAsFixed(2);
     }
 
-    final accounts = <Map<String, dynamic>>[
-      {
-        'id': '3311',
-        'label': 'Live MT5 · 3311',
-        'tier': 'STANDARD',
-        'available': 2560.00,
-        'equity': 3740.00,
-        'margin': 1180.00,
-        'leverage': '1:500',
-      },
-      {
-        'id': '3312',
-        'label': 'Live MT5 · 3312',
-        'tier': 'PRO ZERO',
-        'available': 5820.00,
-        'equity': 7100.00,
-        'margin': 1280.00,
-        'leverage': '1:200',
-      },
-      {
-        'id': '3315',
-        'label': 'Live MT5 · 3315',
-        'tier': 'ECN RAW',
-        'available': 14100.00,
-        'equity': 18500.00,
-        'margin': 4400.00,
-        'leverage': '1:500',
-      },
-    ];
+    final accounts = <Map<String, dynamic>>[];
 
     if (widget.accountId != null || widget.accountLabel != null) {
       final index = accounts.indexWhere((acc) {
@@ -198,11 +170,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     } catch (_) {}
 
     if (widget.withdrawal) {
-      final currentAccId = _activeTradingAccount['id']?.toString() ?? '3311';
-      try {
-        final info = await AuthApi.instance.getWithdrawalInfo(currentAccId);
-        if (mounted) setState(() => _withdrawalInfo = info);
-      } catch (_) {}
+      await _refreshWithdrawalInfo();
       try {
         final bank = _unwrapProfilePaymentDetails(await AuthApi.instance.getBankDetails());
         if (mounted) {
@@ -255,16 +223,39 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     return address.length > 12 ? '$currency · ${address.substring(0, 6)}…${address.substring(address.length - 4)}' : '$currency · Saved wallet';
   }
 
+  Future<void> _refreshWithdrawalInfo() async {
+    if (!widget.withdrawal || _tradingAccounts.isEmpty) return;
+    final currentAccId = _activeTradingAccount['id']?.toString() ?? '';
+    if (currentAccId.isEmpty || currentAccId == '—') return;
+    try {
+      final info = await AuthApi.instance.getWithdrawalInfo(currentAccId);
+      if (mounted) setState(() => _withdrawalInfo = info);
+    } catch (_) {}
+  }
+
   Map<String, dynamic> get _activeTradingAccount =>
-      _tradingAccounts[_selectedAccountIndex.clamp(0, _tradingAccounts.length - 1)];
+      _tradingAccounts.isEmpty
+          ? const <String, dynamic>{
+              'id': '—',
+              'label': 'No live account',
+              'tier': 'LIVE',
+              'available': 0.0,
+              'equity': 0.0,
+              'margin': 0.0,
+              'leverage': '—',
+            }
+          : _tradingAccounts[_selectedAccountIndex.clamp(0, _tradingAccounts.length - 1)];
 
   String get _selectedAccount {
+    if (_tradingAccounts.isEmpty) {
+      return 'No live trading account available';
+    }
     final acc = _activeTradingAccount;
     final avail = (acc['available'] as double);
     final formattedAvail = avail >= 1000
         ? '${(avail / 1000).floor()},${(avail % 1000).toStringAsFixed(2).padLeft(6, '0')}'
         : avail.toStringAsFixed(2);
-    final userLabel = widget.accountLabel ?? 'Mohanprasath R';
+    final userLabel = widget.accountLabel ?? acc['label']?.toString() ?? 'Live MT5';
     return '$userLabel - ${acc['id']} - \$$formattedAvail';
   }
 
@@ -285,13 +276,20 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
   Widget build(BuildContext context) {
     final isWithdraw = widget.withdrawal;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (!isWithdraw) return _buildDepositPage(context, isDark);
+    if (!isWithdraw) {
+      return PopScope(
+        canPop: !_isSubmitting,
+        child: _buildDepositPage(context, isDark),
+      );
+    }
 
     final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
     final cardBg = Theme.of(context).cardColor;
     final borderColor = isDark ? const Color(0xFF223656) : const Color(0xFFE2E8F1);
 
-    return Container(
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: Container(
       color: scaffoldBg,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(
@@ -308,7 +306,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
                 const SizedBox(height: 16),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    return Container(
+return Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         color: cardBg,
@@ -331,6 +329,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -339,7 +338,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     final panel = isDark ? const Color(0xFF10213E) : Colors.white;
     final border = isDark ? const Color(0xFF29436D) : const Color(0xFFDCE5F2);
     final muted = isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987);
-    return Container(
+return Container(
       color: page,
       child: LayoutBuilder(builder: (context, viewport) {
         final compact = viewport.maxWidth < 760;
@@ -440,7 +439,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
       );
 
   Widget _buildHeroBanner(BuildContext context, bool isWithdraw, bool isDark) {
-    return Container(
+return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -597,9 +596,11 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
                                     fontSize: 10,
                                   ),
                                 ),
-                                const TextSpan(
-                                  text: '3311 (Live MT5)',
-                                  style: TextStyle(
+                                TextSpan(
+                                  text: _tradingAccounts.isEmpty
+                                      ? 'No live account'
+                                      : '${_activeTradingAccount['id']} (${_activeTradingAccount['tier']})',
+                                  style: const TextStyle(
                                     color: Color(0xFF8DB9FF),
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
@@ -772,13 +773,18 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [1000, 5000, 10000, 25000, 50000, 100000]
-                .map((val) => _amountChip('₹ ${_formatAmount(val)}', '$val', isDark))
+            children: (_currency == 0
+                    ? [25, 50, 100, 250, 500, 1000]
+                        .map((val) => _amountChip('\$$val', '$val', isDark))
+                    : [1000, 5000, 10000, 25000, 50000, 100000]
+                        .map((val) => _amountChip('₹ ${_formatAmount(val)}', '$val', isDark)))
                 .toList(),
           ),
           const SizedBox(height: 14),
           _notice(
-            'Minimum deposit amount is Rs.1000',
+            _currency == 0
+                ? 'Minimum deposit amount is \$10'
+                : 'Minimum deposit amount is Rs.1000',
             isDark: isDark,
           ),
           const SizedBox(height: 16),
@@ -828,21 +834,27 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
                     type: FileType.custom,
                     allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
                   );
-                  if (files.isEmpty) return;
+                  if (!mounted || files.isEmpty) return;
                   final file = files.first;
                   final bytes = await file.readAsBytes();
+                  if (!mounted) return;
                   if (bytes.isEmpty) {
                     showAppMessage('The selected proof file is empty.');
                     return;
                   }
-                  if (!mounted) return;
+                  if (bytes.length > 5 * 1024 * 1024) {
+                    showAppMessage('Proof file must be 5 MB or smaller.');
+                    return;
+                  }
                   setState(() {
                     _uploadedProofName = file.name;
                     _proofBytes = bytes;
                   });
                   showAppMessage('Attached transaction proof: ${file.name}');
-                } catch (error) {
-                  showAppMessage('Could not read the selected proof file: $error');
+                } catch (_) {
+                  if (mounted) {
+                    showAppMessage('Could not read the selected proof file.');
+                  }
                 }
               },
               icon: const Icon(LucideIcons.cloudUpload, size: 16),
@@ -1387,7 +1399,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
   }
 
   Widget _metricDivider(bool isDark) {
-    return Container(
+return Container(
       width: 1,
       height: 20,
       color: isDark ? const Color(0xFF22385C) : const Color(0xFFDEE7F4),
@@ -1398,7 +1410,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     final border = isDark ? const Color(0xFF1D3557) : const Color(0xFFE2E8F0);
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    return Container(
+return Container(
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -1721,6 +1733,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
               _buildAccountOptionTile(i, isDark, () {
                 setState(() => _selectedAccountIndex = i);
                 Navigator.pop(ctx);
+                unawaited(_refreshWithdrawalInfo());
               }),
               if (i < _tradingAccounts.length - 1) const SizedBox(height: 8),
             ],
@@ -1845,7 +1858,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     final border = isDark ? const Color(0xFF223656) : _fundBorder;
     final textMuted = isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987);
 
-    return Container(
+return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: surface,
@@ -1914,7 +1927,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     final border = isDark ? const Color(0xFF223656) : _fundBorder;
     final textPrimary = isDark ? Colors.white : _fundInk;
 
-    return Container(
+return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: surface,
@@ -2030,7 +2043,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     bool compact = false,
   }) {
     final textPrimary = isDark ? Colors.white : _fundInk;
-    return Container(
+return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 11,
         vertical: compact ? 6 : 13,
@@ -2084,7 +2097,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
     final fg = isDark ? const Color(0xFFFFE082) : const Color(0xFF594A26);
     final iconColor = isDark ? const Color(0xFFFFC107) : const Color(0xFFAE7B00);
 
-    return Container(
+return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -2197,10 +2210,30 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
       showAppMessage('Enter a valid amount greater than zero.', type: AppFeedbackType.error);
       return;
     }
+    if (_tradingAccounts.isEmpty) {
+      showAppMessage('No live trading account available.', type: AppFeedbackType.warning);
+      return;
+    }
+
     if (withdrawal && parsedAmount < 10) {
       _amountShakeController.shake();
       showAppMessage('Enter a withdrawal amount of at least \$10.', type: AppFeedbackType.error);
       return;
+    }
+
+    if (!withdrawal) {
+      final isInrDeposit = _method == 1 || (_method == 0 && _currency != 0);
+      final minDeposit = isInrDeposit ? 1000.0 : 10.0;
+      if (parsedAmount < minDeposit) {
+        _amountShakeController.shake();
+        showAppMessage(
+          isInrDeposit
+              ? 'Enter a deposit amount of at least ₹1,000.'
+              : 'Enter a deposit amount of at least \$10.',
+          type: AppFeedbackType.error,
+        );
+        return;
+      }
     }
 
     if (!withdrawal && _method != 2 && _usdInrRate <= 0) {
@@ -2345,6 +2378,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
         amount: amount,
         currency: currency,
         estimatedUsd: estimatedUsd,
+        destinationAccount: _activeTradingAccount['label']?.toString() ?? 'Live MT5',
         method: method,
         onViewActivity: () {
           Navigator.pop(ctx);
@@ -2374,10 +2408,11 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
         amount: amount,
         accountName: acc['label'] as String,
         accountTier: acc['tier'] as String,
-        methodName: fee > 0 ? '$methodName (Fee: \$$fee)' : methodName,
+        methodName: methodName,
+        fee: fee,
         settlementTime: settlementTime,
         onConfirm: () async {
-          final accId = acc['id']?.toString() ?? '3311';
+          final accId = acc['id']?.toString() ?? '';
           final methodStr = _payout == 0 ? 'bank' : 'crypto';
           String refId =
               'VTX-WTH-${100000 + DateTime.now().millisecondsSinceEpoch % 900000}';
@@ -2480,6 +2515,7 @@ class _DepositResponseSheet extends StatelessWidget {
     required this.amount,
     required this.currency,
     required this.estimatedUsd,
+    required this.destinationAccount,
     required this.method,
     required this.onViewActivity,
     required this.onBackToDashboard,
@@ -2489,6 +2525,7 @@ class _DepositResponseSheet extends StatelessWidget {
   final String amount;
   final String currency;
   final String estimatedUsd;
+  final String destinationAccount;
   final String method;
   final VoidCallback onViewActivity;
   final VoidCallback onBackToDashboard;
@@ -2501,7 +2538,7 @@ class _DepositResponseSheet extends StatelessWidget {
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final cardBg = isDark ? const Color(0xFF152A4E) : const Color(0xFFF8FAFC);
 
-    return Container(
+return Container(
       decoration: BoxDecoration(
         color: sheetBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -2549,7 +2586,7 @@ class _DepositResponseSheet extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'This is a local deposit preview. No payment or deposit request has been sent.',
+            'Your deposit request has been submitted and is being processed.',
             textAlign: TextAlign.center,
             style: TextStyle(color: muted, fontSize: 12),
           ),
@@ -2598,7 +2635,7 @@ class _DepositResponseSheet extends StatelessWidget {
                 const SizedBox(height: 10),
                 _row('Estimated Credit', '\$$estimatedUsd USD', isDark, isGold: true),
                 const SizedBox(height: 10),
-                _row('Destination', 'Live MT5 · 3311', isDark),
+                _row('Destination', destinationAccount, isDark),
                 const SizedBox(height: 10),
                 _row('Payment Method', method, isDark),
                 const SizedBox(height: 10),
@@ -2720,6 +2757,7 @@ class _WithdrawConfirmationSheet extends StatefulWidget {
     required this.accountName,
     required this.accountTier,
     required this.methodName,
+    required this.fee,
     required this.settlementTime,
     required this.onConfirm,
   });
@@ -2728,6 +2766,7 @@ class _WithdrawConfirmationSheet extends StatefulWidget {
   final String accountName;
   final String accountTier;
   final String methodName;
+  final double fee;
   final String settlementTime;
   final FutureOr<void> Function() onConfirm;
 
@@ -2749,7 +2788,9 @@ class _WithdrawConfirmationSheetState
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final textPrimary = isDark ? Colors.white : _fundInk;
 
-    return Container(
+    return PopScope(
+      canPop: !_isConfirming,
+      child: Container(
       decoration: BoxDecoration(
         color: sheetBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -2788,7 +2829,7 @@ class _WithdrawConfirmationSheetState
               ),
               const Spacer(),
               IconButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: _isConfirming ? null : () => Navigator.pop(context),
                 icon: const Icon(LucideIcons.x, size: 18),
                 color: muted,
               ),
@@ -2829,7 +2870,15 @@ class _WithdrawConfirmationSheetState
                 const SizedBox(height: 10),
                 _detailRow('Payout Method', widget.methodName, isDark, muted, textPrimary),
                 const SizedBox(height: 10),
-                _detailRow('Broker Processing Fee', 'Free (\$0.00)', isDark, muted, const Color(0xFF10B981)),
+                _detailRow(
+                  'Broker Processing Fee',
+                  widget.fee > 0
+                      ? '\$${widget.fee.toStringAsFixed(2)}'
+                      : 'Free (\$0.00)',
+                  isDark,
+                  muted,
+                  widget.fee > 0 ? textPrimary : const Color(0xFF10B981),
+                ),
                 const SizedBox(height: 10),
                 _detailRow('Estimated Settlement', widget.settlementTime, isDark, muted, textPrimary),
               ],
@@ -2894,6 +2943,7 @@ class _WithdrawConfirmationSheetState
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -2949,7 +2999,7 @@ class _WithdrawReceiptSheet extends StatelessWidget {
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final textPrimary = isDark ? Colors.white : _fundInk;
 
-    return Container(
+return Container(
       decoration: BoxDecoration(
         color: sheetBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),

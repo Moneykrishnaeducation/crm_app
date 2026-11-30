@@ -101,6 +101,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   bool _emailLoading = true;
   List<Map<String, dynamic>> _trustedDevices = [];
   bool _devicesLoading = false;
+  bool _changingPassword = false;
   String? _devicesError;
   final ValueNotifier<int> _devicePageRevision = ValueNotifier<int>(0);
 
@@ -236,6 +237,12 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       try {
         if (!await bio.isAvailable()) {
           _showSnack('No fingerprint or Face ID is enrolled on this device.');
+          return;
+        }
+        if (!await bio.hasStoredCredentials()) {
+          _showSnack(
+            'Sign in with your password first to save credentials for biometric sign-in.',
+          );
           return;
         }
         final verified = await bio.authenticate(
@@ -1402,24 +1409,28 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       barrierColor: Colors.black.withValues(alpha: 0.65),
       builder: (_) => const _PasswordChangeConfirmSheet(),
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted || confirmed != true || _changingPassword) return;
 
+    setState(() => _changingPassword = true);
     try {
       await AuthApi.instance.changeClientLoginPassword(
         currentPassword: draft.currentPassword,
         newPassword: draft.newPassword,
         confirmPassword: draft.newPassword,
       );
-      try {
-        await biometricSignIn.rememberSessionCredentials(
-          identifier: draft.identifier ?? _emailAddress,
-          password: draft.newPassword,
-        );
-      } catch (_) {
-        if (mounted) {
-          showAppMessage(
-            'Password updated, but biometric sign-in credentials could not be refreshed.',
+      final identifier = (draft.identifier ?? _emailAddress).trim();
+      if (await biometricSignIn.isEnabled() && identifier.isNotEmpty) {
+        try {
+          await biometricSignIn.rememberSessionCredentials(
+            identifier: identifier,
+            password: draft.newPassword,
           );
+        } catch (_) {
+          if (mounted) {
+            showAppMessage(
+              'Password updated, but biometric sign-in credentials could not be refreshed.',
+            );
+          }
         }
       }
       if (!mounted) return;
@@ -1432,7 +1443,17 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         builder: (_) => const _PasswordChangeSuccessSheet(),
       );
     } catch (error) {
-      if (mounted) showAppMessage(error.toString());
+      if (mounted) {
+        showAppMessage(
+          error is AuthApiException
+              ? error.message
+              : 'Unable to update your password. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _changingPassword = false);
+      }
     }
   }
 
@@ -1830,7 +1851,7 @@ class _VerifySecurityPasswordModalState
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Preview only: password verification is not connected to the authentication service.',
+                          'Your password is verified against your CRM login credentials.',
                           style: TextStyle(color: _mutedColor, fontSize: 12),
                         ),
                       ),
@@ -2968,103 +2989,153 @@ class _SecurityReferenceSubPage extends StatelessWidget {
         : 'Account deletion is permanent once approved. Your account remains active while the request is pending.';
     final passwordController = TextEditingController();
     final reasonController = TextEditingController();
+    var submitting = false;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-        ),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
-          decoration: BoxDecoration(
-            color: Theme.of(sheetContext).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(sheetContext).colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => PopScope(
+          canPop: !submitting,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+            ),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+              decoration: BoxDecoration(
+                color: Theme.of(sheetContext).colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
                 ),
-                const SizedBox(height: 22),
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: Theme.of(sheetContext).colorScheme.onSurface,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  description,
-                  style: TextStyle(
-                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: reasonController,
-                  maxLines: 2,
-                  maxLength: 1000,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason (optional)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'CRM login password',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(LucideIcons.lockKeyhole),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(sheetContext, false),
-                        child: const Text('Cancel'),
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            sheetContext,
+                          ).colorScheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFE04452),
-                        ),
-                        onPressed: () {
-                          if (passwordController.text.isEmpty) {
-                            showAppMessage('Enter your CRM login password.');
-                            return;
-                          }
-                          Navigator.pop(sheetContext, true);
-                        },
-                        child: const Text('Submit request'),
+                    const SizedBox(height: 22),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      description,
+                      style: TextStyle(
+                        color: Theme.of(
+                          sheetContext,
+                        ).colorScheme.onSurfaceVariant,
+                        fontSize: 13,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: reasonController,
+                      enabled: !submitting,
+                      maxLines: 2,
+                      maxLength: 1000,
+                      decoration: const InputDecoration(
+                        labelText: 'Reason (optional)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: passwordController,
+                      enabled: !submitting,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'CRM login password',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(LucideIcons.lockKeyhole),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: submitting
+                                ? null
+                                : () => Navigator.pop(sheetContext, false),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFE04452),
+                            ),
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    if (passwordController.text.isEmpty) {
+                                      showAppMessage(
+                                        'Enter your CRM login password.',
+                                      );
+                                      return;
+                                    }
+                                    setSheetState(() => submitting = true);
+                                    try {
+                                      await AuthApi.instance
+                                          .submitAccountClosureRequest(
+                                            password: passwordController.text,
+                                            reason: reasonController.text
+                                                .trim(),
+                                            requestType: deactivate
+                                                ? 'deactivate'
+                                                : 'delete',
+                                          );
+                                      if (!sheetContext.mounted) return;
+                                      Navigator.pop(sheetContext, true);
+                                    } catch (error) {
+                                      if (!sheetContext.mounted) return;
+                                      setSheetState(() => submitting = false);
+                                      showAppMessage(
+                                        error is AuthApiException
+                                            ? error.message
+                                            : 'Unable to submit your request. Please try again.',
+                                      );
+                                    }
+                                  },
+                            child: submitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Submit request'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -3072,28 +3143,15 @@ class _SecurityReferenceSubPage extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      try {
-        await AuthApi.instance.submitAccountClosureRequest(
-          password: passwordController.text,
-          reason: reasonController.text.trim(),
-          requestType: deactivate ? 'deactivate' : 'delete',
-        );
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              deactivate
-                  ? 'Deactivation request submitted for review.'
-                  : 'Account deletion request submitted for review.',
-            ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            deactivate
+                ? 'Deactivation request submitted for review.'
+                : 'Account deletion request submitted for review.',
           ),
-        );
-      } catch (error) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
+        ),
+      );
     }
     passwordController.dispose();
     reasonController.dispose();

@@ -1879,10 +1879,8 @@ class AuthApi {
         (_) => random.nextInt(256),
       ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
       pending[fingerprint] = idempotencyKey;
-      // Bound local storage while retaining keys for recent uncertain retries.
-      while (pending.length > 10) {
-        pending.remove(pending.keys.first);
-      }
+      // Never evict an unresolved transfer key: doing so could permit a
+      // second MT5 movement after an app restart or a burst of transfers.
       await prefs.setString(storageKey, jsonEncode(pending));
     }
 

@@ -30,7 +30,10 @@ void main() {
           body: Builder(
             builder: (context) => ElevatedButton(
               onPressed: () async {
-                dialogResult = await showSecurityPasswordModal(context);
+                dialogResult = await showSecurityPasswordModal(
+                  context,
+                  verifyPassword: (_) async => <String, dynamic>{'verified': true},
+                );
               },
               child: const Text('Open Modal'),
             ),
@@ -41,44 +44,51 @@ void main() {
 
     // 1. Open modal and test dismiss via X
     await tester.tap(find.text('Open Modal'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
-    expect(find.text('Security Verification'), findsOneWidget);
-    expect(find.text('Enter your CRM password to access Security Center.'), findsOneWidget);
-    expect(find.text('CRM Password'), findsOneWidget);
-    expect(find.text('Protected by 256-bit encryption. Your password is not stored.'), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
+    expect(find.text('Confirm your CRM password to access Security Center.'), findsOneWidget);
+    expect(find.text('CRM PASSWORD'), findsOneWidget);
+    expect(find.text('Your password is verified against your CRM login credentials.'), findsOneWidget);
     expect(find.text('Verify & Continue'), findsOneWidget);
 
     // Toggle password visibility
     expect(find.byIcon(LucideIcons.eye), findsOneWidget);
     await tester.tap(find.byIcon(LucideIcons.eye));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.byIcon(LucideIcons.eyeOff), findsOneWidget);
 
     // Dismiss with X
     await tester.tap(find.byIcon(LucideIcons.x));
-    await tester.pumpAndSettle();
-    expect(find.text('Security Verification'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text('Verify your identity'), findsNothing);
     expect(dialogResult, isFalse);
 
     // 2. Open modal and test empty validation
     await tester.tap(find.text('Open Modal'));
-    await tester.pumpAndSettle();
-    expect(find.text('Security Verification'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text('Verify your identity'), findsOneWidget);
 
     await tester.tap(find.text('Verify & Continue'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.text('Password cannot be empty'), findsOneWidget);
 
     // 3. Verify with password
     await tester.enterText(find.widgetWithText(TextField, 'Enter your current password'), 'Secret123');
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.text('Password cannot be empty'), findsNothing);
 
     await tester.tap(find.text('Verify & Continue'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
-    expect(find.text('Security Verification'), findsNothing);
+    expect(find.text('Verify your identity'), findsNothing);
     expect(dialogResult, isTrue);
   });
 
@@ -98,17 +108,18 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Sections and actions
     expect(find.text('Security Center'), findsWidgets);
     expect(find.text('Account Security'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
-    expect(find.text('Login Password'), findsOneWidget);
+    expect(find.text('Email address'), findsOneWidget);
+    expect(find.text('Login password'), findsOneWidget);
     expect(find.text('Mail OTP'), findsOneWidget);
     expect(find.text('Captcha'), findsOneWidget);
     expect(find.text('Biometrics'), findsOneWidget);
-    expect(find.text('Other Settings'), findsOneWidget);
+    expect(find.text('Device & Account'), findsOneWidget);
     expect(find.text('Device Management'), findsOneWidget);
     expect(find.text('Account Management'), findsOneWidget);
 
@@ -116,23 +127,27 @@ void main() {
     final switches = find.byType(Switch);
     expect(switches, findsWidgets);
     await tester.tap(switches.first);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Open Device Management sub page
     await tester.tap(find.text('Device Management'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.text('Device Management'), findsWidgets);
     expect(find.text('Revoke all devices'), findsOneWidget);
 
     // Test Revoke all devices button with confirmation bottom popup
     await tester.tap(find.text('Revoke all devices'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.text('Revoke all trusted devices?'), findsOneWidget);
     await tester.tap(find.descendant(
       of: find.byType(ElevatedButton),
       matching: find.text('Revoke all devices'),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
   });
 
   testWidgets('AppShell navigates to Security Center after password verification', (tester) async {
@@ -146,31 +161,35 @@ void main() {
         home: AppShell(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Navigate to 'More' page
     final moreNav = find.text('More');
     expect(moreNav, findsOneWidget);
     await tester.tap(moreNav);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Find and tap Security Center menu item
     final securityCenterRow = find.text('Security Center');
     expect(securityCenterRow, findsOneWidget);
     await tester.tap(securityCenterRow);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Verify Password Popup appears
-    expect(find.text('Security Verification'), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
     expect(find.text('Enter your CRM password to access Security Center.'), findsOneWidget);
 
     // Enter password and verify
     await tester.enterText(find.widgetWithText(TextField, 'Enter your current password'), 'MyPassword');
     await tester.tap(find.text('Verify & Continue'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Verify Security Center page is now displayed
-    expect(find.text('Security Verification'), findsNothing);
+    expect(find.text('Verify your identity'), findsNothing);
     expect(find.text('Security Center'), findsWidgets);
     expect(find.text('Account Security'), findsOneWidget);
     expect(find.text('Device Management'), findsOneWidget);
@@ -187,7 +206,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Verify page container uses scaffold background
     final pageContainer = tester.widget<Container>(
@@ -201,7 +221,7 @@ void main() {
     // Verify sections and badges
     expect(find.text('Security Center'), findsWidgets);
     expect(find.text('Account Security'), findsOneWidget);
-    expect(find.text('Other Settings'), findsOneWidget);
+    expect(find.text('Device & Account'), findsOneWidget);
   });
 
   testWidgets('SecurityCenterPage renders biometrics toggle and handles interactions', (tester) async {
@@ -227,7 +247,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // Verify Biometrics toggle
     expect(find.text('Biometrics'), findsOneWidget);

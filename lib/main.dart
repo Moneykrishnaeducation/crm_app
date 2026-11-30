@@ -1224,7 +1224,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       child: BrokerTransactionsPage(
                                         isActive: primaryIndex == 1,
                                         refreshToken: _activityRefreshToken,
-                                        accounts: _accounts,
+                                        accounts: [..._accounts, ..._demoAccounts],
                                         externalFundTransactions:
                                             _appFundTransactions,
                                         scrollController:

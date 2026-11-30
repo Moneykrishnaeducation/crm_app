@@ -4892,7 +4892,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
+                      '${isProfit ? '+' : '−'}\${pos.profit.abs().toStringAsFixed(2)}',
                       style: TextStyle(
                         color: profitColor,
                         fontSize: 15,
@@ -4902,9 +4902,54 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                   ],
                 ),
+                IconButton(
+                  tooltip: _expandedOpenTradeIds.contains(pos.id)
+                      ? 'Hide MT5 trade details'
+                      : 'View complete MT5 trade details',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => setState(() {
+                    if (!_expandedOpenTradeIds.add(pos.id)) {
+                      _expandedOpenTradeIds.remove(pos.id);
+                    }
+                  }),
+                  icon: AnimatedRotation(
+                    turns: _expandedOpenTradeIds.contains(pos.id) ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(LucideIcons.chevronDown, size: 19, color: scheme.onSurfaceVariant),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 14),
+            AnimatedCrossFade(
+              duration: const Duration(milliseconds: 200),
+              crossFadeState: _expandedOpenTradeIds.contains(pos.id)
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              firstChild: const SizedBox(width: double.infinity, height: 0),
+              secondChild: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildActivityMt5Details(
+                  context,
+                  isDark: isDark,
+                  details: <String, dynamic>{
+                    'Ticket': pos.id,
+                    'Symbol': pos.symbol,
+                    'Type': pos.isBuy ? 'BUY' : 'SELL',
+                    'Volume': pos.lots,
+                    'Open Price': pos.openPrice,
+                    'Current Price': pos.currentPrice,
+                    'Profit': pos.profit,
+                    'Stop Loss': pos.sl,
+                    'Take Profit': pos.tp,
+                    'Open Time': pos.openTime,
+                  },
+                  rawData: pos.rawData,
+                ),
+              ),
+            ),
             Row(
               children: [
                 priceTile('OPEN PRICE', '${pos.openPrice}', emphasize: true),
@@ -5116,7 +5161,53 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  IconButton(
+                    tooltip: _expandedPendingOrderIds.contains(order.id)
+                        ? 'Hide MT5 order details'
+                        : 'View complete MT5 order details',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                    padding: EdgeInsets.zero,
+                    onPressed: () => setState(() {
+                      if (!_expandedPendingOrderIds.add(order.id)) {
+                        _expandedPendingOrderIds.remove(order.id);
+                      }
+                    }),
+                    icon: AnimatedRotation(
+                      turns: _expandedPendingOrderIds.contains(order.id) ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: Icon(
+                        LucideIcons.chevronDown,
+                        size: 19,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ],
+              ),
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 200),
+                crossFadeState: _expandedPendingOrderIds.contains(order.id)
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                firstChild: const SizedBox(width: double.infinity, height: 0),
+                secondChild: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: _buildActivityMt5Details(
+                    context,
+                    isDark: isDark,
+                    details: <String, dynamic>{
+                      'Ticket': order.id,
+                      'Symbol': order.symbol,
+                      'Order Type': order.orderType,
+                      'Volume': order.lots,
+                      'Order Price': order.orderPrice,
+                      'Current Price': order.currentPrice,
+                      'Placed Time': order.placedTime,
+                    },
+                    rawData: order.rawData,
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
               Divider(height: 1, color: Theme.of(context).dividerColor),

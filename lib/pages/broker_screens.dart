@@ -2368,8 +2368,8 @@ class ActivityClosedPosition {
     required this.closePrice,
     required this.netProfit,
     required this.closeTime,
-    this.rawData = const <String, dynamic>{},
-  });
+    Map<String, dynamic>? rawData,
+  }) : _rawData = rawData ?? const <String, dynamic>{};
 
   final String id;
   final String symbol;
@@ -2379,7 +2379,10 @@ class ActivityClosedPosition {
   final double closePrice;
   final double netProfit;
   final String closeTime;
-  final Map<String, dynamic> rawData;
+  final Map<String, dynamic>? _rawData;
+
+  // A null-safe getter also protects existing state objects during hot reload.
+  Map<String, dynamic> get rawData => _rawData ?? const <String, dynamic>{};
 }
 
 class ActivityFundTransaction {

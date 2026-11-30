@@ -1064,9 +1064,6 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
     setState(() => _isCreating = true);
     final masterPassword = _generateAccountPassword();
     final investorPassword = _generateAccountPassword();
-    String login = '34${DateTime.now().millisecondsSinceEpoch.remainder(100000)}';
-    String serverMasterPass = masterPassword;
-    String serverInvPass = investorPassword;
 
     try {
       final cleanLev = _leverage.contains(':') ? _leverage.split(':').last : _leverage;
@@ -1080,49 +1077,53 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
         accountType: 'real',
       );
       final accData = res['account'] as Map<String, dynamic>?;
-      if (accData != null) {
-        if (accData['account_id'] != null) {
-          login = accData['account_id'].toString();
-        }
-        if (accData['master_password'] != null) {
-          serverMasterPass = accData['master_password'].toString();
-        }
-        if (accData['investor_password'] != null) {
-          serverInvPass = accData['investor_password'].toString();
-        }
+      final rawLogin = accData?['account_id'] ?? res['account_id'] ?? res['id'];
+      final login = rawLogin?.toString().trim() ?? '';
+      if (login.isEmpty) {
+        throw const AuthApiException('Server did not return a valid account number.');
       }
-    } catch (_) {
-      // Offline fallback for preview/tests
-    }
+      final serverMasterPass =
+          accData?['master_password']?.toString() ?? masterPassword;
+      final serverInvPass =
+          accData?['investor_password']?.toString() ?? investorPassword;
 
-    if (!mounted) return;
-    final createdAcc = BrokerAccount(
-      accountName,
-      login,
-      _leverage,
-      r'$0.00',
-      r'$0.00',
-      'Live MT5',
-      server: 'VTIndex-Live',
-      currency: 'USD',
-      groupName: _group,
-      accountType: 'Standard',
-    );
-    widget.onCreated(createdAcc);
-    setState(() {
-      _isCreating = false;
-      _accountNumber = login;
-      _masterPassword = serverMasterPass;
-      _investorPassword = serverInvPass;
-    });
-    unawaited(AppNotificationCenter.instance.sendNotification(
-      title: 'Live Account Created (#$login)',
-      body: 'Live MT5 account #$login has been created. Server: VTIndex-Live.',
-      category: 'Trading',
-      icon: LucideIcons.shieldCheck,
-      isGold: true,
-      sendToMobilePanel: true,
-    ));
+      if (!mounted) return;
+      final createdAcc = BrokerAccount(
+        accountName,
+        login,
+        _leverage,
+        r'$0.00',
+        r'$0.00',
+        'Live MT5',
+        server: 'VTIndex-Live',
+        currency: 'USD',
+        groupName: _group,
+        accountType: 'Standard',
+      );
+      widget.onCreated(createdAcc);
+      setState(() {
+        _isCreating = false;
+        _accountNumber = login;
+        _masterPassword = serverMasterPass;
+        _investorPassword = serverInvPass;
+      });
+      unawaited(AppNotificationCenter.instance.sendNotification(
+        title: 'Live Account Created (#$login)',
+        body: 'Live MT5 account #$login has been created. Server: VTIndex-Live.',
+        category: 'Trading',
+        icon: LucideIcons.shieldCheck,
+        isGold: true,
+        sendToMobilePanel: true,
+      ));
+    } on AuthApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      showAppMessage('${error.message} Please try again.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      showAppMessage('Unable to create live account. Check your connection and try again.');
+    }
   }
 }
 
@@ -2439,6 +2440,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   String? _positionsError;
   String? _historyError;
   final Set<String> _closingTickets = <String>{};
+  int _detailsRequestId = 0;
+  int _positionsRequestId = 0;
+  int _historyRequestId = 0;
 
   @override
   void initState() {
@@ -2452,6 +2456,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     if (oldWidget.account.login != widget.account.login) {
       _account = widget.account;
       _livePositions = <Map<String, dynamic>>[];
+      _transactions = <Map<String, dynamic>>[];
       _loadAccountData();
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
@@ -2477,10 +2482,12 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadAccountDetails() async {
+    final requestId = ++_detailsRequestId;
+    final targetLogin = _account.login;
     if (mounted) setState(() { _detailsLoading = true; _detailsError = null; });
     try {
-      final data = await AuthApi.instance.getAccountDetails(_account.login);
-      if (!mounted) return;
+      final data = await AuthApi.instance.getAccountDetails(targetLogin);
+      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       final currency = (data['currency'] ?? _account.currency).toString();
       final leverageValue =
           (data['leverage'] ?? _account.leverage.replaceFirst('1:', '')).toString();
@@ -2509,10 +2516,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         _detailsLoading = false;
       });
     } on AuthApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() { _detailsLoading = false; _detailsError = error.message; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() {
         _detailsLoading = false;
         _detailsError = 'Unable to load account information. Try again.';
@@ -2521,19 +2528,21 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadOpenPositions() async {
+    final requestId = ++_positionsRequestId;
+    final targetLogin = _account.login;
     if (mounted) setState(() { _positionsLoading = true; _positionsError = null; });
     try {
-      final positions = await AuthApi.instance.getOpenPositions(_account.login);
-      if (!mounted) return;
+      final positions = await AuthApi.instance.getOpenPositions(targetLogin);
+      if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() {
         _livePositions = positions;
         _positionsLoading = false;
       });
     } on AuthApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() { _positionsLoading = false; _positionsError = error.message; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() {
         _positionsLoading = false;
         _positionsError = 'Unable to load open positions. Try again.';
@@ -2542,13 +2551,15 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadTradingHistory() async {
+    final requestId = ++_historyRequestId;
+    final targetLogin = _account.login;
     if (mounted) setState(() { _historyLoading = true; _historyError = null; });
     try {
-      final response = await AuthApi.instance.getTradingAccountHistory(_account.login);
+      final response = await AuthApi.instance.getTradingAccountHistory(targetLogin);
       final raw = response['transactions'];
       final data = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
       final rows = data['results'] ?? data['transactions'] ?? raw;
-      if (!mounted) return;
+      if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() {
         _transactions = rows is List
             ? rows.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList()
@@ -2556,10 +2567,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         _historyLoading = false;
       });
     } on AuthApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() { _historyLoading = false; _historyError = error.message; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() {
         _historyLoading = false;
         _historyError = 'Unable to load account history. Try again.';

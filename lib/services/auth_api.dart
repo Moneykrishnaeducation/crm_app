@@ -2090,25 +2090,42 @@ class AuthApi {
   }
 
   /// Live USD to INR exchange rate
-  Future<double> getUsdInrRate() async {
+  Future<double?> getUsdInrRate() async {
     try {
-      final res = await _request(
+      final response = await _request(
         'GET',
         'get-usd-inr-rate/',
-      ).timeout(const Duration(seconds: 4));
-      final rate = res['rate'];
-      if (rate is num && rate > 0) return rate.toDouble();
+        timeout: const Duration(seconds: 5),
+      );
+      final rawRate = response['rate'];
+      if (rawRate is num &&
+          rawRate.toDouble().isFinite &&
+          rawRate > 0) {
+        return rawRate.toDouble();
+      }
+      return null;
+    } on AuthApiException catch (error) {
+      // The legacy route is a compatibility fallback, not a retry for
+      // authentication, permission, server, or validation failures.
+      if (error.statusCode != 404 && error.statusCode != 405) return null;
     } catch (_) {
-      try {
-        final res = await _request(
-          'GET',
-          'usd-inr-rate/',
-        ).timeout(const Duration(seconds: 4));
-        final rate = res['rate'];
-        if (rate is num && rate > 0) return rate.toDouble();
-      } catch (_) {}
+      return null;
     }
-    return 83.5;
+
+    try {
+      final response = await _request(
+        'GET',
+        'usd-inr-rate/',
+        timeout: const Duration(seconds: 5),
+      );
+      final rawRate = response['rate'];
+      if (rawRate is num &&
+          rawRate.toDouble().isFinite &&
+          rawRate > 0) {
+        return rawRate.toDouble();
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Fetch PAMM account lists from the root /api/pamm routes used by the web client.

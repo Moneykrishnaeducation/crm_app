@@ -260,8 +260,23 @@ class AuthApi {
     }.contains(normalized);
   }
 
-  Future<void> _handleUnauthorizedResponse(int? statusCode, String path) async {
+  static final RegExp _auth403Pattern = RegExp(
+    r'(?:^|[^a-z0-9])(token|session|unauthenticated|expired|jwt|auth|authenticate|authentication|login|signed out|logged out)(?:$|[^a-z0-9])',
+    caseSensitive: false,
+  );
+
+  static bool _isAuthFailure403(String? responseBody) {
+    if (responseBody == null || responseBody.trim().isEmpty) return false;
+    return _auth403Pattern.hasMatch(responseBody);
+  }
+
+  Future<void> _handleUnauthorizedResponse(
+    int? statusCode,
+    String path, {
+    String? responseBody,
+  }) async {
     if (statusCode != 401 && statusCode != 403) return;
+    if (statusCode == 403 && !_isAuthFailure403(responseBody)) return;
     if (_isLoggingOut || _isUnauthorizedExemptPath(path)) return;
     if (!_unauthorizedSessionController.isClosed) {
       _unauthorizedSessionController.add(statusCode!);
@@ -307,10 +322,12 @@ class AuthApi {
     }
   }
 
-  Future<void> _persistAccessToken() async {
+  Future<void> _persistAccessToken(int expectedGeneration) async {
     final token = _accessToken;
     if (token == null || token.isEmpty) return;
+    if (_isLoggingOut || _sessionGeneration != expectedGeneration) return;
     await _secureStorage.write(key: _secureAccessTokenStorageKey, value: token);
+    if (_isLoggingOut || _sessionGeneration != expectedGeneration) return;
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_accessTokenStorageKey);
   }
@@ -376,6 +393,7 @@ class AuthApi {
     bool useRootApi = false,
     bool includeSessionHeaders = true,
     Map<String, String>? extraHeaders,
+    Duration timeout = const Duration(seconds: 25),
   }) async {
     final requestGeneration = _sessionGeneration;
     await restoreSession();
@@ -436,10 +454,8 @@ class AuthApi {
         useRootApi ? _rootApiUri(path) : _uri(path),
       )..headers.addAll(headers);
       if (wireBody != null) request.body = jsonEncode(wireBody);
-      final streamed = await _httpClient
-          .send(request)
-          .timeout(const Duration(seconds: 25));
-      response = await http.Response.fromStream(streamed);
+      final streamed = await _httpClient.send(request).timeout(timeout);
+      response = await http.Response.fromStream(streamed).timeout(timeout);
     } catch (error) {
       _cleanupResponseKeyPair(responseKeyPair.keyId);
       rethrow;
@@ -553,26 +569,43 @@ class AuthApi {
         'The encrypted server response could not be opened.',
       );
     }
-    final wrappedKey = base64Decode(envelope['wrapped_key'] as String);
-    final nonce = base64Decode(envelope['nonce'] as String);
-    final ciphertext = base64Decode(envelope['ciphertext'] as String);
-    final rsa = OAEPEncoding.withSHA256(
-      RSAEngine(),
-      Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
-    )..init(false, PrivateKeyParameter<RSAPrivateKey>(privateKey));
-    final aesKey = rsa.process(wrappedKey);
-    final gcm = GCMBlockCipher(AESEngine())
-      ..init(
-        false,
-        AEADParameters(
-          KeyParameter(aesKey),
-          128,
-          nonce,
-          Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
-        ),
+    final rawWrappedKey = envelope['wrapped_key'];
+    final rawNonce = envelope['nonce'];
+    final rawCiphertext = envelope['ciphertext'];
+    if (rawWrappedKey is! String ||
+        rawNonce is! String ||
+        rawCiphertext is! String) {
+      throw const AuthApiException(
+        'The encrypted server response was malformed.',
       );
-    final plaintext = gcm.process(ciphertext);
-    return jsonDecode(utf8.decode(plaintext));
+    }
+    try {
+      final wrappedKey = base64Decode(rawWrappedKey);
+      final nonce = base64Decode(rawNonce);
+      final ciphertext = base64Decode(rawCiphertext);
+      final rsa = OAEPEncoding.withSHA256(
+        RSAEngine(),
+        Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
+      )..init(false, PrivateKeyParameter<RSAPrivateKey>(privateKey));
+      final aesKey = rsa.process(wrappedKey);
+      final gcm = GCMBlockCipher(AESEngine())
+        ..init(
+          false,
+          AEADParameters(
+            KeyParameter(aesKey),
+            128,
+            nonce,
+            Uint8List.fromList(utf8.encode('vtindex:user-info:v1')),
+          ),
+        );
+      final plaintext = gcm.process(ciphertext);
+      return jsonDecode(utf8.decode(plaintext));
+    } catch (error) {
+      if (error is AuthApiException) rethrow;
+      throw const AuthApiException(
+        'The encrypted server response could not be decrypted.',
+      );
+    }
   }
 
   Future<Map<String, dynamic>> _decodeAndValidateResponse(
@@ -583,8 +616,12 @@ class AuthApi {
     String invalidResponseMessage = 'The server returned an invalid response.',
     bool allowCookieTokenOverwrite = false,
   }) async {
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await _handleUnauthorizedResponse(response.statusCode, path);
+    if (response.statusCode == 401) {
+      await _handleUnauthorizedResponse(
+        response.statusCode,
+        path,
+        responseBody: response.body,
+      );
     }
     dynamic decoded;
     try {
@@ -593,6 +630,13 @@ class AuthApi {
           : await _decodeJsonBody(response.body);
     } on FormatException {
       _cleanupResponseKeyPair(keyId);
+      if (response.statusCode == 403) {
+        await _handleUnauthorizedResponse(
+          response.statusCode,
+          path,
+          responseBody: response.body,
+        );
+      }
       throw AuthApiException(
         invalidResponseMessage,
         statusCode: response.statusCode,
@@ -625,12 +669,23 @@ class AuthApi {
     Map<String, dynamic> data,
     String path,
   ) async {
+    if (response.statusCode == 403) {
+      await _handleUnauthorizedResponse(
+        response.statusCode,
+        path,
+        responseBody: jsonEncode(data),
+      );
+    }
     final apiCode = data['code'];
     final hasApiError = apiCode is num && (apiCode < 200 || apiCode >= 300);
     if (response.statusCode != 401 &&
         response.statusCode != 403 &&
         (apiCode == 401 || apiCode == 403)) {
-      await _handleUnauthorizedResponse((apiCode as num).toInt(), path);
+      await _handleUnauthorizedResponse(
+        (apiCode as num).toInt(),
+        path,
+        responseBody: jsonEncode(data),
+      );
     }
     final errorVal = data['error'] ?? data['errors'];
     final hasErrorMessage =
@@ -704,7 +759,7 @@ class AuthApi {
     if (capturedToken != null) {
       _accessToken = capturedToken;
       _sessionGeneration++;
-      unawaited(_persistAccessToken());
+      unawaited(_persistAccessToken(_sessionGeneration));
     }
   }
 
@@ -792,7 +847,7 @@ class AuthApi {
     // the foreground-service startup immediately after the user taps Track.
     final token = _accessToken;
     if (token == null || token.isEmpty) return null;
-    await _persistAccessToken();
+    await _persistAccessToken(_sessionGeneration);
 
     final id = Uri.encodeComponent(accountId);
     final host = _headers['Host'];
@@ -809,7 +864,7 @@ class AuthApi {
     await restoreSession();
     final token = _accessToken;
     if (token == null || token.isEmpty) return null;
-    await _persistAccessToken();
+    await _persistAccessToken(_sessionGeneration);
 
     final response = await getUserTradingAccounts(fresh: true);
     final rows = response['accounts'];
@@ -1466,18 +1521,25 @@ class AuthApi {
 
       // Detach this installation before invalidating the authenticated session.
       try {
-        final pushToken = await _resolveRegisteredPushToken();
+        final pushToken = await _resolveRegisteredPushToken().timeout(
+          const Duration(seconds: 2),
+        );
         if (pushToken != null && pushToken.isNotEmpty && hasToken) {
           await _request(
             'POST',
             'notifications/push/unregister/',
             body: <String, dynamic>{'token': pushToken},
+            timeout: const Duration(seconds: 4),
           );
         }
       } catch (_) {
         // Firebase may be unconfigured on local builds; logout must still work.
       }
-      return await _request('GET', 'logout/');
+      return await _request(
+        'GET',
+        'logout/',
+        timeout: const Duration(seconds: 4),
+      );
     } finally {
       _isLoggingOut = false;
       if (_sessionGeneration == logoutGeneration) {
@@ -1486,7 +1548,6 @@ class AuthApi {
         _accessToken = null;
         _pushToken = null;
         BiometricSignIn.instance.clearSessionCredentials();
-        await BiometricSignIn.instance.clearCredentials();
         try {
           final preferences = await SharedPreferences.getInstance();
           await preferences.remove(_accessTokenStorageKey);
@@ -2333,7 +2394,11 @@ class AuthApi {
       rethrow;
     }
     if (response.statusCode == 401 || response.statusCode == 403) {
-      await _handleUnauthorizedResponse(response.statusCode, 'manual-deposit/');
+      await _handleUnauthorizedResponse(
+        response.statusCode,
+        'manual-deposit/',
+        responseBody: response.body,
+      );
     }
 
     final isSuccessfulStatus =
@@ -2534,6 +2599,7 @@ class AuthApi {
       await _handleUnauthorizedResponse(
         response.statusCode,
         'profile/documents/$documentType/view/',
+        responseBody: response.body,
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -2629,7 +2695,11 @@ class AuthApi {
         .timeout(const Duration(seconds: 25));
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode == 401 || response.statusCode == 403) {
-      await _handleUnauthorizedResponse(response.statusCode, endpoint);
+      await _handleUnauthorizedResponse(
+        response.statusCode,
+        endpoint,
+        responseBody: response.body,
+      );
     }
     final contentType = (response.headers['content-type'] ?? '').toLowerCase();
 

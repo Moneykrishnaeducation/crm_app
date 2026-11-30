@@ -375,6 +375,7 @@ class AuthApi {
     bool encryptProfileBody = false,
     bool useRootApi = false,
     bool includeSessionHeaders = true,
+    Map<String, String>? extraHeaders,
   }) async {
     final requestGeneration = _sessionGeneration;
     await restoreSession();
@@ -384,6 +385,7 @@ class AuthApi {
     );
     final responseKeyPair = await _getOrCreateResponseEncryptionKeyPair();
     headers['X-Response-Encryption-Key'] = responseKeyPair.publicKey;
+    if (extraHeaders != null) headers.addAll(extraHeaders);
 
     Map<String, dynamic>? wireBody = body;
     if (body != null && encryptProfileBody) {
@@ -1780,21 +1782,64 @@ class AuthApi {
       _request('GET', 'non-demo-accounts/${fresh ? '?fresh=true' : ''}');
 
   /// Internal transfer between trading accounts
+  /// Internal transfer with a persisted idempotency key. The key remains
+  /// available after timeouts/network errors so a retry cannot debit twice.
   Future<Map<String, dynamic>> createInternalTransfer({
     required String fromAccount,
     required String toAccount,
     required double amount,
     String comment = 'Internal Transfer',
-  }) => _request(
-    'POST',
-    'internal-transfer/',
-    body: {
-      'from_account_id': fromAccount,
-      'to_account_id': toAccount,
-      'amount': amount,
-      'comment': comment,
-    },
-  );
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final fingerprint = jsonEncode({
+      'from': fromAccount,
+      'to': toAccount,
+      'amount': amount.toStringAsFixed(2),
+    });
+    const storageKey = 'pending_internal_transfer_v1';
+    String? idempotencyKey;
+    final saved = prefs.getString(storageKey);
+    if (saved != null) {
+      try {
+        final decoded = jsonDecode(saved) as Map<String, dynamic>;
+        if (decoded['fingerprint'] == fingerprint &&
+            decoded['key'] is String &&
+            (decoded['key'] as String).isNotEmpty) {
+          idempotencyKey = decoded['key'] as String;
+        }
+      } catch (_) {
+        // Invalid local state is replaced with a new key below.
+      }
+    }
+    if (idempotencyKey == null) {
+      final random = Random.secure();
+      idempotencyKey = List<int>.generate(
+        32,
+        (_) => random.nextInt(256),
+      ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+      await prefs.setString(storageKey, jsonEncode({
+        'fingerprint': fingerprint,
+        'key': idempotencyKey,
+      }));
+    }
+
+    final response = await _request(
+      'POST',
+      'internal-transfer/',
+      body: {
+        'from_account_id': fromAccount,
+        'to_account_id': toAccount,
+        'amount': amount.toStringAsFixed(2),
+        'comment': comment,
+      },
+      extraHeaders: {'Idempotency-Key': idempotencyKey},
+    );
+
+    // Clear only after the server confirms completion (including an
+    // idempotent replay of the original successful transaction).
+    await prefs.remove(storageKey);
+    return response;
+  }
 
   /// Create a MAM master account through the authenticated Django API.
   Future<Map<String, dynamic>> createMamAccount({

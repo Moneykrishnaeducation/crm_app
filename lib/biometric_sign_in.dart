@@ -133,6 +133,13 @@ class BiometricSignIn {
     }
   }
 
+  /// Clears a stale local enrollment after the server confirms that this
+  /// device/key is no longer authorized. Ordinary logout must not call this.
+  Future<void> clearEnrollment() async {
+    await deleteSigningKey();
+    await setEnabled(false);
+  }
+
   Future<bool> isAvailable({TargetPlatform? platform}) async {
     final currentPlatform = platform ?? defaultTargetPlatform;
     if (kIsWeb ||

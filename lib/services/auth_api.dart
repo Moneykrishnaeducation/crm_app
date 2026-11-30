@@ -2405,6 +2405,73 @@ class AuthApi {
     return data;
   }
 
+  /// Enroll this app installation's hardware-backed biometric public key.
+  Future<Map<String, dynamic>> registerBiometricKey(String publicKey) async {
+    final device = await getDeviceInfo();
+    final deviceId = (device['device_id'] ?? '').toString();
+    if (deviceId.isEmpty) {
+      throw const AuthApiException('This device could not be identified.');
+    }
+    final response = await _request(
+      'POST',
+      'profile/security/biometric/key/',
+      body: <String, dynamic>{'public_key': publicKey},
+      extraHeaders: <String, String>{'X-Device-ID': deviceId},
+    );
+    _throwIfUnsuccessful(response);
+    return response;
+  }
+
+  /// Requests and verifies a one-time server challenge using the native
+  /// biometric-bound private key. The private key never enters Dart or storage.
+  Future<void> verifyBiometricSession(
+    Future<String> Function(String message) signMessage,
+  ) async {
+    final device = await getDeviceInfo();
+    final deviceId = (device['device_id'] ?? '').toString();
+    if (deviceId.isEmpty) {
+      throw const AuthApiException('This device could not be identified.');
+    }
+    final headers = <String, String>{'X-Device-ID': deviceId};
+    final challenge = await _request(
+      'POST',
+      'profile/security/biometric/challenge/',
+      body: const <String, dynamic>{},
+      extraHeaders: headers,
+    );
+    final challengeId = _findString(challenge, const ['challenge_id']);
+    final message = _findString(challenge, const ['message']);
+    if (challengeId == null || message == null) {
+      throw const AuthApiException('The server returned an invalid biometric challenge.');
+    }
+    final signature = await signMessage(message);
+    final verified = await _request(
+      'POST',
+      'profile/security/biometric/verify/',
+      body: <String, dynamic>{
+        'challenge_id': challengeId,
+        'signature': signature,
+      },
+      extraHeaders: headers,
+    );
+    _throwIfUnsuccessful(verified);
+    if (verified['verified'] != true) {
+      throw const AuthApiException('The server could not verify this device signature.');
+    }
+  }
+
+  Future<void> revokeBiometricKey() async {
+    final device = await getDeviceInfo();
+    final deviceId = (device['device_id'] ?? '').toString();
+    if (deviceId.isEmpty) return;
+    await _request(
+      'DELETE',
+      'profile/security/biometric/key/revoke/',
+      body: const <String, dynamic>{},
+      extraHeaders: <String, String>{'X-Device-ID': deviceId},
+    );
+  }
+
   /// Fetch the authenticated user's profile.
   Future<Map<String, dynamic>> getProfile() => _request('GET', 'profile/');
 

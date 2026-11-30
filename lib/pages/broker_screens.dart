@@ -4358,6 +4358,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     double totalPL,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeCategory = _accountCategory(activeAccount);
+    final activeIsDemo = activeCategory == 'Demo';
+    final accountAccent = activeIsDemo
+        ? const Color(0xFFC5A2FF)
+        : const Color(0xFF7DB7FF);
     final equityText = _hideEquity
         ? '•••••••• USD'
         : '${equity.toStringAsFixed(2)} USD';
@@ -4436,50 +4441,98 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               Expanded(
                 child: InkWell(
                   onTap: () => _openAccountSwitchSheet(context),
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(15),
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
+                    constraints: const BoxConstraints(minHeight: 52),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(
+                        color: activeIsDemo
+                            ? accountAccent.withValues(alpha: 0.65)
+                            : Colors.white.withValues(alpha: 0.20),
+                      ),
                     ),
                     child: Row(
                       children: [
                         Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF34D399),
-                            shape: BoxShape.circle,
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: accountAccent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            activeIsDemo
+                                ? LucideIcons.flaskConical
+                                : LucideIcons.walletCards,
+                            color: accountAccent,
+                            size: 17,
                           ),
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 9),
                         Expanded(
-                          child: Text(
-                            activeAccount.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                activeAccount.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accountAccent.withValues(alpha: 0.20),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      activeIsDemo ? 'DEMO' : activeCategory.toUpperCase(),
+                                      style: TextStyle(
+                                        color: accountAccent,
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.35,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      '#${activeAccount.login}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.76),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Live · ${activeAccount.login}',
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.78),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        const SizedBox(width: 5),
+                        const Icon(
+                          LucideIcons.chevronDown,
+                          color: Colors.white,
+                          size: 17,
                         ),
-                        const SizedBox(width: 4),
-                        const Icon(LucideIcons.chevronDown, color: Colors.white, size: 14),
                       ],
                     ),
                   ),

@@ -3332,6 +3332,43 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     return accountingNegative ? -parsed.abs() : parsed;
   }
 
+  String _formatActivityTime(dynamic value) {
+    if (value == null) return '';
+    final raw = value.toString().trim();
+    if (raw.isEmpty) return '';
+
+    final epoch = num.tryParse(raw);
+    final parsed = epoch == null
+        ? DateTime.tryParse(raw)
+        : DateTime.fromMillisecondsSinceEpoch(
+            epoch.abs() >= 1000000000000
+                ? epoch.round()
+                : (epoch * 1000).round(),
+            isUtc: true,
+          );
+    if (parsed == null) return raw;
+
+    final date = parsed.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final period = date.hour < 12 ? 'AM' : 'PM';
+    return '${months[date.month - 1]} ${date.day}, ${date.year} '
+        '$hour:${date.minute.toString().padLeft(2, '0')} $period';
+  }
+
   Future<void> _loadActivityTab(String accountId) async {
     if (accountId.isEmpty) return;
 
@@ -3371,14 +3408,27 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           symbol: '${item['symbol'] ?? ''}',
           isBuy: type.contains('buy'),
           lots: _asDouble(item['volume']),
-          openPrice: _asDouble(item['open_price'] ?? item['openPrice']),
+          openPrice: _asDouble(
+            item['price_open'] ??
+                item['priceOpen'] ??
+                item['open_price'] ??
+                item['openPrice'],
+          ),
           currentPrice: _asDouble(
-            item['current_price'] ?? item['currentPrice'],
+            item['price_current'] ??
+                item['current_price'] ??
+                item['priceCurrent'] ??
+                item['currentPrice'],
           ),
           profit: _asDouble(item['profit']),
           sl: _asDouble(item['sl']),
           tp: _asDouble(item['tp']),
-          openTime: '${item['open_time'] ?? item['openTime'] ?? ''}',
+          openTime: _formatActivityTime(
+            item['open_time'] ??
+                item['openTime'] ??
+                item['time_open'] ??
+                item['time'],
+          ),
           rawData: Map<String, dynamic>.from(item),
         );
       }).toList();
@@ -6021,6 +6071,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final sideColor = pos.isBuy
         ? const Color(0xFF0D9B6C)
         : const Color(0xFFE04452);
+    final isExpanded = _expandedOpenTradeId == pos.id;
     final isClosing = _closingPositionTickets.contains(
       '$_selectedLogin:${pos.id}',
     );
@@ -6185,7 +6236,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   ),
                 ),
                 IconButton(
-                  tooltip: _expandedOpenTradeId == pos.id
+                  tooltip: isExpanded
                       ? 'Hide MT5 trade details'
                       : 'View complete MT5 trade details',
                   visualDensity: VisualDensity.compact,
@@ -6214,7 +6265,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             const SizedBox(height: 14),
             AnimatedCrossFade(
               duration: const Duration(milliseconds: 200),
-              crossFadeState: _expandedOpenTradeId == pos.id
+              crossFadeState: isExpanded
                   ? CrossFadeState.showSecond
                   : CrossFadeState.showFirst,
               firstChild: const SizedBox(width: double.infinity, height: 0),
@@ -6239,100 +6290,108 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
             ),
-            Row(
-              children: [
-                priceTile('OPEN PRICE', '${pos.openPrice}', emphasize: true),
-                const SizedBox(width: 9),
-                priceTile(
-                  'CURRENT PRICE',
-                  '${pos.currentPrice}',
-                  emphasize: true,
-                ),
-              ],
-            ),
-            const SizedBox(height: 9),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF192B43)
-                    : const Color(0xFFF8FAFD),
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF263B59)
-                      : const Color(0xFFEDF1F7),
-                ),
-              ),
-              child: Row(
+            if (!isExpanded) ...[
+              Row(
                 children: [
-                  Icon(
-                    LucideIcons.slidersHorizontal,
-                    size: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    'Stop Loss',
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${pos.sl}',
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    'Take Profit',
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${pos.tp}',
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  priceTile('OPEN PRICE', '${pos.openPrice}', emphasize: true),
+                  const SizedBox(width: 9),
+                  priceTile(
+                    'CURRENT PRICE',
+                    '${pos.currentPrice}',
+                    emphasize: true,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  LucideIcons.clock3,
-                  size: 13,
-                  color: scheme.onSurfaceVariant,
+              const SizedBox(height: 9),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 9,
                 ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    'Opened ${pos.openTime}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w500,
-                    ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF192B43)
+                      : const Color(0xFFF8FAFD),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF263B59)
+                        : const Color(0xFFEDF1F7),
                   ),
                 ),
-                const SizedBox(width: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      LucideIcons.slidersHorizontal,
+                      size: 13,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      'Stop Loss',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${pos.sl}',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'Take Profit',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${pos.tp}',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Row(
+              children: [
+                if (!isExpanded) ...[
+                  Icon(
+                    LucideIcons.clock3,
+                    size: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      'Opened ${pos.openTime}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ] else
+                  const Spacer(),
                 SizedBox(
                   height: 36,
                   child: FilledButton(
@@ -6743,7 +6802,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         .where(
           (entry) =>
               entry.value != null &&
-              !normalizedKeys.contains(_canonicalActivityFieldKey(entry.key)),
+              !_isNormalizedActivityField(entry.key, normalizedKeys),
         )
         .toList();
 
@@ -6905,6 +6964,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
   }
 
+  bool _isNormalizedActivityField(String key, Set<String> normalizedKeys) {
+    final normalized = _canonicalActivityFieldKey(key);
+    if (normalizedKeys.contains(normalized)) return true;
+    return normalized == 'time' &&
+        (normalizedKeys.contains('opentime') ||
+            normalizedKeys.contains('placedtime') ||
+            normalizedKeys.contains('closetime'));
+  }
+
   Widget _buildClosedPositionCard(
     BuildContext context,
     ActivityClosedPosition pos,
@@ -6939,7 +7007,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         .where(
           (entry) =>
               entry.value != null &&
-              !normalizedKeys.contains(_canonicalActivityFieldKey(entry.key)),
+              !_isNormalizedActivityField(entry.key, normalizedKeys),
         )
         .toList();
 

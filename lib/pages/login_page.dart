@@ -236,10 +236,24 @@ class _LoginPageState extends State<LoginPage> {
       AppHaptics.selectionClick();
       widget.onLogin?.call();
     } on AuthApiException catch (error) {
-      if (mounted) {
-        showAppMessage(
-          'Biometric sign-in failed. ${error.message}',
-        );
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        // A definitive server rejection means this local key is stale,
+        // revoked, or no longer registered. Clear the unusable local toggle
+        // and require password sign-in before the user enrolls again.
+        try {
+          await _biometricService.clearEnrollment();
+        } catch (_) {}
+        if (mounted) {
+          setState(() {
+            _biometricEnabled = false;
+            _biometricAvailable = false;
+          });
+          showAppMessage(
+            'This device biometric enrollment is no longer valid. Sign in with your password and enable biometrics again in Security Center.',
+          );
+        }
+      } else if (mounted) {
+        showAppMessage('Biometric sign-in failed. ${error.message}');
       }
     } on PlatformException {
       if (mounted) {

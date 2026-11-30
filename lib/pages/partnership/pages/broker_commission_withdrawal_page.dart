@@ -21,6 +21,7 @@ class BrokerCommissionWithdrawalPage extends StatefulWidget {
 
 class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdrawalPage> {
   bool _loading = true;
+  int _loadSeq = 0;
   String? _loadError;
   double _availableBalance = 0.0;
   List<Map<String, dynamic>> _tradingAccounts = [];
@@ -61,6 +62,7 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
       (account['account_id'] ?? account['id'] ?? '').toString().trim();
 
   Future<void> _loadData() async {
+    final seq = ++_loadSeq;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -109,7 +111,7 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
           ? currentSelected
           : (accList.isNotEmpty ? _accountIdOf(accList.first) : null);
 
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _availableBalance = bal;
         _tradingAccounts = accList;
@@ -118,7 +120,7 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _loadError = 'Unable to load withdrawal details. Please try again.';
         _loading = false;
@@ -134,7 +136,7 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
 
   Future<void> _submitWithdrawal() async {
     FocusScope.of(context).unfocus();
-    final amt = double.tryParse(_amountController.text.trim()) ?? 0.0;
+    final amt = parseDouble(_amountController.text);
     if (_selectedAccountId == null || _selectedAccountId!.isEmpty) {
       AppHaptics.lightImpact();
       showAppMessage('Please select a destination MT5 trading account.');
@@ -161,7 +163,11 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
       await _loadData();
     } catch (e) {
       AppHaptics.lightImpact();
-      showAppMessage('Withdrawal failed: $e');
+      showAppMessage(
+        e is AuthApiException
+            ? e.message
+            : 'Withdrawal failed. Please try again.',
+      );
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -170,7 +176,7 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
   @override
   Widget build(BuildContext context) {
     final colors = PartnershipColors.of(context);
-    final amt = double.tryParse(_amountController.text.trim()) ?? 0.0;
+    final amt = parseDouble(_amountController.text);
     final remaining = math.max(0.0, _availableBalance - amt);
     final exceedsBalance = !_loading && amt > _availableBalance;
     final hasAccount = _selectedAccountId != null && _selectedAccountId!.isNotEmpty;
@@ -209,10 +215,12 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
               children: [
-                PartnershipSkeletonizer(
-                  colors: colors,
-                  enabled: _loading,
-                  child: Column(
+                IgnorePointer(
+                  ignoring: _loading,
+                  child: PartnershipSkeletonizer(
+                    colors: colors,
+                    enabled: _loading,
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!_loading && _loadError != null) ...[
@@ -416,6 +424,7 @@ class _BrokerCommissionWithdrawalPageState extends State<BrokerCommissionWithdra
                       ),
                     ],
                   ),
+                ),
                 ),
               ],
             ),

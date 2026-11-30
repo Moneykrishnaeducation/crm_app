@@ -63,6 +63,8 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
   ];
 
   bool _loading = true;
+  String? _loadError;
+  int _fetchSeq = 0;
   Map<String, dynamic> _details = {};
   List<Map<String, dynamic>> _positions = [];
 
@@ -73,21 +75,44 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
   }
 
   Future<void> _fetchDetails() async {
-    setState(() => _loading = true);
+    final seq = ++_fetchSeq;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
+      String? errorMsg;
       final results = await Future.wait([
-        AuthApi.instance.getAccountDetails(widget.account.accountId).catchError((_) => <String, dynamic>{}),
-        AuthApi.instance.getOpenPositions(widget.account.accountId).catchError((_) => <Map<String, dynamic>>[]),
+        AuthApi.instance.getAccountDetails(widget.account.accountId).catchError((Object e) {
+          errorMsg ??= e is AuthApiException
+              ? e.message
+              : 'Unable to load account details.';
+          return <String, dynamic>{};
+        }),
+        AuthApi.instance.getOpenPositions(widget.account.accountId).catchError((Object e) {
+          errorMsg ??= e is AuthApiException
+              ? e.message
+              : 'Unable to load open positions.';
+          return <Map<String, dynamic>>[];
+        }),
       ]);
-      if (mounted) {
+      if (mounted && seq == _fetchSeq) {
         setState(() {
           _details = results[0] as Map<String, dynamic>;
           _positions = results[1] as List<Map<String, dynamic>>;
+          _loadError = errorMsg;
           _loading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (mounted && seq == _fetchSeq) {
+        setState(() {
+          _loadError = e is AuthApiException
+              ? e.message
+              : 'Unable to load account details. Please try again.';
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -216,7 +241,35 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                       ),
                     ),
                     Expanded(
-                      child: displayedPositions.isEmpty
+                      child: (!_loading && _loadError != null && displayedPositions.isEmpty)
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(LucideIcons.triangleAlert, size: 32, color: colors.red),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _loadError!,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: colors.text, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton.icon(
+                                      onPressed: _fetchDetails,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: colors.blue,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      icon: const Icon(LucideIcons.refreshCw, size: 14),
+                                      label: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : displayedPositions.isEmpty
                           ? Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,

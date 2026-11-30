@@ -21,7 +21,7 @@ class _ClientRegistrationDialogState extends State<ClientRegistrationDialog> {
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _dobController = TextEditingController();
-  final _countryController = TextEditingController(text: 'India');
+  final _countryController = TextEditingController();
   final _codeController = TextEditingController();
   bool _loading = false;
 
@@ -66,7 +66,11 @@ class _ClientRegistrationDialogState extends State<ClientRegistrationDialog> {
       showAppMessage('Client registered successfully!', type: AppFeedbackType.success);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      showAppMessage('Failed to register client: $e');
+      showAppMessage(
+        e is AuthApiException
+            ? e.message
+            : 'Failed to register client. Please try again.',
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -77,8 +81,10 @@ class _ClientRegistrationDialogState extends State<ClientRegistrationDialog> {
     final colors = PartnershipColors.of(context);
     final viewInsets = MediaQuery.viewInsetsOf(context);
 
-    return SafeArea(
-      child: Container(
+    return PopScope(
+      canPop: !_loading,
+      child: SafeArea(
+        child: Container(
         padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + viewInsets.bottom),
         decoration: BoxDecoration(
           color: colors.card,
@@ -98,7 +104,7 @@ class _ClientRegistrationDialogState extends State<ClientRegistrationDialog> {
                     style: TextStyle(color: colors.text, fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _loading ? null : () => Navigator.pop(context),
                     icon: const Icon(LucideIcons.x, size: 20),
                   ),
                 ],
@@ -177,6 +183,7 @@ class _ClientRegistrationDialogState extends State<ClientRegistrationDialog> {
           ),
         ),
       ),
+    ),
     );
   }
 

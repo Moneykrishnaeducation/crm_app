@@ -325,7 +325,8 @@ class PammPageState extends State<PammPage> {
   }
 
   Future<void> _toggleManagedPool(PammPool pool) async {
-    final nextEnabled = pool.status != 'Open';
+    if (_togglingPammId != null) return;
+    final nextEnabled = !pool.isOpen;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -361,6 +362,7 @@ class PammPageState extends State<PammPage> {
       showPammMessage(
         context,
         'This pool is missing its account identifier. Refresh the list and try again.',
+        isError: true,
       );
       return;
     }
@@ -388,6 +390,7 @@ class PammPageState extends State<PammPage> {
           error is AuthApiException
               ? error.message
               : 'Unable to update pool status. Please try again.',
+          isError: true,
         );
       }
     } finally {
@@ -422,12 +425,18 @@ class PammPageState extends State<PammPage> {
           pnl: investment.pnl,
           manager: investment.manager,
           server: '—',
+          status: investment.poolStatus.isNotEmpty
+              ? investment.poolStatus
+              : 'Open',
           hasPoolDetails: false,
         );
     setState(() {
       _selectedAvailablePool = selectedPool;
       _selectedManagedPool = null;
     });
+    if (pool == null && _available.isEmpty) {
+      unawaited(_loadPammLists(lists: const [1]));
+    }
   }
 
   void _openDeposit({

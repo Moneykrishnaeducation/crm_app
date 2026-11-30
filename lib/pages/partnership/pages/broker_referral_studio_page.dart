@@ -48,7 +48,7 @@ class _BrokerReferralStudioPageState extends State<BrokerReferralStudioPage> {
     try {
       final statusRes = await AuthApi.instance.getIbStatus();
       final isApproved = statusRes['approved'] == true ||
-          (statusRes['status']?.toString().toLowerCase() == 'approved');
+          (statusRes['status']?.toString().trim().toLowerCase() == 'approved');
       if (!isApproved) {
         if (!mounted) return;
         setState(() {

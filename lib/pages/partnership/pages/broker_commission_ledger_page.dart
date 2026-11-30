@@ -224,7 +224,7 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
                           children: [
                             Text(_loading ? 'Loading…' : '${displayTxns.length} Deals', style: TextStyle(color: colors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
                             Text(_loading ? 'Volume: —' : 'Volume: ${totalLots.toStringAsFixed(2)} Lots', style: TextStyle(color: colors.text, fontSize: 12, fontWeight: FontWeight.w800)),
-                            Text(_loading ? 'Total: —' : 'Total: \${totalComm.toStringAsFixed(2)}', style: TextStyle(color: colors.green, fontSize: 13, fontWeight: FontWeight.w900)),
+                            Text(_loading ? 'Total: —' : 'Total: \$${totalComm.toStringAsFixed(2)}', style: TextStyle(color: colors.green, fontSize: 13, fontWeight: FontWeight.w900)),
                           ],
                         ),
                       ),

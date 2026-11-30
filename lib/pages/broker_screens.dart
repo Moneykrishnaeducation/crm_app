@@ -34,6 +34,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _openPositionCount = 0;
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
+  List<String> _realizedPerformanceDates = const [];
 
   double _number(dynamic value) {
     if (value is num) return value.toDouble();
@@ -62,6 +63,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           _openPositionCount = 0;
           _openPositionPnl = 0;
           _realizedPerformance = const [];
+          _realizedPerformanceDates = const [];
           _loadingDetails = false;
         });
       }
@@ -72,18 +74,34 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       final results = await Future.wait(accounts.map((account) async {
         final values = await Future.wait([
           AuthApi.instance.getOpenPositions(account.login).then<dynamic>((v) => v).catchError((_) => <Map<String, dynamic>>[]),
-          AuthApi.instance.getTradingAccountHistory(account.login, pageSize: 100).then<dynamic>((v) => v).catchError((_) => <String, dynamic>{}),
+          AuthApi.instance.getClosedPositions(account.login, daysBack: 90).then<dynamic>((v) => v).catchError((_) => <Map<String, dynamic>>[]),
         ]);
         final positions = values[0] as List<Map<String, dynamic>>;
-        final history = values[1] as Map<String, dynamic>;
-        final raw = history['transactions'];
-        final data = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
-        final rows = data['results'] ?? data['transactions'] ?? raw;
-        final trades = rows is List ? rows.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList() : <Map<String, dynamic>>[];
+        final trades = values[1] as List<Map<String, dynamic>>;
         final profits = trades.map((row) {
-          final rawDate = row['close_time'] ?? row['closed_at'] ?? row['created_at'] ?? row['time'] ?? row['date'];
-          final parsedDate = rawDate == null ? null : DateTime.tryParse(rawDate.toString());
-          return (date: parsedDate?.toUtc().toIso8601String().substring(0, 10), value: _number(row['profit'] ?? row['pnl'] ?? row['closed_profit']));
+          final rawDate = row['close_time'] ??
+              row['time_close'] ??
+              row['closeTime'] ??
+              row['closed_at'] ??
+              row['created_at'] ??
+              row['time'] ??
+              row['date'];
+          final normalizedDate = rawDate?.toString().replaceFirstMapped(
+            RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+            (match) => '${match[1]}-${match[2]}-${match[3]}',
+          );
+          final parsedDate = normalizedDate == null
+              ? null
+              : DateTime.tryParse(normalizedDate);
+          return (
+            date: parsedDate?.toUtc().toIso8601String().substring(0, 10),
+            value: _number(
+              row['profit'] ??
+                  row['net_profit'] ??
+                  row['pnl'] ??
+                  row['closed_profit'],
+            ),
+          );
         }).where((item) => item.date != null).toList();
         return (positions: positions, profits: profits);
       }));
@@ -103,10 +121,21 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         cumulative += daily[key]!;
         points.add(cumulative);
       }
+      var chartPoints = points.length > 40
+          ? points.sublist(points.length - 40)
+          : points;
+      var chartDates = series.length > 40
+          ? series.sublist(series.length - 40)
+          : series;
+      if (chartPoints.length == 1 && chartPoints.single != 0) {
+        chartPoints = [0, chartPoints.single];
+        chartDates = [chartDates.first, chartDates.first];
+      }
       setState(() {
         _openPositionCount = allPositions.length;
         _openPositionPnl = allPositions.fold<double>(0, (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']));
-        _realizedPerformance = points.length > 40 ? points.sublist(points.length - 40) : points;
+        _realizedPerformance = chartPoints;
+        _realizedPerformanceDates = chartDates;
         _loadingDetails = false;
       });
     } catch (_) {
@@ -153,7 +182,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   visible: widget.balanceVisible, onToggle: widget.onToggleBalance,
                 ),
                 const SizedBox(height: 14),
-                _DashboardPerformanceCard(values: _realizedPerformance, loading: _loadingDetails, error: _detailsError),
+                _DashboardPerformanceCard(
+                  values: _realizedPerformance,
+                  dates: _realizedPerformanceDates,
+                  loading: _loadingDetails,
+                  error: _detailsError,
+                ),
                 const SizedBox(height: 14),
                 _DashboardPositionSummary(count: _openPositionCount, pnl: _openPositionPnl, loading: _loadingDetails, currency: currency, error: _detailsError),
                 const SizedBox(height: 22),
@@ -290,90 +324,407 @@ class _PositionStat extends StatelessWidget {
 }
 
 class _DashboardPerformanceCard extends StatelessWidget {
-  const _DashboardPerformanceCard({required this.values, required this.loading, required this.error});
+  const _DashboardPerformanceCard({
+    required this.values,
+    required this.dates,
+    required this.loading,
+    required this.error,
+  });
+
   final List<double> values;
+  final List<String> dates;
   final bool loading;
   final String? error;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.primary;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(18), border: Border.all(color: theme.dividerColor.withValues(alpha: .6))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Realized trading performance', style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text('Cumulative closed-trade P&L from account history', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 10)),
-        const SizedBox(height: 12),
-        if (loading)
-          AppSkeletonizer(
-            enabled: true,
-            child: SizedBox(
-              height: 112,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.infinite,
-                  painter: _DashboardPortfolioLinePainter(
-                    values: const [100.0, 150.0, 120.0, 180.0, 220.0],
-                    lineColor: color,
-                    fillColor: color.withValues(alpha: .10),
-                  ),
-                ),
+    final hasChart = !loading && values.length >= 2;
+    final pnlColor = hasChart
+        ? values.last < 0
+            ? theme.colorScheme.error
+            : const Color(0xFF16A36A)
+        : theme.colorScheme.primary;
+    final uniqueDateCount = dates.toSet().length;
+
+    Widget chartSurface(List<double> chartValues, List<String> chartDates) =>
+        Container(
+          height: 170,
+          decoration: BoxDecoration(
+            color: theme.scaffoldBackgroundColor.withValues(alpha: .28),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: theme.dividerColor.withValues(alpha: .45),
+            ),
+          ),
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _DashboardPortfolioLinePainter(
+                values: chartValues,
+                dates: chartDates,
+                lineColor: pnlColor,
+                fillColor: pnlColor.withValues(alpha: .10),
+                labelColor: theme.colorScheme.onSurfaceVariant,
+                gridColor: theme.dividerColor.withValues(alpha: .35),
+                textDirection: Directionality.of(context),
               ),
             ),
-          )
-        else if (values.length < 2) Text(error ?? 'Not enough closed-trade history to draw a trend yet.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11))
-        else SizedBox(height: 112, child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _DashboardPortfolioLinePainter(values: values, lineColor: color, fillColor: color.withValues(alpha: .10))))),
-      ]),
+          ),
+        );
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(18), border: Border.all(color: theme.dividerColor.withValues(alpha: .6))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: pnlColor.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(Icons.show_chart, color: pnlColor, size: 19),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Realized P&L',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Closed trades · cumulative',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (hasChart)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pnlColor.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: pnlColor.withValues(alpha: .25),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'NET P&L',
+                        style: TextStyle(
+                          color: pnlColor,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _dashboardPnlLabel(values.last),
+                        style: TextStyle(
+                          color: pnlColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (loading)
+            AppSkeletonizer(
+              enabled: true,
+              child: chartSurface(
+                const [100.0, 150.0, 120.0, 180.0, 220.0],
+                const ['', '', '', '', ''],
+              ),
+            )
+          else if (!hasChart)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor.withValues(alpha: .28),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: theme.dividerColor.withValues(alpha: .45),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 17,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      error ??
+                          'No closed trades yet. Your realized P&L trend will appear here after trades close.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 11,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            chartSurface(values, dates),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.circle,
+                  size: 7,
+                  color: pnlColor,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$uniqueDateCount ${uniqueDateCount == 1 ? 'trading day' : 'trading days'} plotted',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 9,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'Daily totals',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 9,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
 
+String _dashboardPnlLabel(double value) =>
+    '${value < 0 ? '-\$' : '+\$'}${value.abs().toStringAsFixed(2)}';
+
 class _DashboardPortfolioLinePainter extends CustomPainter {
-  const _DashboardPortfolioLinePainter({required this.values, required this.lineColor, required this.fillColor});
+  const _DashboardPortfolioLinePainter({
+    required this.values,
+    required this.dates,
+    required this.lineColor,
+    required this.fillColor,
+    required this.labelColor,
+    required this.gridColor,
+    required this.textDirection,
+  });
+
   final List<double> values;
+  final List<String> dates;
   final Color lineColor;
   final Color fillColor;
+  final Color labelColor;
+  final Color gridColor;
+  final TextDirection textDirection;
 
-  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
-  static final Paint _linePaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.4
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-  static final Paint _circlePaint = Paint()..style = PaintingStyle.fill;
-  static final Path _path = Path();
-  static final Path _areaPath = Path();
+  void _drawLabel(
+    Canvas canvas,
+    String text,
+    Offset offset, {
+    double maxWidth = 52,
+    TextAlign textAlign = TextAlign.left,
+  }) {
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: labelColor, fontSize: 9),
+      ),
+      textDirection: textDirection,
+      maxLines: 1,
+      textAlign: textAlign,
+      ellipsis: '…',
+    )..layout(maxWidth: maxWidth);
+    textPainter.paint(canvas, offset);
+  }
+
+  String _formatDate(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return value;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}';
+  }
+
+  String _formatTick(double value) {
+    final absolute = value.abs();
+    final sign = value < 0 ? '-\$' : '\$';
+    if (absolute >= 1000000) {
+      return '$sign${(absolute / 1000000).toStringAsFixed(1)}M';
+    }
+    if (absolute >= 10000) {
+      return '$sign${(absolute / 1000).toStringAsFixed(0)}k';
+    }
+    if (absolute >= 1000) {
+      return '$sign${(absolute / 1000).toStringAsFixed(1)}k';
+    }
+    return '$sign${absolute.toStringAsFixed(absolute < 100 ? 2 : 0)}';
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2 || size.isEmpty) return;
-    final minValue = values.reduce((a, b) => a < b ? a : b);
-    final maxValue = values.reduce((a, b) => a > b ? a : b);
-    final range = (maxValue - minValue).abs() < .001 ? 1.0 : maxValue - minValue;
-    final points = List<Offset>.generate(values.length, (i) => Offset(size.width * i / (values.length - 1), size.height - 7 - ((values[i] - minValue) / range) * (size.height - 18)));
-    _path.reset();
-    _areaPath.reset();
-    _path.moveTo(points.first.dx, points.first.dy);
-    for (var i = 1; i < points.length; i++) {
-      final prev = points[i - 1], current = points[i], mid = (prev.dx + current.dx) / 2;
-      _path.cubicTo(mid, prev.dy, mid, current.dy, current.dx, current.dy);
+    final dataMin = values.reduce((a, b) => a < b ? a : b);
+    final dataMax = values.reduce((a, b) => a > b ? a : b);
+    var minValue = dataMin < 0 ? dataMin : 0.0;
+    var maxValue = dataMax > 0 ? dataMax : 0.0;
+    if ((maxValue - minValue).abs() < .001) {
+      minValue = -1;
+      maxValue = 1;
+    } else {
+      final padding = (maxValue - minValue) * .08;
+      minValue -= padding;
+      maxValue += padding;
     }
-    _areaPath.addPath(_path, Offset.zero);
-    _areaPath
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
+
+    const left = 58.0;
+    const top = 8.0;
+    const right = 6.0;
+    const bottom = 23.0;
+    final plot = Rect.fromLTRB(
+      left,
+      top,
+      size.width - right,
+      size.height - bottom,
+    );
+    if (plot.width <= 0 || plot.height <= 0) return;
+    final range = maxValue - minValue;
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+
+    for (var i = 0; i < 3; i++) {
+      final fraction = i / 2;
+      final y = plot.top + plot.height * fraction;
+      final tick = maxValue - range * fraction;
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), gridPaint);
+      _drawLabel(
+        canvas,
+        _formatTick(tick),
+        Offset(0, y - 6),
+        maxWidth: left - 6,
+        textAlign: TextAlign.right,
+      );
+    }
+
+    final points = List<Offset>.generate(
+      values.length,
+      (i) => Offset(
+        plot.left + plot.width * i / (values.length - 1),
+        plot.bottom - ((values[i] - minValue) / range) * plot.height,
+      ),
+    );
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(points[i].dx, points[i].dy);
+    }
+    final areaPath = Path.from(path)
+      ..lineTo(points.last.dx, plot.bottom)
+      ..lineTo(points.first.dx, plot.bottom)
       ..close();
-    _fillPaint.color = fillColor;
-    _linePaint.color = lineColor;
-    _circlePaint.color = lineColor;
-    canvas.drawPath(_areaPath, _fillPaint);
-    canvas.drawPath(_path, _linePaint);
-    canvas.drawCircle(points.last, 3.5, _circlePaint);
+    canvas.drawPath(
+      areaPath,
+      Paint()
+        ..style = PaintingStyle.fill
+        ..color = fillColor,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = lineColor,
+    );
+    for (final point in points) {
+      canvas.drawCircle(point, 2.2, Paint()..color = lineColor);
+    }
+    canvas.drawCircle(points.last, 3.5, Paint()..color = lineColor);
+
+    if (dates.isNotEmpty) {
+      final startDate = _formatDate(dates.first);
+      final endDate = _formatDate(dates.last);
+      if (startDate == endDate) {
+        final labelWidth = _measureLabel(startDate);
+        _drawLabel(
+          canvas,
+          startDate,
+          Offset(plot.center.dx - labelWidth / 2, plot.bottom + 6),
+          maxWidth: labelWidth,
+          textAlign: TextAlign.center,
+        );
+      } else {
+        _drawLabel(
+          canvas,
+          startDate,
+          Offset(plot.left, plot.bottom + 6),
+        );
+        final endWidth = _measureLabel(endDate);
+        _drawLabel(
+          canvas,
+          endDate,
+          Offset(plot.right - endWidth, plot.bottom + 6),
+          maxWidth: endWidth,
+          textAlign: TextAlign.right,
+        );
+      }
+    }
   }
+
+  double _measureLabel(String text) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: const TextStyle(fontSize: 9)),
+      textDirection: textDirection,
+    )..layout();
+    return painter.width;
+  }
+
   @override
-  bool shouldRepaint(covariant _DashboardPortfolioLinePainter old) => old.values != values || old.lineColor != lineColor || old.fillColor != fillColor;
+  bool shouldRepaint(covariant _DashboardPortfolioLinePainter old) =>
+      old.values != values ||
+      old.dates != dates ||
+      old.lineColor != lineColor ||
+      old.fillColor != fillColor ||
+      old.labelColor != labelColor ||
+      old.gridColor != gridColor ||
+      old.textDirection != textDirection;
 }
 
 class _DashboardSectionHeading extends StatelessWidget {

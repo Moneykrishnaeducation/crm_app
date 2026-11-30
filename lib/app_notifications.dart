@@ -348,7 +348,6 @@ class AppNotificationCenter {
       debugPrint('AppNotificationCenter: backend refresh failed: $error');
     } finally {
       isLoading = false;
-      notificationsNotifier.value = List<AppNotificationItem>.from(notificationsNotifier.value);
     }
   }
 
@@ -1030,12 +1029,31 @@ class AppNotificationCenter {
   }
 
   Future<void> clearAll() async {
-    final ids = notificationsNotifier.value.map((item) => item.id).toList(growable: false);
+    final ids = notificationsNotifier.value
+        .map((item) => item.id)
+        .where((id) => id.isNotEmpty)
+        .toList(growable: false);
+    final deletedIds = <String>{};
+    Object? firstError;
     for (final id in ids) {
-      await AuthApi.instance.deleteNotification(id);
+      try {
+        await AuthApi.instance.deleteNotification(id);
+        deletedIds.add(id);
+      } catch (error) {
+        firstError ??= error;
+      }
     }
-    notificationsNotifier.value = [];
-    unreadCountNotifier.value = 0;
+    if (deletedIds.isNotEmpty) {
+      final remaining = notificationsNotifier.value
+          .where((item) => !deletedIds.contains(item.id))
+          .toList(growable: false);
+      notificationsNotifier.value = remaining;
+      unreadCountNotifier.value =
+          remaining.where((item) => item.isUnread).length;
+    }
+    if (firstError != null) {
+      throw firstError;
+    }
   }
 
   void resetToDefault() {

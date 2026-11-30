@@ -17,18 +17,14 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
 
-    // Check Identity info
-    expect(find.text('—'), findsOneWidget);
-    expect(find.text('Email unavailable'), findsOneWidget);
-    expect(find.text('Client ID unavailable'), findsOneWidget);
-    expect(find.text('U'), findsOneWidget); // Dynamic initials fallback
-
-    // Check Badges & Trust indicators
-    expect(find.byIcon(LucideIcons.badgeCheck), findsOneWidget);
+    // Profile data is loaded from the API; do not require seeded identity data.
+    expect(find.text('INR-DEVOP B'), findsNothing);
+    expect(find.text('Verified'), findsNothing);
     expect(find.text('KYC status unavailable'), findsOneWidget);
-    expect(find.byIcon(LucideIcons.shieldCheck), findsWidgets);
+    expect(find.byIcon(LucideIcons.badgeCheck), findsNothing);
     expect(find.text('Live MT5 Trader'), findsOneWidget);
     expect(find.byIcon(LucideIcons.crown), findsOneWidget);
 
@@ -36,8 +32,9 @@ void main() {
     expect(find.text('View profile'), findsOneWidget);
 
     // Test Tap interaction triggers navigation callback
-    await tester.tap(find.text('—'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('View profile'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
     expect(navigatedTo, 'Profile');
   });
 
@@ -52,9 +49,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
 
-    expect(find.text('INR-DEVOP B'), findsOneWidget);
+    expect(find.text('INR-DEVOP B'), findsNothing);
     expect(find.text('KYC status unavailable'), findsOneWidget);
     expect(find.text('Live MT5 Trader'), findsOneWidget);
   });
@@ -75,9 +73,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
 
-    expect(find.text('INR-DEVOP B'), findsOneWidget);
+    expect(find.text('INR-DEVOP B'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

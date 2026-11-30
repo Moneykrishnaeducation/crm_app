@@ -29,6 +29,7 @@ import 'pages/security_center_page.dart';
 import 'pages/trade_pattern_analysis_page.dart';
 import 'services/display_refresh_rate_service.dart';
 import 'services/auth_api.dart';
+import 'utils/financial_value_parser.dart';
 
 part 'widgets/app_header.dart';
 part 'pages/dashboard_page.dart';
@@ -42,24 +43,6 @@ part 'pages/download_center_page.dart';
 part 'pages/settings_page.dart';
 part 'pages/support_legal_pages.dart';
 part 'pages/login_page.dart';
-
-double? _parseFinancialNumber(dynamic value) {
-  if (value is num) {
-    final number = value.toDouble();
-    return number.isFinite ? number : null;
-  }
-  if (value == null) return null;
-  final raw = value.toString().trim();
-  if (raw.isEmpty) return null;
-  final accountingNegative =
-      raw.startsWith('(') && raw.endsWith(')');
-  final normalized = raw
-      .replaceAll(',', '')
-      .replaceAll(RegExp(r'[^0-9.+-]'), '');
-  final parsed = double.tryParse(normalized);
-  if (parsed == null || !parsed.isFinite) return null;
-  return accountingNegative ? -parsed.abs() : parsed;
-}
 
 const _background = Color(0xFFF5F7FB);
 const _sidebar = Color(0xFF10264B);

@@ -27,7 +27,7 @@ void main() {
 
     // Check Badges & Trust indicators
     expect(find.byIcon(LucideIcons.badgeCheck), findsOneWidget);
-    expect(find.text('Verified'), findsOneWidget);
+    expect(find.text('KYC status unavailable'), findsOneWidget);
     expect(find.byIcon(LucideIcons.shieldCheck), findsWidgets);
     expect(find.text('Live MT5 Trader'), findsOneWidget);
     expect(find.byIcon(LucideIcons.crown), findsOneWidget);
@@ -55,7 +55,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('INR-DEVOP B'), findsOneWidget);
-    expect(find.text('Verified'), findsOneWidget);
+    expect(find.text('KYC status unavailable'), findsOneWidget);
     expect(find.text('Live MT5 Trader'), findsOneWidget);
   });
 

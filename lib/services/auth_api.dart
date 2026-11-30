@@ -263,11 +263,11 @@ class AuthApi {
   // A 403 is normally an authorization/business-rule denial. Only
   // unmistakable invalid-session messages should be treated as expiry.
   static final RegExp _auth403Pattern = RegExp(
-    r'\\b(?:session(?:\\s+token)?|access\\s+token|refresh\\s+token|jwt|token)\\s+(?:(?:has|is)\\s+)?(?:expired|invalid|revoked)\\b|'
-    r'\\b(?:invalid|expired|revoked)\\s+(?:session|access\\s+token|refresh\\s+token|jwt|token)\\b|'
-    r'\\b(?:unauthenticated|not\\s+authenticated)\\b|'
-    r'authentication\\s+credentials\\s+(?:were\\s+)?not\\s+provided|'
-    r'invalid\\s+authentication\\s+credentials',
+    r'\b(?:session(?:\s+token)?|access\s+token|refresh\s+token|jwt|token)\s+(?:(?:has|is)\s+)?(?:expired|invalid|revoked)\b|'
+    r'\b(?:invalid|expired|revoked)\s+(?:session|access\s+token|refresh\s+token|jwt|token)\b|'
+    r'\b(?:unauthenticated|not\s+authenticated)\b|'
+    r'authentication\s+credentials\s+(?:were\s+)?not\s+provided|'
+    r'invalid\s+authentication\s+credentials',
     caseSensitive: false,
   );
 

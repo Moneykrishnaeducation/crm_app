@@ -122,6 +122,7 @@ class MainActivity : FlutterFragmentActivity() {
                             putExtra("accountId", call.argument<String>("accountId"))
                             putExtra("positionId", call.argument<String>("positionId"))
                             putExtra("accountsJson", call.argument<String>("accountsJson"))
+                            putExtra("accessToken", call.argument<String>("accessToken"))
                             putExtra("symbol", call.argument<String>("symbol"))
                             putExtra("side", call.argument<String>("side"))
                             putExtra("lots", call.argument<String>("lots"))

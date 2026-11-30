@@ -126,6 +126,8 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
   String _displayName = 'Loading profile…';
   String _displayEmail = '';
   String _clientId = '';
+  String _kycStatusLabel = 'KYC status unavailable';
+  bool? _kycVerified;
   ImageProvider? _profileImage;
 
   @override
@@ -174,6 +176,25 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
       final clientId = _firstValue(profile, const [
         'client_id', 'clientId', 'user_id', 'userId', 'id',
       ]);
+      final verificationStatus = _firstValue(profile, const [
+        'verification_status', 'kyc_status', 'verificationStatus',
+      ]).toLowerCase();
+      final adminApproved = profile['is_approved_by_admin'] == true;
+      final serverVerified = adminApproved ||
+          verificationStatus == 'approved' ||
+          verificationStatus == 'verified' ||
+          profile['is_verified'] == true ||
+          profile['account_verified'] == true;
+      final kycVerified = serverVerified;
+      final kycStatusLabel = kycVerified
+          ? 'Verified'
+          : verificationStatus.isEmpty
+              ? 'KYC pending'
+              : verificationStatus == 'rejected'
+                  ? 'KYC rejected'
+                  : verificationStatus == 'under_review' || verificationStatus == 'in_review'
+                      ? 'KYC in review'
+                      : 'KYC pending';
 
       ImageProvider? avatar;
       if (_firstValue(profile, const ['profile_pic', 'profile_image', 'avatar']).isNotEmpty) {
@@ -190,6 +211,8 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
         _displayName = name.isNotEmpty ? name : '—';
         _displayEmail = email;
         _clientId = clientId;
+        _kycVerified = kycVerified;
+        _kycStatusLabel = kycStatusLabel;
         _profileImage = avatar;
       });
     } catch (error) {
@@ -199,6 +222,8 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
         _displayName = '—';
         _displayEmail = '';
         _clientId = '';
+        _kycVerified = null;
+        _kycStatusLabel = 'KYC status unavailable';
       });
     }
   }
@@ -226,9 +251,16 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
     final cardBgEnd = isDark ? const Color(0xFF0F1A2C) : const Color(0xFFF8FAFC);
     final cardBorder = isDark ? const Color(0xFF23364E) : const Color(0xFFE2E8F0);
 
-    final badgeVerifiedBg = const Color(0xFF10B981).withValues(alpha: isDark ? 0.16 : 0.10);
-    final badgeVerifiedBorder = const Color(0xFF10B981).withValues(alpha: isDark ? 0.35 : 0.25);
-    final badgeVerifiedText = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final kycColor = _kycVerified == true
+        ? const Color(0xFF10B981)
+        : _kycVerified == false
+            ? const Color(0xFFD69A22)
+            : cs.onSurfaceVariant;
+    final badgeVerifiedBg = kycColor.withValues(alpha: isDark ? 0.16 : 0.10);
+    final badgeVerifiedBorder = kycColor.withValues(alpha: isDark ? 0.35 : 0.25);
+    final badgeVerifiedText = _kycVerified == true
+        ? (isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
+        : kycColor;
 
     final badgeTierBg = _brokerGold.withValues(alpha: isDark ? 0.16 : 0.10);
     final badgeTierBorder = _brokerGold.withValues(alpha: isDark ? 0.38 : 0.28);
@@ -334,11 +366,12 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                                       ),
                                     ),
                                     const SizedBox(width: 6),
-                                    const Icon(
-                                      LucideIcons.badgeCheck,
-                                      color: _brokerGold,
-                                      size: 16,
-                                    ),
+                                    if (_kycVerified == true)
+                                      const Icon(
+                                        LucideIcons.badgeCheck,
+                                        color: _brokerGold,
+                                        size: 16,
+                                      ),
                                   ],
                                 ),
                                 const SizedBox(height: 3),
@@ -449,7 +482,7 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                                 // KYC Status Pill
                                 _buildStatusPill(
                                   icon: LucideIcons.shieldCheck,
-                                  label: 'Verified',
+                                  label: _kycStatusLabel,
                                   bgColor: badgeVerifiedBg,
                                   borderColor: badgeVerifiedBorder,
                                   textColor: badgeVerifiedText,

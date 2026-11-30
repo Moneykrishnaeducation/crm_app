@@ -2307,8 +2307,9 @@ class AuthApi {
         'GET',
         'withdrawal/info/${Uri.encodeComponent(accountId)}/',
       );
-    } catch (_) {
-      return await _request(
+    } on AuthApiException catch (error) {
+      if (error.statusCode != 404 && error.statusCode != 405) rethrow;
+      return _request(
         'GET',
         'withdraw-info/${Uri.encodeComponent(accountId)}/',
       );

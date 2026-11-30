@@ -139,6 +139,7 @@ class AppNotificationCenter {
   int _nextNotificationId = 1000;
   Timer? _portfolioMonitorTimer;
   bool _portfolioPollInFlight = false;
+  Future<bool>? _portfolioStartFuture;
   bool _portfolioNativeServiceActive = false;
   bool _portfolioMonitorEnabled = false;
   int _portfolioMonitorRevision = 0;
@@ -371,7 +372,19 @@ class AppNotificationCenter {
     required String openTime,
   }) => startPortfolioMonitoring();
 
-  Future<bool> startPortfolioMonitoring() async {
+  Future<bool> startPortfolioMonitoring() {
+    final activeStart = _portfolioStartFuture;
+    if (activeStart != null) return activeStart;
+    final future = _startPortfolioMonitoring();
+    _portfolioStartFuture = future;
+    return future.whenComplete(() {
+      if (identical(_portfolioStartFuture, future)) {
+        _portfolioStartFuture = null;
+      }
+    });
+  }
+
+  Future<bool> _startPortfolioMonitoring() async {
     if (!AuthApi.instance.hasToken) await AuthApi.instance.restoreSession();
     if (!AuthApi.instance.hasToken) return false;
     final revision = ++_portfolioMonitorRevision;
@@ -405,7 +418,10 @@ class AppNotificationCenter {
 
       await _refreshPortfolioPositions(revision: revision, forceAll: true);
       if (revision != _portfolioMonitorRevision) return false;
-      if (!_portfolioNativeServiceActive) {
+      if (_portfolioNativeServiceActive) {
+        _portfolioMonitorTimer?.cancel();
+        _portfolioMonitorTimer = null;
+      } else {
         _portfolioMonitorTimer?.cancel();
         // Tick every 5s to evaluate per-account adaptive schedules (15s active / 60s idle)
         _portfolioMonitorTimer = Timer.periodic(
@@ -1023,6 +1039,14 @@ class AppNotificationCenter {
   }
 
   void resetToDefault() {
+    _portfolioMonitorRevision++;
+    _portfolioMonitorTimer?.cancel();
+    _portfolioMonitorTimer = null;
+    _portfolioPollInFlight = false;
+    _portfolioStartFuture = null;
+    _portfolioNativeServiceActive = false;
+    _portfolioMonitorEnabled = false;
+    _portfolioAccounts = <Map<String, dynamic>>[];
     notificationsNotifier.value = [];
     unreadCountNotifier.value = 0;
     _accountLastPolledTimes.clear();

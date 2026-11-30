@@ -205,7 +205,9 @@ class _TradeReportPageState extends State<TradeReportPage> {
     try {
       final positions = await AuthApi.instance.getOpenPositions(account.login);
       if (!mounted || generation != _openPositionsRequestGeneration ||
-          _selectedLogin != requestedLogin) return;
+          _selectedLogin != requestedLogin) {
+        return;
+      }
       setState(() {
         _openPositions = positions;
         _loadingOpenPositions = false;
@@ -213,7 +215,9 @@ class _TradeReportPageState extends State<TradeReportPage> {
       });
     } catch (_) {
       if (!mounted || generation != _openPositionsRequestGeneration ||
-          _selectedLogin != requestedLogin) return;
+          _selectedLogin != requestedLogin) {
+        return;
+      }
       setState(() {
         _openPositions = <Map<String, dynamic>>[];
         _loadingOpenPositions = false;

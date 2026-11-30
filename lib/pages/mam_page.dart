@@ -940,82 +940,6 @@ class MamPageState extends State<MamPage> {
     ),
   );
 
-  List<Widget> _buildManagerTab() {
-    final q = _managerSearchQuery.toLowerCase();
-    final filtered = _masters.where((m) {
-      final statusMatch =
-          _managerStatusFilter == 'All Masters' ||
-          m.status == _managerStatusFilter;
-      final qMatch =
-          q.isEmpty || m.name.toLowerCase().contains(q) || m.login.contains(q);
-      return statusMatch && qMatch;
-    }).toList();
-
-    return [
-      _buildCreateMasterNodeBanner(),
-      const SizedBox(height: 12),
-      _buildManagerSummaryMetrics(),
-      const SizedBox(height: 14),
-      _buildManagerSearchAndFilters(),
-      const SizedBox(height: 12),
-      if (_isLoadingMamAccounts && _masters.isEmpty)
-        AppSkeletonizer(
-          enabled: true,
-          child: Column(
-            children: [
-              for (final master in _skeletonMasters) ...[
-                _buildMasterNodeCard(master),
-                const SizedBox(height: 10),
-              ],
-            ],
-          ),
-        )
-      else if (_mamAccountsError != null && _masters.isEmpty)
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _c.border),
-          ),
-          child: Column(
-            children: [
-              Text(
-                _mamAccountsError!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _loadMamAccounts,
-                icon: const Icon(LucideIcons.refreshCw, size: 15),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        )
-      else if (filtered.isEmpty)
-        _buildEmptyManagerSearch()
-      else
-        for (final master in filtered) ...[
-          _buildMasterNodeCard(master),
-          const SizedBox(height: 10),
-        ],
-      if (_isLoadingMamAccounts && _masters.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Center(
-            child: SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ),
-        ),
-    ];
-  }
-
   Widget _buildCreateMasterNodeBanner() {
     return Container(
       decoration: BoxDecoration(
@@ -2116,7 +2040,9 @@ class MamPageState extends State<MamPage> {
             Expanded(
               child: _metricCard(
                 label: 'CURRENT BALANCE',
-                value: '${_investorAccounts.fold<double>(0, (sum, account) => sum + account.balance).toStringAsFixed(2)}',
+                value: _investorAccounts
+                    .fold<double>(0, (sum, account) => sum + account.balance)
+                    .toStringAsFixed(2),
                 subtext: 'Across MAM accounts',
                 icon: LucideIcons.wallet,
                 accent: _c.green,
@@ -2234,114 +2160,6 @@ class MamPageState extends State<MamPage> {
       ],
     ),
   );
-
-  List<Widget> _buildInvestorTab() {
-    return [
-      _buildInvestorAccountsHeader(),
-      const SizedBox(height: 12),
-      if (_investorAccountsLoading && _investorAccounts.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 36),
-          child: Center(child: CircularProgressIndicator()),
-        )
-      else if (_investorAccountsError != null && _investorAccounts.isEmpty)
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _c.border),
-          ),
-          child: Column(
-            children: [
-              Text(
-                _investorAccountsError!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _investorAccountsLoading
-                    ? null
-                    : _loadMamInvestments,
-                icon: const Icon(LucideIcons.refreshCw, size: 15),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        )
-      else if (_investorAccounts.isEmpty)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _c.border),
-          ),
-          child: Column(
-            children: [
-              Icon(LucideIcons.wallet, color: _c.muted, size: 32),
-              const SizedBox(height: 10),
-              Text(
-                'No MAM investments yet',
-                style: GoogleFonts.inter(
-                  color: _c.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                'Explore available managers and create your first investment account.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _c.muted, fontSize: 11.5),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () => setState(() => _tab = 2),
-                child: const Text('Explore MAM managers'),
-              ),
-            ],
-          ),
-        )
-      else ...[
-        Row(
-          children: [
-            Expanded(
-              child: _metricCard(
-                label: 'INVESTMENT ACCOUNTS',
-                value: '${_investorAccounts.length}',
-                subtext: 'Live from backend',
-                icon: LucideIcons.wallet,
-                accent: _c.blue,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _metricCard(
-                label: 'CURRENT BALANCE',
-                value:
-                    '\$${_investorAccounts.fold<double>(0, (sum, account) => sum + account.balance).toStringAsFixed(2)}',
-                subtext: 'Across MAM accounts',
-                icon: Icons.show_chart,
-                accent: _c.green,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        for (final account in _investorAccounts) ...[
-          _buildInvestorAccountCard(account),
-          const SizedBox(height: 10),
-        ],
-      ],
-      if (_investorAccountsLoading && _investorAccounts.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.all(8),
-          child: Center(child: LinearProgressIndicator()),
-        ),
-    ];
-  }
 
   Widget _buildInvestorAccountsHeader() {
     return Container(

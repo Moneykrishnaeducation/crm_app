@@ -235,7 +235,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     final bio = widget.biometricSignIn ?? BiometricSignIn.instance;
     if (value) {
       try {
-        if (!await bio.isAvailable()) {
+        final isAvailable = await bio.isAvailable();
+        if (!mounted) {
+          return;
+        }
+        if (!isAvailable) {
           _showSnack('No fingerprint or Face ID is enrolled on this device.');
           return;
         }

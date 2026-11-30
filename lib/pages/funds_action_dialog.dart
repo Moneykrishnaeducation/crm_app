@@ -237,11 +237,15 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
       return;
     }
     // Never display the previous account's fee while the new rules load.
-    if (mounted) setState(() => _withdrawalInfo = null);
+    if (mounted) {
+      setState(() => _withdrawalInfo = null);
+    }
     try {
       final info = await AuthApi.instance.getWithdrawalInfo(currentAccId);
       if (!mounted || requestId != _withdrawalInfoRequestId ||
-          (_activeTradingAccount['id']?.toString() ?? '') != currentAccId) return;
+          (_activeTradingAccount['id']?.toString() ?? '') != currentAccId) {
+        return;
+      }
       setState(() => _withdrawalInfo = info);
     } catch (_) {
       if (mounted && requestId == _withdrawalInfoRequestId) {

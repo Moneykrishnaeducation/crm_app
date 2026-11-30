@@ -10,7 +10,6 @@ import android.app.PendingIntent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -112,10 +111,10 @@ class TradeLiveUpdateService : Service() {
     }
 
     private fun refreshPortfolio() {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (powerManager != null && !powerManager.isInteractive) {
-            return
-        }
+        // This is a user-started foreground service. Keep its bounded polling
+        // schedule active while the display is off so the ongoing notification
+        // does not freeze as soon as the device locks. Android may still defer
+        // work under Doze, OEM battery policy, or network loss.
         val accountsJson = prefs.getString("accountsJson", null) ?: return
         val accounts = try { JSONArray(accountsJson) } catch (e: Exception) { return }
         if (accounts.length() == 0) return

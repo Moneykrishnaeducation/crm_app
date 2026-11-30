@@ -3056,7 +3056,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       );
       return;
     }
-    if (_closingPositionTickets.contains(ticket)) return;
+    final closingKey = '$accountId:$ticket';
+    if (_closingPositionTickets.contains(closingKey)) return;
     final scheme = Theme.of(context).colorScheme;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -3179,7 +3180,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       showAppMessage('The selected trading account changed. Please review the position again.');
       return;
     }
-    final closingKey = '$accountId:$ticket';
     if (_closingPositionTickets.contains(closingKey)) return;
     setState(() => _closingPositionTickets.add(closingKey));
     try {
@@ -4692,7 +4692,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   Widget _buildOpenPositionCard(BuildContext context, ActivityOpenPosition pos, bool isDark) {
     final isProfit = pos.profit >= 0;
     final profitColor = isProfit ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
-    final isClosing = _closingPositionTickets.contains(pos.id);
+    final isClosing = _closingPositionTickets.contains('$_selectedLogin:${pos.id}');
 
     return Container(
           margin: const EdgeInsets.only(bottom: 9),

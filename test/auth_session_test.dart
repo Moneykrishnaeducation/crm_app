@@ -31,6 +31,22 @@ void main() {
       expect(auth.hasToken, isTrue);
     });
 
+    test('legacy access token migrates to secure storage and is removed from preferences', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'vtindex_client_access_token': 'legacy-jwt-token',
+      });
+      await AuthApi.instance.resetForTesting();
+      await AuthApi.instance.restoreSession();
+
+      final preferences = await SharedPreferences.getInstance();
+      expect(preferences.getString('vtindex_client_access_token'), isNull);
+      expect(
+        await const FlutterSecureStorage().read(key: 'vtindex_client_access_token_v1'),
+        'legacy-jwt-token',
+      );
+      expect(AuthApi.instance.hasToken, isTrue);
+    });
+
     test('AuthApiException formats properly', () {
       const exception = AuthApiException(
         'The server did not confirm an authenticated session.',

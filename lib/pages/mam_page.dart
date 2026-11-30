@@ -354,6 +354,7 @@ class MamPageState extends State<MamPage> {
   String? _investorAccountsError;
   bool _isLoadingMamAccounts = true;
   String? _mamAccountsError;
+  int _mamAccountsRequestId = 0;
 
   static const Color _brandBlue = Color(0xFF2563EB);
   static const Color _brandGold = Color(0xFFF59E0B);
@@ -402,9 +403,13 @@ class MamPageState extends State<MamPage> {
   void didUpdateWidget(covariant MamPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
+      final nextTab = widget.initialTab.clamp(0, 2);
       setState(() {
-        _tab = widget.initialTab.clamp(0, 2);
+        _tab = nextTab;
       });
+      if (nextTab == 2) {
+        _loadAvailableManagers();
+      }
     }
   }
 
@@ -1854,6 +1859,7 @@ class MamPageState extends State<MamPage> {
   }
 
   Future<void> _loadMamAccounts() async {
+    final requestId = ++_mamAccountsRequestId;
     if (mounted) {
       setState(() {
         _isLoadingMamAccounts = true;
@@ -1863,9 +1869,11 @@ class MamPageState extends State<MamPage> {
 
     try {
       final accounts = await AuthApi.instance.getUserMamAccounts();
+      if (!mounted || requestId != _mamAccountsRequestId) return;
       final masters = <MamMasterAccount>[];
       const chunkSize = 3;
       for (var i = 0; i < accounts.length; i += chunkSize) {
+        if (!mounted || requestId != _mamAccountsRequestId) return;
         final chunk = accounts.sublist(
           i,
           i + chunkSize > accounts.length ? accounts.length : i + chunkSize,
@@ -1895,7 +1903,7 @@ class MamPageState extends State<MamPage> {
         masters.addAll(chunkMasters);
       }
 
-      if (!mounted) return;
+      if (!mounted || requestId != _mamAccountsRequestId) return;
       setState(() {
         _masters = masters;
         _isLoadingMamAccounts = false;
@@ -1904,7 +1912,7 @@ class MamPageState extends State<MamPage> {
     } catch (error, stackTrace) {
       debugPrint('Could not load MAM accounts: $error');
       debugPrintStack(stackTrace: stackTrace);
-      if (!mounted) return;
+      if (!mounted || requestId != _mamAccountsRequestId) return;
       setState(() {
         _masters = [];
         _isLoadingMamAccounts = false;
@@ -3878,6 +3886,12 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
     if (password.isEmpty || confirmation.isEmpty) {
       setState(
         () => _validationError = 'Enter and confirm your investor password.',
+      );
+      return;
+    }
+    if (password.length < 8) {
+      setState(
+        () => _validationError = 'Password must be at least 8 characters long.',
       );
       return;
     }

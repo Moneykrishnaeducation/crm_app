@@ -407,6 +407,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                                     'Investor password updated successfully.',
                               );
                             } catch (error) {
+                              if (!ctx.mounted) return;
                               setModalState(() => saving = false);
                               showAppMessage(
                                 error is AuthApiException ? error.message : 'Could not update the MT5 investor password.',
@@ -555,6 +556,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                                   'Leverage updated successfully.',
                             );
                           } catch (error) {
+                            if (!ctx.mounted) return;
                             setModalState(() => saving = false);
                             showAppMessage(
                               error is AuthApiException
@@ -723,6 +725,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                                 'enabled',
                                 'active',
                               ].contains(returned.toString().toLowerCase()));
+                  if (!tileContext.mounted) return;
                   setTileState(() {
                     copyEnabled = nextValue;
                     copyUpdating = false;
@@ -735,6 +738,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                             : 'Copy trading paused.'),
                   );
                 } catch (error) {
+                  if (!tileContext.mounted) return;
                   setTileState(() => copyUpdating = false);
                   showAppMessage(
                     error is AuthApiException
@@ -1534,27 +1538,33 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: c.blueLight,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: c.blueBorder),
-                ),
-                child: Text(
-                  _master.name.toUpperCase(),
-                  style: GoogleFonts.inter(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: c.blue,
-                    letterSpacing: 0.5,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.blueLight,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: c.blueBorder),
+                  ),
+                  child: Text(
+                    _master.name.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.blue,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     'ID: ${_master.login}',
@@ -2137,6 +2147,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
   }
 
   Widget _metricCell(String label, String value, {required Color valueColor}) {
+    final c = MamWorkspaceColors.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
@@ -2152,7 +2163,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
               style: GoogleFonts.inter(
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
-                color: const Color(0xFF94A3B8),
+                color: c.muted,
                 letterSpacing: 0.4,
               ),
             ),
@@ -2251,27 +2262,37 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: TextStyle(fontSize: 12, color: c.muted)),
-          Row(
-            children: [
-              Text(
-                value,
-                style: GoogleFonts.inter(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: c.text,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.text,
+                    ),
+                  ),
                 ),
-              ),
-              if (copyable) ...[
-                const SizedBox(width: 6),
-                AppCopyButton(
-                  value: value,
-                  label: label,
-                  size: 13,
-                  padding: const EdgeInsets.all(2),
-                  color: c.blue,
-                ),
+                if (copyable) ...[
+                  const SizedBox(width: 6),
+                  AppCopyButton(
+                    value: value,
+                    label: label,
+                    size: 13,
+                    padding: const EdgeInsets.all(2),
+                    color: c.blue,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),

@@ -162,6 +162,7 @@ class _MamManagerPageState extends State<MamManagerPage> {
   MamMasterAccount? _selectedMasterDetail;
   List<MamMasterAccount> _masters = [];
   bool _isLoading = true;
+  final Set<String> _mamStatusUpdating = <String>{};
 
   @override
   void initState() {
@@ -1398,11 +1399,52 @@ class _MamManagerPageState extends State<MamManagerPage> {
     );
   }
 
-  void _toggleMasterStatus(MamMasterAccount master) {
-    setState(() {
-      master.status = master.status == 'Active' ? 'Paused' : 'Active';
-    });
-    showAppMessage('Master account ${master.login} marked as ${master.status}');
+  Future<void> _toggleMasterStatus(MamMasterAccount master) async {
+    final mamId = master.login.trim();
+    if (mamId.isEmpty || _mamStatusUpdating.contains(mamId)) return;
+
+    final enableTrading = master.status != 'Active';
+    setState(() => _mamStatusUpdating.add(mamId));
+
+    try {
+      final response = await AuthApi.instance.setMamTradingEnabled(
+        mamId: mamId,
+        enabled: enableTrading,
+      );
+      if (!mounted) return;
+      AppHaptics.heavyImpact();
+
+      final confirmed = AuthApi.canonicalMamTradingStatus(response);
+      if (confirmed == null) {
+        throw const AuthApiException(
+          'The server did not confirm the MAM trading status.',
+        );
+      }
+      setState(() {
+        master.status = confirmed ? 'Active' : 'Paused';
+      });
+      showAppMessage(
+        (response['message'] ??
+                'MAM trading ${confirmed ? 'resumed' : 'paused'} successfully.')
+            .toString(),
+      );
+    } catch (error) {
+      AppHaptics.vibrate();
+      debugPrint('Could not update MAM trading status for $mamId: $error');
+      if (mounted) {
+        showAppMessage(
+          error is AuthApiException
+              ? error.message
+              : 'Could not ${enableTrading ? 'resume' : 'pause'} this MAM node. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _mamStatusUpdating.remove(mamId));
+      } else {
+        _mamStatusUpdating.remove(mamId);
+      }
+    }
   }
 
   void _openMasterDetails(MamMasterAccount master) {

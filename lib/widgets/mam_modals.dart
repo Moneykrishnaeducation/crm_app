@@ -99,25 +99,68 @@ class MamManagerProfileData {
     return 0;
   }
 
+  static dynamic _tryGet(dynamic Function() getter) {
+    try {
+      return getter();
+    } on NoSuchMethodError {
+      return null;
+    }
+  }
+
   factory MamManagerProfileData.fromPool(dynamic pool) {
     try {
-      final name = pool.name?.toString() ?? '';
-      final rawLogin = pool.id?.toString() ?? '';
+      if (pool is Map) {
+        final name = pool['name']?.toString() ?? '';
+        final rawLogin = (pool['id'] ?? pool['login'] ?? '').toString();
+        final login = rawLogin.replaceAll(RegExp(r'[^0-9]'), '');
+        final status = pool['status']?.toString().toLowerCase() ?? '';
+        final isEnabled = pool['is_enabled'] ?? pool['isEnabled'];
+
+        return MamManagerProfileData(
+          name: name,
+          login: login,
+          isLive: status.isNotEmpty
+              ? status == 'active'
+              : (isEnabled is bool ? isEnabled : true),
+          accountBalance: _toDouble(pool['balance'] ?? pool['totalAum']),
+          currentEquity: _toDouble(
+            pool['currentEquity'] ?? pool['equity'] ?? pool['totalAum'],
+          ),
+          performanceFee: _toDouble(pool['performanceFee']),
+          historicalGrowth: _toDouble(pool['monthlyRoi']),
+          riskProfile: pool['riskScore']?.toString() ?? 'Unknown',
+          trackRecordDays: _toInt(pool['trackRecordDays'] ?? pool['accountAge']),
+          execution: pool['execution']?.toString() ?? '',
+          isVerified: pool['isVerified'] == true,
+        );
+      }
+
+      final name = _tryGet(() => pool.name)?.toString() ?? '';
+      final rawLogin = _tryGet(() => pool.id)?.toString() ?? '';
       final login = rawLogin.replaceAll(RegExp(r'[^0-9]'), '');
-      final status = pool.status?.toString().toLowerCase() ?? '';
+      final status = _tryGet(() => pool.status)?.toString().toLowerCase() ?? '';
+      final isEnabled = _tryGet(() => pool.isEnabled);
+      final totalAum = _tryGet(() => pool.totalAum);
+      final balance = _tryGet(() => pool.balance);
+      final currentEquity = _tryGet(() => pool.currentEquity);
+      final equity = _tryGet(() => pool.equity);
 
       return MamManagerProfileData(
         name: name,
         login: login,
-        isLive: status == 'active',
-        accountBalance: _toDouble(pool.totalAum),
-        currentEquity: _toDouble(pool.currentEquity),
-        performanceFee: _toDouble(pool.performanceFee),
-        historicalGrowth: _toDouble(pool.monthlyRoi),
-        riskProfile: pool.riskScore?.toString() ?? 'Unknown',
-        trackRecordDays: _toInt(pool.trackRecordDays),
-        execution: pool.execution?.toString() ?? '',
-        isVerified: pool.isVerified == true,
+        isLive: status.isNotEmpty
+            ? status == 'active'
+            : (isEnabled is bool ? isEnabled : true),
+        accountBalance: _toDouble(balance ?? totalAum),
+        currentEquity: _toDouble(currentEquity ?? equity ?? totalAum),
+        performanceFee: _toDouble(_tryGet(() => pool.performanceFee)),
+        historicalGrowth: _toDouble(_tryGet(() => pool.monthlyRoi)),
+        riskProfile: _tryGet(() => pool.riskScore)?.toString() ?? 'Unknown',
+        trackRecordDays: _toInt(
+          _tryGet(() => pool.trackRecordDays) ?? _tryGet(() => pool.accountAge),
+        ),
+        execution: _tryGet(() => pool.execution)?.toString() ?? '',
+        isVerified: _tryGet(() => pool.isVerified) == true,
       );
     } catch (error, stackTrace) {
       debugPrint('MAM manager profile parsing failed: $error');
@@ -1567,6 +1610,12 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
 
   Future<void> _deploy() async {
     if (_isDeploying) return;
+    final parsedFactor = double.tryParse(_factorController.text.trim());
+    if (parsedFactor == null || !parsedFactor.isFinite || parsedFactor <= 0) {
+      showAppMessage('Please enter a valid copy multiplier greater than 0.');
+      return;
+    }
+    _factor = parsedFactor;
     setState(() => _isDeploying = true);
     try {
       await widget.onDeploy?.call(

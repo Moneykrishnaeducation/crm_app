@@ -2510,9 +2510,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final explicitlySelected =
         widget.isActive && widget.refreshToken != oldWidget.refreshToken;
     if (becameActive || explicitlySelected) {
-      final refresh = _hasLoadedTradingData;
       _hasLoadedTradingData = true;
-      unawaited(_loadTradingAccounts(fresh: refresh));
+      // Reuse the app-shell account cache on every normal Activity visit.
+      unawaited(_loadTradingAccounts());
     }
     if (widget.selectedAccountLogin != null &&
         _allAccounts.any((a) => a.login == widget.selectedAccountLogin) &&

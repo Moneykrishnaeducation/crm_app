@@ -4434,16 +4434,38 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                 ],
                               ),
                               const SizedBox(height: 3),
-                              Text(
-                                '${tabs[index].$2}',
-                                style: TextStyle(
-                                  color: _activeTab == index
-                                      ? scheme.primary
-                                      : scheme.onSurfaceVariant.withValues(alpha: 0.78),
-                                  fontSize: 9,
-                                  height: 1,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                              Builder(
+                                builder: (context) {
+                                  final isTabLoading = switch (index) {
+                                    0 => _positionsLoading,
+                                    1 => _pendingLoading,
+                                    2 => _closedPositionsLoading,
+                                    _ => _transactionsLoading,
+                                  };
+                                  if (isTabLoading) {
+                                    return SizedBox(
+                                      width: 10,
+                                      height: 10,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.5,
+                                        color: _activeTab == index
+                                            ? scheme.primary
+                                            : scheme.onSurfaceVariant,
+                                      ),
+                                    );
+                                  }
+                                  return Text(
+                                    '${tabs[index].$2}',
+                                    style: TextStyle(
+                                      color: _activeTab == index
+                                          ? scheme.primary
+                                          : scheme.onSurfaceVariant.withValues(alpha: 0.78),
+                                      fontSize: 9,
+                                      height: 1,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),

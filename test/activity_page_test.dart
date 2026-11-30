@@ -3,6 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:crm_app/main.dart';
 
+Future<void> _pumpUi(WidgetTester tester) async {
+  // Do not wait for repeating shimmer/pulse tickers to become idle.
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+}
+
 void main() {
   const sampleAccounts = [
     BrokerAccount(
@@ -119,7 +125,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Verify Account Selector Bar top header icons are NOT present
       expect(find.byIcon(LucideIcons.bell), findsNothing);
@@ -128,7 +134,7 @@ void main() {
 
       // Verify Account Selector Chip inside Hero Equity & Balance Card
       expect(find.text('V Tamizharasan'), findsOneWidget);
-      expect(find.text('Live | 52132132'), findsOneWidget);
+      expect(find.text('#52132132'), findsOneWidget);
 
       // Verify Hero Equity & Balance Card
       expect(find.text('Equity'), findsOneWidget);
@@ -154,7 +160,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Initially eye is open
       expect(find.byIcon(LucideIcons.eye), findsOneWidget);
@@ -162,7 +168,7 @@ void main() {
 
       // Tap eye toggle
       await tester.tap(find.byIcon(LucideIcons.eye));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Obscured state
       expect(find.byIcon(LucideIcons.eyeOff), findsOneWidget);
@@ -171,7 +177,7 @@ void main() {
 
       // Tap eye again to unmask
       await tester.tap(find.byIcon(LucideIcons.eyeOff));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.byIcon(LucideIcons.eye), findsOneWidget);
       expect(find.text('•••••••• USD'), findsNothing);
@@ -184,7 +190,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Tap Trade Report
       await tester.tap(find.text('Trade Report'));
@@ -201,10 +207,10 @@ void main() {
 
       // Pop back via Chevron Left
       await tester.tap(find.byIcon(LucideIcons.chevronLeft));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.byType(TradeReportPage), findsNothing);
-      expect(find.text('Live | 52132132'), findsOneWidget);
+      expect(find.text('#52132132'), findsOneWidget);
     });
 
     testWidgets('switching account updates selected account and zero balance for 3315', (tester) async {
@@ -219,21 +225,21 @@ void main() {
           onAccountChanged: (login) => changedLogin = login,
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Tap account selector
       await tester.tap(find.text('V Tamizharasan'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
-      expect(find.text('Select Trading Account'), findsOneWidget);
+      expect(find.text('Trading Accounts'), findsOneWidget);
       expect(find.text('XRSIM-USD-1'), findsOneWidget);
 
       // Tap account 3315
       await tester.tap(find.text('XRSIM-USD-1'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(changedLogin, equals('3315'));
-      expect(find.text('Live | 3315'), findsOneWidget);
+      expect(find.text('#3315'), findsOneWidget);
       expect(find.text('0.00 USD'), findsOneWidget);
       expect(find.text('0.00'), findsNWidgets(2)); // P&L and Balance
       expect(find.text('Open'), findsOneWidget);
@@ -251,11 +257,11 @@ void main() {
           externalFundTransactions: sampleFunds,
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Switch to Funds Tab
       await tester.tap(find.text('Funds'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Verify 'All' filter chip is REMOVED and replaced with 'Pending'
       expect(find.text('All'), findsNothing);
@@ -271,7 +277,7 @@ void main() {
 
       // Filter to Deposits
       await tester.tap(find.widgetWithText(AnimatedContainer, 'Deposits'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.textContaining('Bank Transfer'), findsOneWidget);
       expect(find.text('+\$5000.00'), findsOneWidget);
@@ -279,7 +285,7 @@ void main() {
 
       // Filter to Withdrawals
       await tester.tap(find.widgetWithText(AnimatedContainer, 'Withdrawals'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.textContaining('USDT TRC20'), findsOneWidget);
       expect(find.text('-\$1200.00'), findsOneWidget);
@@ -287,7 +293,7 @@ void main() {
 
       // Filter to Transfers
       await tester.tap(find.widgetWithText(AnimatedContainer, 'Transfers'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.text('Transfer In'), findsOneWidget);
       expect(find.text('INTERNAL'), findsOneWidget);
@@ -306,24 +312,24 @@ void main() {
           externalFundTransactions: sampleFunds,
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Switch account to 3315
       await tester.tap(find.text('V Tamizharasan'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       await tester.tap(find.text('XRSIM-USD-1'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Switch to Funds Tab
       await tester.tap(find.text('Funds'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // For account 3315, pending has no transactions -> shows No Data
       expect(find.text('No Data'), findsOneWidget);
 
       // Filter to Transfers for account 3315
       await tester.tap(find.text('Transfers'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Only 3315's Transfer Out shows, 52132132's Bank Transfer does not show
       expect(find.text('Transfer Out'), findsOneWidget);
@@ -340,24 +346,24 @@ void main() {
       await tester.pumpWidget(
         buildTestableWidget(externalFundTransactions: sampleFunds),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       await tester.tap(find.text('Funds'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.textContaining('Crypto Deposit'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'tx-105');
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.textContaining('Crypto Deposit'), findsOneWidget);
       expect(find.textContaining('Bank Transfer'), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'not-a-real-transaction');
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.text('No Data'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Clear search'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.textContaining('Crypto Deposit'), findsOneWidget);
     });
 
@@ -370,12 +376,12 @@ void main() {
       await tester.pumpWidget(
         buildTestableWidget(externalFundTransactions: sampleFunds),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       await tester.tap(find.text('Funds'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       await tester.enterText(find.byType(TextField), 'CRYPTO');
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.textContaining('Crypto Deposit'), findsOneWidget);
       expect(find.text('No Data'), findsNothing);
@@ -388,7 +394,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget(brightness: Brightness.dark));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.text('V Tamizharasan'), findsOneWidget);
       expect(find.text('Equity'), findsOneWidget);

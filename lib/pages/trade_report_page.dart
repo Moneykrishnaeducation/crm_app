@@ -323,7 +323,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
   }
 
   String _formatCurrency(String raw) {
-    final value = _parseFinancialNumber(raw) ?? 0.0;
+    final value = parseFinancialNumber(raw) ?? 0.0;
     return value.toStringAsFixed(2);
   }
 

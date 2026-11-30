@@ -1565,7 +1565,17 @@ class _InvestInMamModalState extends State<_InvestInMamModal> {
               height: 44,
               child: ElevatedButton(
                 onPressed: () {
-                  final amount = double.tryParse(_amountController.text.trim()) ?? 1000.0;
+                  final amount = double.tryParse(_amountController.text.trim());
+                  if (amount == null || !amount.isFinite || amount <= 0) {
+                    showAppMessage('Please enter a valid investment amount.');
+                    return;
+                  }
+                  if (amount < widget.pool.minDeposit) {
+                    showAppMessage(
+                      'Minimum investment is \$${widget.pool.minDeposit.toStringAsFixed(0)}.',
+                    );
+                    return;
+                  }
                   widget.onConfirmed(amount);
                   Navigator.pop(context);
                 },

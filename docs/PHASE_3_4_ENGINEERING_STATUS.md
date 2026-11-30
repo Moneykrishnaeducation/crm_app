@@ -39,7 +39,7 @@ Verified in current source:
 | Android release signing | **Addressed in source.** Release signing requires externally supplied keystore credentials; release minification and resource shrinking are enabled. |
 | Cleartext local-domain exception | **Addressed in this update.** Removed the local-domain cleartext exception; network security now denies cleartext globally. |
 | Predictive back | **Addressed in source.** Manifest has `enableOnBackInvokedCallback=true`. |
-| Biometric credential storage | **Open — P1.** Current biometric sign-in stores a reusable account password in secure storage. A proper fix requires a backend-issued, device-bound, revocable biometric credential or challenge flow. Secure storage alone does not eliminate the risk of a replayable password. |
+| Biometric credential storage | **Password replay risk addressed in source; hardware-backed biometric proof remains open.** Removed reusable account-password storage and fallback. Biometrics now gate restoration of the existing server-issued, trusted-device-bound session; automatic session restoration is suppressed while biometric gating is enabled, including when the sensor is unavailable. Legacy password entries are purged. This is an app-level biometric gate, not yet a cryptographic proof-of-biometric-possession backed by Android Keystore / iOS Secure Enclave. |
 | Flutter test reliability | **Open — P1.** The last recorded full run on 2026-11-28 reported 157 passing and 57 failing tests. This result is historical and has not been rerun after the latest commits. |
 
 ### Backend coverage inspected
@@ -61,7 +61,7 @@ The backend branch contains test modules for balance-cache invalidation, trading
 ## Release blockers and execution plan
 
 1. Triage the 57 historically failing Flutter tests by failure class; update stale UI assertions and make asynchronous widget tests deterministic.
-2. Implement device-bound biometric authentication on the backend. Do not replace the stored password with a long-lived static API token.
+2. Complete hardware-backed biometric authentication with an Android Keystore / iOS Secure Enclave key, one-time server challenge signing, and revocable device registration. The current implementation removes password replay but is an interim session-unlock gate; do not replace the password with a long-lived static API token.
 3. Run `flutter analyze`, targeted tests and the complete Flutter test suite on the current branch.
 4. Run Django checks and the complete backend test suite with the supported database, cache and environment configuration.
 5. Add end-to-end tests for client authorization, transaction idempotency/concurrency, notification delivery and session expiry.

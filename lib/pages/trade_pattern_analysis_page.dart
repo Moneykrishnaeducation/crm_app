@@ -668,7 +668,9 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      'Note: This analysis is computed from closed trading executions.',
+                      _liveClosedPositions == null || _loadError != null
+                          ? 'Live closed-trade data is not available.'
+                          : 'Analysis is calculated from the account’s closed trading executions.',
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -1047,7 +1049,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             value:
                 '${totalProfit >= 0 ? '+' : ''}\$${totalProfit.toStringAsFixed(2)}',
             valueColor: totalProfit >= 0 ? _green : _rose,
-            subtitle: 'Realized Closed Alpha',
+            subtitle: 'Closed-trade net P&L',
             icon: LucideIcons.coins,
           ),
           _kpiStatCard(
@@ -1055,8 +1057,8 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             value: '$totalTrades',
             valueColor: _text,
             subtitle: _timeframe == 'all'
-                ? 'All-time sampling'
-                : '$_timeframe days sampling',
+                ? 'All-time closed trades'
+                : '$_timeframe-day closed trades',
             icon: LucideIcons.barChart3,
           ),
           _kpiStatCard(

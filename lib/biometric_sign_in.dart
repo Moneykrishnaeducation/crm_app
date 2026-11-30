@@ -88,7 +88,7 @@ class BiometricSignIn {
   Future<String> createSigningKey() async {
     final publicKey = await _keyChannel.invokeMethod<String>('createKey');
     if (publicKey == null || publicKey.isEmpty) {
-      throw const PlatformException(
+      throw PlatformException(
         code: 'BIOMETRIC_KEY_CREATE_FAILED',
         message: 'The device did not return a biometric public key.',
       );
@@ -105,7 +105,7 @@ class BiometricSignIn {
       <String, dynamic>{'message': message},
     );
     if (signature == null || signature.isEmpty) {
-      throw const PlatformException(
+      throw PlatformException(
         code: 'BIOMETRIC_SIGN_FAILED',
         message: 'The biometric signature was not returned.',
       );

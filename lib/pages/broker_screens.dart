@@ -4371,24 +4371,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   Widget _buildTabBar(BuildContext context, int openCount, int pendingCount) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final compact = MediaQuery.sizeOf(context).width < 370;
     final tabs = [
       ('Open', openCount, LucideIcons.trendingUp),
-      ('Pending', pendingCount, LucideIcons.calendarDays),
-      ('Closed', _currentClosedPositions.length, LucideIcons.receiptText),
+      ('Pending', pendingCount, LucideIcons.calendarClock),
+      ('Closed', _currentClosedPositions.length, LucideIcons.history),
       ('Funds', _currentFunds.length, LucideIcons.wallet),
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 5),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
       child: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(
-            alpha: theme.brightness == Brightness.dark ? 0.48 : 0.72,
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.72)),
+          color: theme.brightness == Brightness.dark
+              ? const Color(0xFF111D31)
+              : const Color(0xFFE9EEF7),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.55)),
         ),
         child: Row(
           children: [
@@ -4398,107 +4397,91 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   button: true,
                   selected: _activeTab == i,
                   label: '${tabs[i].$1} activity, ${tabs[i].$2} items',
-                  child: Padding(
-                    padding: const EdgeInsets.all(2),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () {
-                          if (_activeTab != i) {
-                            setState(() => _activeTab = i);
-                          }
-                          if (_selectedLogin.isNotEmpty) {
-                            if (i == 0) {
-                              unawaited(_loadOpenPositions(_selectedLogin));
-                            } else if (i == 1) {
-                              unawaited(_loadPendingOrders(_selectedLogin));
-                            } else if (i == 2) {
-                              unawaited(_loadClosedPositions(_selectedLogin));
-                            } else if (i == 3) {
-                              unawaited(_loadUserTransactions());
-                            }
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                          constraints: const BoxConstraints(minHeight: 48),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact ? 2 : 5,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _activeTab == i
-                                ? scheme.primaryContainer
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: _activeTab == i
-                                  ? scheme.primary.withValues(alpha: 0.22)
-                                  : Colors.transparent,
-                            ),
-                          ),
-                          child: Row(
+                  child: InkWell(
+                    onTap: () {
+                      if (_activeTab != i) setState(() => _activeTab = i);
+                      if (_selectedLogin.isEmpty) return;
+                      if (i == 0) {
+                        unawaited(_loadOpenPositions(_selectedLogin));
+                      } else if (i == 1) {
+                        unawaited(_loadPendingOrders(_selectedLogin));
+                      } else if (i == 2) {
+                        unawaited(_loadClosedPositions(_selectedLogin));
+                      } else {
+                        unawaited(_loadUserTransactions());
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(13),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: _activeTab == i
+                            ? (theme.brightness == Brightness.dark
+                                ? const Color(0xFF1D3D70)
+                                : Colors.white)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: _activeTab == i
+                              ? scheme.primary.withValues(alpha: 0.22)
+                              : Colors.transparent,
+                        ),
+                        boxShadow: _activeTab == i && theme.brightness == Brightness.light
+                            ? [
+                                BoxShadow(
+                                  color: const Color(0xFF102B57).withValues(alpha: 0.07),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 tabs[i].$3,
-                                size: compact ? 14 : 15,
+                                size: 15,
                                 color: _activeTab == i
-                                    ? scheme.onPrimaryContainer
+                                    ? scheme.primary
                                     : scheme.onSurfaceVariant,
                               ),
-                              SizedBox(width: compact ? 3 : 5),
-                              Flexible(
-                                child: Text(
-                                  tabs[i].$1,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: _activeTab == i
-                                        ? scheme.onPrimaryContainer
-                                        : scheme.onSurfaceVariant,
-                                    fontSize: compact ? 10 : 11,
-                                    fontWeight: _activeTab == i
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
                               const SizedBox(width: 4),
-                              Container(
-                                constraints: const BoxConstraints(
-                                  minWidth: 18,
-                                  minHeight: 18,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
+                              Text(
+                                tabs[i].$1,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: _activeTab == i
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
                                   color: _activeTab == i
-                                      ? scheme.primary.withValues(alpha: 0.14)
-                                      : scheme.onSurfaceVariant.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  '${tabs[i].$2}',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: _activeTab == i
-                                        ? scheme.onPrimaryContainer
-                                        : scheme.onSurfaceVariant,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1,
-                                  ),
+                                      ? scheme.onSurface
+                                      : scheme.onSurfaceVariant,
                                 ),
                               ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${tabs[i].$2}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10,
+                              height: 1,
+                              fontWeight: FontWeight.w800,
+                              color: _activeTab == i
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -4578,64 +4561,163 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Widget _buildActivityFilters(BuildContext context, bool isDark) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 5),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  switch (_activeTab) {
+                    0 => 'Open positions',
+                    1 => 'Pending orders',
+                    2 => 'Closed positions',
+                    _ => 'Funds activity',
+                  },
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF10B981),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    const Text(
+                      'LIVE DATA',
+                      style: TextStyle(
+                        color: Color(0xFF059669),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           TextField(
-            onChanged: (value) => setState(() => _activitySearch = value),
+            onChanged: (value) {
+              setState(() => _activitySearch = value);
+              if (_activeTab == 3) {
+                _transactionSearchDebounce?.cancel();
+                _transactionSearchDebounce = Timer(
+                  const Duration(milliseconds: 350),
+                  () => unawaited(_loadUserTransactions()),
+                );
+              }
+            },
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Search symbol, order, method or ID',
-              prefixIcon: const Icon(LucideIcons.search, size: 18),
+              hintStyle: TextStyle(
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+                fontSize: 13,
+              ),
+              prefixIcon: Icon(LucideIcons.search, size: 19, color: scheme.onSurfaceVariant),
               suffixIcon: _activitySearch.isEmpty
                   ? null
                   : IconButton(
                       tooltip: 'Clear search',
-                      onPressed: () => setState(() => _activitySearch = ''),
+                      onPressed: () {
+                        setState(() => _activitySearch = '');
+                        if (_activeTab == 3) {
+                          _transactionSearchDebounce?.cancel();
+                          unawaited(_loadUserTransactions());
+                        }
+                      },
                       icon: const Icon(LucideIcons.x, size: 17),
                     ),
               isDense: true,
               filled: true,
-              fillColor: isDark ? const Color(0xFF162238) : Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              fillColor: isDark ? const Color(0xFF121F33) : Colors.white,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.outlineVariant),
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.8)),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.outlineVariant),
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.8)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: scheme.primary, width: 1.3),
               ),
             ),
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(LucideIcons.calendarDays, size: 16, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 8),
-              Text('Date range', style: TextStyle(
-                color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w600,
-              )),
+              Icon(LucideIcons.calendarDays, size: 15, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(
+                'Date range',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const Spacer(),
-              DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _activityDateFilter,
-                  isDense: true,
-                  borderRadius: BorderRadius.circular(12),
-                  items: const ['All time', 'Today', '7 days', '30 days']
-                      .map((value) => DropdownMenuItem(value: value, child: Text(value)))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _activityDateFilter = value);
-                      unawaited(_loadUserTransactions());
-                      if (_activeTab == 2 && _selectedLogin.isNotEmpty) {
-                        unawaited(_loadClosedPositions(_selectedLogin));
-                      }
-                    }
-                  },
+              PopupMenuButton<String>(
+                initialValue: _activityDateFilter,
+                onSelected: (value) {
+                  setState(() => _activityDateFilter = value);
+                  if (_activeTab == 3) {
+                    unawaited(_loadUserTransactions());
+                  } else if (_activeTab == 2 && _selectedLogin.isNotEmpty) {
+                    unawaited(_loadClosedPositions(_selectedLogin));
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'All time', child: Text('All time')),
+                  PopupMenuItem(value: 'Today', child: Text('Today')),
+                  PopupMenuItem(value: '7 days', child: Text('Last 7 days')),
+                  PopupMenuItem(value: '30 days', child: Text('Last 30 days')),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF17263D) : const Color(0xFFEAF0F8),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _activityDateFilter,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Icon(LucideIcons.chevronDown, size: 14, color: scheme.onSurfaceVariant),
+                    ],
+                  ),
                 ),
               ),
             ],

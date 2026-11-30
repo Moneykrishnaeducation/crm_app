@@ -239,28 +239,35 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           _showSnack('No fingerprint or Face ID is enrolled on this device.');
           return;
         }
-        if (!await bio.hasStoredCredentials()) {
-          _showSnack(
-            'Sign in with your password first to save credentials for biometric sign-in.',
-          );
-          return;
-        }
-        final verified = await bio.authenticate(
-          localizedReason: 'Verify your identity to enable biometric sign-in',
+        // Re-authenticate with the account password before registering a
+        // new device key. This prevents a stolen session token alone from
+        // silently enrolling an attacker's signing key.
+        String? enrollmentPassword;
+        final passwordVerified = await showSecurityPasswordModal(
+          context,
+          biometricSignIn: bio,
+          verifyPassword: (password) async {
+            final response = await AuthApi.instance.verifyProfilePassword(password);
+            enrollmentPassword = password;
+            return response;
+          },
         );
-        if (!verified) {
-          _showSnack('Biometric verification was not completed.');
-          return;
-        }
+        if (passwordVerified != true || enrollmentPassword == null) return;
+
         // Create a per-use hardware-backed key and bind its public key to
         // this already trusted server device before enabling the UI preference.
         final publicKey = await bio.createSigningKey();
         try {
-          await AuthApi.instance.registerBiometricKey(publicKey);
+          await AuthApi.instance.registerBiometricKey(
+            publicKey: publicKey,
+            password: enrollmentPassword!,
+          );
           await bio.setEnabled(true);
         } catch (_) {
           await bio.deleteSigningKey();
           rethrow;
+        } finally {
+          enrollmentPassword = null;
         }
         if (mounted) setState(() => _biometricEnabled = true);
         _showSnack('Hardware-backed biometric sign-in enabled');

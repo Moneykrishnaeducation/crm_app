@@ -4899,7 +4899,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           borderRadius: BorderRadius.circular(9),
                         ),
                         child: Text(
-                          '${isProfit ? '+' : '−'}$${pos.profit.abs().toStringAsFixed(2)}',
+                          '${isProfit ? '+' : '−'}\${pos.profit.abs().toStringAsFixed(2)}',
                           style: TextStyle(
                             color: profitColor,
                             fontSize: 12.5,

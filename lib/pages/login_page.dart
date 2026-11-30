@@ -118,11 +118,14 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _restoreSessionThenBiometrics() async {
+    // A biometric-enabled installation must explicitly unlock the locally
+    // persisted, server-issued device session before automatic restoration.
+    await _loadBiometricSignIn();
+    if (!mounted) return;
+    if (_biometricEnabled && _biometricAvailable) return;
     if (await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
-      return;
     }
-    if (mounted) await _loadBiometricSignIn();
   }
 
   Future<void> _loadRememberedLogin() async {
@@ -159,6 +162,9 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _loadBiometricSignIn() async {
     var enabled = false;
     try {
+      // Remove credentials written by older app versions. Password-based
+      // biometric fallback is intentionally no longer supported.
+      await _biometricService.clearCredentials();
       enabled = await _biometricService.isEnabled();
       if (!mounted) return;
       final available =
@@ -166,16 +172,11 @@ class _LoginPageState extends State<LoginPage> {
           await _biometricService.isAvailable(
             platform: Theme.of(context).platform,
           );
-      final hasStoredCredentials =
-          available && await _biometricService.hasStoredCredentials();
       if (!mounted) return;
       setState(() {
         _biometricEnabled = enabled;
         _biometricAvailable = available;
       });
-      if (enabled && available && hasStoredCredentials) {
-        await _signInWithBiometrics();
-      }
     } on PlatformException {
       if (mounted) {
         setState(() {
@@ -188,116 +189,72 @@ class _LoginPageState extends State<LoginPage> {
         setState(() {
           _biometricEnabled = enabled;
           _biometricAvailable = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _biometricEnabled = enabled;
-          _biometricAvailable = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _signInWithBiometrics() async {
+    Future<void> _signInWithBiometrics() async {
     if (_biometricBusy || _loginBusy) return;
     AppHaptics.mediumImpact();
 
     if (!_biometricEnabled || !_biometricAvailable) {
-      if (!_biometricEnabled) {
-        showAppMessage(
-          'Biometric sign-in is not enabled. Sign in with your password and enable it in Security Center.',
-        );
-      } else {
-        showAppMessage('Biometric sensor is not available on this device.');
-      }
+      showAppMessage(
+        'Biometric sign-in is not enabled or is unavailable. Use your login ID and password.',
+      );
       return;
     }
 
     setState(() => _biometricBusy = true);
     try {
-      final hasActiveToken = AuthApi.instance.hasToken;
-      final hasStoredCredentials =
-          await _biometricService.hasStoredCredentials();
-      if (!mounted) return;
-      if (!hasActiveToken && !hasStoredCredentials) {
-        showAppMessage(
-          'Please sign in once with your email and password to enable biometric re-login.',
-        );
-        return;
-      }
-
       final authenticated = await _biometricService.authenticate(
-        localizedReason: 'Sign in to your VTIndex account',
+        localizedReason: 'Unlock your VTIndex session',
       );
       if (!mounted) return;
       if (!authenticated) {
         showAppMessage(
-          'Biometric sign-in was canceled. Use your login ID and password instead.',
+          'Biometric verification was canceled. Use your login ID and password instead.',
         );
         return;
       }
 
-      if (hasActiveToken) {
-        String sessionFailureMessage;
-        try {
-          await AuthApi.instance.restoreSession();
-          await AuthApi.instance.getProfile();
-          if (!mounted) return;
-          AppHaptics.selectionClick();
-          widget.onLogin?.call();
-          return;
-        } on AuthApiException catch (e) {
-          sessionFailureMessage =
-              'Session expired: ${e.message}. Please log in again.';
-        } catch (_) {
-          sessionFailureMessage =
-              'Unable to verify session with server. Please check your connection.';
-        }
-
-        final fallbackCredentials = hasStoredCredentials
-            ? await _biometricService.readCredentials()
-            : null;
-        if (!mounted) return;
-        if (fallbackCredentials == null) {
-          showAppMessage(sessionFailureMessage);
-          return;
-        }
-        await _authenticateWithCredentials(
-          identifier: fallbackCredentials.identifier,
-          password: fallbackCredentials.password,
-          fromBiometric: true,
-        );
-        return;
-      }
-
-      final credentials = hasStoredCredentials
-          ? await _biometricService.readCredentials()
-          : null;
-      if (!mounted) return;
-      if (credentials == null) {
+      // Biometrics only unlock an existing server-issued device session.
+      // They never retrieve or replay the account password.
+      await AuthApi.instance.restoreSession();
+      final restored = await AuthApi.instance.tryCookieAutoLogin();
+      if (!restored) {
         showAppMessage(
-          'Please sign in once with your email and password to enable biometric re-login.',
+          'Your trusted session has expired. Sign in with your login ID and password again.',
         );
         return;
       }
-
-      await _authenticateWithCredentials(
-        identifier: credentials.identifier,
-        password: credentials.password,
-        fromBiometric: true,
-      );
+      await AuthApi.instance.getProfile();
+      if (!mounted) return;
+      AppHaptics.selectionClick();
+      widget.onLogin?.call();
+    } on AuthApiException catch (error) {
+      if (mounted) {
+        showAppMessage(
+          'Biometric session could not be restored. ' + error.message + ' Sign in with your password.',
+        );
+      }
     } on PlatformException {
       if (mounted) {
         showAppMessage(
-          'Biometric sign-in failed. Use your login ID and password instead.',
+          'Biometric verification failed. Use your login ID and password instead.',
         );
       }
     } on MissingPluginException {
       if (mounted) {
         showAppMessage(
           'Biometric sign-in is unavailable. Use your login ID and password instead.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          'Unable to verify your trusted session. Check your connection or sign in with your password.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _biometricBusy = false);
+    }
+  }       'Biometric sign-in is unavailable. Use your login ID and password instead.',
         );
       }
     } finally {
@@ -449,12 +406,7 @@ class _LoginPageState extends State<LoginPage> {
           );
         }
       }
-      unawaited(
-        _biometricService.rememberSessionCredentials(
-          identifier: identifier,
-          password: password,
-        ),
-      );
+      // Account passwords are never retained for biometric authentication.
       if (!mounted) return;
       AppHaptics.selectionClick();
       widget.onLogin?.call();

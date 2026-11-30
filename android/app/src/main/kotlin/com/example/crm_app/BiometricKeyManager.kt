@@ -54,10 +54,14 @@ class BiometricKeyManager(private val activity: FragmentActivity) {
         }
         val store = keyStore()
         if (store.containsAlias(KEY_ALIAS)) {
-            val existing = store.getCertificate(KEY_ALIAS)?.publicKey as? ECPublicKey
-            val privateKey = store.getKey(KEY_ALIAS, null) as? PrivateKey
-            if (existing != null && privateKey != null && isHardwareBacked(privateKey)) {
-                return Base64.encodeToString(existing.encoded, Base64.NO_WRAP)
+            try {
+                val existing = store.getCertificate(KEY_ALIAS)?.publicKey as? ECPublicKey
+                val privateKey = store.getKey(KEY_ALIAS, null) as? PrivateKey
+                if (existing != null && privateKey != null && isHardwareBacked(privateKey)) {
+                    return Base64.encodeToString(existing.encoded, Base64.NO_WRAP)
+                }
+            } catch (_: Exception) {
+                // Enrollment changes can invalidate the old key; discard it and re-enroll.
             }
             store.deleteEntry(KEY_ALIAS)
         }
@@ -73,8 +77,10 @@ class BiometricKeyManager(private val activity: FragmentActivity) {
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
             .setUserAuthenticationRequired(true)
-            .setInvalidatedByBiometricEnrollment(true)
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setInvalidatedByBiometricEnrollment(true)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setUserAuthenticationParameters(
                 0,

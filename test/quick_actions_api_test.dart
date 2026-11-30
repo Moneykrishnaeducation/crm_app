@@ -1,7 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:crm_app/services/auth_api.dart';
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
+  });
+
   group('AuthApi Quick Actions Integration Tests', () {
     test('AuthApi exposes all required Quick Action API methods', () {
       final api = AuthApi.instance;
@@ -20,10 +34,20 @@ void main() {
       expect(api.getCryptoDetails, isA<Function>());
     });
 
-    test('getUsdInrRate returns fallback rate when server is unreachable in test environment', () async {
+    test('getUsdInrRate does not invent a rate when the server is unavailable', () async {
+      final requestedPaths = <String>[];
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          requestedPaths.add(request.url.path);
+          return http.Response('{"error":"Rate service unavailable"}', 503);
+        }),
+      );
+
       final rate = await AuthApi.instance.getUsdInrRate();
-      expect(rate, isA<double>());
-      expect(rate, equals(83.5));
+
+      expect(rate, isNull);
+      expect(requestedPaths, hasLength(1));
+      expect(requestedPaths.single, endsWith('/get-usd-inr-rate/'));
     }, timeout: const Timeout(Duration(seconds: 15)));
 
     test('AuthApiException correctly captures endpoint errors', () {

@@ -34,14 +34,15 @@ class _TradeReportPageState extends State<TradeReportPage> {
   String? _reportDataError;
   Map<String, dynamic>? _reportData;
 
-  final List<String> _symbolOptions = const [
-    'All Symbols',
-    'EURUSD',
-    'GBPUSD',
-    'XAUUSD',
-    'BTCUSD',
-    'USDJPY',
-  ];
+  List<String> get _symbolOptions {
+    final symbols = <String>{};
+    for (final trade in _loadedTrades) {
+      final sym = trade.symbol.trim();
+      if (sym.isNotEmpty) symbols.add(sym);
+    }
+    final sorted = symbols.toList()..sort();
+    return ['All Symbols', ...sorted];
+  }
 
   @override
   void initState() {
@@ -152,7 +153,15 @@ class _TradeReportPageState extends State<TradeReportPage> {
         ));
       }
       if (!mounted || generation != _requestGeneration) return;
-      setState(() { _loadedTrades = parsed; _loadingTrades = false; _tradeLoadError = null; });
+      setState(() {
+        _loadedTrades = parsed;
+        _loadingTrades = false;
+        _tradeLoadError = null;
+        if (_symbolFilter != 'All Symbols' &&
+            !parsed.any((t) => t.symbol.trim() == _symbolFilter)) {
+          _symbolFilter = 'All Symbols';
+        }
+      });
     } on AuthApiException catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       setState(() { _loadingTrades = false; _tradeLoadError = error.message; _loadedTrades = <BrokerTradeRecord>[]; });
@@ -263,7 +272,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
   }
 
   String _formatCurrency(String raw) {
-    final cleaned = raw.replaceAll(r'$', '').replaceAll(',', '').trim();
+    final cleaned = raw.replaceAll(RegExp(r'[^0-9.\-]'), '').trim();
     final val = double.tryParse(cleaned) ?? 0.0;
     return val.toStringAsFixed(2);
   }
@@ -434,13 +443,12 @@ class _TradeReportPageState extends State<TradeReportPage> {
         lastDate: DateTime(2030),
         initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
       );
-      if (picked != null && mounted) {
-        setState(() {
-          _selectedPreset = 'custom';
-          _startDate = picked.start;
-          _endDate = picked.end;
-        });
-      }
+      if (picked == null || !mounted) return;
+      setState(() {
+        _selectedPreset = 'custom';
+        _startDate = picked.start;
+        _endDate = picked.end;
+      });
     }
     if (mounted) {
       _loadTrades();
@@ -665,7 +673,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
         backgroundColor: cardBg,
         onRefresh: () async {
           AppHaptics.lightImpact();
-          await _loadTrades();
+          await Future.wait([_loadTrades(), _loadReportData()]);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -991,9 +999,9 @@ class _TradeReportPageState extends State<TradeReportPage> {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              '0.00',
-                              style: TextStyle(
+                            Text(
+                              acc.credit.toStringAsFixed(2),
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -1228,7 +1236,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Closed P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      closedPnL.toStringAsFixed(2),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1297,7 +1305,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Closed Total P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      closedTotalPnL.toStringAsFixed(2),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,

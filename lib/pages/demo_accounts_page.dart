@@ -483,9 +483,6 @@ class _CreateDemoAccountSheetState extends State<_CreateDemoAccountSheet> {
     setState(() => _isCreating = true);
     final masterPassword = _generateAccountPassword();
     final investorPassword = _generateAccountPassword();
-    String login = '34${DateTime.now().millisecondsSinceEpoch.remainder(100000)}';
-    String serverMasterPass = masterPassword;
-    String serverInvPass = investorPassword;
 
     try {
       final cleanLev = _leverage.contains(':') ? _leverage.split(':').last : _leverage;
@@ -495,41 +492,53 @@ class _CreateDemoAccountSheetState extends State<_CreateDemoAccountSheet> {
         masterPassword: masterPassword,
         investorPassword: investorPassword,
       );
-      final id = res['account_id'] ?? res['account']?['account_id'] ?? res['id'];
-      if (id != null) {
-        login = id.toString();
+      final accData = res['account'] as Map<String, dynamic>?;
+      final rawId = res['account_id'] ?? accData?['account_id'] ?? res['id'];
+      final login = rawId?.toString().trim() ?? '';
+      if (login.isEmpty) {
+        throw const AuthApiException('Server did not return a valid demo account number.');
       }
-    } catch (_) {
-      // Fallback to local demo generation if offline / in test
-    }
+      final serverMasterPass =
+          accData?['master_password']?.toString() ?? masterPassword;
+      final serverInvPass =
+          accData?['investor_password']?.toString() ?? investorPassword;
 
-    if (!mounted) return;
-    final formatted = '\$${balance.toStringAsFixed(2)}';
-    final newAccount = BrokerAccount(
-      name,
-      login,
-      _leverage,
-      formatted,
-      formatted,
-      'Demo MT5',
-      server: 'VTIndex-Demo',
-      currency: 'USD',
-      floatingPnl: 0.0,
-    );
-    widget.onCreated(newAccount);
-    setState(() {
-      _isCreating = false;
-      _accountNumber = login;
-      _masterPassword = serverMasterPass;
-      _investorPassword = serverInvPass;
-    });
-    unawaited(AppNotificationCenter.instance.sendNotification(
-      title: 'Demo Account Created (#${newAccount.login})',
-      body: 'MT5 demo account #${newAccount.login} was created with \$${newAccount.balance} virtual funds.',
-      category: 'Trading',
-      icon: LucideIcons.badgeCheck,
-      isGold: false,
-      sendToMobilePanel: true,
-    ));
+      if (!mounted) return;
+      final formatted = '\$${balance.toStringAsFixed(2)}';
+      final newAccount = BrokerAccount(
+        name,
+        login,
+        _leverage,
+        formatted,
+        formatted,
+        'Demo MT5',
+        server: 'VTIndex-Demo',
+        currency: 'USD',
+        floatingPnl: 0.0,
+      );
+      widget.onCreated(newAccount);
+      setState(() {
+        _isCreating = false;
+        _accountNumber = login;
+        _masterPassword = serverMasterPass;
+        _investorPassword = serverInvPass;
+      });
+      unawaited(AppNotificationCenter.instance.sendNotification(
+        title: 'Demo Account Created (#${newAccount.login})',
+        body: 'MT5 demo account #${newAccount.login} was created with \$${newAccount.balance} virtual funds.',
+        category: 'Trading',
+        icon: LucideIcons.badgeCheck,
+        isGold: false,
+        sendToMobilePanel: true,
+      ));
+    } on AuthApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      showAppMessage('${error.message} Please try again.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      showAppMessage('Unable to create demo account. Check your connection and try again.');
+    }
   }
 }

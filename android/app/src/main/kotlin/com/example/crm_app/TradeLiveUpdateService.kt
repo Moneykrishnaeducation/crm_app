@@ -142,7 +142,7 @@ class TradeLiveUpdateService : Service() {
             if (!hasBuiltInitialNotification || (now - lastPolled) >= interval) {
                 anyAccountDue = true
                 try {
-                    val positions = fetchPositions(endpoint, accessToken)
+                    val positions = fetchPositions(endpoint, sessionToken)
                     accountLastPolledTimes[accountId] = now
                     accountOpenPositionCounts[accountId] = positions.length()
                     accountCachedPositions[accountId] = positions

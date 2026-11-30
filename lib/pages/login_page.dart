@@ -661,7 +661,9 @@ class _LoginPageState extends State<LoginPage> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(38),
                           child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                            // A smaller blur preserves the glass treatment while
+                            // substantially reducing the GPU sampling workload.
+                            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                             child: Container(
                               decoration: BoxDecoration(
                                 color: isDark

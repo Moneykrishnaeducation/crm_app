@@ -76,13 +76,13 @@ void main() {
     await tester.tap(find.text('Verify & Continue'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
-    expect(find.text('Password cannot be empty'), findsOneWidget);
+    expect(find.text('Enter your CRM password to continue.'), findsOneWidget);
 
     // 3. Verify with password
     await tester.enterText(find.widgetWithText(TextField, 'Enter your current password'), 'Secret123');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
-    expect(find.text('Password cannot be empty'), findsNothing);
+    expect(find.text('Enter your CRM password to continue.'), findsNothing);
 
     await tester.tap(find.text('Verify & Continue'));
     await tester.pump(const Duration(milliseconds: 500));

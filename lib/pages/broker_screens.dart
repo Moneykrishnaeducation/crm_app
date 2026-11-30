@@ -4334,89 +4334,124 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       ('Funds', _currentFunds.length, LucideIcons.wallet),
     ];
 
-    return SizedBox(
-      height: 66,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 7),
-        scrollDirection: Axis.horizontal,
-        itemCount: tabs.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final selected = _activeTab == index;
-          final tab = tabs[index];
-          return Semantics(
-            button: true,
-            selected: selected,
-            label: '${tab.$1} activity, ${tab.$2} items',
-            child: Material(
-              color: selected
-                  ? scheme.primary.withValues(alpha: theme.brightness == Brightness.dark ? 0.24 : 0.10)
-                  : (theme.brightness == Brightness.dark
-                      ? const Color(0xFF142238)
-                      : Colors.white),
-              borderRadius: BorderRadius.circular(15),
-              child: InkWell(
-                onTap: () {
-                  if (_activeTab != index) setState(() => _activeTab = index);
-                  if (_selectedLogin.isEmpty) return;
-                  if (index == 0) {
-                    unawaited(_loadOpenPositions(_selectedLogin));
-                  } else if (index == 1) {
-                    unawaited(_loadPendingOrders(_selectedLogin));
-                  } else if (index == 2) {
-                    unawaited(_loadClosedPositions(_selectedLogin));
-                  } else {
-                    unawaited(_loadUserTransactions());
-                  }
-                },
-                borderRadius: BorderRadius.circular(15),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 170),
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: selected ? scheme.primary.withValues(alpha: 0.30) : scheme.outlineVariant.withValues(alpha: 0.65),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(tab.$3, size: 16, color: selected ? scheme.primary : scheme.onSurfaceVariant),
-                      const SizedBox(width: 7),
-                      Text(
-                        tab.$1,
-                        style: TextStyle(
-                          color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-                          fontSize: 12,
-                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Container(
-                        constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        decoration: BoxDecoration(
-                          color: selected ? scheme.primary.withValues(alpha: 0.14) : scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          '${tab.$2}',
-                          style: TextStyle(
-                            color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: Container(
+        height: 58,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: theme.brightness == Brightness.dark
+              ? const Color(0xFF111D31)
+              : const Color(0xFFE9EEF6),
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.55),
+          ),
+        ),
+        child: Row(
+          children: [
+            for (var index = 0; index < tabs.length; index++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Semantics(
+                    button: true,
+                    selected: _activeTab == index,
+                    label: '${tabs[index].$1} activity, ${tabs[index].$2} items',
+                    child: Material(
+                      color: _activeTab == index
+                          ? (theme.brightness == Brightness.dark
+                              ? const Color(0xFF1D3D70)
+                              : Colors.white)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: () {
+                          if (_activeTab != index) {
+                            setState(() => _activeTab = index);
+                          }
+                          if (_selectedLogin.isEmpty) return;
+                          if (index == 0) {
+                            unawaited(_loadOpenPositions(_selectedLogin));
+                          } else if (index == 1) {
+                            unawaited(_loadPendingOrders(_selectedLogin));
+                          } else if (index == 2) {
+                            unawaited(_loadClosedPositions(_selectedLogin));
+                          } else {
+                            unawaited(_loadUserTransactions());
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: _activeTab == index
+                                  ? scheme.primary.withValues(alpha: 0.25)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    tabs[index].$3,
+                                    size: 13,
+                                    color: _activeTab == index
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      tabs[index].$1,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: _activeTab == index
+                                            ? scheme.onSurface
+                                            : scheme.onSurfaceVariant,
+                                        fontSize: 10,
+                                        fontWeight: _activeTab == index
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${tabs[index].$2}',
+                                style: TextStyle(
+                                  color: _activeTab == index
+                                      ? scheme.primary
+                                      : scheme.onSurfaceVariant.withValues(alpha: 0.78),
+                                  fontSize: 9,
+                                  height: 1,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }

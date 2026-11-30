@@ -105,7 +105,7 @@ class _PammDepositSheetState extends State<_PammDepositSheet> {
       AuthApi.instance.getUsdInrRate().then((rate) {
         if (!mounted) return;
         setState(() {
-          if (rate > 0) {
+          if (rate != null && rate > 0) {
             _usdInrRate = rate;
             _rateLoadFailed = false;
           } else {

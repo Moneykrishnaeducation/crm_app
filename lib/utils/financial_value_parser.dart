@@ -8,7 +8,7 @@ double? parseFinancialNumber(dynamic value) {
   if (raw.isEmpty) return null;
 
   final accountingNegative =
-      RegExp(r'^\\s*[^0-9(]*\\([^)]*\\)\\s*$').hasMatch(raw);
+      RegExp(r'^\s*[^0-9(]*\([^)]*\)\s*$').hasMatch(raw);
   final normalized = raw
       .replaceAll(',', '')
       .replaceAll(RegExp(r'[^0-9.+-]'), '');

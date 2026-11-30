@@ -1,7 +1,7 @@
 part of '../main.dart';
 
 const _mt5AndroidApkUrl =
-    'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk?utm_source=chatgpt.com&utm_campaign=install.metaquotes';
+    'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk';
 const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
 
 class BrokerDownloadCenterPage extends StatelessWidget {

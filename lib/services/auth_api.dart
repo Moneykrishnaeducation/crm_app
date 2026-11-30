@@ -1898,12 +1898,20 @@ class AuthApi {
       extraHeaders: {'Idempotency-Key': idempotencyKey},
     );
 
-    // Remove only this transfer's key after the server confirms completion.
-    pending.remove(fingerprint);
-    if (pending.isEmpty) {
-      await prefs.remove(storageKey);
-    } else {
-      await prefs.setString(storageKey, jsonEncode(pending));
+    // Keep the same key while the server reports a pending/reconciliation
+    // state. Retrying must resolve the original durable operation, never create
+    // a second MT5 movement with a fresh idempotency key.
+    final operationStatus = (response['status'] ?? '').toString().toLowerCase();
+    final requiresReconciliation =
+        response['manual_reconciliation_required'] == true ||
+        operationStatus == 'pending';
+    if (!requiresReconciliation) {
+      pending.remove(fingerprint);
+      if (pending.isEmpty) {
+        await prefs.remove(storageKey);
+      } else {
+        await prefs.setString(storageKey, jsonEncode(pending));
+      }
     }
     return response;
   }

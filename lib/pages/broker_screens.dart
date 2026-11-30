@@ -2523,7 +2523,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       _remotePendingOrders = null;
       _remoteClosedPositions = null;
       _remoteFunds = null;
-      unawaited(_loadTradingAccounts(fresh: true));
+      unawaited(_loadActivityTab(_selectedLogin));
     }
   }
 
@@ -2733,8 +2733,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
   }
 
-  Future<void> _loadTradingAccounts({bool fresh = true}) async {
-    if (!AuthApi.instance.hasToken) return;
+  Future<void> _loadTradingAccounts({bool fresh = false}) async {
+    if (!AuthApi.instance.hasToken) {
+      if (mounted) {
+        setState(() {
+          _accountsLoading = false;
+          _accountsError = 'Please sign in again to load trading accounts.';
+        });
+      }
+      return;
+    }
+
+    // Reuse the account list already loaded by the app shell on normal entry.
+    // Only fetch the accounts endpoint again for an explicit fresh refresh.
+    final providedAccounts = widget.accounts;
+    if (!fresh && providedAccounts != null && providedAccounts.isNotEmpty) {
+      final requestId = ++_accountsRequestId;
+      final requestedLogin = widget.selectedAccountLogin;
+      final selectedLogin = providedAccounts.any((a) => a.login == _selectedLogin)
+          ? _selectedLogin
+          : requestedLogin != null &&
+                  providedAccounts.any((a) => a.login == requestedLogin)
+              ? requestedLogin
+              : providedAccounts.first.login;
+      setState(() {
+        _remoteAccounts = List<BrokerAccount>.unmodifiable(providedAccounts);
+        _selectedLogin = selectedLogin;
+        _accountsLoading = false;
+        _accountsError = null;
+        for (final account in providedAccounts) {
+          _accountBalances[account.login] = _parseCurrency(account.balance);
+        }
+      });
+      if (requestId == _accountsRequestId && selectedLogin.isNotEmpty) {
+        await _loadActivityTab(selectedLogin);
+      }
+      return;
+    }
+
     final requestId = ++_accountsRequestId;
     _transactionsRequestId++;
     _positionRequestId++;
@@ -3070,7 +3106,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       });
       widget.onAccountChanged?.call(login);
     }
-    unawaited(_loadTradingAccounts(fresh: true));
+    // The account list is unchanged; fetch only the selected account's activity.
+    unawaited(_loadActivityTab(login));
   }
 
   Future<void> _closePosition(ActivityOpenPosition position) async {

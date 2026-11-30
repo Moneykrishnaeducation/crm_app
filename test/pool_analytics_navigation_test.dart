@@ -5,6 +5,14 @@ import 'package:crm_app/pages/trade_pattern_analysis_page.dart';
 import 'package:crm_app/pages/pamm_page.dart';
 import 'package:crm_app/pages/mam_available_page.dart';
 
+class _TestTradingAccount {
+  const _TestTradingAccount();
+  String get login => '991122';
+  String get name => 'Live Test Account';
+  String get balance => '1000.00';
+  String get currency => 'USD';
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -59,9 +67,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: TradePatternAnalysisPage(
-          accounts: [
-            {'login': '991122', 'name': 'Live Test Account', 'balance': 1000, 'currency': 'USD'},
-          ],
+          accounts: [const _TestTradingAccount()],
         ),
       ),
     );

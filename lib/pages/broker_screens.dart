@@ -2368,6 +2368,7 @@ class ActivityClosedPosition {
     required this.closePrice,
     required this.netProfit,
     required this.closeTime,
+    this.rawData = const <String, dynamic>{},
   });
 
   final String id;
@@ -2378,6 +2379,7 @@ class ActivityClosedPosition {
   final double closePrice;
   final double netProfit;
   final String closeTime;
+  final Map<String, dynamic> rawData;
 }
 
 class ActivityFundTransaction {
@@ -2456,6 +2458,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _closedPositionsLoading = false;
   String? _closedPositionsError;
   int _closedPositionsRequestId = 0;
+  final Set<String> _expandedClosedTradeIds = <String>{};
   List<ActivityPendingOrder>? _remotePendingOrders;
   bool _pendingLoading = false;
   String? _pendingError;
@@ -3005,6 +3008,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           netProfit: _asDouble(item['profit'] ?? item['net_profit']),
           closeTime:
               '${item['close_time'] ?? item['time_close'] ?? item['closeTime'] ?? ''}',
+          rawData: Map<String, dynamic>.from(item),
         );
       }).toList();
       if (!mounted || requestId != _closedPositionsRequestId) return;

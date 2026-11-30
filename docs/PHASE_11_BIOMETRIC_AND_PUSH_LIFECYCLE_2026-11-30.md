@@ -24,6 +24,11 @@ Branch: `main`
    - Clears any queued notification action and resets initialization state.
    - App logout awaits push teardown before the authenticated API unregisters the FCM token, preventing a late token-registration request from racing the unregister operation.
    - Foreground and notification-open handlers ignore events while unauthenticated.
+3. **Background data-only FCM delivery**
+   - Registered a top-level Firebase background-message handler at app startup.
+   - For data-only pushes, restores the local session and dispatches a local OS notification only when an authenticated session remains.
+   - Notification-payload pushes are left to the operating system to display, avoiding duplicate alerts.
+   - The data-only payload must include `title` and may include `body` and `notification_type`. iOS background delivery still depends on APNs content-available/background configuration at the sender.
 
 ## Backend behavior verified
 

@@ -761,4 +761,41 @@ void main() {
       throwsA(isA<AuthApiException>()),
     );
   });
+
+  test('HTTP 403 generic authentication requirement preserves the session', () async {
+    var logoutCalls = 0;
+    final events = <int>[];
+    final sub = AuthApi.instance.onUnauthorizedSession.listen(events.add);
+    addTearDown(sub.cancel);
+
+    AuthApi.instance.setSessionForTesting(accessToken: 'active-token');
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        if (request.url.path.endsWith('/logout/')) {
+          logoutCalls++;
+          return http.Response('{"success": true}', 200);
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'detail': 'Authentication is required to complete this withdrawal.',
+          }),
+          403,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+
+    await expectLater(
+      AuthApi.instance.requestWithdrawal(
+        accountId: '3503',
+        amount: 50,
+        method: 'bank',
+      ),
+      throwsA(isA<AuthApiException>().having((e) => e.statusCode, 'statusCode', 403)),
+    );
+
+    expect(logoutCalls, 0);
+    expect(events, isEmpty);
+    expect(AuthApi.instance.hasToken, isTrue);
+  });
 }

@@ -2298,7 +2298,8 @@ class ActivityOpenPosition {
     required this.sl,
     required this.tp,
     required this.openTime,
-  });
+    Map<String, dynamic>? rawData,
+  }) : _rawData = rawData ?? const <String, dynamic>{};
 
   final String id;
   final String symbol;
@@ -2310,6 +2311,8 @@ class ActivityOpenPosition {
   final double sl;
   final double tp;
   final String openTime;
+  final Map<String, dynamic>? _rawData;
+  Map<String, dynamic> get rawData => _rawData ?? const <String, dynamic>{};
 
   ActivityOpenPosition copyWith({
     String? id,
@@ -2334,6 +2337,7 @@ class ActivityOpenPosition {
       sl: sl ?? this.sl,
       tp: tp ?? this.tp,
       openTime: openTime ?? this.openTime,
+      rawData: rawData ?? this.rawData,
     );
   }
 }
@@ -2347,7 +2351,8 @@ class ActivityPendingOrder {
     required this.orderPrice,
     required this.currentPrice,
     required this.placedTime,
-  });
+    Map<String, dynamic>? rawData,
+  }) : _rawData = rawData ?? const <String, dynamic>{};
 
   final String id;
   final String symbol;
@@ -2356,6 +2361,8 @@ class ActivityPendingOrder {
   final double orderPrice;
   final double currentPrice;
   final String placedTime;
+  final Map<String, dynamic>? _rawData;
+  Map<String, dynamic> get rawData => _rawData ?? const <String, dynamic>{};
 }
 
 class ActivityClosedPosition {
@@ -2462,6 +2469,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   String? _closedPositionsError;
   int _closedPositionsRequestId = 0;
   final Set<String> _expandedClosedTradeIds = <String>{};
+  final Set<String> _expandedOpenTradeIds = <String>{};
+  final Set<String> _expandedPendingOrderIds = <String>{};
   List<ActivityPendingOrder>? _remotePendingOrders;
   bool _pendingLoading = false;
   String? _pendingError;
@@ -2896,6 +2905,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               sl: _asDouble(item['sl']),
               tp: _asDouble(item['tp']),
               openTime: '${item['open_time'] ?? item['openTime'] ?? ''}',
+              rawData: Map<String, dynamic>.from(item),
             );
           })
           .toList();
@@ -2951,6 +2961,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 item['price_current'] ?? item['priceCurrent'],
               ),
               placedTime: '${item['time_setup'] ?? item['timeSetup'] ?? ''}',
+              rawData: Map<String, dynamic>.from(item),
             );
           })
           .toList();

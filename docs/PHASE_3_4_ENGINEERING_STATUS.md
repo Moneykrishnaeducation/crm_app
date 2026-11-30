@@ -70,3 +70,12 @@ The backend branch contains test modules for balance-cache invalidation, trading
 8. Review iOS signing, entitlements, secure storage and lifecycle separately before an iOS release.
 
 **No pull request was created.** Source-level status updates must not be treated as a passing build or production sign-off.
+
+
+## 2026-11-30 biometric logout/login correction
+
+The biometric login path is now independent of a pre-existing access token, refresh token, or cookie. The app submits the remembered account identifier and installation device ID to a public, rate-limited challenge endpoint, signs the one-use challenge with the native biometric-bound P-256 key, and submits the signature to a public verification endpoint. Successful verification issues a new Client-scoped access/refresh token pair and normal Client auth cookies. Stale bearer tokens are explicitly bypassed for these two public authentication routes.
+
+Client trusted-device records and biometric public keys no longer expire automatically after seven days. Ordinary logout terminates the current session only. Explicit device revocation or biometric disablement still removes the server-side key. Admin trusted-device expiry remains unchanged. Existing Client devices already auto-revoked under the previous seven-day policy require password login, device re-trust, and biometric re-enrollment. Public-key cache entries are non-expiring but still depend on a shared persistent production cache.
+
+Runtime validation remains pending: no Django tests, Flutter tests/analyzer, Android build, iOS build, or physical-device biometric test was run in this environment.

@@ -100,5 +100,9 @@ class PushMessagingService {
     await _tokenSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     await _openedSubscription?.cancel();
+    _tokenSubscription = null;
+    _foregroundSubscription = null;
+    _openedSubscription = null;
+    _initialized = false;
   }
 }

@@ -1489,6 +1489,8 @@ class AuthApi {
           final preferences = await SharedPreferences.getInstance();
           await preferences.remove(_accessTokenStorageKey);
           await preferences.remove(_pushTokenStorageKey);
+        } catch (_) {}
+        try {
           await _secureStorage.delete(key: _secureAccessTokenStorageKey);
         } catch (_) {}
         _restoreFuture = null;

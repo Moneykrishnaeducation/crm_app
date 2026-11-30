@@ -6736,8 +6736,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               entry.value != null && entry.value.toString().trim().isNotEmpty,
         )
         .toList();
+    final normalizedKeys = normalizedEntries
+        .map((entry) => _canonicalActivityFieldKey(entry.key))
+        .toSet();
     final rawEntries = rawData.entries
-        .where((entry) => entry.value != null)
+        .where(
+          (entry) =>
+              entry.value != null &&
+              !normalizedKeys.contains(_canonicalActivityFieldKey(entry.key)),
+        )
         .toList();
 
     String labelFor(String key) {
@@ -6855,6 +6862,49 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
   }
 
+  String _canonicalActivityFieldKey(String key) {
+    final normalized = key
+        .replaceAll(RegExp(r'([a-z0-9])([A-Z])'), r'$1 $2')
+        .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+        .toLowerCase();
+    switch (normalized) {
+      case 'id':
+      case 'ticketid':
+      case 'positionid':
+      case 'positionticket':
+      case 'orderid':
+        return 'ticket';
+      case 'ordertype':
+      case 'positiontype':
+        return 'type';
+      case 'volumeinitial':
+      case 'volumeclosed':
+        return 'volume';
+      case 'priceopen':
+        return 'openprice';
+      case 'priceorder':
+        return 'orderprice';
+      case 'pricecurrent':
+        return 'currentprice';
+      case 'netprofit':
+        return 'profit';
+      case 'sl':
+        return 'stoploss';
+      case 'tp':
+        return 'takeprofit';
+      case 'timeopen':
+        return 'opentime';
+      case 'timesetup':
+        return 'placedtime';
+      case 'priceclose':
+        return 'closeprice';
+      case 'timeclose':
+        return 'closetime';
+      default:
+        return normalized;
+    }
+  }
+
   Widget _buildClosedPositionCard(
     BuildContext context,
     ActivityClosedPosition pos,
@@ -6869,9 +6919,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ? pos.id
         : '${pos.symbol}_${pos.closeTime}';
     final isExpanded = _expandedClosedTradeId == tradeKey;
-    final rawEntries = pos.rawData.entries
-        .where((entry) => entry.value != null)
-        .toList();
     // Always show the normalized fields used by this card. Some backend
     // responses contain only these mapped values, or an older cached object
     // may not retain the raw response map.
@@ -6885,6 +6932,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       MapEntry('Net Profit', '${pos.netProfit}'),
       MapEntry('Close Time', pos.closeTime),
     ].where((entry) => entry.value.toString().trim().isNotEmpty).toList();
+    final normalizedKeys = normalizedDetails
+        .map((entry) => _canonicalActivityFieldKey(entry.key))
+        .toSet();
+    final rawEntries = pos.rawData.entries
+        .where(
+          (entry) =>
+              entry.value != null &&
+              !normalizedKeys.contains(_canonicalActivityFieldKey(entry.key)),
+        )
+        .toList();
 
     String displayLabel(String key) {
       final spaced = key

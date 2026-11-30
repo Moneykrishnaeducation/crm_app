@@ -67,7 +67,7 @@ final class BiometricSecureKey {
       ]
       var item: CFTypeRef?
       let status = SecItemCopyMatching(query as CFDictionary, &item)
-      guard status == errSecSuccess, let privateKey = item as! SecKey? else {
+      guard status == errSecSuccess, let privateKey = item as? SecKey else {
         completion(.failure(NSError(domain: "VTIndexBiometric", code: Int(status), userInfo: [
           NSLocalizedDescriptionKey: "The Secure Enclave signing key is unavailable."
         ])))

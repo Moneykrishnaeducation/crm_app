@@ -2337,7 +2337,7 @@ class ActivityOpenPosition {
       sl: sl ?? this.sl,
       tp: tp ?? this.tp,
       openTime: openTime ?? this.openTime,
-      rawData: rawData ?? this.rawData,
+      rawData: rawData,
     );
   }
 }
@@ -4878,29 +4878,35 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'FLOATING P&L',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.45,
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'FLOATING P&L',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.45,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${isProfit ? '+' : '−'}\${pos.profit.abs().toStringAsFixed(2)}',
-                      style: TextStyle(
-                        color: profitColor,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(height: 4),
+                      Text(
+                        '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: profitColor,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 IconButton(
                   tooltip: _expandedOpenTradeIds.contains(pos.id)

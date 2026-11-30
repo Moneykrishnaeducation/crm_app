@@ -99,7 +99,7 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                           _SettingsTile(
                             icon: LucideIcons.info,
                             title: 'Version',
-                            value: 'V 2.20.0 (g)',
+                            value: 'V 1.0.0 (1)',
                             showChevron: false,
                           ),
                           _SettingsDivider(),

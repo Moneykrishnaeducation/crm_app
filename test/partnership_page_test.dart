@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:crm_app/pages/partnership/models/partnership_models.dart';
 import 'package:crm_app/pages/partnership/widgets/partnership_dashboard_view.dart';
 import 'package:crm_app/pages/partnership/widgets/partnership_modals.dart';
+import 'package:crm_app/pages/partnership/pages/broker_commission_ledger_page.dart';
 import 'package:crm_app/pages/partnership/widgets/partnership_theme.dart';
 import 'package:crm_app/pages/partnership_page.dart';
 import 'package:crm_app/services/auth_api.dart';
@@ -742,6 +743,27 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('998877'), findsOneWidget);
+    });
+
+    testWidgets('Commission ledger does not show fabricated deals while loading', (tester) async {
+      final pendingResponse = Completer<http.Response>();
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) => pendingResponse.future),
+      );
+
+      await tester.pumpWidget(
+        buildTestableWidget(child: const BrokerCommissionLedgerPage()),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.textContaining('Alexander Wright'), findsNothing);
+      expect(find.textContaining('Sophia Chen'), findsNothing);
+      expect(find.textContaining('Nadia Patel'), findsNothing);
+      expect(find.textContaining('1048291'), findsNothing);
+      expect(find.text('Loading…'), findsOneWidget);
+
+      pendingResponse.complete(_jsonResponse({}));
+      await settleMockRequests(tester);
     });
 
     testWidgets('AccountDetailSheet does not present fabricated metrics or positions while loading', (tester) async {

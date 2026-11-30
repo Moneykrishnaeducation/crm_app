@@ -323,9 +323,8 @@ class _TradeReportPageState extends State<TradeReportPage> {
   }
 
   String _formatCurrency(String raw) {
-    final cleaned = raw.replaceAll(RegExp(r'[^0-9.\-]'), '').trim();
-    final val = double.tryParse(cleaned) ?? 0.0;
-    return val.toStringAsFixed(2);
+    final value = _parseFinancialNumber(raw) ?? 0.0;
+    return value.toStringAsFixed(2);
   }
 
   String _formatDate(DateTime d) {

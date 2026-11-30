@@ -835,7 +835,7 @@ class MamPageState extends State<MamPage> {
   // ---------------------------------------------------------------------------
   // TAB 0: MAM MANAGER
   // ---------------------------------------------------------------------------
-  List<MamMaster> _filteredManagerMasters() {
+  List<MamMasterAccount> _filteredManagerMasters() {
     final query = _managerSearchQuery.toLowerCase();
     return _masters.where((master) {
       final statusMatches = _managerStatusFilter == 'All Masters' ||

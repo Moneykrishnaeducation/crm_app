@@ -177,6 +177,10 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('vtindex_client_access_token'), isNull);
+    expect(
+      await const FlutterSecureStorage().read(key: 'vtindex_client_access_token_v1'),
+      isNull,
+    );
   });
 
   test('HTTP 403 triggers logout API call, clears session, and emits event', () async {

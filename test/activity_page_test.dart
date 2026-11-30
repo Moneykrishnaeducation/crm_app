@@ -331,6 +331,56 @@ void main() {
       expect(find.text('+\$5000.00'), findsNothing);
     });
 
+    testWidgets('Funds search filters by transaction ID and clear restores results', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildTestableWidget(externalFundTransactions: sampleFunds),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Funds'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Crypto Deposit'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'tx-105');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Crypto Deposit'), findsOneWidget);
+      expect(find.textContaining('Bank Transfer'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'not-a-real-transaction');
+      await tester.pumpAndSettle();
+      expect(find.text('No Data'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Crypto Deposit'), findsOneWidget);
+    });
+
+    testWidgets('Funds search is case-insensitive for transaction methods', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildTestableWidget(externalFundTransactions: sampleFunds),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Funds'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'CRYPTO');
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Crypto Deposit'), findsOneWidget);
+      expect(find.text('No Data'), findsNothing);
+    });
+
     testWidgets('renders cleanly in dark mode without any errors', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;

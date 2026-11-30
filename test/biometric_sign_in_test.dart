@@ -29,21 +29,24 @@ void main() {
     expect(await biometricSignIn.isEnabled(), isFalse);
   });
 
-  test('legacy account password material is deleted and never readable', () async {
-    FlutterSecureStorage.setMockInitialValues({
-      'vtindex_biometric_identifier': 'trader@vtindex.com',
-      'vtindex_biometric_password': 'OldReusablePassword!',
-    });
-    final biometricSignIn = BiometricSignIn();
+  test(
+    'legacy account password material is deleted and never readable',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'vtindex_biometric_identifier': 'trader@vtindex.com',
+        'vtindex_biometric_password': 'OldReusablePassword!',
+      });
+      final biometricSignIn = BiometricSignIn();
 
-    await biometricSignIn.clearCredentials();
+      await biometricSignIn.clearCredentials();
 
-    expect(await biometricSignIn.hasStoredCredentials(), isFalse);
-    expect(await biometricSignIn.readCredentials(), isNull);
-    const storage = FlutterSecureStorage();
-    expect(await storage.read(key: 'vtindex_biometric_identifier'), isNull);
-    expect(await storage.read(key: 'vtindex_biometric_password'), isNull);
-  });
+      expect(await biometricSignIn.hasStoredCredentials(), isFalse);
+      expect(await biometricSignIn.readCredentials(), isNull);
+      const storage = FlutterSecureStorage();
+      expect(await storage.read(key: 'vtindex_biometric_identifier'), isNull);
+      expect(await storage.read(key: 'vtindex_biometric_password'), isNull);
+    },
+  );
 
   test('legacy credential save API never persists a password', () async {
     final biometricSignIn = BiometricSignIn();
@@ -68,10 +71,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: LoginPage(
-            onLogin: () {},
-            biometricSignIn: biometricSignIn,
-          ),
+          home: LoginPage(onLogin: () {}, biometricSignIn: biometricSignIn),
         ),
       );
       await tester.pumpAndSettle();
@@ -85,6 +85,11 @@ void main() {
   testWidgets(
     'biometric action unlocks only an existing server session and never submits a stored password',
     (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final biometricSignIn = _FakeBiometricSignIn(
         enabled: true,
         available: true,
@@ -98,14 +103,15 @@ void main() {
           home: LoginPage(
             onLogin: () => loginCalled = true,
             biometricSignIn: biometricSignIn,
-            credentialLogin: ({
-              required identifier,
-              required password,
-              required rememberMe,
-            }) async {
-              credentialLoginCalled = true;
-              return {'authenticated': true};
-            },
+            credentialLogin:
+                ({
+                  required identifier,
+                  required password,
+                  required rememberMe,
+                }) async {
+                  credentialLoginCalled = true;
+                  return {'authenticated': true};
+                },
           ),
         ),
       );
@@ -132,10 +138,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: LoginPage(
-          onLogin: () {},
-          biometricSignIn: biometricSignIn,
-        ),
+        home: LoginPage(onLogin: () {}, biometricSignIn: biometricSignIn),
       ),
     );
     await tester.pumpAndSettle();

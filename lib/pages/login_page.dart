@@ -26,7 +26,8 @@ class LoginPage extends StatefulWidget {
     required String identifier,
     required String password,
     required bool rememberMe,
-  })? credentialLogin;
+  })?
+  credentialLogin;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -36,7 +37,8 @@ final RegExp _emailValidationRegex = RegExp(
   r'^[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}$',
 );
 
-bool _isValidEmailAddress(String email) => _emailValidationRegex.hasMatch(email);
+bool _isValidEmailAddress(String email) =>
+    _emailValidationRegex.hasMatch(email);
 
 class _LoginPageState extends State<LoginPage> {
   final _nameController = TextEditingController();
@@ -122,7 +124,9 @@ class _LoginPageState extends State<LoginPage> {
     // persisted, server-issued device session before automatic restoration.
     await _loadBiometricSignIn();
     if (!mounted) return;
-    if (_biometricEnabled) return; // Fail closed if biometric unlock is unavailable.
+    if (_biometricEnabled) {
+      return;
+    }
     if (await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
     }
@@ -189,7 +193,19 @@ class _LoginPageState extends State<LoginPage> {
         setState(() {
           _biometricEnabled = enabled;
           _biometricAvailable = false;
-    Future<void> _signInWithBiometrics() async {
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _biometricEnabled = enabled;
+          _biometricAvailable = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _signInWithBiometrics() async {
     if (_biometricBusy || _loginBusy) return;
     AppHaptics.mediumImpact();
 
@@ -230,7 +246,7 @@ class _LoginPageState extends State<LoginPage> {
     } on AuthApiException catch (error) {
       if (mounted) {
         showAppMessage(
-          'Biometric session could not be restored. ' + error.message + ' Sign in with your password.',
+          'Biometric session could not be restored. ${error.message} Sign in with your password.',
         );
       }
     } on PlatformException {
@@ -249,12 +265,6 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) {
         showAppMessage(
           'Unable to verify your trusted session. Check your connection or sign in with your password.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _biometricBusy = false);
-    }
-  }       'Biometric sign-in is unavailable. Use your login ID and password instead.',
         );
       }
     } finally {
@@ -305,10 +315,7 @@ class _LoginPageState extends State<LoginPage> {
     unawaited(_saveRememberedLogin());
     setState(() => _loginBusy = true);
     try {
-      await _authenticateWithCredentials(
-        identifier: email,
-        password: password,
-      );
+      await _authenticateWithCredentials(identifier: email, password: password);
     } finally {
       if (mounted) setState(() => _loginBusy = false);
     }
@@ -325,10 +332,7 @@ class _LoginPageState extends State<LoginPage> {
   Map<String, dynamic> _flattenAuthResponse(Map<String, dynamic> response) {
     final nested = response['data'];
     if (nested is Map) {
-      return <String, dynamic>{
-        ...nested.cast<String, dynamic>(),
-        ...response,
-      };
+      return <String, dynamic>{...nested.cast<String, dynamic>(), ...response};
     }
     return response;
   }
@@ -349,7 +353,8 @@ class _LoginPageState extends State<LoginPage> {
       final msg = map['message'];
       if (msg is String && msg.trim().isNotEmpty) return msg;
     }
-    if (_captchaConfigUnavailable || (_captchaEnabled && _captchaConfig == null)) {
+    if (_captchaConfigUnavailable ||
+        (_captchaEnabled && _captchaConfig == null)) {
       return 'CAPTCHA verification is required, and CAPTCHA configuration is currently unavailable in this app. Please verify via the web portal or disable Login CAPTCHA in Security Settings.';
     }
     return 'CAPTCHA verification is required. Please verify via the web portal or disable Login CAPTCHA in Security Settings.';
@@ -374,7 +379,10 @@ class _LoginPageState extends State<LoginPage> {
       if (_requiresLoginOtp(response)) {
         final otp = await _requestLoginOtp(identifier);
         if (otp == null || !mounted) return;
-        response = await AuthApi.instance.verifyOtp(email: identifier, otp: otp);
+        response = await AuthApi.instance.verifyOtp(
+          email: identifier,
+          otp: otp,
+        );
       }
       if (_requiresLoginOtp(response)) {
         throw const AuthApiException(
@@ -390,9 +398,7 @@ class _LoginPageState extends State<LoginPage> {
       )) {
         throw AuthApiException(_apiResponseMessage(response));
       }
-      final responseAuthenticated = maps.any(
-        (m) => m['authenticated'] == true,
-      );
+      final responseAuthenticated = maps.any((m) => m['authenticated'] == true);
       final skipRemoteStatusCheck =
           widget.credentialLogin != null &&
           responseAuthenticated &&
@@ -2205,7 +2211,8 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
     }
     if (otp.length != 6 || !RegExp(r'^\d{6}$').hasMatch(otp)) {
       setState(
-        () => _stepError = 'Please enter the complete 6-digit verification code.',
+        () =>
+            _stepError = 'Please enter the complete 6-digit verification code.',
       );
       return;
     }

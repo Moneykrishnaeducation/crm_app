@@ -83,7 +83,7 @@ void main() {
   );
 
   testWidgets(
-    'biometric action unlocks only an existing server session and never submits a stored password',
+    'biometric action requires the remembered account identifier and never submits a stored password',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;

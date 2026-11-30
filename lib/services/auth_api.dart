@@ -260,8 +260,14 @@ class AuthApi {
     }.contains(normalized);
   }
 
+  // A 403 is normally an authorization/business-rule denial. Only
+  // unmistakable invalid-session messages should be treated as expiry.
   static final RegExp _auth403Pattern = RegExp(
-    r'(?:^|[^a-z0-9])(token|session|unauthenticated|expired|jwt|auth|authenticate|authentication|login|signed out|logged out)(?:$|[^a-z0-9])',
+    r'\\b(?:session(?:\\s+token)?|access\\s+token|refresh\\s+token|jwt|token)\\s+(?:(?:has|is)\\s+)?(?:expired|invalid|revoked)\\b|'
+    r'\\b(?:invalid|expired|revoked)\\s+(?:session|access\\s+token|refresh\\s+token|jwt|token)\\b|'
+    r'\\b(?:unauthenticated|not\\s+authenticated)\\b|'
+    r'authentication\\s+credentials\\s+(?:were\\s+)?not\\s+provided|'
+    r'invalid\\s+authentication\\s+credentials',
     caseSensitive: false,
   );
 
@@ -1485,7 +1491,7 @@ class AuthApi {
       return false;
     } on AuthApiException catch (e) {
       if (e.statusCode == 401 ||
-          e.statusCode == 403 ||
+          (e.statusCode == 403 && _isAuthFailure403(e.message)) ||
           e.message.toLowerCase().contains('unauthenticated') ||
           e.message.toLowerCase().contains('not authenticated') ||
           (e.message.toLowerCase().contains('status check error') &&

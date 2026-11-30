@@ -2471,7 +2471,10 @@ class AuthApi {
   }
 
   /// Enroll this app installation's hardware-backed biometric public key.
-  Future<Map<String, dynamic>> registerBiometricKey(String publicKey) async {
+  Future<Map<String, dynamic>> registerBiometricKey({
+    required String publicKey,
+    required String password,
+  }) async {
     final device = await getDeviceInfo();
     final deviceId = (device['device_id'] ?? '').toString();
     if (deviceId.isEmpty) {
@@ -2480,7 +2483,7 @@ class AuthApi {
     final response = await _request(
       'POST',
       'profile/security/biometric/key/',
-      body: <String, dynamic>{'public_key': publicKey},
+      body: <String, dynamic>{'public_key': publicKey, 'password': password},
       extraHeaders: <String, String>{'X-Device-ID': deviceId},
     );
     _throwIfUnsuccessful(response);

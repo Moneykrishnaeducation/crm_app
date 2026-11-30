@@ -7,6 +7,47 @@ import 'package:flutter/foundation.dart';
 import 'app_notifications.dart';
 import 'services/auth_api.dart';
 
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Notification payloads are rendered by the operating system while the app
+  // is backgrounded. Only synthesize a local notification for data-only pushes
+  // to avoid showing the same alert twice.
+  if (message.notification != null) return;
+  try {
+    if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+    await AuthApi.instance.restoreSession();
+    if (!AuthApi.instance.hasToken) return;
+
+    final title = message.data['title']?.toString();
+    if (title == null || title.isEmpty) return;
+    final body = message.data['body']?.toString() ?? '';
+    final type = (message.data['notification_type'] ?? '').toString().toUpperCase();
+    final category = switch (type) {
+      'BANK' || 'CRYPTO' => 'Funds',
+      'ACCOUNT' => 'Trading',
+      'PROFILE' || 'DOCUMENT' || 'IB' => 'Security',
+      _ => 'General',
+    };
+
+    await AppNotificationCenter.instance.initialize();
+    await AppNotificationCenter.instance.sendNotification(
+      title: title,
+      body: body,
+      category: category,
+      sendToMobilePanel: true,
+      updateLivePill: false,
+    );
+  } catch (error) {
+    debugPrint('PushMessagingService: background notification failed: $error');
+  }
+}
+
+void registerFirebaseBackgroundMessageHandler() {
+  if (!kIsWeb) {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  }
+}
+
 /// Firebase configuration is supplied locally through google-services.json.
 class PushMessagingService {
   PushMessagingService._();

@@ -42,6 +42,9 @@ class BiometricKeyManager(private val activity: FragmentActivity) {
     }
 
     fun createKey(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            throw IllegalStateException("Android 7.0 or later is required for biometric key invalidation.")
+        }
         val biometricStatus = BiometricManager.from(activity).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG
         )

@@ -55,6 +55,7 @@ const _gold = Color(0xFFD8A82E);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFirebaseBackgroundMessageHandler();
   unawaited(DisplayRefreshRateService.adaptToHighestRefreshRate());
   await AppNotificationCenter.instance.initialize();
   final preferences = await SharedPreferences.getInstance();

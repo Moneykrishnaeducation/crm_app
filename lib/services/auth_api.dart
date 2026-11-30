@@ -534,7 +534,9 @@ class AuthApi {
 
   static Future<dynamic> _decodeJsonBody(String body) async {
     if (body.isEmpty) return <String, dynamic>{};
-    if (body.length > 50000) {
+    // Count UTF-8 bytes rather than UTF-16 code units so large multilingual
+    // responses are also decoded away from the UI isolate.
+    if (utf8.encode(body).length > 50000) {
       return await Isolate.run(() => jsonDecode(body));
     }
     return jsonDecode(body);
@@ -987,7 +989,6 @@ class AuthApi {
     final requestGeneration = _sessionGeneration;
     await restoreSession();
     final keyPair = await _getOrCreateResponseEncryptionKeyPair();
-    http.Response response;
     try {
       final request = http.MultipartRequest(method, _uri(path))
         ..headers.addAll(_headers)
@@ -1005,17 +1006,16 @@ class AuthApi {
       final streamed = await _httpClient
           .send(request)
           .timeout(const Duration(seconds: 35));
-      response = await http.Response.fromStream(streamed);
-    } catch (_) {
+      final response = await http.Response.fromStream(streamed);
+      return await _decodeAndValidateResponse(
+        response,
+        path,
+        keyPair.keyId,
+        requestGeneration: requestGeneration,
+      );
+    } finally {
       _cleanupResponseKeyPair(keyPair.keyId);
-      rethrow;
     }
-    return _decodeAndValidateResponse(
-      response,
-      path,
-      keyPair.keyId,
-      requestGeneration: requestGeneration,
-    );
   }
 
   Future<List<Map<String, dynamic>>> getSupportTickets() async {
@@ -2770,27 +2770,25 @@ class AuthApi {
     final responseKeyPair = await _getOrCreateResponseEncryptionKeyPair();
     headers['X-Response-Encryption-Key'] = responseKeyPair.publicKey;
 
-    final request = http.MultipartRequest('POST', _uri(endpoint));
-    request.headers.addAll(headers);
-    request.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
-
-    http.Response response;
     try {
+      final request = http.MultipartRequest('POST', _uri(endpoint));
+      request.headers.addAll(headers);
+      request.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
+
       final streamed = await _httpClient
           .send(request)
           .timeout(const Duration(seconds: 45));
-      response = await http.Response.fromStream(streamed);
-    } catch (_) {
+      final response = await http.Response.fromStream(streamed);
+      return await _decodeAndValidateResponse(
+        response,
+        endpoint,
+        responseKeyPair.keyId,
+        requestGeneration: requestGeneration,
+        invalidResponseMessage: 'The server returned an invalid upload response.',
+      );
+    } finally {
       _cleanupResponseKeyPair(responseKeyPair.keyId);
-      rethrow;
     }
-    return _decodeAndValidateResponse(
-      response,
-      endpoint,
-      responseKeyPair.keyId,
-      requestGeneration: requestGeneration,
-      invalidResponseMessage: 'The server returned an invalid upload response.',
-    );
   }
 
   /// Fetch an authenticated profile photo as raw image bytes.

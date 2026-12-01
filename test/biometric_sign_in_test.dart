@@ -29,6 +29,16 @@ void main() {
     expect(await biometricSignIn.isEnabled(), isFalse);
   });
 
+  test('clearEnrollment removes the local key and disables biometric sign-in', () async {
+    final biometricSignIn = BiometricSignIn();
+    await biometricSignIn.setEnabled(true);
+    expect(await biometricSignIn.isEnabled(), isTrue);
+
+    await biometricSignIn.clearEnrollment();
+
+    expect(await biometricSignIn.isEnabled(), isFalse);
+  });
+
   test(
     'legacy account password material is deleted and never readable',
     () async {
@@ -83,7 +93,7 @@ void main() {
   );
 
   testWidgets(
-    'biometric action unlocks only an existing server session and never submits a stored password',
+    'biometric action requires the remembered account identifier and never submits a stored password',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
@@ -120,7 +130,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.fingerprint));
       await tester.pumpAndSettle();
 
-      expect(biometricSignIn.authenticationCount, 1);
+      expect(biometricSignIn.authenticationCount, 0);
+      expect(biometricSignIn.signCount, 0);
       expect(biometricSignIn.readCredentialsCount, 0);
       expect(credentialLoginCalled, isFalse);
       expect(loginCalled, isFalse);
@@ -159,6 +170,7 @@ class _FakeBiometricSignIn extends BiometricSignIn {
   final bool available;
   final bool authenticated;
   int authenticationCount = 0;
+  int signCount = 0;
   int readCredentialsCount = 0;
 
   @override
@@ -166,6 +178,15 @@ class _FakeBiometricSignIn extends BiometricSignIn {
 
   @override
   Future<bool> isAvailable({TargetPlatform? platform}) async => available;
+
+  @override
+  Future<bool> isSigningKeyAvailable() async => true;
+
+  @override
+  Future<String> signMessage(String message) async {
+    signCount += 1;
+    return 'test-signature';
+  }
 
   @override
   Future<bool> authenticate({required String localizedReason}) async {

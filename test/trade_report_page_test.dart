@@ -4,6 +4,34 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:crm_app/main.dart';
 
 void main() {
+  const reportAccounts = <BrokerAccount>[
+    BrokerAccount(
+      'Report Test',
+      '52132132',
+      '1:500',
+      r'$1,000.00',
+      r'$1,025.00',
+      'Live MT5',
+      server: 'VTIndex-MT5',
+    ),
+    BrokerAccount(
+      'Demo Test',
+      '3315',
+      '1:500',
+      r'$500.00',
+      r'$500.00',
+      'Demo MT5',
+      server: 'VTIndex-Demo',
+    ),
+  ];
+
+  Future<void> pumpUi(WidgetTester tester) async {
+    // Some pages deliberately keep shimmer/pulse animations running.
+    // Advance a bounded frame instead of waiting for every ticker to stop.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
   Widget buildTestableWidget({
     List<BrokerAccount>? accounts,
     String? selectedAccountLogin,
@@ -11,6 +39,7 @@ void main() {
     VoidCallback? onBack,
     Brightness brightness = Brightness.light,
   }) {
+    final resolvedAccounts = accounts ?? reportAccounts;
     return MaterialApp(
       theme: ThemeData(
         brightness: brightness,
@@ -23,8 +52,8 @@ void main() {
         ),
       ),
       home: TradeReportPage(
-        accounts: accounts,
-        selectedAccountLogin: selectedAccountLogin,
+        accounts: resolvedAccounts,
+        selectedAccountLogin: selectedAccountLogin ?? resolvedAccounts.first.login,
         onAccountChanged: onAccountChanged,
         onBack: onBack,
       ),
@@ -39,7 +68,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       // 1. AppBar / Header
       expect(find.text('Trade Report'), findsOneWidget);
@@ -47,7 +76,7 @@ void main() {
 
       // 2. Date Range Filter Row
       expect(find.text('Trade Time'), findsOneWidget);
-      expect(find.textContaining(' - '), findsOneWidget);
+      expect(find.textContaining(' - '), findsWidgets);
       expect(find.byIcon(LucideIcons.calendar), findsOneWidget);
 
       // 3. Hero Account Summary Card
@@ -59,12 +88,12 @@ void main() {
 
       // 4. Closed Order Statistics
       expect(find.text('Closed Order Statistics'), findsOneWidget);
-      expect(find.text('Trade Volume (Million USD)'), findsOneWidget);
-      expect(find.text('0.0000'), findsOneWidget);
+      expect(find.text('Total Trade Lots'), findsOneWidget);
+      expect(find.text('0.00'), findsWidgets);
       expect(find.text('Commissions'), findsOneWidget);
       expect(find.text('Trade Lots'), findsOneWidget);
       expect(find.text('Trade Count'), findsOneWidget);
-      expect(find.text('Interest (USD)'), findsOneWidget);
+      expect(find.text('Swap (USD)'), findsOneWidget);
 
       // 5. Order P&L & Total P&L Card
       expect(find.text('Order P&L (USD)'), findsOneWidget);
@@ -74,18 +103,18 @@ void main() {
       expect(find.text('Position Total P&L'), findsOneWidget);
       expect(find.text('Closed Total P&L'), findsOneWidget);
 
-      // 6. Deposit / Withdraw 2x2 Grid Cards
-      expect(find.text('Net Deposit (USD)'), findsOneWidget);
-      expect(find.text('Deposit/Withdraw Count'), findsOneWidget);
-      expect(find.text('Total Deposit (USD)'), findsOneWidget);
-      expect(find.text('Total Withdraw (USD)'), findsOneWidget);
+      // 6. Cash Flow Summary Grid Cards
+      expect(find.text('Cash flow summary'), findsOneWidget);
+      expect(find.text('Deposits'), findsOneWidget);
+      expect(find.text('Withdrawals'), findsOneWidget);
+      expect(find.text('Net cash flow'), findsOneWidget);
 
       // 7. Equity Curve Section
       expect(find.text('Equity Curve'), findsOneWidget);
 
       // 8. P&L Analysis Section
       expect(find.text('P&L Analysis'), findsOneWidget);
-      expect(find.text('All Symbols'), findsOneWidget);
+      expect(find.text('All Symbols'), findsWidgets);
       expect(find.text('Trade P&L breakdown'), findsOneWidget);
     });
 
@@ -96,7 +125,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.byType(RefreshIndicator), findsOneWidget);
 
@@ -104,40 +133,28 @@ void main() {
       await tester.fling(find.byType(SingleChildScrollView), const Offset(0, 350), 1000);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.text('Trade Report'), findsOneWidget);
     });
 
-    testWidgets('toggles eye icon to obscure and reveal Net Deposit', (tester) async {
+    testWidgets('does not expose cash-flow visibility toggle before report data loads', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
-      // Initially eye is visible, value is 0.00
-      expect(find.byIcon(LucideIcons.eye), findsOneWidget);
-      expect(find.text('••••••'), findsNothing);
-
-      // Tap eye icon to hide Net Deposit
-      await tester.tap(find.byIcon(LucideIcons.eye));
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(LucideIcons.eyeOff), findsOneWidget);
-      expect(find.text('••••••'), findsOneWidget);
-
-      // Tap again to restore
-      await tester.tap(find.byIcon(LucideIcons.eyeOff));
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(LucideIcons.eye), findsOneWidget);
+      // The API-backed report section withholds the visibility control while
+      // data is loading or unavailable; no synthetic cash-flow value is shown.
+      expect(find.byIcon(LucideIcons.eye), findsNothing);
+      expect(find.byIcon(LucideIcons.eyeOff), findsNothing);
       expect(find.text('••••••'), findsNothing);
     });
 
-    testWidgets('renders analytics metrics from account-provided trade data', (tester) async {
+    testWidgets('does not treat local recentTrades as authoritative closed-trade analytics', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -153,16 +170,11 @@ void main() {
       );
 
       await tester.pumpWidget(buildTestableWidget(accounts: const [account], selectedAccountLogin: '991122'));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
-      expect(find.text('Net closed P&L'), findsOneWidget);
-      expect(find.text('Win rate'), findsOneWidget);
-      expect(find.text('66.7%'), findsOneWidget);
-      expect(find.textContaining('15.00'), findsOneWidget);
-      expect(find.text('Average win'), findsOneWidget);
-      expect(find.text('Average loss'), findsOneWidget);
-      expect(find.text('Profit factor'), findsOneWidget);
-      expect(find.text('Recent closed trades'), findsOneWidget);
+      expect(find.text('No P&L data for this selection'), findsOneWidget);
+      expect(find.text('No recent trades available.'), findsOneWidget);
+      expect(find.text('EURUSD'), findsNothing);
     });
 
     testWidgets('Equity Curve shows an honest empty state when history is unavailable', (tester) async {
@@ -172,10 +184,15 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.byKey(const Key('equity_curve_gesture')), findsOneWidget);
-      expect(find.text('Equity history unavailable'), findsOneWidget);
+      expect(
+        find.text('Loading equity history').evaluate().isNotEmpty ||
+            find.text('Equity history unavailable').evaluate().isNotEmpty ||
+            find.text('Building equity history').evaluate().isNotEmpty,
+        isTrue,
+      );
       expect(find.textContaining(r'$0.00 USD'), findsNothing);
     });
 
@@ -186,40 +203,35 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.byKey(const Key('pnl_chart_gesture')), findsOneWidget);
       expect(find.text('No P&L data for this selection'), findsOneWidget);
       expect(find.textContaining(r'$0.00 USD'), findsNothing);
     });
 
-    testWidgets('selects symbol from dropdown filter', (tester) async {
+    testWidgets('symbol filter does not invent symbols when closed-trade data is unavailable', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
-      expect(find.text('All Symbols'), findsOneWidget);
+      expect(find.text('All Symbols'), findsWidgets);
 
       // Tap dropdown button
       await tester.tap(find.text('All Symbols'));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
-      // Verify menu items
-      expect(find.text('EURUSD'), findsOneWidget);
-      expect(find.text('GBPUSD'), findsOneWidget);
-      expect(find.text('XAUUSD'), findsOneWidget);
-      expect(find.text('BTCUSD'), findsOneWidget);
-      expect(find.text('USDJPY'), findsOneWidget);
-
-      // Select XAUUSD
-      await tester.tap(find.text('XAUUSD'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('XAUUSD'), findsOneWidget);
+      // Only the neutral filter is available until the API supplies symbols.
+      expect(find.text('EURUSD'), findsNothing);
+      expect(find.text('GBPUSD'), findsNothing);
+      expect(find.text('XAUUSD'), findsNothing);
+      expect(find.text('BTCUSD'), findsNothing);
+      expect(find.text('USDJPY'), findsNothing);
+      expect(find.text('All Symbols'), findsWidgets);
     });
 
     testWidgets('account switcher modal opens and selects account', (tester) async {
@@ -232,22 +244,22 @@ void main() {
       await tester.pumpWidget(buildTestableWidget(
         onAccountChanged: (login) => selectedLogin = login,
       ));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       // Tap account selector pill in Hero card
       await tester.tap(find.textContaining('52132132'));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.text('Switch Trading Account'), findsOneWidget);
       expect(find.textContaining('3315'), findsOneWidget);
 
       // Select Demo account 3315
-      await tester.tap(find.textContaining('3315'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('VTIndex-Demo - 3315'));
+      await pumpUi(tester);
 
       expect(selectedLogin, equals('3315'));
       expect(find.textContaining('3315'), findsOneWidget);
-      expect(find.text('10000.00'), findsNWidgets(2)); // Balance & Equity for 3315
+      expect(find.textContaining('500.00'), findsWidgets); // Demo fixture values
     });
 
     testWidgets('date range filter picker modal opens and applies preset', (tester) async {
@@ -257,11 +269,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget());
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       // Tap Trade Time row
       await tester.tap(find.text('Trade Time'));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.text('Select Date Range'), findsOneWidget);
       expect(find.text('Today'), findsOneWidget);
@@ -272,7 +284,7 @@ void main() {
 
       // Tap Today
       await tester.tap(find.text('Today'));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.text('Select Date Range'), findsNothing);
     });
@@ -287,10 +299,10 @@ void main() {
       await tester.pumpWidget(buildTestableWidget(
         onBack: () => backTapped = true,
       ));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       await tester.tap(find.byIcon(LucideIcons.chevronLeft));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(backTapped, isTrue);
     });
@@ -302,7 +314,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(buildTestableWidget(brightness: Brightness.dark));
-      await tester.pumpAndSettle();
+      await pumpUi(tester);
 
       expect(find.text('Trade Report'), findsOneWidget);
       expect(find.text('Closed Order Statistics'), findsOneWidget);

@@ -67,7 +67,7 @@ class PartnershipDashboardView extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 116),
               children: [
-                if (demoPreviewMode) _buildDemoPreviewBanner(),
+                if (demoPreviewMode) _buildDemoPreviewBanner(colors),
                 if (!demoPreviewMode &&
                     errorMessage != null &&
                     errorMessage!.trim().isNotEmpty)
@@ -102,7 +102,9 @@ class PartnershipDashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildDemoPreviewBanner() {
+  Widget _buildDemoPreviewBanner(PartnershipColors colors) {
+    final amber =
+        colors.isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -115,13 +117,13 @@ class PartnershipDashboardView extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(LucideIcons.sparkles, color: Color(0xFFF59E0B), size: 16),
+          Icon(LucideIcons.sparkles, color: amber, size: 16),
           const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Text(
               'Demo Preview Mode • Real-time metrics will activate once your IB is approved.',
               style: TextStyle(
-                color: Color(0xFFF59E0B),
+                color: amber,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -209,6 +211,19 @@ class PartnershipDashboardView extends StatelessWidget {
   Widget _buildTopBar(PartnershipColors colors) {
     return Row(
       children: [
+        if (onBack != null) ...[
+          IconButton(
+            tooltip: 'Back',
+            onPressed: () {
+              AppHaptics.selectionClick();
+              onBack!();
+            },
+            icon: Icon(LucideIcons.arrowLeft, color: colors.text, size: 20),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          ),
+          const SizedBox(width: 6),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -39,7 +39,7 @@ Verified in current source:
 | Android release signing | **Addressed in source.** Release signing requires externally supplied keystore credentials; release minification and resource shrinking are enabled. |
 | Cleartext local-domain exception | **Addressed in this update.** Removed the local-domain cleartext exception; network security now denies cleartext globally. |
 | Predictive back | **Addressed in source.** Manifest has `enableOnBackInvokedCallback=true`. |
-| Biometric credential storage | **Password replay risk addressed in source; hardware-backed biometric proof remains open.** Removed reusable account-password storage and fallback. Biometrics now gate restoration of the existing server-issued, trusted-device-bound session; automatic session restoration is suppressed while biometric gating is enabled, including when the sensor is unavailable. Legacy password entries are purged. This is an app-level biometric gate, not yet a cryptographic proof-of-biometric-possession backed by Android Keystore / iOS Secure Enclave. |
+| Biometric authentication | **Cryptographic device-key flow implemented in source; release verification remains open.** Android uses an Android Keystore P-256 signing key, per-operation `BIOMETRIC_STRONG` authorization, and rejects keys not reported as hardware-backed. iOS uses a Secure Enclave P-256 key protected by `biometryCurrentSet`. The backend registers the public key against the authenticated trusted device, issues 90-second device/user-bound challenges, verifies ECDSA-SHA256 signatures, atomically consumes challenges, and supports key revocation. Private keys never enter Dart or backend storage. The server relies on the configured shared cache for public-key registration and one-use challenge state; cache loss fails closed and requires re-enrollment. Android remote key-attestation verification is not implemented, so the backend verifies possession, not independent hardware provenance. |
 | Flutter test reliability | **Open — P1.** The last recorded full run on 2026-11-28 reported 157 passing and 57 failing tests. This result is historical and has not been rerun after the latest commits. |
 
 ### Backend coverage inspected
@@ -53,7 +53,7 @@ The backend branch contains test modules for balance-cache invalidation, trading
 | Flutter full test suite | Last recorded: 157 passed / 57 failed on 2026-11-28 |
 | Django system checks | Not run in this environment |
 | Django full test suite | Not run in this environment |
-| Android debug/release build | Not run in this environment |
+| Android debug/release build | Not run in this environment; native Keystore code is source-only pending CI/device verification |
 | Signed APK/AAB verification | Not run |
 | Physical-device performance/lifecycle testing | Not run |
 | Production API / MT5 / Redis integration | Not run |
@@ -61,7 +61,7 @@ The backend branch contains test modules for balance-cache invalidation, trading
 ## Release blockers and execution plan
 
 1. Triage the 57 historically failing Flutter tests by failure class; update stale UI assertions and make asynchronous widget tests deterministic.
-2. Complete hardware-backed biometric authentication with an Android Keystore / iOS Secure Enclave key, one-time server challenge signing, and revocable device registration. The current implementation removes password replay but is an interim session-unlock gate; do not replace the password with a long-lived static API token.
+2. Validate the new hardware-backed biometric flow on supported Android and physical iOS devices. Add Android key-attestation verification before claiming server-verifiable hardware provenance; confirm production Redis is shared and available for registration/challenge state.
 3. Run `flutter analyze`, targeted tests and the complete Flutter test suite on the current branch.
 4. Run Django checks and the complete backend test suite with the supported database, cache and environment configuration.
 5. Add end-to-end tests for client authorization, transaction idempotency/concurrency, notification delivery and session expiry.
@@ -70,3 +70,12 @@ The backend branch contains test modules for balance-cache invalidation, trading
 8. Review iOS signing, entitlements, secure storage and lifecycle separately before an iOS release.
 
 **No pull request was created.** Source-level status updates must not be treated as a passing build or production sign-off.
+
+
+## 2026-11-30 biometric logout/login correction
+
+The biometric login path is now independent of a pre-existing access token, refresh token, or cookie. The app submits the remembered account identifier and installation device ID to a public, rate-limited challenge endpoint, signs the one-use challenge with the native biometric-bound P-256 key, and submits the signature to a public verification endpoint. Successful verification issues a new Client-scoped access/refresh token pair and normal Client auth cookies. Stale bearer tokens are explicitly bypassed for these two public authentication routes.
+
+Client trusted-device records and biometric public keys no longer expire automatically after seven days. Ordinary logout terminates the current session only. Explicit device revocation or biometric disablement still removes the server-side key. Admin trusted-device expiry remains unchanged. Existing Client devices already auto-revoked under the previous seven-day policy require password login, device re-trust, and biometric re-enrollment. Public-key cache entries are non-expiring but still depend on a shared persistent production cache.
+
+Runtime validation remains pending: no Django tests, Flutter tests/analyzer, Android build, iOS build, or physical-device biometric test was run in this environment.

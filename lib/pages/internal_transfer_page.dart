@@ -193,8 +193,7 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
   }
 
   Future<void> _refreshData() async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (mounted) setState(() {});
+    await _loadLiveAccounts();
   }
 
   @override
@@ -210,7 +209,9 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
         ? Colors.white.withValues(alpha: .10)
         : const Color(0xFFE2E8F0);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isProcessing,
+      child: Scaffold(
       backgroundColor: isDark ? const Color(0xFF071941) : const Color(0xFFF5F7FB),
       appBar: AppBar(
         title: Text(
@@ -295,7 +296,7 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
                                 ),
                                 const SizedBox(width: 5),
                                 const Text(
-                                  'TRANSFER PREVIEW',
+                                  'INSTANT',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
@@ -377,7 +378,7 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
                                     ),
                                     const SizedBox(width: 6),
                                     Text(
-                                      'TRANSFER PREVIEW',
+                                      'INSTANT',
                                       style: TextStyle(
                                         color: brandPrimary,
                                         fontWeight: FontWeight.w800,
@@ -706,14 +707,14 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
                           const SizedBox(height: 10),
                           _buildSummaryRow(
                             label: 'Fee',
-                            value: 'Not verified',
+                            value: 'Free (\$0.00)',
                             valueColor: const Color(0xFF10B981),
                             isBold: true,
                           ),
                           const SizedBox(height: 8),
                           _buildSummaryRow(
                             label: 'Execution',
-                            value: 'Not submitted',
+                            value: 'Instant',
                             valueColor: brandPrimary,
                           ),
                           const SizedBox(height: 8),
@@ -825,6 +826,7 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
             ),
           ),
         ),
+      ),
       ),
     );
   }

@@ -876,7 +876,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                           ),
                                         ),
                                         child: Text(
-                                          'VTINDEX',
+                                          'REFERENCE',
                                           style: TextStyle(
                                             color: dark ? const Color(0xFFFFD566) : const Color(0xFFB3861B),
                                             fontSize: 9,
@@ -889,7 +889,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Live forex, metals, crypto, and indices',
+                                    'Indicative market quotes · Forex, metals, crypto & indices',
                                     style: TextStyle(color: muted, fontSize: 11),
                                   ),
                                 ],
@@ -1055,7 +1055,9 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                   return InkWell(
                                     onTap: () {
                                       Navigator.pop(context);
-                                      showAppMessage('Selected ${item.symbol} — Bid: ${item.bid} · Ask: ${item.ask}');
+                                      showAppMessage(
+                                        'Indicative quote: ${item.symbol} — Bid: ${item.bid} · Ask: ${item.ask}',
+                                      );
                                     },
                                     borderRadius: BorderRadius.circular(14),
                                     child: Container(
@@ -1494,7 +1496,7 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                                       Icon(
                                         AppNotificationCenter.instance.lastLoadError == null
                                             ? LucideIcons.bellOff
-                                            : LucideIcons.bellOff,
+                                            : LucideIcons.circleAlert,
                                         size: 42,
                                         color: muted,
                                       ),

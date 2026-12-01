@@ -130,7 +130,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   String? _bannerImagePath;
   final ImagePicker _imagePicker = ImagePicker();
   bool _isLoadingProfile = true;
-  bool _isSavingProfile = false;
+  bool _isUploading = false;
 
   String _bankName = '—';
   String _bankAccountNumber = '—';
@@ -226,6 +226,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   }
 
   Future<void> _pickAndUploadDocument({required String documentType}) async {
+    if (_isUploading) return;
+    setState(() => _isUploading = true);
     try {
       // file_picker v12+ exposes static methods and returns a single
       // PlatformFile from pickFile().
@@ -233,7 +235,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         type: FileType.custom,
         allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       );
-      if (picked == null) return;
+      if (!mounted || picked == null) return;
       final path = picked.path;
       if (path == null || path.isEmpty) {
         _showSnack('Unable to read the selected document.');
@@ -243,6 +245,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         documentType: documentType,
         filePath: path,
       );
+      if (!mounted) return;
       await _loadProfileDocuments();
       if (!mounted) return;
       _showSnack('Document uploaded. Current status: ${documentType == 'identity' ? _identityDocumentStatus : _residenceDocumentStatus}.');
@@ -250,6 +253,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       if (!mounted) return;
       _showSnack(error is AuthApiException ? error.message : 'Unable to upload the verification document.');
       debugPrint('Verification document upload failed: $error');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
@@ -354,6 +359,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     required ImageSource source,
     required bool isBanner,
   }) async {
+    if (_isUploading) return;
+    setState(() => _isUploading = true);
     try {
       final pickedImage = await _imagePicker.pickImage(
         source: source,
@@ -361,7 +368,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         maxWidth: isBanner ? 2200 : 1200,
         maxHeight: isBanner ? 1200 : 1200,
       );
-      if (pickedImage == null) return;
+      if (!mounted || pickedImage == null) return;
 
       // Upload first. Do not replace the existing preview or show success until
       // Django has accepted and stored the image.
@@ -370,6 +377,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       } else {
         await AuthApi.instance.uploadProfileImage(pickedImage.path);
       }
+      if (!mounted) return;
 
       final appDirectory = await getApplicationDocumentsDirectory();
       final imageFolder = Directory('${appDirectory.path}/profile_images');
@@ -401,6 +409,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           ? error.message
           : 'Unable to upload image. Please try again.');
       debugPrint('Profile image upload error: $error');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
@@ -658,56 +668,61 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: _c.border, width: 1.5)),
-            boxShadow: _profileSheetShadow,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+      builder: (ctx) {
+        var saving = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => PopScope(
+            canPop: !saving,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.85,
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const Text(
-                    'Edit Personal Details',
-                    style: TextStyle(
-                      color: _profileText,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                decoration: BoxDecoration(
+                  color: _c.card,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border(top: BorderSide(color: _c.border, width: 1.5)),
+                  boxShadow: _profileSheetShadow,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFCBD5E1),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(LucideIcons.x, color: _profileTextSecondary, size: 20),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Update the personal information supported by your verified account.',
-                style: TextStyle(color: _profileTextSecondary, fontSize: 12),
-              ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Text(
+                          'Edit Personal Details',
+                          style: TextStyle(
+                            color: _profileText,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          onPressed: saving ? null : () => Navigator.pop(ctx),
+                          icon: const Icon(LucideIcons.x, color: _profileTextSecondary, size: 20),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Update the personal information supported by your verified account.',
+                      style: TextStyle(color: _profileTextSecondary, fontSize: 12),
+                    ),
               const SizedBox(height: 16),
               Expanded(
                 child: ListView(
@@ -763,7 +778,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      onPressed: _isSavingProfile ? null : () => Navigator.pop(ctx),
+                      onPressed: saving ? null : () => Navigator.pop(ctx),
                       child: const Text('Cancel', style: TextStyle(color: _profileTextSecondary, fontWeight: FontWeight.bold)),
                     ),
                   ),
@@ -778,9 +793,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         elevation: 1,
                       ),
-                      onPressed: _isSavingProfile ? null : () async {
+                      onPressed: saving ? null : () async {
                         unawaited(AppHaptics.selectionClick());
-                        setState(() => _isSavingProfile = true);
+                        setSheetState(() => saving = true);
                         try {
                           final result = await AuthApi.instance.updatePersonalInfo(
                             phoneNumber: phoneCtrl.text.trim(),
@@ -806,16 +821,17 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                           if (ctx.mounted) Navigator.pop(ctx);
                           _showSnack(_stringValue(result['message'], fallback: 'Profile information updated successfully'));
                         } catch (error) {
+                          if (ctx.mounted) {
+                            setSheetState(() => saving = false);
+                          }
                           if (mounted) {
                             _showSnack(error is AuthApiException
                                 ? error.message
                                 : 'Unable to update profile information.');
                           }
-                        } finally {
-                          if (mounted) setState(() => _isSavingProfile = false);
                         }
                       },
-                      child: _isSavingProfile
+                      child: saving
                           ? const SizedBox(
                               width: 18,
                               height: 18,
@@ -830,6 +846,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           ),
         ),
       ),
+    ),
+    );
+    },
     );
 
     nameCtrl.dispose();
@@ -2800,7 +2819,7 @@ class _PaymentMethodsTabView extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              value.trim().isEmpty ? 'Ã¢â‚¬â€' : value,
+              value.trim().isEmpty ? '—' : value,
               maxLines: 1,
               textAlign: TextAlign.right,
               overflow: TextOverflow.ellipsis,

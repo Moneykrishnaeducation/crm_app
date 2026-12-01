@@ -30,18 +30,23 @@ class _TradeReportPageState extends State<TradeReportPage> {
   List<BrokerTradeRecord> _loadedTrades = <BrokerTradeRecord>[];
   int _requestGeneration = 0;
   int _reportRequestGeneration = 0;
+  List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
+  int _openPositionsRequestGeneration = 0;
+  bool _loadingOpenPositions = false;
+  bool _openPositionsUnavailable = false;
   bool _loadingReportData = false;
   String? _reportDataError;
   Map<String, dynamic>? _reportData;
 
-  final List<String> _symbolOptions = const [
-    'All Symbols',
-    'EURUSD',
-    'GBPUSD',
-    'XAUUSD',
-    'BTCUSD',
-    'USDJPY',
-  ];
+  List<String> get _symbolOptions {
+    final symbols = <String>{};
+    for (final trade in _loadedTrades) {
+      final sym = trade.symbol.trim();
+      if (sym.isNotEmpty) symbols.add(sym);
+    }
+    final sorted = symbols.toList()..sort();
+    return ['All Symbols', ...sorted];
+  }
 
   @override
   void initState() {
@@ -56,6 +61,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
     _selectedPreset = '7days';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadTrades();
+      _loadOpenPositions();
       _loadReportData();
     });
   }
@@ -79,6 +85,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
       _requestGeneration++;
       _reportRequestGeneration++;
       _loadTrades();
+      _loadOpenPositions();
       _loadReportData();
     }
   }
@@ -152,7 +159,15 @@ class _TradeReportPageState extends State<TradeReportPage> {
         ));
       }
       if (!mounted || generation != _requestGeneration) return;
-      setState(() { _loadedTrades = parsed; _loadingTrades = false; _tradeLoadError = null; });
+      setState(() {
+        _loadedTrades = parsed;
+        _loadingTrades = false;
+        _tradeLoadError = null;
+        if (_symbolFilter != 'All Symbols' &&
+            !parsed.any((t) => t.symbol.trim() == _symbolFilter)) {
+          _symbolFilter = 'All Symbols';
+        }
+      });
     } on AuthApiException catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       setState(() { _loadingTrades = false; _tradeLoadError = error.message; _loadedTrades = <BrokerTradeRecord>[]; });
@@ -162,6 +177,51 @@ class _TradeReportPageState extends State<TradeReportPage> {
         _loadingTrades = false;
         _tradeLoadError = 'Unable to load closed trades. Check your connection and retry.';
         _loadedTrades = <BrokerTradeRecord>[];
+      });
+    }
+  }
+
+  Future<void> _loadOpenPositions() async {
+    final account = _currentAccountOrNull;
+    final requestedLogin = _selectedLogin.trim();
+    final generation = ++_openPositionsRequestGeneration;
+    if (account == null || requestedLogin.isEmpty || account.login != requestedLogin) {
+      if (mounted) {
+        setState(() {
+          _openPositions = <Map<String, dynamic>>[];
+          _loadingOpenPositions = false;
+          _openPositionsUnavailable = true;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _loadingOpenPositions = true;
+        _openPositionsUnavailable = false;
+      });
+    }
+    try {
+      final positions = await AuthApi.instance.getOpenPositions(account.login);
+      if (!mounted || generation != _openPositionsRequestGeneration ||
+          _selectedLogin != requestedLogin) {
+        return;
+      }
+      setState(() {
+        _openPositions = positions;
+        _loadingOpenPositions = false;
+        _openPositionsUnavailable = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _openPositionsRequestGeneration ||
+          _selectedLogin != requestedLogin) {
+        return;
+      }
+      setState(() {
+        _openPositions = <Map<String, dynamic>>[];
+        _loadingOpenPositions = false;
+        _openPositionsUnavailable = true;
       });
     }
   }
@@ -263,9 +323,8 @@ class _TradeReportPageState extends State<TradeReportPage> {
   }
 
   String _formatCurrency(String raw) {
-    final cleaned = raw.replaceAll(r'$', '').replaceAll(',', '').trim();
-    final val = double.tryParse(cleaned) ?? 0.0;
-    return val.toStringAsFixed(2);
+    final value = parseFinancialNumber(raw) ?? 0.0;
+    return value.toStringAsFixed(2);
   }
 
   String _formatDate(DateTime d) {
@@ -434,13 +493,12 @@ class _TradeReportPageState extends State<TradeReportPage> {
         lastDate: DateTime(2030),
         initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
       );
-      if (picked != null && mounted) {
-        setState(() {
-          _selectedPreset = 'custom';
-          _startDate = picked.start;
-          _endDate = picked.end;
-        });
-      }
+      if (picked == null || !mounted) return;
+      setState(() {
+        _selectedPreset = 'custom';
+        _startDate = picked.start;
+        _endDate = picked.end;
+      });
     }
     if (mounted) {
       _loadTrades();
@@ -665,7 +723,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
         backgroundColor: cardBg,
         onRefresh: () async {
           AppHaptics.lightImpact();
-          await _loadTrades();
+          await Future.wait([_loadTrades(), _loadOpenPositions(), _loadReportData()]);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -991,9 +1049,9 @@ class _TradeReportPageState extends State<TradeReportPage> {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              '0.00',
-                              style: TextStyle(
+                            Text(
+                              acc.credit.toStringAsFixed(2),
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -1159,9 +1217,26 @@ class _TradeReportPageState extends State<TradeReportPage> {
     bool isDark,
   ) {
     final closedPnL = _filteredTrades.fold<double>(0, (sum, trade) => sum + trade.profit);
-    const posPnL = 0.00;
-    const posTotalPnL = 0.00;
+    final posPnL = _openPositions.fold<double>(
+      0,
+      (sum, item) => sum + _tradeNumber(
+        item['profit'] ?? item['floating_profit'] ?? item['pnl'],
+      ),
+    );
+    final posTotalPnL = _openPositions.fold<double>(
+      0,
+      (sum, item) => sum +
+          _tradeNumber(item['profit'] ?? item['floating_profit'] ?? item['pnl']) +
+          _tradeNumber(item['commission']) +
+          _tradeNumber(item['swap']),
+    );
     final closedTotalPnL = closedPnL;
+    final positionPnLText = _loadingOpenPositions || _openPositionsUnavailable
+        ? '—'
+        : posPnL.toStringAsFixed(2);
+    final positionTotalPnLText = _loadingOpenPositions || _openPositionsUnavailable
+        ? '—'
+        : posTotalPnL.toStringAsFixed(2);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1210,7 +1285,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Position P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      positionPnLText,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1228,7 +1303,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Closed P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      closedPnL.toStringAsFixed(2),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1279,7 +1354,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Position Total P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      positionTotalPnLText,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1297,7 +1372,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                     Text('Closed Total P&L', style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 2),
                     Text(
-                      '0.00',
+                      closedTotalPnL.toStringAsFixed(2),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,

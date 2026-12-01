@@ -19,91 +19,12 @@ class BrokerCommissionLedgerPage extends StatefulWidget {
 
 class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage> {
   bool _loading = true;
+  String? _loadError;
+  int _fetchSeq = 0;
   List<IbCommissionTxn> _txns = [];
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _symbolFilter = 'All';
-
-  static final List<IbCommissionTxn> _placeholderTxns = [
-    IbCommissionTxn(
-      id: 'demo-1',
-      clientUser: 'Alexander Wright',
-      clientTradingAccount: '883921',
-      positionSymbol: 'XAUUSD',
-      dealTicket: '1048291',
-      orderTicket: '904821',
-      volumeLots: 1.50,
-      profit: 245.00,
-      commission: 18.50,
-      createdAt: '2026-04-10T14:22:00Z',
-      commissionProfileName: 'VIP Scalpers',
-    ),
-    IbCommissionTxn(
-      id: 'demo-2',
-      clientUser: 'Sophia Chen',
-      clientTradingAccount: '883995',
-      positionSymbol: 'EURUSD',
-      dealTicket: '1048292',
-      orderTicket: '904822',
-      volumeLots: 2.00,
-      profit: 180.40,
-      commission: 14.00,
-      createdAt: '2026-04-10T13:15:00Z',
-      commissionProfileName: 'Standard Rebate',
-    ),
-    IbCommissionTxn(
-      id: 'demo-3',
-      clientUser: 'Marcus Vance',
-      clientTradingAccount: '884102',
-      positionSymbol: 'GBPUSD',
-      dealTicket: '1048293',
-      orderTicket: '904823',
-      volumeLots: 0.80,
-      profit: 92.10,
-      commission: 6.40,
-      createdAt: '2026-04-09T19:40:00Z',
-      commissionProfileName: 'Standard Rebate',
-    ),
-    IbCommissionTxn(
-      id: 'demo-4',
-      clientUser: 'Elena Rostova',
-      clientTradingAccount: '884210',
-      positionSymbol: 'US30',
-      dealTicket: '1048294',
-      orderTicket: '904824',
-      volumeLots: 1.20,
-      profit: 310.00,
-      commission: 15.60,
-      createdAt: '2026-04-09T16:05:00Z',
-      commissionProfileName: 'VIP Scalpers',
-    ),
-    IbCommissionTxn(
-      id: 'demo-5',
-      clientUser: 'David Kim',
-      clientTradingAccount: '884355',
-      positionSymbol: 'BTCUSD',
-      dealTicket: '1048295',
-      orderTicket: '904825',
-      volumeLots: 0.50,
-      profit: 128.75,
-      commission: 9.25,
-      createdAt: '2026-04-08T11:50:00Z',
-      commissionProfileName: 'Crypto Influx',
-    ),
-    IbCommissionTxn(
-      id: 'demo-6',
-      clientUser: 'Nadia Patel',
-      clientTradingAccount: '884490',
-      positionSymbol: 'USDJPY',
-      dealTicket: '1048296',
-      orderTicket: '904826',
-      volumeLots: 1.00,
-      profit: 74.20,
-      commission: 8.00,
-      createdAt: '2026-04-08T09:12:00Z',
-      commissionProfileName: 'Standard Rebate',
-    ),
-  ];
 
   @override
   void initState() {
@@ -118,7 +39,13 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
   }
 
   Future<void> _fetchLedger() async {
-    if (mounted) setState(() => _loading = true);
+    final seq = ++_fetchSeq;
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       final res = await AuthApi.instance.getIbCommissionTransactions();
       final rawList = extractPartnershipList(
@@ -126,14 +53,20 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
         keys: const ['results', 'transactions', 'data'],
       );
       final parsed = rawList.map(IbCommissionTxn.fromJson).toList();
-      if (!mounted) return;
+      if (!mounted || seq != _fetchSeq) return;
       setState(() {
         _txns = parsed;
+        _loadError = null;
         _loading = false;
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted || seq != _fetchSeq) return;
+      setState(() {
+        _loadError = e is AuthApiException
+            ? e.message
+            : 'Unable to load commission ledger. Please try again.';
+        _loading = false;
+      });
     }
   }
 
@@ -157,7 +90,7 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
       return true;
     }).toList();
 
-    final displayTxns = _loading ? _placeholderTxns : filtered;
+    final displayTxns = filtered;
     final totalComm = displayTxns.fold(0.0, (sum, t) => sum + t.commission);
     final totalLots = displayTxns.fold(0.0, (sum, t) => sum + t.volumeLots);
     final hasActiveFilters = _searchQuery.isNotEmpty || _symbolFilter != 'All';
@@ -289,15 +222,47 @@ class _BrokerCommissionLedgerPageState extends State<BrokerCommissionLedgerPage>
                           spacing: 10,
                           runSpacing: 4,
                           children: [
-                            Text('${displayTxns.length} Deals', style: TextStyle(color: colors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
-                            Text('Volume: ${totalLots.toStringAsFixed(2)} Lots', style: TextStyle(color: colors.text, fontSize: 12, fontWeight: FontWeight.w800)),
-                            Text('Total: \$${totalComm.toStringAsFixed(2)}', style: TextStyle(color: colors.green, fontSize: 13, fontWeight: FontWeight.w900)),
+                            Text(_loading ? 'Loading…' : '${displayTxns.length} Deals', style: TextStyle(color: colors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+                            Text(_loading ? 'Volume: —' : 'Volume: ${totalLots.toStringAsFixed(2)} Lots', style: TextStyle(color: colors.text, fontSize: 12, fontWeight: FontWeight.w800)),
+                            Text(_loading ? 'Total: —' : 'Total: \$${totalComm.toStringAsFixed(2)}', style: TextStyle(color: colors.green, fontSize: 13, fontWeight: FontWeight.w900)),
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(height: 14),
-                    if (!_loading && filtered.isEmpty)
+                    if (_loading)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 36),
+                        child: Center(child: CircularProgressIndicator(color: colors.blue)),
+                      )
+                    else if (_loadError != null && _txns.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 40),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              Icon(LucideIcons.triangleAlert, size: 38, color: colors.red),
+                              const SizedBox(height: 10),
+                              Text(
+                                _loadError!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: colors.text, fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 14),
+                              FilledButton.icon(
+                                onPressed: _fetchLedger,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: colors.blue,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                icon: const Icon(LucideIcons.refreshCw, size: 14),
+                                label: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (!_loading && filtered.isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 40),
                         child: Center(

@@ -31,21 +31,14 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   bool _loadingDetails = false;
   String? _detailsError;
+  int _detailsRequestId = 0;
   int _openPositionCount = 0;
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
   List<String> _realizedPerformanceDates = const [];
 
-  double _number(dynamic value) {
-    if (value is num) return value.toDouble();
-    return double.tryParse(
-          (value ?? '')
-              .toString()
-              .replaceAll(',', '')
-              .replaceAll(RegExp(r'[^0-9.+-]'), ''),
-        ) ??
-        0;
-  }
+  double _number(dynamic value) =>
+      parseFinancialNumber(value) ?? 0;
 
   @override
   void initState() {
@@ -66,6 +59,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   }
 
   Future<void> _loadDashboardDetails() async {
+    final requestId = ++_detailsRequestId;
     final accounts = widget.accounts;
     if (accounts.isEmpty) {
       if (mounted) {
@@ -75,29 +69,39 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           _realizedPerformance = const [];
           _realizedPerformanceDates = const [];
           _loadingDetails = false;
+          _detailsError = null;
         });
       }
       return;
     }
-    setState(() {
-      _loadingDetails = true;
-      _detailsError = null;
-    });
+    if (mounted) {
+      setState(() {
+        _loadingDetails = true;
+        _detailsError = null;
+      });
+    }
     try {
+      String? firstError;
       final results = await Future.wait(
         accounts.map((account) async {
-          final values = await Future.wait([
-            AuthApi.instance
-                .getOpenPositions(account.login)
-                .then<dynamic>((v) => v)
-                .catchError((_) => <Map<String, dynamic>>[]),
-            AuthApi.instance
-                .getClosedPositions(account.login, daysBack: 90)
-                .then<dynamic>((v) => v)
-                .catchError((_) => <Map<String, dynamic>>[]),
-          ]);
-          final positions = values[0] as List<Map<String, dynamic>>;
-          final trades = values[1] as List<Map<String, dynamic>>;
+          final positionsFuture = AuthApi.instance
+              .getOpenPositions(account.login)
+              .catchError((Object error) {
+                firstError ??= error is AuthApiException
+                    ? error.message
+                    : 'Some account activity could not be refreshed.';
+                return <Map<String, dynamic>>[];
+              });
+          final tradesFuture = AuthApi.instance
+              .getClosedPositions(account.login, daysBack: 90)
+              .catchError((Object error) {
+                firstError ??= error is AuthApiException
+                    ? error.message
+                    : 'Some account activity could not be refreshed.';
+                return <Map<String, dynamic>>[];
+              });
+          final positions = await positionsFuture;
+          final trades = await tradesFuture;
           final profits = trades
               .map((row) {
                 final rawDate =
@@ -130,7 +134,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           return (positions: positions, profits: profits);
         }),
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _detailsRequestId) return;
       final allPositions = results.expand((item) => item.positions).toList();
       final daily = <String, double>{};
       for (final result in results) {
@@ -166,9 +170,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         _realizedPerformance = chartPoints;
         _realizedPerformanceDates = chartDates;
         _loadingDetails = false;
+        _detailsError = firstError;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _detailsRequestId) return;
       setState(() {
         _loadingDetails = false;
         _detailsError = 'Some account activity could not be refreshed.';
@@ -210,11 +215,18 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               ? account.freeMargin
               : (_number(account.equity) - account.margin)),
     );
+    final currencyCodes = accounts
+        .map((account) => account.currency.trim().toUpperCase())
+        .toSet();
+    final hasUnknownCurrency =
+        accounts.any((account) => account.currency.trim().isEmpty);
+    final isMixedCurrency =
+        currencyCodes.length > 1 || hasUnknownCurrency;
     final currency = accounts.isEmpty
         ? 'USD'
-        : accounts.map((a) => a.currency).toSet().length == 1
-        ? accounts.first.currency
-        : 'Mixed currencies';
+        : isMixedCurrency
+        ? 'Mixed currencies'
+        : accounts.first.currency.trim();
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
@@ -265,32 +277,38 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  _PortfolioSummaryCard(
-                    balance: balance,
-                    equity: equity,
-                    pnl: pnl,
-                    margin: margin,
-                    freeMargin: freeMargin,
-                    currency: currency,
-                    accountCount: accounts.length,
-                    visible: widget.balanceVisible,
-                    onToggle: widget.onToggleBalance,
-                  ),
-                  const SizedBox(height: 14),
-                  _DashboardPerformanceCard(
-                    values: _realizedPerformance,
-                    dates: _realizedPerformanceDates,
-                    loading: _loadingDetails,
-                    error: _detailsError,
-                  ),
-                  const SizedBox(height: 14),
-                  _DashboardPositionSummary(
-                    count: _openPositionCount,
-                    pnl: _openPositionPnl,
-                    loading: _loadingDetails,
-                    currency: currency,
-                    error: _detailsError,
-                  ),
+                  if (isMixedCurrency)
+                    _MixedCurrencyPortfolioNotice(accountCount: accounts.length)
+                  else ...[
+                    _PortfolioSummaryCard(
+                      balance: balance,
+                      equity: equity,
+                      pnl: pnl,
+                      margin: margin,
+                      freeMargin: freeMargin,
+                      currency: currency,
+                      accountCount: accounts.length,
+                      visible: widget.balanceVisible,
+                      onToggle: widget.onToggleBalance,
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardPerformanceCard(
+                      values: _realizedPerformance,
+                      dates: _realizedPerformanceDates,
+                      loading: _loadingDetails,
+                      error: _detailsError,
+                      onRetry: _loadDashboardDetails,
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardPositionSummary(
+                      count: _openPositionCount,
+                      pnl: _openPositionPnl,
+                      loading: _loadingDetails,
+                      currency: currency,
+                      error: _detailsError,
+                      onRetry: _loadDashboardDetails,
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   _DashboardSectionHeading(
                     title: 'Quick actions',
@@ -334,6 +352,56 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
+  }
+}
+
+class _MixedCurrencyPortfolioNotice extends StatelessWidget {
+  const _MixedCurrencyPortfolioNotice({required this.accountCount});
+
+  final int accountCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.currency_exchange_rounded, color: colors.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Separate currency accounts',
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '$accountCount accounts use different or unspecified currencies. '
+                  'Combined balance, equity and P&L are hidden until reliable FX conversion is available.',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -517,12 +585,14 @@ class _DashboardPositionSummary extends StatelessWidget {
     required this.loading,
     required this.currency,
     required this.error,
+    this.onRetry,
   });
   final int count;
   final double pnl;
   final bool loading;
   final String currency;
   final String? error;
+  final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -574,12 +644,33 @@ class _DashboardPositionSummary extends StatelessWidget {
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 7),
-              child: Text(
-                error!,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 10,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                        color: theme.colorScheme.error,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ),
+                  if (onRetry != null)
+                    InkWell(
+                      onTap: onRetry,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Text(
+                          'Retry',
+                          style: TextStyle(
+                            color: theme.colorScheme.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
         ],
@@ -642,12 +733,14 @@ class _DashboardPerformanceCard extends StatelessWidget {
     required this.dates,
     required this.loading,
     required this.error,
+    this.onRetry,
   });
 
   final List<double> values;
   final List<String> dates;
   final bool loading;
   final String? error;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -800,12 +893,19 @@ class _DashboardPerformanceCard extends StatelessWidget {
                     child: Text(
                       error ?? 'No closed trades yet. Your realized P&L trend will appear here after trades close.',
                       style: TextStyle(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: error != null
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.onSurfaceVariant,
                         fontSize: 11,
                         height: 1.4,
                       ),
                     ),
                   ),
+                  if (error != null && onRetry != null)
+                    TextButton(
+                      onPressed: onRetry,
+                      child: const Text('Retry'),
+                    ),
                 ],
               ),
             )
@@ -3001,6 +3101,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final fundsFilter = _fundsFilter;
     final search = _activitySearch;
     final dateFilter = _activityDateFilter;
+    if (!mounted) return;
     setState(() {
       _transactionsLoading = true;
       _transactionsError = null;
@@ -3181,6 +3282,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 providedAccounts.any((a) => a.login == requestedLogin)
           ? requestedLogin
           : providedAccounts.first.login;
+      if (!mounted) return;
       setState(() {
         _remoteAccounts = List<BrokerAccount>.unmodifiable(providedAccounts);
         _selectedLogin = selectedLogin;
@@ -3388,6 +3490,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (!AuthApi.instance.hasToken) return;
     final requestId = ++_positionRequestId;
     if (accountId.isEmpty) {
+      if (!mounted) return;
       setState(() {
         _remoteOpenPositions = const [];
         _positionsLoading = false;
@@ -3395,6 +3498,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       });
       return;
     }
+    if (!mounted) return;
     setState(() {
       _positionsLoading = true;
       _positionsError = null;
@@ -3453,6 +3557,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (!AuthApi.instance.hasToken) return;
     final requestId = ++_pendingRequestId;
     if (accountId.isEmpty) {
+      if (!mounted) return;
       setState(() {
         _remotePendingOrders = const [];
         _pendingLoading = false;
@@ -3460,6 +3565,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       });
       return;
     }
+    if (!mounted) return;
     setState(() {
       _pendingLoading = true;
       _pendingError = null;
@@ -3510,6 +3616,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (!AuthApi.instance.hasToken) return;
     final requestId = ++_closedPositionsRequestId;
     if (accountId.isEmpty) {
+      if (!mounted) return;
       setState(() {
         _remoteClosedPositions = const [];
         _closedPositionsLoading = false;
@@ -3517,6 +3624,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       });
       return;
     }
+    if (!mounted) return;
     setState(() {
       _closedPositionsLoading = true;
       _closedPositionsError = null;
@@ -5776,7 +5884,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   DateTime? _activityDate(String value) {
-    final normalized = value.trim().toLowerCase();
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.toLowerCase();
     final now = DateTime.now();
     if (normalized == 'just now') return now;
     if (normalized.startsWith('today')) {
@@ -5786,7 +5896,50 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final yesterday = now.subtract(const Duration(days: 1));
       return DateTime(yesterday.year, yesterday.month, yesterday.day);
     }
-    return DateTime.tryParse(value.trim());
+    final iso = DateTime.tryParse(trimmed);
+    if (iso != null) return iso;
+
+    final epoch = num.tryParse(trimmed);
+    if (epoch != null) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        epoch.abs() >= 1000000000000
+            ? epoch.round()
+            : (epoch * 1000).round(),
+        isUtc: true,
+      ).toLocal();
+    }
+
+    // Match display format produced by _formatActivityTime (e.g. "Nov 30, 2026 2:15 PM").
+    final formattedMatch = RegExp(
+      r'^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})\s+(AM|PM))?$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (formattedMatch != null) {
+      const monthNames = <String, int>{
+        'jan': 1,
+        'feb': 2,
+        'mar': 3,
+        'apr': 4,
+        'may': 5,
+        'jun': 6,
+        'jul': 7,
+        'aug': 8,
+        'sep': 9,
+        'oct': 10,
+        'nov': 11,
+        'dec': 12,
+      };
+      final month = monthNames[formattedMatch.group(1)!.toLowerCase()]!;
+      final day = int.parse(formattedMatch.group(2)!);
+      final year = int.parse(formattedMatch.group(3)!);
+      var hour = int.tryParse(formattedMatch.group(4) ?? '') ?? 0;
+      final minute = int.tryParse(formattedMatch.group(5) ?? '') ?? 0;
+      final period = (formattedMatch.group(6) ?? '').toUpperCase();
+      if (period == 'PM' && hour < 12) hour += 12;
+      if (period == 'AM' && hour == 12) hour = 0;
+      return DateTime(year, month, day, hour, minute);
+    }
+    return null;
   }
 
   bool _matchesActivity(String query, String dateValue) {

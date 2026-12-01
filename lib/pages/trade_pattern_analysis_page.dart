@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import '../app_haptics.dart';
+import '../services/auth_api.dart';
 
 class TradePatternItem {
   const TradePatternItem({
@@ -79,6 +80,10 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
   bool _showGuide = false;
 
   late List<TradePatternAccountOption> _accountOptions;
+  bool _loadingPositions = false;
+  String? _loadError;
+  List<Map<String, dynamic>>? _liveClosedPositions;
+  int _positionsRequestId = 0;
 
   static const _gold = Color(0xFFD4AF37);
   static const _blue = Color(0xFF365CEB);
@@ -108,6 +113,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
   void initState() {
     super.initState();
     _initAccounts();
+    _loadClosedPositions();
   }
 
   void _initAccounts() {
@@ -119,8 +125,8 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         try {
           final login = (a.login ?? a.accountId ?? '').toString();
           final name = (a.name ?? a.accountName ?? 'Account $login').toString();
-          final balStr = (a.balance ?? '2500').toString().replaceAll(RegExp(r'[^\d.]'), '');
-          final bal = double.tryParse(balStr) ?? 2500.0;
+          final balStr = (a.balance ?? '0').toString().replaceAll(RegExp(r'[^\d.\-]'), '');
+          final bal = double.tryParse(balStr) ?? 0.0;
           final curr = (a.currency ?? 'USD').toString();
           if (login.isNotEmpty) {
             list.add(TradePatternAccountOption(
@@ -134,48 +140,13 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
       }
     }
 
-    if (list.isEmpty) {
-      list.addAll(const [
-        TradePatternAccountOption(
-          accountId: '3503',
-          accountName: 'MohanTest (PAMM Master)',
-          balance: 3840.50,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3315',
-          accountName: 'Standard MT5',
-          balance: 2742.50,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3311',
-          accountName: 'ECN MT5',
-          balance: 1180.20,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3312',
-          accountName: 'Pro MT5',
-          balance: 5320.00,
-          currency: 'USD',
-        ),
-        TradePatternAccountOption(
-          accountId: '3420',
-          accountName: 'Naveen Test (PAMM)',
-          balance: 1450.00,
-          currency: 'USD',
-        ),
-      ]);
-    }
-
     _accountOptions = list;
 
     if (widget.initialAccountLogin != null &&
         _accountOptions.any((a) => a.accountId == widget.initialAccountLogin)) {
       _selectedAccount = widget.initialAccountLogin!;
     } else {
-      _selectedAccount = _accountOptions.first.accountId;
+      _selectedAccount = _accountOptions.isEmpty ? '' : _accountOptions.first.accountId;
     }
   }
 
@@ -186,22 +157,134 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
     );
   }
 
-  List<TradePatternItem> _getPatternsForCurrentSelection() {
-    // Generate realistic trading patterns dynamically scaled by account and timeframe
-    final tfFactor = switch (_timeframe) {
-      '2' => 0.25,
-      '5' => 0.5,
-      '7' => 0.75,
-      '10' => 1.0,
-      '30' => 2.2,
-      '90' => 4.5,
-      'all' => 8.0,
-      _ => 1.0,
-    };
+  int get _daysBackForTimeframe => switch (_timeframe) {
+        '2' => 2,
+        '5' => 5,
+        '7' => 7,
+        '10' => 10,
+        '30' => 30,
+        '90' => 90,
+        'all' => 3650,
+        _ => 10,
+      };
 
-    final isPamm = _selectedAccount == '3503' || _selectedAccount == '3420';
+  Future<void> _loadClosedPositions() async {
+    if (!AuthApi.instance.hasToken || _selectedAccount.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _liveClosedPositions = const [];
+          _loadingPositions = false;
+          _loadError = 'Sign in to view closed-trade analytics for this account.';
+        });
+      }
+      return;
+    }
 
-    final baseData = [
+    final requestId = ++_positionsRequestId;
+    if (mounted) {
+      setState(() {
+        _loadingPositions = true;
+        _loadError = null;
+      });
+    }
+
+    try {
+      final positions = await AuthApi.instance.getClosedPositions(
+        _selectedAccount,
+        daysBack: _daysBackForTimeframe,
+      );
+      if (!mounted || requestId != _positionsRequestId) return;
+      setState(() {
+        _liveClosedPositions = positions;
+        _loadingPositions = false;
+        _loadError = null;
+      });
+    } on AuthApiException catch (error) {
+      if (!mounted || requestId != _positionsRequestId) return;
+      setState(() {
+        _liveClosedPositions = const [];
+        _loadingPositions = false;
+        _loadError = error.message;
+      });
+    } catch (_) {
+      if (!mounted || requestId != _positionsRequestId) return;
+      setState(() {
+        _liveClosedPositions = const [];
+        _loadingPositions = false;
+        _loadError = 'Unable to load closed positions. Check your connection and retry.';
+      });
+    }
+  }
+
+  double _asDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    final cleaned = (value ?? '').toString().replaceAll(RegExp(r'[^\d.\-]'), '');
+    return double.tryParse(cleaned) ?? 0.0;
+  }
+
+  DateTime? _parsePositionTime(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is int) {
+      // Handle epoch seconds vs milliseconds
+      return DateTime.fromMillisecondsSinceEpoch(
+        raw > 100000000000 ? raw : raw * 1000,
+        isUtc: true,
+      );
+    }
+    final normalized = raw.toString().trim().replaceFirstMapped(
+          RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+          (m) => '${m[1]}-${m[2]}-${m[3]}',
+        );
+    if (normalized.isEmpty) return null;
+    return DateTime.tryParse(normalized);
+  }
+
+  String? _bucketKeyForPosition(Map<String, dynamic> item) {
+    final openTime = _parsePositionTime(
+      item['open_time'] ?? item['time_open'] ?? item['openTime'] ?? item['opened_at'],
+    );
+    final closeTime = _parsePositionTime(
+      item['close_time'] ?? item['time_close'] ?? item['closeTime'] ?? item['closed_at'],
+    );
+    if (openTime == null || closeTime == null || closeTime.isBefore(openTime)) {
+      return null;
+    }
+    final seconds = closeTime.difference(openTime).inSeconds.abs();
+    if (seconds < 60) return 'ultra_scalp';
+    if (seconds < 300) return 'scalp';
+    if (seconds < 3600) return 'intraday_short';
+    if (seconds < 86400) return 'intraday_swing';
+    if (seconds < 86400 * 7) return 'swing';
+    return 'positional';
+  }
+
+  List<TradePatternItem> _buildLivePatterns(List<Map<String, dynamic>> positions) {
+    final counts = <String, int>{};
+    final wins = <String, int>{};
+    final profits = <String, double>{};
+
+    for (final item in positions) {
+      final key = _bucketKeyForPosition(item);
+      if (key == null) continue;
+      final netProfit = _asDouble(item['profit'] ?? item['net_profit'] ?? item['pnl']) +
+          _asDouble(item['commission']) +
+          _asDouble(item['swap']);
+      counts[key] = (counts[key] ?? 0) + 1;
+      if (netProfit > 0) {
+        wins[key] = (wins[key] ?? 0) + 1;
+      }
+      profits[key] = (profits[key] ?? 0.0) + netProfit;
+    }
+
+    String recFor(String key) {
+      final count = counts[key] ?? 0;
+      if (count == 0) return 'No closed trades in this duration bucket';
+      return (profits[key] ?? 0.0) >= 0
+          ? 'Continue this because past trade is positive'
+          : 'Review this pattern and reduce risk';
+    }
+
+    return [
       TradePatternItem(
         key: 'ultra_scalp',
         label: 'Ultra Scalp (< 60s)',
@@ -210,10 +293,10 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         description:
             'Rapid momentum entries closed almost immediately. Highly sensitive to bid/ask spreads.',
         color: const Color(0xFFF59E0B),
-        count: math.max(1, (12 * tfFactor).round()),
-        winCount: math.max(1, (7 * tfFactor).round()),
-        profit: (isPamm ? 42.50 : 28.20) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
+        count: counts['ultra_scalp'] ?? 0,
+        winCount: wins['ultra_scalp'] ?? 0,
+        profit: profits['ultra_scalp'] ?? 0.0,
+        recommendation: recFor('ultra_scalp'),
       ),
       TradePatternItem(
         key: 'scalp',
@@ -223,10 +306,10 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         description:
             'Short-horizon micro trend trades targeting fast volatility waves.',
         color: const Color(0xFF3B82F6),
-        count: math.max(1, (18 * tfFactor).round()),
-        winCount: math.max(1, (14 * tfFactor).round()),
-        profit: (isPamm ? 118.40 : 86.50) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
+        count: counts['scalp'] ?? 0,
+        winCount: wins['scalp'] ?? 0,
+        profit: profits['scalp'] ?? 0.0,
+        recommendation: recFor('scalp'),
       ),
       TradePatternItem(
         key: 'intraday_short',
@@ -236,10 +319,10 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         description:
             'Session breakout & liquidity impulse trades executed within standard market sessions.',
         color: const Color(0xFF8B5CF6),
-        count: math.max(1, (24 * tfFactor).round()),
-        winCount: math.max(1, (19 * tfFactor).round()),
-        profit: (isPamm ? 194.50 : 142.10) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
+        count: counts['intraday_short'] ?? 0,
+        winCount: wins['intraday_short'] ?? 0,
+        profit: profits['intraday_short'] ?? 0.0,
+        recommendation: recFor('intraday_short'),
       ),
       TradePatternItem(
         key: 'intraday_swing',
@@ -249,10 +332,10 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         description:
             'Full daily cycle trades closed before daily rollover, avoiding overnight rollover swap.',
         color: const Color(0xFF06B6D4),
-        count: math.max(1, (10 * tfFactor).round()),
-        winCount: math.max(1, (8 * tfFactor).round()),
-        profit: (isPamm ? 96.20 : 64.80) * tfFactor,
-        recommendation: 'Continue this because past trade is positive',
+        count: counts['intraday_swing'] ?? 0,
+        winCount: wins['intraday_swing'] ?? 0,
+        profit: profits['intraday_swing'] ?? 0.0,
+        recommendation: recFor('intraday_swing'),
       ),
       TradePatternItem(
         key: 'swing',
@@ -262,12 +345,10 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         description:
             'Multi-day trend expansion capturing macro market swings across institutional sessions.',
         color: const Color(0xFF10B981),
-        count: math.max(1, (5 * tfFactor).round()),
-        winCount: math.max(1, (3 * tfFactor).round()),
-        profit: (isPamm ? -18.40 : 14.50) * tfFactor,
-        recommendation: isPamm
-            ? 'Review this pattern and reduce risk'
-            : 'Continue this because past trade is positive',
+        count: counts['swing'] ?? 0,
+        winCount: wins['swing'] ?? 0,
+        profit: profits['swing'] ?? 0.0,
+        recommendation: recFor('swing'),
       ),
       TradePatternItem(
         key: 'positional',
@@ -277,38 +358,66 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
         description:
             'Macro thematic positioning held through intermediate cycles with low turnover.',
         color: const Color(0xFFEC4899),
-        count: math.max(1, (2 * tfFactor).round()),
-        winCount: 1,
-        profit: (isPamm ? 15.40 : -8.60) * tfFactor,
-        recommendation: isPamm
-            ? 'Continue this because past trade is positive'
-            : 'Review this pattern and reduce risk',
+        count: counts['positional'] ?? 0,
+        winCount: wins['positional'] ?? 0,
+        profit: profits['positional'] ?? 0.0,
+        recommendation: recFor('positional'),
       ),
     ];
+  }
 
-    var list = baseData;
+  List<TradePatternItem> _getPatternsForCurrentSelection() {
+    final positions = _liveClosedPositions;
+    if (positions == null || positions.isEmpty || _loadError != null) {
+      return const [];
+    }
 
-    // Filter
+    var liveList = _buildLivePatterns(positions);
     if (_filterStatus == 'profitable') {
-      list = list.where((p) => p.isProfitable).toList();
+      liveList = liveList.where((p) => p.isProfitable).toList();
     } else if (_filterStatus == 'loss') {
-      list = list.where((p) => !p.isProfitable).toList();
+      liveList = liveList.where((p) => !p.isProfitable).toList();
     }
-
-    // Sort
     if (_sortBy == 'profit') {
-      list.sort((a, b) => b.profit.compareTo(a.profit));
+      liveList.sort((a, b) => b.profit.compareTo(a.profit));
     } else if (_sortBy == 'trades') {
-      list.sort((a, b) => b.count.compareTo(a.count));
+      liveList.sort((a, b) => b.count.compareTo(a.count));
     } else if (_sortBy == 'winrate') {
-      list.sort((a, b) => b.winRate.compareTo(a.winRate));
+      liveList.sort((a, b) => b.winRate.compareTo(a.winRate));
     }
-
-    return list;
+    return liveList;
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_accountOptions.isEmpty) {
+      return Scaffold(
+        backgroundColor: _bg,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.wallet, size: 34, color: _muted),
+                  const SizedBox(height: 12),
+                  Text('No trading accounts available',
+                      style: GoogleFonts.inter(color: _text, fontSize: 16, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('Create or load a trading account before viewing trade-pattern analytics.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(color: _muted, fontSize: 12, height: 1.4)),
+                  const SizedBox(height: 14),
+                  if (widget.onBack != null)
+                    TextButton(onPressed: widget.onBack, child: const Text('Back')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final patterns = _getPatternsForCurrentSelection();
 
     final totalTrades = patterns.fold(0, (sum, p) => sum + p.count);
@@ -338,6 +447,37 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
 
               // Controls Toolbar (Account, Timeframe, Filters, View Modes)
               _buildControlToolbar(),
+              if (_loadingPositions) ...[
+                const SizedBox(height: 10),
+                const LinearProgressIndicator(minHeight: 2),
+              ],
+              if (_loadError != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: _rose.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _rose.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.circleAlert, size: 16, color: _rose),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _loadError!,
+                          style: GoogleFonts.inter(fontSize: 12, color: _text),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _loadClosedPositions,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Strategy Guide (Collapsible)
@@ -355,6 +495,34 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                 bestPattern: bestPattern,
               ),
               const SizedBox(height: 16),
+
+              if (_liveClosedPositions != null &&
+                  !_loadingPositions &&
+                  _loadError == null &&
+                  _liveClosedPositions!.isEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: _cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.inbox, size: 18, color: _muted),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'No closed positions found for this account in the selected timeframe.',
+                          style: GoogleFonts.inter(fontSize: 12, color: _muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // View Modes: Grid / Table / Charts
               if (_viewMode == 'grid')
@@ -409,29 +577,38 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             ),
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Trading Analytics',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: _muted,
-                fontWeight: FontWeight.w600,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  'Trading Analytics',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    color: _muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Icon(LucideIcons.chevronRight, size: 12, color: _muted),
-            const SizedBox(width: 6),
-            Text(
-              'Trade Pattern Analysis',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: _gold,
-                fontWeight: FontWeight.w700,
+              const SizedBox(width: 6),
+              Icon(LucideIcons.chevronRight, size: 12, color: _muted),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Trade Pattern Analysis',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    color: _gold,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -476,12 +653,14 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Trade Pattern Analysis',
-                    style: GoogleFonts.inter(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: _text,
+                  Expanded(
+                    child: Text(
+                      'Trade Pattern Analysis',
+                      style: GoogleFonts.inter(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: _text,
+                      ),
                     ),
                   ),
                 ],
@@ -502,7 +681,9 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      'Note: This analysis is computed from closed trading executions.',
+                      _liveClosedPositions == null || _loadError != null
+                          ? 'Live closed-trade data is not available.'
+                          : 'Analysis is calculated from the account’s closed trading executions.',
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -604,16 +785,19 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               // MT5 Account Dropdown
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: _subCard,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _border),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedAccount,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: _subCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _border),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _selectedAccount,
                     icon: Icon(LucideIcons.chevronDown, size: 14, color: _muted),
                     dropdownColor: _cardBg,
                     style: GoogleFonts.inter(
@@ -624,15 +808,20 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                     items: _accountOptions.map((acc) {
                       return DropdownMenuItem<String>(
                         value: acc.accountId,
-                        child: Text('${acc.accountName} (${acc.accountId})'),
+                        child: Text(
+                          '${acc.accountName} (${acc.accountId})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       );
                     }).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        AppHaptics.selectionClick();
-                        setState(() => _selectedAccount = val);
-                      }
-                    },
+                      onChanged: (val) {
+                        if (val != null) {
+                          AppHaptics.selectionClick();
+                          setState(() => _selectedAccount = val);
+                          _loadClosedPositions();
+                        }
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -646,6 +835,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                     onTap: () {
                       AppHaptics.selectionClick();
                       setState(() => _timeframe = tf['value']!);
+                      _loadClosedPositions();
                     },
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
@@ -879,14 +1069,16 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             value:
                 '${totalProfit >= 0 ? '+' : ''}\$${totalProfit.toStringAsFixed(2)}',
             valueColor: totalProfit >= 0 ? _green : _rose,
-            subtitle: 'Realized Closed Alpha',
+            subtitle: 'Closed-trade net P&L',
             icon: LucideIcons.coins,
           ),
           _kpiStatCard(
             title: 'CLOSED TRADES',
             value: '$totalTrades',
             valueColor: _text,
-            subtitle: '$_timeframe days sampling',
+            subtitle: _timeframe == 'all'
+                ? 'All-time closed trades'
+                : '$_timeframe-day closed trades',
             icon: LucideIcons.barChart3,
           ),
           _kpiStatCard(
@@ -955,15 +1147,19 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                  color: _muted,
-                  letterSpacing: 0.5,
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    color: _muted,
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
+              const SizedBox(width: 4),
               Icon(icon, size: 14, color: _muted),
             ],
           ),
@@ -1015,7 +1211,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             children: patterns.map((p) {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: _buildPatternCard(p),
+                child: _buildPatternCard(p, isSingleColumn: true),
               );
             }).toList(),
           );
@@ -1039,7 +1235,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
     );
   }
 
-  Widget _buildPatternCard(TradePatternItem p) {
+  Widget _buildPatternCard(TradePatternItem p, {bool isSingleColumn = false}) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1115,7 +1311,7 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          const Spacer(),
+          if (isSingleColumn) const SizedBox(height: 12) else const Spacer(),
 
           // Win Rate & Trades
           Row(

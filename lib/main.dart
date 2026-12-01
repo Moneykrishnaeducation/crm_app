@@ -29,6 +29,7 @@ import 'pages/security_center_page.dart';
 import 'pages/trade_pattern_analysis_page.dart';
 import 'services/display_refresh_rate_service.dart';
 import 'services/auth_api.dart';
+import 'utils/financial_value_parser.dart';
 
 part 'widgets/app_header.dart';
 part 'pages/dashboard_page.dart';
@@ -54,6 +55,7 @@ const _gold = Color(0xFFD8A82E);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFirebaseBackgroundMessageHandler();
   unawaited(DisplayRefreshRateService.adaptToHighestRefreshRate());
   await AppNotificationCenter.instance.initialize();
   final preferences = await SharedPreferences.getInstance();
@@ -883,6 +885,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _isLoggingOut = true;
     _notificationRefreshTimer?.cancel();
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
+    AppNotificationCenter.instance.resetToDefault();
+    try {
+      // Stop foreground FCM callbacks and drain in-flight token registration
+      // before the authenticated endpoint unregisters this installation.
+      await PushMessagingService.instance.dispose();
+    } catch (_) {}
     try {
       await AuthApi.instance.logout();
     } catch (_) {
@@ -1101,13 +1109,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             accounts: _accounts,
             selectedAccountLogin: _selectedAccount?.login,
             onAccountChanged: (login) {
-              if (!mounted) return;
+              final index = _accounts.indexWhere((a) => a.login == login);
+              if (index < 0 || !mounted) return;
               setState(() {
-                final acc = _accounts.firstWhere(
-                  (a) => a.login == login,
-                  orElse: () => _accounts.first,
-                );
-                _selectedAccount = acc;
+                _selectedAccount = _accounts[index];
               });
             },
             onBack: _handleBack,

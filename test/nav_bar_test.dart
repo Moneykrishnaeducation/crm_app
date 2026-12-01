@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crm_app/main.dart';
+import 'package:crm_app/services/auth_api.dart';
 
 Widget _buildNavBarHarness({
   String selectedPage = 'Dashboard',
@@ -18,7 +24,44 @@ Widget _buildNavBarHarness({
   );
 }
 
+Future<void> _pumpUi(WidgetTester tester) async {
+  // Do not wait for repeating shimmer/pulse tickers to become idle.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
 void main() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            '{"status": "success", "success": true, "account_id": "990011"}',
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await AuthApi.instance.getProfile().catchError((_) => <String, dynamic>{});
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
+  });
+
   group('BrokerBottomNavigation Widget Tests', () {
     testWidgets('renders all 4 tabs and center quick actions button', (tester) async {
       await tester.pumpWidget(
@@ -87,10 +130,10 @@ void main() {
 
       // Tap center '+' button
       await tester.tap(find.byIcon(LucideIcons.plus));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Verify modal sheet is open with title
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
 
       // Verify all quick action rows are displayed
       expect(find.text('Deposit funds'), findsOneWidget);
@@ -101,11 +144,11 @@ void main() {
 
       // Tap 'Deposit funds' action
       await tester.tap(find.text('Deposit funds'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Verify callback was called with 'Deposit' and sheet dismissed
       expect(selectedAction, equals('Deposit'));
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
     });
 
     testWidgets('all quick action items trigger their corresponding callbacks', (tester) async {
@@ -129,14 +172,14 @@ void main() {
 
         // Open sheet
         await tester.tap(find.byIcon(LucideIcons.plus));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         // Tap the action
         await tester.tap(find.text(entry.key));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         expect(triggered, equals(entry.value), reason: 'Expected ${entry.value} for action "${entry.key}"');
-        expect(find.text('Quick actions'), findsNothing);
+        expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
       }
     });
 
@@ -185,7 +228,7 @@ void main() {
       expect(pressedScaleWidget.scale, equals(0.93));
 
       await gesture.up();
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Quick action sheet opened, but button scale in bar returned to 1.0
       final releasedScaleWidget = tester.widget<AnimatedScale>(scaleFinder.first);
@@ -293,9 +336,9 @@ void main() {
 
       // Tap + button to open quick actions
       await tester.tap(find.byIcon(LucideIcons.plus));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
       expect(find.text('5 ACTIONS'), findsOneWidget);
       expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
       expect(find.byTooltip('Close'), findsOneWidget);
@@ -308,8 +351,8 @@ void main() {
 
       // Tap close button dismisses popup
       await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      expect(find.text('Quick actions'), findsNothing);
+      await _pumpUi(tester);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
     });
 
     testWidgets('quick actions "Create demo account" opens demo account creation popup in AppShell', (tester) async {
@@ -323,18 +366,18 @@ void main() {
           home: AppShell(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Open quick actions popup via center +
       await tester.tap(find.byIcon(LucideIcons.plus).first);
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
       expect(find.text('Create demo account'), findsOneWidget);
 
       // Tap 'Create demo account'
       await tester.tap(find.text('Create demo account'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Verify the demo account creation popup is displayed
       expect(find.text('Create Demo Account'), findsOneWidget);
@@ -349,7 +392,7 @@ void main() {
       );
       expect(nameField, findsOneWidget);
       await tester.enterText(nameField, 'Scalper Alpha');
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Enter virtual balance
       final balanceField = find.byWidgetPredicate(
@@ -357,15 +400,29 @@ void main() {
       );
       expect(balanceField, findsOneWidget);
       await tester.enterText(balanceField, '50000');
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Tap 'CREATE DEMO ACCOUNT' button
+      await tester.ensureVisible(find.text('CREATE DEMO ACCOUNT'));
+      await tester.pump();
       await tester.tap(find.text('CREATE DEMO ACCOUNT'));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Sheet stays open showing credentials until DONE is tapped
+      expect(find.text('DONE'), findsOneWidget);
+      await tester.ensureVisible(find.text('DONE'));
+      await tester.pump();
+      await tester.tap(find.text('DONE'));
+      await _pumpUi(tester);
 
       // Verify popup is dismissed and we remain on the current page
       expect(find.text('Create Demo Account'), findsNothing);
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
     });
 
     testWidgets('quick actions and account sheets dismiss when tapping outside', (tester) async {
@@ -379,33 +436,33 @@ void main() {
           home: AppShell(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       Future<void> openQuickActions() async {
         await tester.tap(find.byIcon(LucideIcons.plus).first);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
       }
 
       Future<void> tapOutsidePopup() async {
         await tester.tapAt(const Offset(10, 10));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
       }
 
       await openQuickActions();
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsOneWidget);
       await tapOutsidePopup();
-      expect(find.text('Quick actions'), findsNothing);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Quick actions')), findsNothing);
 
       await openQuickActions();
       await tester.tap(find.text('Open live account'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.text('Open Live Account'), findsOneWidget);
       await tapOutsidePopup();
       expect(find.text('Open Live Account'), findsNothing);
 
       await openQuickActions();
       await tester.tap(find.text('Create demo account'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.text('Create Demo Account'), findsOneWidget);
       await tapOutsidePopup();
       expect(find.text('Create Demo Account'), findsNothing);

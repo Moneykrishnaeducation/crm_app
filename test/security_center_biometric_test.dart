@@ -39,6 +39,12 @@ class _FakeBiometricSignIn extends BiometricSignIn {
   }
 }
 
+Future<void> _pumpUi(WidgetTester tester) async {
+  // Do not wait for repeating shimmer/pulse tickers to become idle.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
 void main() {
   testWidgets(
     'when biometric is enabled and succeeds, showSecurityPasswordModal authenticates directly without showing sheet',
@@ -61,6 +67,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                     onVerified: () {
                       verifiedCallbackCalled = true;
                     },
@@ -74,19 +81,23 @@ void main() {
       );
 
       await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(fakeBio.authenticationCount, 1);
       expect(verifiedCallbackCalled, isTrue);
       expect(result, isTrue);
       // Bottom sheet should NOT be shown
-      expect(find.text('Security Verification'), findsNothing);
+      expect(find.text('Verify your identity'), findsNothing);
     },
   );
 
   testWidgets(
     'when biometric is disabled, password bottom sheet opens, and entering password verifies',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final fakeBio = _FakeBiometricSignIn(
         enabled: false,
         available: true,
@@ -105,6 +116,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                     onVerified: () {
                       verifiedCallbackCalled = true;
                     },
@@ -118,17 +130,17 @@ void main() {
       );
 
       await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       // Bottom sheet should be open
-      expect(find.text('Security Verification'), findsOneWidget);
+      expect(find.text('Verify your identity'), findsOneWidget);
       expect(
-        find.text('Enter your CRM password to access Security Center.'),
+        find.text('Confirm your CRM password to access Security Center.'),
         findsOneWidget,
       );
-      expect(find.text('CRM Password'), findsOneWidget);
+      expect(find.text('CRM PASSWORD'), findsOneWidget);
       expect(
-        find.text('Protected by 256-bit encryption. Your password is not stored.'),
+        find.text('Your password is verified against your CRM login credentials.'),
         findsOneWidget,
       );
 
@@ -138,8 +150,8 @@ void main() {
 
       // Empty submission shows error
       await tester.tap(find.text('Verify & Continue'));
-      await tester.pumpAndSettle();
-      expect(find.text('Password cannot be empty'), findsOneWidget);
+      await _pumpUi(tester);
+      expect(find.text('Enter your CRM password to continue.'), findsOneWidget);
       expect(verifiedCallbackCalled, isFalse);
 
       // Enter password and verify
@@ -147,19 +159,23 @@ void main() {
         find.widgetWithText(TextField, 'Enter your current password'),
         'SecurePassword123',
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Password cannot be empty'), findsNothing);
+      await _pumpUi(tester);
+      expect(find.text('Enter your CRM password to continue.'), findsNothing);
 
       await tester.tap(find.text('Verify & Continue'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
-      expect(find.text('Security Verification'), findsNothing);
+      expect(find.text('Verify your identity'), findsNothing);
       expect(verifiedCallbackCalled, isTrue);
       expect(result, isTrue);
     },
   );
 
   testWidgets('dismissing or closing bottom sheet returns false or null', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     final fakeBio = _FakeBiometricSignIn(
       enabled: false,
       available: false,
@@ -192,28 +208,28 @@ void main() {
 
     // 1. Open and close with X button
     await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
-    expect(find.text('Security Verification'), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
 
     await tester.tap(find.byIcon(LucideIcons.x));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
-    expect(find.text('Security Verification'), findsNothing);
+    expect(find.text('Verify your identity'), findsNothing);
     expect(verifiedCallbackCalled, isFalse);
     expect(result, isFalse);
 
     // 2. Open and dismiss by tapping modal barrier
     await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
-    expect(find.text('Security Verification'), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
 
     // Tap outside bottom sheet on barrier
     await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
-    expect(find.text('Security Verification'), findsNothing);
+    expect(find.text('Verify your identity'), findsNothing);
     expect(verifiedCallbackCalled, isFalse);
     expect(result, isNull);
   });
@@ -221,6 +237,10 @@ void main() {
   testWidgets(
     'when biometric fails, falls back to password bottom sheet with fingerprint shortcut',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final fakeBio = _FakeBiometricSignIn(
         enabled: true,
         available: true,
@@ -238,6 +258,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                   );
                 },
                 child: const Text('Open'),
@@ -248,20 +269,20 @@ void main() {
       );
 
       await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(fakeBio.authenticationCount, 1);
       // Fallback bottom sheet opened
-      expect(find.text('Security Verification'), findsOneWidget);
+      expect(find.text('Verify your identity'), findsOneWidget);
       expect(find.text('Use Fingerprint instead'), findsOneWidget);
 
       // Now authenticate via fingerprint shortcut button in bottom sheet
       fakeBio.authenticated = true;
       await tester.tap(find.text('Use Fingerprint instead'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(fakeBio.authenticationCount, 2);
-      expect(find.text('Security Verification'), findsNothing);
+      expect(find.text('Verify your identity'), findsNothing);
       expect(result, isTrue);
     },
   );
@@ -269,6 +290,10 @@ void main() {
   testWidgets(
     'when biometric throws exception, falls back to password bottom sheet',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final fakeBio = _FakeBiometricSignIn(
         enabled: true,
         available: true,
@@ -286,6 +311,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                   );
                 },
                 child: const Text('Open'),
@@ -296,10 +322,10 @@ void main() {
       );
 
       await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(fakeBio.authenticationCount, 1);
-      expect(find.text('Security Verification'), findsOneWidget);
+      expect(find.text('Verify your identity'), findsOneWidget);
 
       // Verify with password
       await tester.enterText(
@@ -307,7 +333,7 @@ void main() {
         'TestPass',
       );
       await tester.tap(find.text('Verify & Continue'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(result, isTrue);
     },

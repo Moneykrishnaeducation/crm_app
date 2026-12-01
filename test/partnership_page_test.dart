@@ -744,6 +744,58 @@ void main() {
       expect(find.text('998877'), findsOneWidget);
     });
 
+    testWidgets('Commission ledger does not show fabricated deals while loading', (tester) async {
+      final pendingResponse = Completer<http.Response>();
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) => pendingResponse.future),
+      );
+
+      await tester.pumpWidget(
+        buildTestableWidget(child: const BrokerCommissionLedgerPage()),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.textContaining('Alexander Wright'), findsNothing);
+      expect(find.textContaining('Sophia Chen'), findsNothing);
+      expect(find.textContaining('Nadia Patel'), findsNothing);
+      expect(find.textContaining('1048291'), findsNothing);
+      expect(find.text('Loading…'), findsOneWidget);
+
+      pendingResponse.complete(_jsonResponse({}));
+      await settleMockRequests(tester);
+    });
+
+    testWidgets('AccountDetailSheet does not present fabricated metrics or positions while loading', (tester) async {
+      final pendingResponse = Completer<http.Response>();
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) => pendingResponse.future),
+      );
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          child: Scaffold(
+            body: Builder(
+              builder: (context) => AccountDetailSheet(
+                account: IbTradingAccount(accountId: '883921'),
+                colors: PartnershipColors.of(context),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('12,450.00'), findsNothing);
+      expect(find.text('12,680.40'), findsNothing);
+      expect(find.text('1,240.00'), findsNothing);
+      expect(find.text('MT5 Connected'), findsNothing);
+      expect(find.text('EURUSD'), findsNothing);
+      expect(find.text('XAUUSD'), findsNothing);
+
+      pendingResponse.complete(_jsonResponse({}));
+      await settleMockRequests(tester);
+    });
+
     testWidgets('AccountDetailSheet formats negative profit as -\$50.00 and parses commas', (tester) async {
       AuthApi.instance.setHttpClientForTesting(
         MockClient((request) async {

@@ -175,7 +175,8 @@ class _LoginPageState extends State<LoginPage> {
           enabled &&
           await _biometricService.isAvailable(
             platform: Theme.of(context).platform,
-          );
+          ) &&
+          await _biometricService.isSigningKeyAvailable();
       if (!mounted) return;
       setState(() {
         _biometricEnabled = enabled;
@@ -216,38 +217,43 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    final identifier = _emailController.text.trim();
+    if (identifier.isEmpty) {
+      showAppMessage('Enter your email address before using biometric sign-in.');
+      return;
+    }
+
     setState(() => _biometricBusy = true);
     try {
-      final authenticated = await _biometricService.authenticate(
-        localizedReason: 'Unlock your VTIndex session',
+      // A biometric signature is the login credential for this enrolled device.
+      // The API obtains a fresh challenge without sending any previous session.
+      await AuthApi.instance.biometricLogin(
+        identifier: identifier,
+        signMessage: _biometricService.signMessage,
       );
-      if (!mounted) return;
-      if (!authenticated) {
-        showAppMessage(
-          'Biometric verification was canceled. Use your login ID and password instead.',
-        );
-        return;
-      }
-
-      // Biometrics only unlock an existing server-issued device session.
-      // They never retrieve or replay the account password.
-      await AuthApi.instance.restoreSession();
-      final restored = await AuthApi.instance.tryCookieAutoLogin();
-      if (!restored) {
-        showAppMessage(
-          'Your trusted session has expired. Sign in with your login ID and password again.',
-        );
-        return;
-      }
       await AuthApi.instance.getProfile();
       if (!mounted) return;
       AppHaptics.selectionClick();
       widget.onLogin?.call();
     } on AuthApiException catch (error) {
-      if (mounted) {
-        showAppMessage(
-          'Biometric session could not be restored. ${error.message} Sign in with your password.',
-        );
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        // A definitive server rejection means this local key is stale,
+        // revoked, or no longer registered. Clear the unusable local toggle
+        // and require password sign-in before the user enrolls again.
+        try {
+          await _biometricService.clearEnrollment();
+        } catch (_) {}
+        if (mounted) {
+          setState(() {
+            _biometricEnabled = false;
+            _biometricAvailable = false;
+          });
+          showAppMessage(
+            'This device biometric enrollment is no longer valid. Sign in with your password and enable biometrics again in Security Center.',
+          );
+        }
+      } else if (mounted) {
+        showAppMessage('Biometric sign-in failed. ${error.message}');
       }
     } on PlatformException {
       if (mounted) {
@@ -264,7 +270,7 @@ class _LoginPageState extends State<LoginPage> {
     } catch (_) {
       if (mounted) {
         showAppMessage(
-          'Unable to verify your trusted session. Check your connection or sign in with your password.',
+          'Unable to complete biometric sign-in. Check your connection or use your password.',
         );
       }
     } finally {
@@ -669,7 +675,9 @@ class _LoginPageState extends State<LoginPage> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(38),
                           child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                            // A smaller blur preserves the glass treatment while
+                            // substantially reducing the GPU sampling workload.
+                            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                             child: Container(
                               decoration: BoxDecoration(
                                 color: isDark

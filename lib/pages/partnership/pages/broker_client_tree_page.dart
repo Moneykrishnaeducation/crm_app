@@ -22,6 +22,8 @@ class BrokerClientTreePage extends StatefulWidget {
 
 class _BrokerClientTreePageState extends State<BrokerClientTreePage> {
   bool _loading = true;
+  String? _loadError;
+  int _fetchSeq = 0;
   List<IbClient> _clients = [];
   final Set<String> _expandedIds = {};
   final TextEditingController _searchController = TextEditingController();
@@ -40,7 +42,13 @@ class _BrokerClientTreePageState extends State<BrokerClientTreePage> {
   }
 
   Future<void> _fetchTree() async {
-    if (mounted) setState(() => _loading = true);
+    final seq = ++_fetchSeq;
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       final res = await AuthApi.instance.getIbClientTree(page: 1, perPage: 1000);
       final rawList = extractPartnershipList(
@@ -48,14 +56,20 @@ class _BrokerClientTreePageState extends State<BrokerClientTreePage> {
         keys: const ['clients', 'results', 'data'],
       );
       final parsed = rawList.map(IbClient.fromJson).toList();
-      if (!mounted) return;
+      if (!mounted || seq != _fetchSeq) return;
       setState(() {
         _clients = parsed;
+        _loadError = null;
         _loading = false;
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted || seq != _fetchSeq) return;
+      setState(() {
+        _loadError = e is AuthApiException
+            ? e.message
+            : 'Unable to load client network. Please try again.';
+        _loading = false;
+      });
     }
   }
 
@@ -306,6 +320,35 @@ class _BrokerClientTreePageState extends State<BrokerClientTreePage> {
                         children: [
                           for (final item in _buildDemoPlaceholders())
                             _buildClientNode(item.client, colors, item.depth, isWide, item.nodeKey),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else if (_loadError != null && _clients.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          Icon(LucideIcons.triangleAlert, size: 40, color: colors.red),
+                          const SizedBox(height: 10),
+                          Text(
+                            _loadError!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: colors.text, fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            onPressed: _fetchTree,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: colors.blue,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(LucideIcons.refreshCw, size: 14),
+                            label: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w800)),
+                          ),
                         ],
                       ),
                     ),

@@ -184,7 +184,11 @@ void showConfirmIbModal(
                                 }
                                 onIbChanged?.call();
                               } catch (e) {
-                                showAppMessage('Failed to submit IB request: $e');
+                                showAppMessage(
+                                  e is AuthApiException
+                                      ? e.message
+                                      : 'Failed to submit IB request. Please try again.',
+                                );
                                 if (dialogContext.mounted) {
                                   setDialogState(() => submitting = false);
                                 }
@@ -447,21 +451,25 @@ void showIbTermsModal(
                     ),
                     const SizedBox(height: 16),
                     InkWell(
-                      onTap: () {
-                        AppHaptics.selectionClick();
-                        setSheetState(() => agreed = !agreed);
-                        onAgreedChanged(agreed);
-                      },
+                      onTap: submitting
+                          ? null
+                          : () {
+                              AppHaptics.selectionClick();
+                              setSheetState(() => agreed = !agreed);
+                              onAgreedChanged(agreed);
+                            },
                       child: Row(
                         children: [
                           Checkbox(
                             value: agreed,
                             activeColor: colors.blue,
-                            onChanged: (val) {
-                              AppHaptics.selectionClick();
-                              setSheetState(() => agreed = val ?? false);
-                              onAgreedChanged(agreed);
-                            },
+                            onChanged: submitting
+                                ? null
+                                : (val) {
+                                    AppHaptics.selectionClick();
+                                    setSheetState(() => agreed = val ?? false);
+                                    onAgreedChanged(agreed);
+                                  },
                           ),
                           Expanded(
                             child: Text(

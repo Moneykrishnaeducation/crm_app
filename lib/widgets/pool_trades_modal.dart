@@ -636,29 +636,43 @@ class _PoolTradesModalState extends State<PoolTradesModal>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(LucideIcons.clock, size: 11, color: _muted),
-                  const SizedBox(width: 4),
-                  Text(
-                    pos.openTime,
+              Flexible(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(LucideIcons.clock, size: 11, color: _muted),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        pos.openTime,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 10,
+                          color: _muted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (pos.comment.isNotEmpty && pos.comment != '—') ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    pos.comment,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
                     style: GoogleFonts.inter(
                       fontSize: 10,
-                      color: _muted,
-                      fontWeight: FontWeight.w500,
+                      fontStyle: FontStyle.italic,
+                      color: _muted.withValues(alpha: 0.8),
                     ),
                   ),
-                ],
-              ),
-              if (pos.comment.isNotEmpty && pos.comment != '—')
-                Text(
-                  pos.comment,
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontStyle: FontStyle.italic,
-                    color: _muted.withValues(alpha: 0.8),
-                  ),
                 ),
+              ],
             ],
           ),
         ],

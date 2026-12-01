@@ -207,7 +207,9 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
                     : (isRejected ? LucideIcons.circleX : LucideIcons.sparkles),
                 size: 11,
                 color: isPending
-                    ? const Color(0xFFF59E0B)
+                    ? (colors.isDark
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFFB45309))
                     : (isRejected ? colors.red : colors.blue),
               ),
               const SizedBox(width: 5),
@@ -215,7 +217,9 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
                 isPending ? 'Under Review' : (isRejected ? 'Rejected' : 'Enrolling'),
                 style: TextStyle(
                   color: isPending
-                      ? const Color(0xFFF59E0B)
+                      ? (colors.isDark
+                          ? const Color(0xFFF59E0B)
+                          : const Color(0xFFB45309))
                       : (isRejected ? colors.red : colors.blue),
                   fontSize: 10.5,
                   fontWeight: FontWeight.w800,

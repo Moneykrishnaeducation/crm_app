@@ -27,42 +27,9 @@ class AccountDetailSheet extends StatefulWidget {
 }
 
 class _AccountDetailSheetState extends State<AccountDetailSheet> {
-  static const List<Map<String, dynamic>> _skeletonPositions = [
-    {
-      'symbol': 'EURUSD',
-      'type': 'BUY',
-      'volume': '1.20',
-      'open_price': '1.08420',
-      'current_price': '1.08615',
-      'profit': 234.00,
-    },
-    {
-      'symbol': 'XAUUSD',
-      'type': 'SELL',
-      'volume': '0.50',
-      'open_price': '2345.60',
-      'current_price': '2341.20',
-      'profit': 220.00,
-    },
-    {
-      'symbol': 'GBPUSD',
-      'type': 'BUY',
-      'volume': '0.80',
-      'open_price': '1.26810',
-      'current_price': '1.26740',
-      'profit': -56.00,
-    },
-    {
-      'symbol': 'US30',
-      'type': 'BUY',
-      'volume': '0.25',
-      'open_price': '39120.5',
-      'current_price': '39185.0',
-      'profit': 161.25,
-    },
-  ];
-
   bool _loading = true;
+  String? _loadError;
+  int _fetchSeq = 0;
   Map<String, dynamic> _details = {};
   List<Map<String, dynamic>> _positions = [];
 
@@ -73,35 +40,59 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
   }
 
   Future<void> _fetchDetails() async {
-    setState(() => _loading = true);
+    final seq = ++_fetchSeq;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
+      String? errorMsg;
       final results = await Future.wait([
-        AuthApi.instance.getAccountDetails(widget.account.accountId).catchError((_) => <String, dynamic>{}),
-        AuthApi.instance.getOpenPositions(widget.account.accountId).catchError((_) => <Map<String, dynamic>>[]),
+        AuthApi.instance.getAccountDetails(widget.account.accountId).catchError((Object e) {
+          errorMsg ??= e is AuthApiException
+              ? e.message
+              : 'Unable to load account details.';
+          return <String, dynamic>{};
+        }),
+        AuthApi.instance.getOpenPositions(widget.account.accountId).catchError((Object e) {
+          errorMsg ??= e is AuthApiException
+              ? e.message
+              : 'Unable to load open positions.';
+          return <Map<String, dynamic>>[];
+        }),
       ]);
-      if (mounted) {
+      if (mounted && seq == _fetchSeq) {
         setState(() {
           _details = results[0] as Map<String, dynamic>;
           _positions = results[1] as List<Map<String, dynamic>>;
+          _loadError = errorMsg;
           _loading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (mounted && seq == _fetchSeq) {
+        setState(() {
+          _loadError = e is AuthApiException
+              ? e.message
+              : 'Unable to load account details. Please try again.';
+          _loading = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = widget.colors;
-    final balance = _loading ? '12,450.00' : (_details['balance']?.toString() ?? '0.00');
-    final equity = _loading ? '12,680.40' : (_details['equity']?.toString() ?? '0.00');
-    final margin = _loading ? '1,240.00' : (_details['margin']?.toString() ?? '0.00');
-    final profitRaw = _loading ? '230.40' : (_details['profit'] ?? '0.00');
+    final balance = _loading ? '—' : (_details['balance']?.toString() ?? '—');
+    final equity = _loading ? '—' : (_details['equity']?.toString() ?? '—');
+    final margin = _loading ? '—' : (_details['margin']?.toString() ?? '—');
+    final profitRaw = _loading ? null : _details['profit'];
     final profitNum = parseDouble(profitRaw);
-    final profitFormatted =
-        '${profitNum < 0 ? '-' : ''}\$${profitNum.abs().toStringAsFixed(2)}';
-    final displayedPositions = _loading ? _skeletonPositions : _positions;
+    final profitFormatted = _loading || profitRaw == null
+        ? '—'
+        : '${profitNum < 0 ? '-' : ''}\$${profitNum.abs().toStringAsFixed(2)}';
+    final displayedPositions = _positions;
 
     return SafeArea(
       child: Container(
@@ -138,18 +129,20 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                             'Account ${widget.account.accountId}',
                             style: TextStyle(color: colors.text, fontSize: 16, fontWeight: FontWeight.w900),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: colors.green.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
+                          if (_details['is_connected'] == true) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: colors.green.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'MT5 Connected',
+                                style: TextStyle(color: colors.green, fontSize: 9.5, fontWeight: FontWeight.w800),
+                              ),
                             ),
-                            child: Text(
-                              'MT5 Connected',
-                              style: TextStyle(color: colors.green, fontSize: 9.5, fontWeight: FontWeight.w800),
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                       if (widget.clientName != null)
@@ -195,6 +188,28 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
             ),
             const SizedBox(height: 14),
             Divider(color: colors.border, height: 1),
+            if (!_loading && _loadError != null && displayedPositions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.alertCircle, color: colors.red, size: 15),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _loadError!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colors.red, fontSize: 10.5),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _fetchDetails,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
             // Open Positions Section
             Expanded(
               child: PartnershipSkeletonizer(
@@ -208,7 +223,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Open Positions (${displayedPositions.length})',
+                            'Open Positions (${_loading ? '—' : displayedPositions.length})',
                             style: TextStyle(color: colors.text, fontSize: 13, fontWeight: FontWeight.w800),
                           ),
                           Text('Real-time snapshot', style: TextStyle(color: colors.muted, fontSize: 10.5)),
@@ -216,7 +231,37 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                       ),
                     ),
                     Expanded(
-                      child: displayedPositions.isEmpty
+                      child: _loading
+                          ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: colors.blue))
+                           : (_loadError != null && displayedPositions.isEmpty)
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(LucideIcons.triangleAlert, size: 32, color: colors.red),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _loadError!,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: colors.text, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton.icon(
+                                      onPressed: _fetchDetails,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: colors.blue,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      icon: const Icon(LucideIcons.refreshCw, size: 14),
+                                      label: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : displayedPositions.isEmpty
                           ? Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -224,7 +269,7 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                                   Icon(LucideIcons.activity, size: 32, color: colors.muted),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'No open positions on this account',
+                                    _loadError == null ? 'No open positions on this account' : 'Positions unavailable',
                                     style: TextStyle(color: colors.muted, fontSize: 12.5),
                                   ),
                                 ],
@@ -239,9 +284,9 @@ class _AccountDetailSheetState extends State<AccountDetailSheet> {
                                 final sym = (pos['symbol'] ?? '—').toString();
                                 final type = (pos['type'] ?? 'BUY').toString();
                                 final isBuy = type.toUpperCase().contains('BUY');
-                                final vol = pos['volume']?.toString() ?? '0.01';
-                                final openPrice = pos['open_price']?.toString() ?? '0.00';
-                                final curPrice = pos['current_price']?.toString() ?? '0.00';
+                                final vol = pos['volume']?.toString() ?? '—';
+                                final openPrice = pos['open_price']?.toString() ?? '—';
+                                final curPrice = pos['current_price']?.toString() ?? '—';
                                 final pnl = parseDouble(pos['profit']);
 
                                 return Container(

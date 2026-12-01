@@ -7,12 +7,55 @@ import 'package:flutter/foundation.dart';
 import 'app_notifications.dart';
 import 'services/auth_api.dart';
 
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Notification payloads are rendered by the operating system while the app
+  // is backgrounded. Only synthesize a local notification for data-only pushes
+  // to avoid showing the same alert twice.
+  if (message.notification != null) return;
+  try {
+    if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+    await AuthApi.instance.restoreSession();
+    if (!AuthApi.instance.hasToken) return;
+
+    final title = message.data['title']?.toString();
+    if (title == null || title.isEmpty) return;
+    final body = message.data['body']?.toString() ?? '';
+    final type = (message.data['notification_type'] ?? '').toString().toUpperCase();
+    final category = switch (type) {
+      'BANK' || 'CRYPTO' => 'Funds',
+      'ACCOUNT' => 'Trading',
+      'PROFILE' || 'DOCUMENT' || 'IB' => 'Security',
+      _ => 'General',
+    };
+
+    await AppNotificationCenter.instance.initialize();
+    await AppNotificationCenter.instance.sendNotification(
+      title: title,
+      body: body,
+      category: category,
+      sendToMobilePanel: true,
+      updateLivePill: false,
+    );
+  } catch (error) {
+    debugPrint('PushMessagingService: background notification failed: $error');
+  }
+}
+
+void registerFirebaseBackgroundMessageHandler() {
+  if (!kIsWeb) {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  }
+}
+
 /// Firebase configuration is supplied locally through google-services.json.
 class PushMessagingService {
   PushMessagingService._();
   static final PushMessagingService instance = PushMessagingService._();
 
   bool _initialized = false;
+  bool _acceptingEvents = true;
+  final Set<Future<void>> _tokenRegistrationTasks = <Future<void>>{};
   final ValueNotifier<String?> pendingActionUrl = ValueNotifier<String?>(null);
   StreamSubscription<String>? _tokenSubscription;
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
@@ -33,9 +76,10 @@ class PushMessagingService {
         );
         _foregroundSubscription = FirebaseMessaging.onMessage.listen(_showForegroundPush);
         _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_handlePushOpen);
+        _acceptingEvents = true;
         _tokenSubscription = FirebaseMessaging.instance.onRegistered.listen(
           (token) {
-            if (token.isNotEmpty) unawaited(_registerToken(token));
+            if (token.isNotEmpty) _scheduleTokenRegistration(token);
           },
         );
         _initialized = true;
@@ -50,8 +94,18 @@ class PushMessagingService {
     }
   }
 
+  void _scheduleTokenRegistration(String token) {
+    if (!_acceptingEvents || !AuthApi.instance.hasToken) return;
+    late final Future<void> task;
+    task = _registerToken(token).whenComplete(() {
+      _tokenRegistrationTasks.remove(task);
+    });
+    _tokenRegistrationTasks.add(task);
+    unawaited(task);
+  }
+
   Future<void> _registerToken(String token) async {
-    if (!AuthApi.instance.hasToken) return;
+    if (!_acceptingEvents || !AuthApi.instance.hasToken) return;
     final platform = defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
     try {
       await AuthApi.instance.registerPushDeviceToken(token: token, platform: platform);
@@ -61,6 +115,7 @@ class PushMessagingService {
   }
 
   Future<void> _showForegroundPush(RemoteMessage message) async {
+    if (!_acceptingEvents || !AuthApi.instance.hasToken) return;
     final title = message.notification?.title ?? message.data['title']?.toString();
     final body = message.notification?.body ?? message.data['body']?.toString();
     if (title == null || title.isEmpty) return;
@@ -75,6 +130,7 @@ class PushMessagingService {
   }
 
   void _handlePushOpen(RemoteMessage message) {
+    if (!_acceptingEvents || !AuthApi.instance.hasToken) return;
     unawaited(AppNotificationCenter.instance.refreshFromBackend());
     final action = message.data['action_url']?.toString();
     if (action != null && action.isNotEmpty) pendingActionUrl.value = action;
@@ -97,8 +153,19 @@ class PushMessagingService {
   }
 
   Future<void> dispose() async {
+    // Stop accepting callbacks before cancelling streams. Drain any token
+    // registration already started so logout cannot race a late registration.
+    _acceptingEvents = false;
     await _tokenSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     await _openedSubscription?.cancel();
+    _tokenSubscription = null;
+    _foregroundSubscription = null;
+    _openedSubscription = null;
+    if (_tokenRegistrationTasks.isNotEmpty) {
+      await Future.wait(_tokenRegistrationTasks.toList());
+    }
+    pendingActionUrl.value = null;
+    _initialized = false;
   }
 }

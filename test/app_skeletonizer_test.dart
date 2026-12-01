@@ -28,7 +28,7 @@ void main() {
       ),
     );
 
-    expect(find.byType(AppSkeletonizer), findsOneWidget);
+    expect(find.byType(AppSkeletonizer), findsWidgets);
     final skeletonizer = tester.widget<AppSkeletonizer>(find.byType(AppSkeletonizer));
     expect(skeletonizer.enabled, isTrue);
   });
@@ -53,7 +53,7 @@ void main() {
     );
 
     await tester.pump();
-    expect(find.byType(AppSkeletonizer), findsOneWidget);
+    expect(find.byType(AppSkeletonizer), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

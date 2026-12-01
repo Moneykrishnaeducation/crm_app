@@ -167,22 +167,26 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
           if (widget.loadError == null && (filtered.isNotEmpty || (widget.isLoading && widget.accounts.isEmpty)))
             SliverPadding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, bottomNavPadding),
-              sliver: SliverToBoxAdapter(
-                child: AppSkeletonizer(
-                  enabled: widget.isLoading && widget.accounts.isEmpty,
-                  child: Column(
-                    children: [
-                      for (final account in (widget.isLoading && widget.accounts.isEmpty ? _skeletonAccounts : filtered)) ...[
-                        _ReferenceAccountCard(
-                          account: account,
-                          isFavorite: widget.favoriteLogins.contains(account.login),
-                          onToggleFavorite: () => widget.onToggleFavorite(account.login),
-                          onTap: () => widget.onAccountSelected(account),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+              sliver: SliverList.builder(
+                itemCount: widget.isLoading && widget.accounts.isEmpty
+                    ? _skeletonAccounts.length
+                    : filtered.length,
+                itemBuilder: (context, index) {
+                  final loadingSkeleton =
+                      widget.isLoading && widget.accounts.isEmpty;
+                  final account = loadingSkeleton
+                      ? _skeletonAccounts[index]
+                      : filtered[index];
+                  return AppSkeletonizer(
+                    enabled: loadingSkeleton,
+                    child: _ReferenceAccountCard(
+                      account: account,
+                      isFavorite: widget.favoriteLogins.contains(account.login),
+                      onToggleFavorite: () => widget.onToggleFavorite(account.login),
+                      onTap: () => widget.onAccountSelected(account),
+                    ),
+                  );
+                },
               ),
             ),
         ],
@@ -1064,9 +1068,6 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
     setState(() => _isCreating = true);
     final masterPassword = _generateAccountPassword();
     final investorPassword = _generateAccountPassword();
-    String login = '34${DateTime.now().millisecondsSinceEpoch.remainder(100000)}';
-    String serverMasterPass = masterPassword;
-    String serverInvPass = investorPassword;
 
     try {
       final cleanLev = _leverage.contains(':') ? _leverage.split(':').last : _leverage;
@@ -1080,49 +1081,53 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
         accountType: 'real',
       );
       final accData = res['account'] as Map<String, dynamic>?;
-      if (accData != null) {
-        if (accData['account_id'] != null) {
-          login = accData['account_id'].toString();
-        }
-        if (accData['master_password'] != null) {
-          serverMasterPass = accData['master_password'].toString();
-        }
-        if (accData['investor_password'] != null) {
-          serverInvPass = accData['investor_password'].toString();
-        }
+      final rawLogin = accData?['account_id'] ?? res['account_id'] ?? res['id'];
+      final login = rawLogin?.toString().trim() ?? '';
+      if (login.isEmpty) {
+        throw const AuthApiException('Server did not return a valid account number.');
       }
-    } catch (_) {
-      // Offline fallback for preview/tests
-    }
+      final serverMasterPass =
+          accData?['master_password']?.toString() ?? masterPassword;
+      final serverInvPass =
+          accData?['investor_password']?.toString() ?? investorPassword;
 
-    if (!mounted) return;
-    final createdAcc = BrokerAccount(
-      accountName,
-      login,
-      _leverage,
-      r'$0.00',
-      r'$0.00',
-      'Live MT5',
-      server: 'VTIndex-Live',
-      currency: 'USD',
-      groupName: _group,
-      accountType: 'Standard',
-    );
-    widget.onCreated(createdAcc);
-    setState(() {
-      _isCreating = false;
-      _accountNumber = login;
-      _masterPassword = serverMasterPass;
-      _investorPassword = serverInvPass;
-    });
-    unawaited(AppNotificationCenter.instance.sendNotification(
-      title: 'Live Account Created (#$login)',
-      body: 'Live MT5 account #$login has been created. Server: VTIndex-Live.',
-      category: 'Trading',
-      icon: LucideIcons.shieldCheck,
-      isGold: true,
-      sendToMobilePanel: true,
-    ));
+      if (!mounted) return;
+      final createdAcc = BrokerAccount(
+        accountName,
+        login,
+        _leverage,
+        r'$0.00',
+        r'$0.00',
+        'Live MT5',
+        server: 'VTIndex-Live',
+        currency: 'USD',
+        groupName: _group,
+        accountType: 'Standard',
+      );
+      widget.onCreated(createdAcc);
+      setState(() {
+        _isCreating = false;
+        _accountNumber = login;
+        _masterPassword = serverMasterPass;
+        _investorPassword = serverInvPass;
+      });
+      unawaited(AppNotificationCenter.instance.sendNotification(
+        title: 'Live Account Created (#$login)',
+        body: 'Live MT5 account #$login has been created. Server: VTIndex-Live.',
+        category: 'Trading',
+        icon: LucideIcons.shieldCheck,
+        isGold: true,
+        sendToMobilePanel: true,
+      ));
+    } on AuthApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      showAppMessage('${error.message} Please try again.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      showAppMessage('Unable to create live account. Check your connection and try again.');
+    }
   }
 }
 
@@ -2432,6 +2437,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   late BrokerAccount _account = widget.account;
   List<Map<String, dynamic>> _livePositions = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _transactions = <Map<String, dynamic>>[];
+  static const int _detailListPageSize = 20;
+  int _visiblePositionCount = _detailListPageSize;
+  int _visibleTransactionCount = _detailListPageSize;
   bool _detailsLoading = false;
   bool _positionsLoading = false;
   bool _historyLoading = false;
@@ -2439,6 +2447,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   String? _positionsError;
   String? _historyError;
   final Set<String> _closingTickets = <String>{};
+  int _detailsRequestId = 0;
+  int _positionsRequestId = 0;
+  int _historyRequestId = 0;
 
   @override
   void initState() {
@@ -2452,6 +2463,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     if (oldWidget.account.login != widget.account.login) {
       _account = widget.account;
       _livePositions = <Map<String, dynamic>>[];
+      _transactions = <Map<String, dynamic>>[];
+      _visiblePositionCount = _detailListPageSize;
+      _visibleTransactionCount = _detailListPageSize;
       _loadAccountData();
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
@@ -2477,10 +2491,12 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadAccountDetails() async {
+    final requestId = ++_detailsRequestId;
+    final targetLogin = _account.login;
     if (mounted) setState(() { _detailsLoading = true; _detailsError = null; });
     try {
-      final data = await AuthApi.instance.getAccountDetails(_account.login);
-      if (!mounted) return;
+      final data = await AuthApi.instance.getAccountDetails(targetLogin);
+      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       final currency = (data['currency'] ?? _account.currency).toString();
       final leverageValue =
           (data['leverage'] ?? _account.leverage.replaceFirst('1:', '')).toString();
@@ -2509,10 +2525,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         _detailsLoading = false;
       });
     } on AuthApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() { _detailsLoading = false; _detailsError = error.message; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() {
         _detailsLoading = false;
         _detailsError = 'Unable to load account information. Try again.';
@@ -2521,19 +2537,22 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadOpenPositions() async {
+    final requestId = ++_positionsRequestId;
+    final targetLogin = _account.login;
     if (mounted) setState(() { _positionsLoading = true; _positionsError = null; });
     try {
-      final positions = await AuthApi.instance.getOpenPositions(_account.login);
-      if (!mounted) return;
+      final positions = await AuthApi.instance.getOpenPositions(targetLogin);
+      if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() {
         _livePositions = positions;
+        _visiblePositionCount = _detailListPageSize;
         _positionsLoading = false;
       });
     } on AuthApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() { _positionsLoading = false; _positionsError = error.message; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
       setState(() {
         _positionsLoading = false;
         _positionsError = 'Unable to load open positions. Try again.';
@@ -2542,24 +2561,27 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadTradingHistory() async {
+    final requestId = ++_historyRequestId;
+    final targetLogin = _account.login;
     if (mounted) setState(() { _historyLoading = true; _historyError = null; });
     try {
-      final response = await AuthApi.instance.getTradingAccountHistory(_account.login);
+      final response = await AuthApi.instance.getTradingAccountHistory(targetLogin);
       final raw = response['transactions'];
       final data = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
       final rows = data['results'] ?? data['transactions'] ?? raw;
-      if (!mounted) return;
+      if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() {
         _transactions = rows is List
             ? rows.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList()
             : <Map<String, dynamic>>[];
+        _visibleTransactionCount = _detailListPageSize;
         _historyLoading = false;
       });
     } on AuthApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() { _historyLoading = false; _historyError = error.message; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() {
         _historyLoading = false;
         _historyError = 'Unable to load account history. Try again.';
@@ -3056,9 +3078,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   padding: const EdgeInsets.symmetric(vertical: 17),
                   child: Center(child: Text('No open positions on this account.', style: TextStyle(color: muted, fontSize: 11))),
                 )
-              else
-                ..._livePositions.map((position) {
-                  final ticket = (position['ticket'] ?? position['id'] ?? '').toString();
+              else ...[
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _livePositions.length < _visiblePositionCount
+                      ? _livePositions.length
+                      : _visiblePositionCount,
+                  itemBuilder: (context, index) {
+                    final position = _livePositions[index];
+                    final ticket = (position['ticket'] ?? position['id'] ?? '').toString();
                   final symbol = (position['symbol'] ?? 'Unknown symbol').toString();
                   final side = (position['type'] ?? position['side'] ?? '').toString().toUpperCase();
                   final volume = _apiNumber(position['volume']).toStringAsFixed(2);
@@ -3100,7 +3129,20 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                       Container(height: 1, color: border),
                     ]),
                   );
-                }),
+                  },
+                ),
+                if (_visiblePositionCount < _livePositions.length)
+                  Align(
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      onPressed: () => setState(() {
+                        _visiblePositionCount = (_visiblePositionCount + _detailListPageSize)
+                            .clamp(0, _livePositions.length).toInt();
+                      }),
+                      child: Text('Load more positions (${_livePositions.length - _visiblePositionCount} remaining)'),
+                    ),
+                  ),
+              ],
             ])),
           ] else ...[
             panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -3121,9 +3163,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 const Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: CircularProgressIndicator()))
               else if (_transactions.isEmpty)
                 Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Center(child: Text('No account transactions found for this period.', style: TextStyle(color: muted, fontSize: 10))))
-              else
-                ..._transactions.map((tx) {
-                  final type = (tx['transaction_type'] ?? 'transaction').toString().replaceAll('_', ' ').toUpperCase();
+              else ...[
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _transactions.length < _visibleTransactionCount
+                      ? _transactions.length
+                      : _visibleTransactionCount,
+                  itemBuilder: (context, index) {
+                    final tx = _transactions[index];
+                    final type = (tx['transaction_type'] ?? 'transaction').toString().replaceAll('_', ' ').toUpperCase();
                   final description = (tx['description'] ?? tx['source'] ?? '').toString();
                   final date = (tx['created_at'] ?? '').toString();
                   final status = (tx['status'] ?? '').toString();
@@ -3135,9 +3184,22 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     '${date.isEmpty ? '' : date} • ${status.toUpperCase()}${description.isEmpty ? '' : ' • $description'}',
                     '${isCredit ? '+' : ''}${_money(amount)}',
                     isCredit ? green : fg,
-                    fg, muted, border,
-                  );
-                }),
+                      fg, muted, border,
+                    );
+                  },
+                ),
+                if (_visibleTransactionCount < _transactions.length)
+                  Align(
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      onPressed: () => setState(() {
+                        _visibleTransactionCount = (_visibleTransactionCount + _detailListPageSize)
+                            .clamp(0, _transactions.length).toInt();
+                      }),
+                      child: Text('Load more transactions (${_transactions.length - _visibleTransactionCount} remaining)'),
+                    ),
+                  ),
+              ],
             ])),
           ],
         ],

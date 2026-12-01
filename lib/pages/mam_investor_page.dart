@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -201,6 +203,7 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
   int? _masterOpenTradeCount;
   double? _tradeWinRate;
   bool _isTradeOverviewLoading = false;
+  String? _tradeOverviewError;
 
   @override
   void initState() {
@@ -276,7 +279,12 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
   Future<void> _refreshTradeOverview() async {
     if (_accounts.isEmpty) return;
     final acc = _currentAccount;
-    if (mounted) setState(() => _isTradeOverviewLoading = true);
+    if (mounted) {
+      setState(() {
+        _isTradeOverviewLoading = true;
+        _tradeOverviewError = null;
+      });
+    }
     try {
       final investorFuture = AuthApi.instance.getOpenPositions(acc.accountId);
       final masterFuture = acc.masterAccountId.isEmpty
@@ -297,14 +305,23 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
         wins += int.tryParse((item['win_count'] ?? 0).toString()) ?? 0;
       }
       if (!mounted) return;
+      final allFailed =
+          results[0] == null && results[1] == null && results[2] == null;
       setState(() {
         _investorOpenTradeCount = investorPositions?.length;
         _masterOpenTradeCount = masterPositions?.length;
         _tradeWinRate = count > 0 ? wins * 100 / count : null;
         _isTradeOverviewLoading = false;
+        _tradeOverviewError =
+            allFailed ? 'Could not load live trade metrics.' : null;
       });
     } catch (_) {
-      if (mounted) setState(() => _isTradeOverviewLoading = false);
+      if (mounted) {
+        setState(() {
+          _isTradeOverviewLoading = false;
+          _tradeOverviewError = 'Could not load live trade metrics.';
+        });
+      }
     }
   }
 
@@ -790,72 +807,87 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isBadge)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (badgeColor ?? _c.green).withValues(
-                      alpha: _c.isDark ? 0.2 : 0.1,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (isBadge)
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (badgeColor ?? _c.green).withValues(
+                          alpha: _c.isDark ? 0.2 : 0.1,
+                        ),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: (badgeColor ?? _c.green).withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: badgeColor ?? _c.green,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                color: badgeColor ?? _c.green,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  )
+                else
+                  Flexible(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: GoogleFonts.inter(
+                        color: _c.text,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (copyable) ...[
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () => _copyToClipboard(value, label),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: (badgeColor ?? _c.green).withValues(alpha: 0.35),
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minHeight: 44,
+                        minWidth: 44,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(LucideIcons.copy, size: 14, color: _c.blue),
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: badgeColor ?? _c.green,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        value,
-                        style: GoogleFonts.inter(
-                          color: badgeColor ?? _c.green,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Text(
-                  value,
-                  style: GoogleFonts.inter(
-                    color: _c.text,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              if (copyable) ...[
-                const SizedBox(width: 6),
-                InkWell(
-                  onTap: () => _copyToClipboard(value, label),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      minHeight: 44,
-                      minWidth: 44,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(LucideIcons.copy, size: 14, color: _c.blue),
-                  ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),
@@ -1138,6 +1170,76 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
           ),
           const SizedBox(height: 14),
 
+          if (_isTradeOverviewLoading &&
+              _investorOpenTradeCount == null &&
+              _masterOpenTradeCount == null &&
+              _tradeWinRate == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _c.blue,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Loading live trade overview...',
+                    style: GoogleFonts.inter(
+                      color: _c.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (_investorOpenTradeCount == null &&
+              _masterOpenTradeCount == null &&
+              _tradeWinRate == null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              decoration: BoxDecoration(
+                color: _c.subCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _c.subBorder),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _tradeOverviewError != null
+                        ? LucideIcons.circleAlert
+                        : LucideIcons.info,
+                    size: 16,
+                    color: _tradeOverviewError != null ? _c.red : _c.muted,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _tradeOverviewError ??
+                          'No live trades or pattern metrics available yet.',
+                      style: GoogleFonts.inter(
+                        color: _c.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (_tradeOverviewError != null)
+                    TextButton(
+                      onPressed: _refreshTradeOverview,
+                      child: const Text('Retry'),
+                    ),
+                ],
+              ),
+            ),
+
           // Tile 1: Investor Live Trades
           if (_investorOpenTradeCount != null) _tradeNavTile(
             icon: LucideIcons.barChart2,
@@ -1346,10 +1448,8 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
       withdrawal: false,
       accountId: acc.accountId,
       accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
-      onCompleted: (amt) {
-        setState(() {
-          acc.balance += amt;
-        });
+      onCompleted: (_) {
+        unawaited(_refreshInvestorAccountBalance(acc.accountId));
       },
     );
   }
@@ -1365,12 +1465,41 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
       withdrawal: true,
       accountId: acc.accountId,
       accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
-      onCompleted: (amt) {
-        setState(() {
-          acc.balance = (acc.balance - amt).clamp(0.0, double.infinity);
-        });
+      onCompleted: (_) {
+        unawaited(_refreshInvestorAccountBalance(acc.accountId));
       },
     );
+  }
+
+  Future<void> _refreshInvestorAccountBalance(String accountId) async {
+    try {
+      final response = await AuthApi.instance.getUserMamInvestments();
+      final rawList = response['investments'] ??
+          response['accounts'] ??
+          (response['data'] is List ? response['data'] : null);
+      if (rawList is List) {
+        for (final item in rawList.whereType<Map>()) {
+          final id = (item['account_id'] ?? item['id'] ?? '').toString();
+          if (id == accountId) {
+            final serverBalance = _tradeNumber(item['balance']);
+            if (!mounted) return;
+            setState(() {
+              for (final acc in _accounts) {
+                if (acc.accountId == accountId) {
+                  acc.balance = serverBalance;
+                }
+              }
+            });
+            break;
+          }
+        }
+      }
+    } catch (_) {
+      // Keep current state if refresh fails; next overview poll will reconcile.
+    }
+    if (mounted) {
+      unawaited(_refreshTradeOverview());
+    }
   }
 
   // ---------------------------------------------------------------------------

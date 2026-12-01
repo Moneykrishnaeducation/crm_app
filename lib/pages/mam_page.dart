@@ -354,6 +354,7 @@ class MamPageState extends State<MamPage> {
   String? _investorAccountsError;
   bool _isLoadingMamAccounts = true;
   String? _mamAccountsError;
+  int _mamAccountsRequestId = 0;
 
   static const Color _brandBlue = Color(0xFF2563EB);
   static const Color _brandGold = Color(0xFFF59E0B);
@@ -402,9 +403,13 @@ class MamPageState extends State<MamPage> {
   void didUpdateWidget(covariant MamPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
+      final nextTab = widget.initialTab.clamp(0, 2);
       setState(() {
-        _tab = widget.initialTab.clamp(0, 2);
+        _tab = nextTab;
       });
+      if (nextTab == 2) {
+        _loadAvailableManagers();
+      }
     }
   }
 
@@ -567,17 +572,22 @@ class MamPageState extends State<MamPage> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 580),
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
-                      children: [
-                        if (_tab == 0) ..._buildManagerTab(),
-                        if (_tab == 1) ..._buildInvestorTab(),
-                        if (_tab == 2) ..._buildAvailableTab(),
-                      ],
-                    ),
+                    child: _tab == 0 || _tab == 1
+                        ? CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            slivers: _tab == 0
+                                ? _buildManagerTabSlivers()
+                                : _buildInvestorTabSlivers(),
+                          )
+                        : ListView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
+                            children: _buildAvailableTab(),
+                          ),
                   ),
                 ),
               ),
@@ -824,81 +834,111 @@ class MamPageState extends State<MamPage> {
   // ---------------------------------------------------------------------------
   // TAB 0: MAM MANAGER
   // ---------------------------------------------------------------------------
-  List<Widget> _buildManagerTab() {
-    final q = _managerSearchQuery.toLowerCase();
-    final filtered = _masters.where((m) {
-      final statusMatch =
-          _managerStatusFilter == 'All Masters' ||
-          m.status == _managerStatusFilter;
-      final qMatch =
-          q.isEmpty || m.name.toLowerCase().contains(q) || m.login.contains(q);
-      return statusMatch && qMatch;
-    }).toList();
+  List<MamMasterAccount> _filteredManagerMasters() {
+    final query = _managerSearchQuery.toLowerCase();
+    return _masters.where((master) {
+      final statusMatches = _managerStatusFilter == 'All Masters' ||
+          master.status == _managerStatusFilter;
+      final queryMatches = query.isEmpty ||
+          master.name.toLowerCase().contains(query) ||
+          master.login.contains(query);
+      return statusMatches && queryMatches;
+    }).toList(growable: false);
+  }
 
-    return [
+  List<Widget> _buildManagerTabSlivers() {
+    final filtered = _filteredManagerMasters();
+    final header = <Widget>[
       _buildCreateMasterNodeBanner(),
       const SizedBox(height: 12),
       _buildManagerSummaryMetrics(),
       const SizedBox(height: 14),
       _buildManagerSearchAndFilters(),
       const SizedBox(height: 12),
+    ];
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+        sliver: SliverList(
+          delegate: SliverChildListDelegate(header),
+        ),
+      ),
       if (_isLoadingMamAccounts && _masters.isEmpty)
-        AppSkeletonizer(
-          enabled: true,
-          child: Column(
-            children: [
-              for (final master in _skeletonMasters) ...[
-                _buildMasterNodeCard(master),
-                const SizedBox(height: 10),
-              ],
-            ],
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverList.builder(
+            itemCount: _skeletonMasters.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppSkeletonizer(
+                enabled: true,
+                child: _buildMasterNodeCard(_skeletonMasters[index]),
+              ),
+            ),
           ),
         )
       else if (_mamAccountsError != null && _masters.isEmpty)
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _c.border),
-          ),
-          child: Column(
-            children: [
-              Text(
-                _mamAccountsError!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _loadMamAccounts,
-                icon: const Icon(LucideIcons.refreshCw, size: 15),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverToBoxAdapter(child: _buildManagerLoadError()),
         )
       else if (filtered.isEmpty)
-        _buildEmptyManagerSearch()
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverToBoxAdapter(child: _buildEmptyManagerSearch()),
+        )
       else
-        for (final master in filtered) ...[
-          _buildMasterNodeCard(master),
-          const SizedBox(height: 10),
-        ],
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 90),
+          sliver: SliverList.builder(
+            itemCount: filtered.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildMasterNodeCard(filtered[index]),
+            ),
+          ),
+        ),
       if (_isLoadingMamAccounts && _masters.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Center(
-            child: SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(14, 8, 14, 90),
+            child: Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             ),
           ),
         ),
     ];
   }
+
+  Widget _buildManagerLoadError() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: _c.card,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _c.border),
+    ),
+    child: Column(
+      children: [
+        Text(
+          _mamAccountsError!,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _c.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _loadMamAccounts,
+          icon: const Icon(LucideIcons.refreshCw, size: 15),
+          label: const Text('Retry'),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildCreateMasterNodeBanner() {
     return Container(
@@ -1854,6 +1894,7 @@ class MamPageState extends State<MamPage> {
   }
 
   Future<void> _loadMamAccounts() async {
+    final requestId = ++_mamAccountsRequestId;
     if (mounted) {
       setState(() {
         _isLoadingMamAccounts = true;
@@ -1863,9 +1904,11 @@ class MamPageState extends State<MamPage> {
 
     try {
       final accounts = await AuthApi.instance.getUserMamAccounts();
+      if (!mounted || requestId != _mamAccountsRequestId) return;
       final masters = <MamMasterAccount>[];
       const chunkSize = 3;
       for (var i = 0; i < accounts.length; i += chunkSize) {
+        if (!mounted || requestId != _mamAccountsRequestId) return;
         final chunk = accounts.sublist(
           i,
           i + chunkSize > accounts.length ? accounts.length : i + chunkSize,
@@ -1895,7 +1938,7 @@ class MamPageState extends State<MamPage> {
         masters.addAll(chunkMasters);
       }
 
-      if (!mounted) return;
+      if (!mounted || requestId != _mamAccountsRequestId) return;
       setState(() {
         _masters = masters;
         _isLoadingMamAccounts = false;
@@ -1904,7 +1947,7 @@ class MamPageState extends State<MamPage> {
     } catch (error, stackTrace) {
       debugPrint('Could not load MAM accounts: $error');
       debugPrintStack(stackTrace: stackTrace);
-      if (!mounted) return;
+      if (!mounted || requestId != _mamAccountsRequestId) return;
       setState(() {
         _masters = [];
         _isLoadingMamAccounts = false;
@@ -1976,76 +2019,12 @@ class MamPageState extends State<MamPage> {
   // ---------------------------------------------------------------------------
   // TAB 1: MAM INVESTOR
   // ---------------------------------------------------------------------------
-  List<Widget> _buildInvestorTab() {
-    return [
+  List<Widget> _buildInvestorTabSlivers() {
+    final hasAccounts = _investorAccounts.isNotEmpty;
+    final header = <Widget>[
       _buildInvestorAccountsHeader(),
       const SizedBox(height: 12),
-      if (_investorAccountsLoading && _investorAccounts.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 36),
-          child: Center(child: CircularProgressIndicator()),
-        )
-      else if (_investorAccountsError != null && _investorAccounts.isEmpty)
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _c.border),
-          ),
-          child: Column(
-            children: [
-              Text(
-                _investorAccountsError!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _investorAccountsLoading
-                    ? null
-                    : _loadMamInvestments,
-                icon: const Icon(LucideIcons.refreshCw, size: 15),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        )
-      else if (_investorAccounts.isEmpty)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
-          decoration: BoxDecoration(
-            color: _c.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _c.border),
-          ),
-          child: Column(
-            children: [
-              Icon(LucideIcons.wallet, color: _c.muted, size: 32),
-              const SizedBox(height: 10),
-              Text(
-                'No MAM investments yet',
-                style: GoogleFonts.inter(
-                  color: _c.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                'Explore available managers and create your first investment account.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _c.muted, fontSize: 11.5),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () => setState(() => _tab = 2),
-                child: const Text('Explore MAM managers'),
-              ),
-            ],
-          ),
-        )
-      else ...[
+      if (hasAccounts) ...[
         Row(
           children: [
             Expanded(
@@ -2061,28 +2040,126 @@ class MamPageState extends State<MamPage> {
             Expanded(
               child: _metricCard(
                 label: 'CURRENT BALANCE',
-                value:
-                    '\$${_investorAccounts.fold<double>(0, (sum, account) => sum + account.balance).toStringAsFixed(2)}',
+                value: _investorAccounts
+                    .fold<double>(0, (sum, account) => sum + account.balance)
+                    .toStringAsFixed(2),
                 subtext: 'Across MAM accounts',
-                icon: Icons.show_chart,
+                icon: LucideIcons.wallet,
                 accent: _c.green,
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        for (final account in _investorAccounts) ...[
-          _buildInvestorAccountCard(account),
-          const SizedBox(height: 10),
-        ],
       ],
-      if (_investorAccountsLoading && _investorAccounts.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.all(8),
-          child: Center(child: LinearProgressIndicator()),
+    ];
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+        sliver: SliverList(
+          delegate: SliverChildListDelegate(header),
+        ),
+      ),
+      if (_investorAccountsLoading && !hasAccounts)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        )
+      else if (_investorAccountsError != null && !hasAccounts)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: _buildInvestorLoadError(),
+          ),
+        )
+      else if (!hasAccounts)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: _buildEmptyInvestorAccounts(),
+          ),
+        )
+      else
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 90),
+          sliver: SliverList.builder(
+            itemCount: _investorAccounts.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildInvestorAccountCard(_investorAccounts[index]),
+            ),
+          ),
+        ),
+      if (_investorAccountsLoading && hasAccounts)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(8),
+            child: Center(child: LinearProgressIndicator()),
+          ),
         ),
     ];
   }
+
+  Widget _buildInvestorLoadError() => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: _c.card,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _c.border),
+    ),
+    child: Column(
+      children: [
+        Text(
+          _investorAccountsError!,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _c.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _investorAccountsLoading ? null : _loadMamInvestments,
+          icon: const Icon(LucideIcons.refreshCw, size: 15),
+          label: const Text('Retry'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildEmptyInvestorAccounts() => Container(
+    padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+    decoration: BoxDecoration(
+      color: _c.card,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: _c.border),
+    ),
+    child: Column(
+      children: [
+        Icon(LucideIcons.wallet, color: _c.muted, size: 32),
+        const SizedBox(height: 10),
+        Text(
+          'No MAM investments yet',
+          style: GoogleFonts.inter(
+            color: _c.text,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          'Explore available managers and create your first investment account.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _c.muted, fontSize: 11.5),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: () => setState(() => _tab = 2),
+          child: const Text('Explore MAM managers'),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildInvestorAccountsHeader() {
     return Container(
@@ -3878,6 +3955,12 @@ class _InvestMamPasswordSheetState extends State<_InvestMamPasswordSheet> {
     if (password.isEmpty || confirmation.isEmpty) {
       setState(
         () => _validationError = 'Enter and confirm your investor password.',
+      );
+      return;
+    }
+    if (password.length < 8) {
+      setState(
+        () => _validationError = 'Password must be at least 8 characters long.',
       );
       return;
     }

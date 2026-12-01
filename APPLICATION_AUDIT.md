@@ -1,43 +1,38 @@
-# Application Audit
+# VTIndex Application Audit
 
 **Audit date:** November 30, 2026  
-**Scope:** Read-only review of the Flutter app source, API/session services, user-facing flows, Android/iOS/web project configuration, and existing tests. Findings are limited to defects supported by code evidence; this is not a penetration test or a full security certification.
+**Scope:** Read-only review of the current Flutter application source, API/session services, Android/iOS/web configuration and native code, assets, and existing tests. This is a source review, not a penetration test or a production/backend verification.
 
-## Findings
+## Finding addressed in this update
 
-### P1 - Trading-account creation can report success after the server fails
+### P2 - Android portfolio polling no longer skips screen-off refreshes
 
-- **Evidence:** The live account flow calls the API at [`accounts_page.dart:1074`](lib/pages/accounts_page.dart#L1074), swallows any exception at [`accounts_page.dart:1095`](lib/pages/accounts_page.dart#L1095), then creates a local `BrokerAccount` and invokes `widget.onCreated` ([`accounts_page.dart:1098`](lib/pages/accounts_page.dart#L1098), [`accounts_page.dart:1111`](lib/pages/accounts_page.dart#L1111)). The demo flow repeats this pattern: it catches account-creation failures at [`demo_accounts_page.dart:492`](lib/pages/demo_accounts_page.dart#L492) and still adds a locally generated account at [`demo_accounts_page.dart:505`](lib/pages/demo_accounts_page.dart#L505).
-- **Impact:** A timeout, network failure, or server rejection can produce live or demo account credentials and success notifications for accounts the server did not create. The timestamp-derived login is not server-validated and can collide.
-- **Recommended fix:** Treat creation as successful only after the server confirms it and returns a valid account identifier. On failure, stop the loading state and show an actionable error without adding a local account or sending a success notification.
+- **Previous cause:** `refreshPortfolio()` returned immediately whenever `PowerManager.isInteractive` was false.
+- **Fix:** Removed the screen-interactive early return from [`TradeLiveUpdateService.kt`](android/app/src/main/kotlin/com/example/crm_app/TradeLiveUpdateService.kt). The foreground service's existing scheduled refresh loop now attempts polling while the display is off.
+- **Platform limit:** Android Doze and Low Power Standby can still defer background CPU/network activity, including for foreground services. This client-side change removes the app's own screen-off suppression; it cannot guarantee a 15-second refresh cadence under system idle restrictions. Android recommends FCM for timely downstream events while idle ([Doze and App Standby guidance](https://developer.android.com/training/monitoring-device-state/doze-standby), [PowerManager reference](https://developer.android.com/reference/android/os/PowerManager)).
 
-### P1 - Fund actions can use seeded account IDs and balances
+## Previously reported issues rechecked
 
-- **Evidence:** [`funds_action_dialog.dart:64`](lib/pages/funds_action_dialog.dart#L64) initializes the account selector with hard-coded IDs `3311`, `3312`, and `3315` and sample balances. The live account fetch only replaces these entries when it receives a nonempty parsed list ([`funds_action_dialog.dart:143`](lib/pages/funds_action_dialog.dart#L143), [`funds_action_dialog.dart:183`](lib/pages/funds_action_dialog.dart#L183)). On an API error, empty result, or list whose entries are all filtered out, the seeded entries remain selectable. Deposit submission passes the selected ID to payment APIs ([`funds_action_dialog.dart:2246`](lib/pages/funds_action_dialog.dart#L2246)); withdrawal validation also trusts the selected seeded balance ([`funds_action_dialog.dart:2211`](lib/pages/funds_action_dialog.dart#L2211)).
-- **Impact:** Users can see fabricated account balances, and a deposit request can be submitted with an unverified account ID. The withdrawal balance check can also be based on stale sample data.
-- **Recommended fix:** Start with no selectable accounts and keep fund actions disabled until a verified live account list loads. Show an explicit load error or empty state; do not retain sample account data in production flows.
+The following findings from earlier reports no longer reproduce in the current source:
 
-### P2 - Android live portfolio updates stop while the device is locked
+- **Account creation fallback:** Live and demo account flows now require a server-provided account ID and surface creation errors ([`accounts_page.dart:1086`](lib/pages/accounts_page.dart#L1086), [`accounts_page.dart:1122`](lib/pages/accounts_page.dart#L1122), [`demo_accounts_page.dart:498`](lib/pages/demo_accounts_page.dart#L498), [`demo_accounts_page.dart:534`](lib/pages/demo_accounts_page.dart#L534)).
+- **Seeded fund accounts:** The funds page now starts with an empty account list and blocks submission when no live account is loaded ([`funds_action_dialog.dart:66`](lib/pages/funds_action_dialog.dart#L66), [`funds_action_dialog.dart:2241`](lib/pages/funds_action_dialog.dart#L2241)).
+- **Biometric password storage:** Biometric sign-in uses a device signing key and server challenge flow; legacy password storage is cleared rather than used ([`biometric_sign_in.dart:77`](lib/biometric_sign_in.dart#L77), [`biometric_sign_in.dart:88`](lib/biometric_sign_in.dart#L88), [`auth_api.dart:2509`](lib/services/auth_api.dart#L2509)).
+- **Business-rule 403 logout:** The API client logs out for 401 responses and only for 403 responses whose body identifies an invalid or expired authentication token ([`auth_api.dart:279`](lib/services/auth_api.dart#L279)).
+- **Trade analytics mock data:** Trade-pattern analysis loads closed positions from the API and derives displayed patterns from those results ([`trade_pattern_analysis_page.dart:169`](lib/pages/trade_pattern_analysis_page.dart#L169), [`trade_pattern_analysis_page.dart:369`](lib/pages/trade_pattern_analysis_page.dart#L369)).
+- **Internal-transfer refresh:** Pull-to-refresh now calls `_loadLiveAccounts()` ([`internal_transfer_page.dart:195`](lib/pages/internal_transfer_page.dart#L195)).
 
-- **Evidence:** The foreground portfolio service returns without polling when `PowerManager.isInteractive` is false ([`TradeLiveUpdateService.kt:114-118`](android/app/src/main/kotlin/com/example/crm_app/TradeLiveUpdateService.kt#L114)). This is the normal screen-off/locked-device state. Existing adaptive polling tests cover Dart-side intervals but not this native behavior ([`live_update_adaptive_polling_test.dart`](test/live_update_adaptive_polling_test.dart)).
-- **Impact:** Position and P&L refreshes pause while the screen is off, so the foreground live monitor cannot report changes until the device becomes interactive again.
-- **Recommended fix:** Keep polling in the foreground service while the screen is off, subject to the app's background execution and battery constraints, or clearly communicate that live monitoring pauses when locked.
+## Validation and limits
 
-### P2 - Logout removes the saved biometric credentials
-
-- **Evidence:** Logout calls both `clearSessionCredentials()` and `clearCredentials()` in [`auth_api.dart:1488-1489`](lib/services/auth_api.dart#L1488). The biometric service documents that `clearSessionCredentials()` clears only the in-memory copy while retaining encrypted re-login credentials ([`biometric_sign_in.dart:63-67`](lib/biometric_sign_in.dart#L63)). The biometric test likewise expects persisted credentials to remain after the session copy is cleared ([`biometric_sign_in_test.dart:53-58`](test/biometric_sign_in_test.dart#L53)).
-- **Impact:** When a user has enabled biometric sign-in, logging out deletes the credentials required for the next biometric login. The user must enter credentials again and re-enable or reconfigure biometric sign-in.
-- **Recommended fix:** On logout, clear only the in-memory session credentials. Keep deleting persisted credentials for the explicit biometric-disable flow and any account/security flow that intentionally revokes them.
-
-## Validation notes
-
-- Existing tests were inspected for relevant expectations and coverage gaps; no files outside this report were changed.
-- `flutter analyze` was started but did not produce output or finish in the available run window, so static-analysis status is unknown.
-- No tests were run as part of this audit.
-- The pre-existing audit markdown files were already marked deleted in the working tree. This request recreates `APPLICATION_AUDIT.md` with current findings; `APPLICATION_AUDIT_2026-11-28.md` remains untouched.
+- Three read-only reviews covered API/authentication, user-facing flows, and platform/configuration/tests. No additional current, evidence-backed defects were confirmed in those areas.
+- Existing tests were inspected; no tests were run for this audit.
+- `:app:compileDebugKotlin` passed. No test suite or on-device Doze test was run for this fix.
+- Test and analyzer results recorded in earlier audit files were not rerun and are not re-certified by this pass.
+- Android locked-screen service behavior is not covered by the existing Dart polling tests.
+- Backend behavior, production Firebase configuration, and iOS release behavior were not exercised.
 
 ## Review contributors
 
-- Authentication/API review: no additional confirmed service or API-consumer defects beyond biometric credential retention.
-- UI/business-flow review: account-creation and fund-account fallback defects; no additional confirmed flow defects.
-- Platform/configuration review: Android screen-off polling defect; no additional unconditional platform/configuration issue confirmed.
+- **Authentication/API:** Verified hardware-key biometric flow and 403 handling; no additional confirmed defects.
+- **UI/business flows:** Verified previous account-creation and funds-account findings are fixed; no additional confirmed defects.
+- **Platform/configuration:** Confirmed the Android screen-off polling gap; no additional unconditional platform/build defect was confirmed.

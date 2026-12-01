@@ -105,13 +105,6 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                             value: '1.0.0 (1)',
                             showChevron: false,
                           ),
-                          _SettingsDivider(),
-                          _SettingsTile(
-                            icon: LucideIcons.hash,
-                            title: 'Sub-version',
-                            value: '1',
-                            showChevron: false,
-                          ),
                         ],
                       ),
                     ],

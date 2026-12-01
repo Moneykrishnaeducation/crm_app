@@ -6450,7 +6450,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   const SizedBox(width: 9),
                   priceTile(
                     'CURRENT PRICE',
-                    '${pos.currentPrice}',
+                    pos.currentPrice > 0
+                        ? pos.currentPrice.toString()
+                        : 'Unavailable',
                     emphasize: true,
                   ),
                 ],

@@ -6792,7 +6792,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final normalizedEntries = details.entries
         .where(
           (entry) =>
-              entry.value != null && entry.value.toString().trim().isNotEmpty,
+              entry.value != null &&
+              entry.value.toString().trim().isNotEmpty &&
+              !_isActivityIpField(entry.key),
         )
         .toList();
     final normalizedKeys = normalizedEntries
@@ -6802,6 +6804,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         .where(
           (entry) =>
               entry.value != null &&
+              !_isActivityIpField(entry.key) &&
               !_isNormalizedActivityField(entry.key, normalizedKeys),
         )
         .toList();
@@ -6964,6 +6967,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
   }
 
+  bool _isActivityIpField(String key) {
+    final normalized = key
+        .replaceAll(RegExp(r'([a-z0-9])([A-Z])'), r'$1 $2')
+        .replaceAll(RegExp(r'([A-Z])([A-Z][a-z])'), r'$1 $2')
+        .toLowerCase();
+    return normalized
+        .split(RegExp(r'[^a-z0-9]+'))
+        .any((part) => part == 'ip' || part.startsWith('ip'));
+  }
+
   bool _isNormalizedActivityField(String key, Set<String> normalizedKeys) {
     final normalized = _canonicalActivityFieldKey(key);
     if (normalizedKeys.contains(normalized)) return true;
@@ -6990,16 +7003,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     // Always show the normalized fields used by this card. Some backend
     // responses contain only these mapped values, or an older cached object
     // may not retain the raw response map.
-    final normalizedDetails = <MapEntry<String, dynamic>>[
-      MapEntry('Ticket', pos.id),
-      MapEntry('Symbol', pos.symbol),
-      MapEntry('Order Type', pos.isBuy ? 'Buy' : 'Sell'),
-      MapEntry('Volume', '${pos.lots}'),
-      MapEntry('Open Price', '${pos.openPrice}'),
-      MapEntry('Close Price', '${pos.closePrice}'),
-      MapEntry('Net Profit', '${pos.netProfit}'),
-      MapEntry('Close Time', pos.closeTime),
-    ].where((entry) => entry.value.toString().trim().isNotEmpty).toList();
+    final normalizedDetails =
+        <MapEntry<String, dynamic>>[
+              MapEntry('Ticket', pos.id),
+              MapEntry('Symbol', pos.symbol),
+              MapEntry('Order Type', pos.isBuy ? 'Buy' : 'Sell'),
+              MapEntry('Volume', '${pos.lots}'),
+              MapEntry('Open Price', '${pos.openPrice}'),
+              MapEntry('Close Price', '${pos.closePrice}'),
+              MapEntry('Net Profit', '${pos.netProfit}'),
+              MapEntry('Close Time', pos.closeTime),
+            ]
+            .where(
+              (entry) =>
+                  entry.value.toString().trim().isNotEmpty &&
+                  !_isActivityIpField(entry.key),
+            )
+            .toList();
     final normalizedKeys = normalizedDetails
         .map((entry) => _canonicalActivityFieldKey(entry.key))
         .toSet();
@@ -7007,6 +7027,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         .where(
           (entry) =>
               entry.value != null &&
+              !_isActivityIpField(entry.key) &&
               !_isNormalizedActivityField(entry.key, normalizedKeys),
         )
         .toList();

@@ -304,10 +304,6 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                const _DownloadActivityPanel(),
-                const SizedBox(height: 20),
-
                 // Primary destination: VTIndex client platform.
                 Container(
                   clipBehavior: Clip.antiAlias,
@@ -627,6 +623,9 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 22),
+                const _DownloadActivityPanel(),
+                const SizedBox(height: 20),
               ],
             ),
           ),

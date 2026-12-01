@@ -911,6 +911,7 @@ class _DownloadTransferSheet extends StatefulWidget {
 class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
   late Transfer _transfer;
   bool _sharing = false;
+  bool _saving = false;
   bool _retrying = false;
 
   @override
@@ -938,6 +939,37 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       }
     } finally {
       if (mounted) setState(() => _retrying = false);
+    }
+  }
+
+  Future<void> _saveFileToDevice() async {
+    if (_saving || _sharing) return;
+    setState(() => _saving = true);
+    try {
+      final file = await _transfer.file;
+      if (!await file.exists() ||
+          await file.length() <= 0 ||
+          !await _hasExpectedDownloadSignature(file, widget.fileName)) {
+        throw StateError('Downloaded file is missing or has an unexpected format');
+      }
+      final bytes = await file.readAsBytes();
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: 'Save VTIndex download',
+        fileName: widget.fileName,
+        bytes: bytes,
+      );
+      if (mounted && savedUri != null) {
+        showAppMessage('File saved to the selected device location.');
+      }
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          'Unable to save this file to the selected location. Try sharing it instead.',
+          type: AppFeedbackType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -1141,7 +1173,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
               const SizedBox(height: 15),
               Text(
                 isComplete
-                    ? 'Your file is ready. Share it to save it to another location or open it with a compatible app.'
+                    ? 'Your file is stored in VTIndex app storage. Save a copy to a device location or open it with a compatible app.'
                     : isFailed
                         ? 'The download was interrupted or the server returned an error. You can close this panel and try again.'
                         : 'You can leave this screen. VTIndex will continue tracking the transfer and show its status in system notifications.',
@@ -1188,19 +1220,37 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                 _DownloadInstructionList(platform: widget.platform),
                 const SizedBox(height: 14),
                 Row(children: [
-                  Expanded(child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(49), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                    child: const Text('Done'),
+                  Expanded(child: OutlinedButton.icon(
+                    onPressed: (_saving || _sharing) ? null : _saveFileToDevice,
+                    icon: _saving
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(LucideIcons.folderDown, size: 17),
+                    label: Text(_saving ? 'Saving...' : 'Save to Device'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(49),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
                   )),
                   const SizedBox(width: 10),
                   Expanded(child: FilledButton.icon(
-                    onPressed: _sharing ? null : _shareFile,
-                    icon: _sharing ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(LucideIcons.share2, size: 18),
-                    label: Text(_sharing ? 'Preparing...' : 'Share / Save'),
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(49), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    onPressed: (_sharing || _saving) ? null : _shareFile,
+                    icon: _sharing
+                        ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(LucideIcons.externalLink, size: 18),
+                    label: Text(_sharing ? 'Preparing...' : 'Open / Share'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFD8A82E),
+                      foregroundColor: const Color(0xFF14233A),
+                      minimumSize: const Size.fromHeight(49),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
                   )),
                 ]),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Done'),
+                ),
               ] else if (!isFailed) ...[
                 Row(
                   children: [

@@ -668,22 +668,9 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
                           ),
                           const SizedBox(height: 10),
                           _buildSummaryRow(
-                            label: 'Fee',
-                            value: 'Free (\$0.00)',
-                            valueColor: const Color(0xFF10B981),
-                            isBold: true,
-                          ),
-                          const SizedBox(height: 8),
-                          _buildSummaryRow(
                             label: 'Execution',
                             value: 'Instant',
                             valueColor: brandPrimary,
-                          ),
-                          const SizedBox(height: 8),
-                          _buildSummaryRow(
-                            label: 'Exchange Rate',
-                            value: 'Not applicable',
-                            valueColor: muted,
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),

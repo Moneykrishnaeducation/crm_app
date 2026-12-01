@@ -6990,7 +6990,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     required Map<String, dynamic> details,
     required Map<String, dynamic> rawData,
   }) async {
-    final theme = Theme.of(context);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

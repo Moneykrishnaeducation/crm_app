@@ -2618,6 +2618,25 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     }
   }
 
+  void _showDemoBalanceActions() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Demo Balance', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 14),
+            ListTile(leading: const Icon(LucideIcons.rotateCcw), title: const Text('Reset Balance'), onTap: () { Navigator.pop(sheetContext); _manageDemoBalance('reset'); }),
+            ListTile(leading: const Icon(LucideIcons.plus), title: const Text('Add Balance'), onTap: () { Navigator.pop(sheetContext); _manageDemoBalance('add'); }),
+            ListTile(leading: const Icon(LucideIcons.minus), title: const Text('Deduct Balance'), onTap: () { Navigator.pop(sheetContext); _manageDemoBalance('deduct'); }),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> _manageDemoBalance(String operation) async {
     final isReset = operation == 'reset';
     final amountController = TextEditingController(text: '1000');
@@ -2664,7 +2683,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           ? await AuthApi.instance.resetDemoAccountBalance(accountId: _account.login)
           : await AuthApi.instance.updateDemoAccountBalance(
               accountId: _account.login,
-              balance: _apiNumber(_account.balance) + (operation == 'add' ? amount! : -amount!),
+              balance: _apiNumber(_account.balance.replaceAll(RegExp(r'[^0-9.-]'), '')) + (operation == 'add' ? amount! : -amount!),
             );
       if (result['success'] == false || result['status'] == 'error' || result['error'] != null) {
         throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());
@@ -2879,12 +2898,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               action(LucideIcons.arrowDownToLine, 'Deposit', true, () => widget.onSelectPage('Deposit'), actionWidth),
               action(LucideIcons.arrowUpFromLine, 'Withdraw', false, () => widget.onSelectPage('Withdraw'), actionWidth),
               action(LucideIcons.arrowLeftRight, 'Transfer', false, () => widget.onSelectPage('Internal Transfer'), actionWidth),
-            ] else ...[
-              action(LucideIcons.wallet, 'Demo Balance', true, () => _manageDemoBalance('add'), actionWidth),
-              action(LucideIcons.rotateCcw, 'Reset Balance', false, () => _manageDemoBalance('reset'), actionWidth),
-              action(LucideIcons.plus, 'Add', false, () => _manageDemoBalance('add'), actionWidth),
-              action(LucideIcons.minus, 'Deduct', false, () => _manageDemoBalance('deduct'), actionWidth),
-            ],
+            ] else
+              action(LucideIcons.wallet, 'Demo Balance', true, _showDemoBalanceActions, actionWidth),
             action(LucideIcons.settings, 'Settings', false, () => _showAccountSettings(_account), actionWidth),
           ]),
           const SizedBox(height: 17),

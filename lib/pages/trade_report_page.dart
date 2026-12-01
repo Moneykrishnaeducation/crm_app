@@ -341,11 +341,6 @@ class _TradeReportPageState extends State<TradeReportPage> {
     return _cachedEquityHistory!;
   }
 
-  String _formatCurrency(String raw) {
-    final value = parseFinancialNumber(raw) ?? 0.0;
-    return value.toStringAsFixed(2);
-  }
-
   String _formatDate(DateTime d) {
     final y = d.year.toString();
     final m = d.month.toString().padLeft(2, '0');

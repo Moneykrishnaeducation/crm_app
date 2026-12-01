@@ -505,8 +505,8 @@ class _ThemePreviewPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = dark ? const Color(0xFF242424) : const Color(0xFFF2F2F2);
-    final block = dark ? const Color(0xFF555555) : const Color(0xFFD5D5D5);
+    final background = dark ? const Color(0xFF102A4C) : const Color(0xFFFFFFFF);
+    final block = dark ? const Color(0xFF456184) : const Color(0xFFDCE5F1);
     return ColoredBox(
       color: background,
       child: Padding(
@@ -520,9 +520,9 @@ class _ThemePreviewPanel extends StatelessWidget {
             const SizedBox(height: 6),
             Container(width: 28, height: 5, color: block),
             const Spacer(),
-            Container(height: 7, color: const Color(0xFF08A66A)),
+            Container(height: 7, color: const Color(0xFFD6AD55)),
             const SizedBox(height: 3),
-            Container(height: 7, color: const Color(0xFFEA4056)),
+            Container(height: 7, color: const Color(0xFF173B70)),
           ],
         ),
       ),

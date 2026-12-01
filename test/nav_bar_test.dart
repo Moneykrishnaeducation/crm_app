@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crm_app/main.dart';
+import 'package:crm_app/services/auth_api.dart';
 
 Widget _buildNavBarHarness({
   String selectedPage = 'Dashboard',
@@ -20,11 +26,42 @@ Widget _buildNavBarHarness({
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            '{"status": "success", "success": true, "account_id": "990011"}',
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await AuthApi.instance.getProfile().catchError((_) => <String, dynamic>{});
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
+  });
+
   group('BrokerBottomNavigation Widget Tests', () {
     testWidgets('renders all 4 tabs and center quick actions button', (tester) async {
       await tester.pumpWidget(
@@ -366,7 +403,21 @@ void main() {
       await _pumpUi(tester);
 
       // Tap 'CREATE DEMO ACCOUNT' button
+      await tester.ensureVisible(find.text('CREATE DEMO ACCOUNT'));
+      await tester.pump();
       await tester.tap(find.text('CREATE DEMO ACCOUNT'));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Sheet stays open showing credentials until DONE is tapped
+      expect(find.text('DONE'), findsOneWidget);
+      await tester.ensureVisible(find.text('DONE'));
+      await tester.pump();
+      await tester.tap(find.text('DONE'));
       await _pumpUi(tester);
 
       // Verify popup is dismissed and we remain on the current page

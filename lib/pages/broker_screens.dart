@@ -5447,54 +5447,47 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }) {
       return Expanded(
         child: Container(
-          constraints: const BoxConstraints(minHeight: 66),
-          padding: const EdgeInsets.fromLTRB(11, 10, 9, 10),
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 11),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.075),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.11)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.13)),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 29,
-                height: 29,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.085),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(icon, color: Colors.white.withValues(alpha: 0.82), size: 14),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              Row(
+                children: [
+                  Icon(icon, color: Colors.white.withValues(alpha: 0.72), size: 13),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.65),
+                        color: Colors.white.withValues(alpha: 0.68),
                         fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.45,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: valueColor,
-                        fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        letterSpacing: 0.65,
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: valueColor,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.25,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -5505,14 +5498,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(23),
+        borderRadius: BorderRadius.circular(25),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF071A3B), Color(0xFF103C82), Color(0xFF1B5AA8)],
-          stops: [0.0, 0.58, 1.0],
+          colors: [Color(0xFF06152F), Color(0xFF0B2D63), Color(0xFF174B91)],
+          stops: [0.0, 0.62, 1.0],
         ),
         border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         boxShadow: [
@@ -5656,9 +5649,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 19),
+          const SizedBox(height: 21),
           Row(
             children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(color: Color(0xFF70B7FF), shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 7),
               Text(
                 'TOTAL EQUITY',
                 style: TextStyle(
@@ -5689,7 +5688,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'ACCOUNT OVERVIEW',
+                  'LIVE ACCOUNT',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.58),
                     fontSize: 7,
@@ -5700,7 +5699,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 7),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             child: Text(
@@ -5710,15 +5709,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 27,
-                height: 1.12,
+                fontSize: 30,
+                height: 1.08,
                 fontWeight: FontWeight.w900,
-                letterSpacing: -0.9,
+                letterSpacing: -1.0,
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: 18),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.13)),
+          const SizedBox(height: 14),
           Row(
             children: [
               metric(

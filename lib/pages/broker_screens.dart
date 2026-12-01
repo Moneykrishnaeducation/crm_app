@@ -3157,9 +3157,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         return const [];
       }
 
+      final historyRows = extractRows(results[0] as Map<String, dynamic>);
+      final pendingRows = extractRows(results[1] as Map<String, dynamic>?);
       final list = <dynamic>[
-        ...extractRows(results[0] as Map<String, dynamic>),
-        ...extractRows(results[1] as Map<String, dynamic>?),
+        ...historyRows,
+        ...pendingRows.whereType<Map>().map(
+          (row) => <String, dynamic>{
+            ...row.cast<String, dynamic>(),
+            '_activity_default_status': 'Pending',
+          },
+        ),
       ];
       final seenTransactionKeys = <String>{};
       final uniqueList = list.where((raw) {
@@ -3208,9 +3215,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             item['createdAt'] ??
             item['created'] ??
             item['date'];
-        final defaultStatus = fundsFilter == 'Pending'
-            ? 'Pending'
-            : 'Completed';
+        final defaultStatus = '${item['_activity_default_status'] ?? 'Completed'}';
         return ActivityFundTransaction(
           id: '${item['id'] ?? item['transaction_id'] ?? ''}',
           isDeposit: isTransfer

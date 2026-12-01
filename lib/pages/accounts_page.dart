@@ -3407,10 +3407,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
             child: Row(
               children: [
-                Expanded(child: infoCell(LucideIcons.scale, 'Leverage', a.leverage)),
+                infoCell(LucideIcons.scale, 'Leverage', a.leverage),
                 Container(width: 1, height: 34, color: border),
                 const SizedBox(width: 14),
-                Expanded(child: infoCell(LucideIcons.coins, 'Currency', a.currency)),
+                infoCell(LucideIcons.coins, 'Currency', a.currency),
               ],
             ),
           ),

@@ -602,6 +602,7 @@ class _DownloadActivityPanel extends StatelessWidget {
           return status == TaskStatus.enqueued ||
               status == TaskStatus.running ||
               status == TaskStatus.paused ||
+              status == TaskStatus.waitingToRetry ||
               status == TaskStatus.complete;
         }).toList(growable: false);
         if (visible.isEmpty) return const SizedBox.shrink();
@@ -709,7 +710,9 @@ class _DownloadActivityPanel extends StatelessWidget {
                                         ? 'Ready to share'
                                         : paused
                                             ? 'Paused'
-                                            : 'Downloading · tap for controls',
+                                            : status == TaskStatus.waitingToRetry
+                                                ? 'Connection interrupted · retrying'
+                                                : 'Downloading · tap for controls',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: scheme.onSurfaceVariant,
                                     ),

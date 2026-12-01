@@ -118,7 +118,7 @@ void main() {
       // Verify Smooth Display and refresh rate section are not present
       expect(find.text('Smooth Display'), findsNothing);
       expect(find.text('120 Hz'), findsNothing);
-      expect(find.text('Theme Mode'), findsOneWidget);
+      expect(find.text('Appearance'), findsOneWidget);
       expect(find.text('Privacy Policy'), findsOneWidget);
     });
   });

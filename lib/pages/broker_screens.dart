@@ -6418,11 +6418,25 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     height: 32,
                   ),
                   padding: EdgeInsets.zero,
-                  onPressed: () => setState(() {
-                    _expandedOpenTradeId = _expandedOpenTradeId == pos.id
-                        ? null
-                        : pos.id;
-                  }),
+                  onPressed: () => _showActivityDetailsSheet(
+                    context,
+                    title: 'Open position details',
+                    subtitle: '${pos.symbol} · #${pos.id}',
+                    isDark: isDark,
+                    details: <String, dynamic>{
+                      'Ticket': pos.id,
+                      'Symbol': pos.symbol,
+                      'Type': pos.isBuy ? 'BUY' : 'SELL',
+                      'Volume': pos.lots,
+                      'Open Price': pos.openPrice,
+                      'Current Price': pos.currentPrice,
+                      'Profit': pos.profit,
+                      'Stop Loss': pos.sl,
+                      'Take Profit': pos.tp,
+                      'Open Time': pos.openTime,
+                    },
+                    rawData: pos.rawData,
+                  ),
                   icon: AnimatedRotation(
                     turns: _expandedOpenTradeId == pos.id ? 0.5 : 0,
                     duration: const Duration(milliseconds: 180),
@@ -6750,11 +6764,22 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   height: 32,
                 ),
                 padding: EdgeInsets.zero,
-                onPressed: () => setState(() {
-                  _expandedPendingOrderId = _expandedPendingOrderId == order.id
-                      ? null
-                      : order.id;
-                }),
+                onPressed: () => _showActivityDetailsSheet(
+                  context,
+                  title: 'Pending order details',
+                  subtitle: '${order.symbol} · #${order.id}',
+                  isDark: isDark,
+                  details: <String, dynamic>{
+                    'Ticket': order.id,
+                    'Symbol': order.symbol,
+                    'Order Type': order.orderType,
+                    'Volume': order.lots,
+                    'Order Price': order.orderPrice,
+                    'Current Price': order.currentPrice,
+                    'Placed Time': order.placedTime,
+                  },
+                  rawData: order.rawData,
+                ),
                 icon: AnimatedRotation(
                   turns: _expandedPendingOrderId == order.id ? 0.5 : 0,
                   duration: const Duration(milliseconds: 180),
@@ -6954,6 +6979,138 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         itemBuilder: (context, index) =>
             _buildClosedPositionCard(context, positions[index], isDark),
       ),
+    );
+  }
+
+  Future<void> _showActivityDetailsSheet(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required bool isDark,
+    required Map<String, dynamic> details,
+    required Map<String, dynamic> rawData,
+  }) async {
+    final theme = Theme.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.48),
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return DraggableScrollableSheet(
+          initialChildSize: 0.82,
+          minChildSize: 0.52,
+          maxChildSize: 0.94,
+          expand: false,
+          builder: (context, scrollController) => Container(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF101C2D) : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 28,
+                  offset: const Offset(0, -8),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 14, 16),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(LucideIcons.database, color: scheme.primary, size: 20),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close details',
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        icon: Icon(LucideIcons.x, color: scheme.onSurfaceVariant, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.65)),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    child: _buildActivityMt5Details(
+                      context,
+                      isDark: isDark,
+                      details: details,
+                      rawData: rawData,
+                    ),
+                  ),
+                ),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF101C2D) : Colors.white,
+                    border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55))),
+                  ),
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      foregroundColor: scheme.onSurface,
+                      side: BorderSide(color: scheme.outlineVariant),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                    ),
+                    child: const Text('CLOSE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -7330,11 +7487,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   height: 32,
                 ),
                 padding: EdgeInsets.zero,
-                onPressed: () {
-                  setState(() {
-                    _expandedClosedTradeId = isExpanded ? null : tradeKey;
-                  });
-                },
+                onPressed: () => _showActivityDetailsSheet(
+                  context,
+                  title: 'Closed trade details',
+                  subtitle: '${pos.symbol} · #${pos.id}',
+                  isDark: isDark,
+                  details: <String, dynamic>{
+                    'Ticket': pos.id,
+                    'Symbol': pos.symbol,
+                    'Order Type': pos.isBuy ? 'Buy' : 'Sell',
+                    'Volume': pos.lots,
+                    'Open Price': pos.openPrice,
+                    'Close Price': pos.closePrice,
+                    'Net Profit': pos.netProfit,
+                    'Close Time': pos.closeTime,
+                  },
+                  rawData: pos.rawData,
+                ),
                 icon: AnimatedRotation(
                   turns: isExpanded ? 0.5 : 0,
                   duration: const Duration(milliseconds: 180),

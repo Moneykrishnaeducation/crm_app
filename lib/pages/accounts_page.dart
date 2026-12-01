@@ -1243,6 +1243,11 @@ class _DemoBalanceSuccessSheet extends StatelessWidget {
   }
 }
 
+Widget _balanceResultRow(String label, String value, ColorScheme cs, Color muted, {Color? valueColor}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 7),
+  child: Row(children: [Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 10))), Text(value, style: TextStyle(color: valueColor ?? cs.onSurface, fontSize: 11, fontWeight: FontWeight.w800))]),
+);
+
 class _DemoBalanceEntrySheet extends StatefulWidget {
   const _DemoBalanceEntrySheet({
     required this.operation,
@@ -1329,6 +1334,9 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
         ? 'Restore this account to its default virtual balance.'
         : _isAdd ? 'Add virtual funds to this demo trading account.' : 'Remove virtual funds from this demo trading account.';
     final nextBalance = _newBalance;
+    final displayTitle = _isSuccess
+        ? (_isReset ? 'Balance Reset' : _isAdd ? 'Balance Added' : 'Balance Deducted')
+        : title;
 
     return SafeArea(
       top: false,
@@ -1369,11 +1377,11 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(title, style: TextStyle(color: cs.onSurface, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                          Text(displayTitle, style: TextStyle(color: cs.onSurface, fontSize: 16.5, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 3),
                           Text('Account #${widget.account.login}', style: TextStyle(color: muted, fontSize: 11)),
                         ])),
-                        IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: Icon(LucideIcons.x, color: muted, size: 19)),
+                        if (!_isSubmitting && !_isSuccess) IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: Icon(LucideIcons.x, color: muted, size: 19)),
                       ],
                     ),
                   ),
@@ -1381,7 +1389,23 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                   Flexible(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
-                      child: Column(
+                      child: _isSuccess
+                          ? Column(
+                              children: [
+                                const SizedBox(height: 10),
+                                Container(width: 68, height: 68, decoration: BoxDecoration(color: const Color(0xFF10A875).withValues(alpha: .12), shape: BoxShape.circle), child: Icon(LucideIcons.checkCircle2, color: const Color(0xFF10A875), size: 38)),
+                                const SizedBox(height: 15),
+                                Text(displayTitle, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 7),
+                                Text(_isReset ? 'The demo balance has been restored.' : _isAdd ? 'Virtual funds have been added successfully.' : 'Virtual funds have been deducted successfully.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11, height: 1.45)),
+                                if (_successMessage.trim().isNotEmpty) ...[const SizedBox(height: 8), Text(_successMessage, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10, height: 1.35))],
+                                const SizedBox(height: 20),
+                                _balanceResultRow('Account', '#${widget.account.login}', cs, muted),
+                                _balanceResultRow('Previous balance', '${widget.currentBalance.toStringAsFixed(2)}', cs, muted),
+                                _balanceResultRow('Updated balance', '${(_isReset ? 1000.0 : widget.currentBalance + (_isAdd ? (_enteredAmount ?? 0) : -(_enteredAmount ?? 0))).toStringAsFixed(2)}', cs, muted, valueColor: const Color(0xFF10A875)),
+                              ],
+                            )
+                          : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
@@ -1449,6 +1473,10 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                               ]),
                             ),
                           ],
+                          if (_requestError != null)
+                            Padding(padding: const EdgeInsets.only(top: 12), child: Text(_requestError!, style: const TextStyle(color: Color(0xFFE06B70), fontSize: 11))),
+                          if (_isSubmitting)
+                            const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(minHeight: 2)),
                           if (_validationError != null && _isReset)
                             Padding(padding: const EdgeInsets.only(top: 10), child: Text(_validationError!, style: const TextStyle(color: Color(0xFFE06B70), fontSize: 11))),
                         ],
@@ -1458,19 +1486,25 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                   Divider(height: 1, color: border),
                   Padding(
                     padding: EdgeInsets.fromLTRB(18, 13, 18, 16 + MediaQuery.viewPaddingOf(context).bottom),
-                    child: Row(children: [
-                      Expanded(child: SizedBox(height: 46, child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(foregroundColor: cs.onSurface, side: BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-                        child: const Text('Cancel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                      ))),
-                      const SizedBox(width: 10),
-                      Expanded(child: SizedBox(height: 46, child: FilledButton(
-                        onPressed: _submit,
-                        style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-                        child: Text(_isReset ? 'Reset to 1,000' : _isAdd ? 'Add Funds' : 'Deduct Funds', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                      ))),
-                    ]),
+                    child: _isSuccess
+                        ? SizedBox(width: double.infinity, height: 48, child: FilledButton(
+                            onPressed: () => Navigator.pop(context),
+                            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF10A875), foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                            child: const Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+                          ))
+                        : Row(children: [
+                            Expanded(child: SizedBox(height: 46, child: OutlinedButton(
+                              onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(foregroundColor: cs.onSurface, side: BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                              child: const Text('Cancel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                            ))),
+                            const SizedBox(width: 10),
+                            Expanded(child: SizedBox(height: 46, child: FilledButton(
+                              onPressed: _isSubmitting ? null : _submit,
+                              style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                              child: _isSubmitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(_isReset ? 'Reset to 1,000' : _isAdd ? 'Add Funds' : 'Deduct Funds', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                            ))),
+                          ]),
                   ),
                 ],
               ),

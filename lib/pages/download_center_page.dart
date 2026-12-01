@@ -609,6 +609,18 @@ class BrokerDownloadCenterPage extends StatelessWidget {
 class _DownloadActivityPanel extends StatelessWidget {
   const _DownloadActivityPanel();
 
+  String _activityStatus(TaskStatus status) => switch (status) {
+    TaskStatus.enqueued => 'Queued',
+    TaskStatus.running => 'Downloading',
+    TaskStatus.paused => 'Paused',
+    TaskStatus.waitingToRetry => 'Connection interrupted · retrying',
+    TaskStatus.complete => 'Ready to share',
+    TaskStatus.failed => 'Download failed · tap to retry',
+    TaskStatus.notFound => 'File not found · tap to retry',
+    TaskStatus.canceled => 'Cancelled',
+    _ => status.toString().split('.').last,
+  };
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Transfer>>(
@@ -620,7 +632,10 @@ class _DownloadActivityPanel extends StatelessWidget {
               status == TaskStatus.running ||
               status == TaskStatus.paused ||
               status == TaskStatus.waitingToRetry ||
-              status == TaskStatus.complete;
+              status == TaskStatus.complete ||
+              status == TaskStatus.failed ||
+              status == TaskStatus.notFound ||
+              status == TaskStatus.canceled;
         }).toList(growable: false);
         if (visible.isEmpty) return const SizedBox.shrink();
 
@@ -660,12 +675,20 @@ class _DownloadActivityPanel extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 7),
-              ...visible.reversed.take(3).map((transfer) {
+              ...visible.reversed.map((transfer) {
                 return ValueListenableBuilder<TaskStatus>(
                   valueListenable: transfer.statusNotifier,
                   builder: (context, status, _) {
                     final complete = status == TaskStatus.complete;
+                    final failed = status == TaskStatus.failed ||
+                        status == TaskStatus.notFound;
+                    final cancelled = status == TaskStatus.canceled;
                     final paused = status == TaskStatus.paused;
+                    final accent = complete
+                        ? const Color(0xFF16A36A)
+                        : failed || cancelled
+                            ? scheme.error
+                            : const Color(0xFFD8A82E);
                     return InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () => showModalBottomSheet<void>(
@@ -693,20 +716,17 @@ class _DownloadActivityPanel extends StatelessWidget {
                               width: 34,
                               height: 34,
                               decoration: BoxDecoration(
-                                color: (complete
-                                        ? const Color(0xFF16A36A)
-                                        : const Color(0xFFD8A82E))
-                                    .withValues(alpha: .12),
+                                color: accent.withValues(alpha: .12),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Icon(
                                 complete
                                     ? LucideIcons.check
-                                    : LucideIcons.download,
+                                    : failed || cancelled
+                                        ? LucideIcons.alertCircle
+                                        : LucideIcons.download,
                                 size: 17,
-                                color: complete
-                                    ? const Color(0xFF16A36A)
-                                    : const Color(0xFFD8A82E),
+                                color: accent,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -724,13 +744,7 @@ class _DownloadActivityPanel extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    complete
-                                        ? 'Ready to share'
-                                        : paused
-                                            ? 'Paused'
-                                            : status == TaskStatus.waitingToRetry
-                                                ? 'Connection interrupted · retrying'
-                                                : 'Downloading · tap for controls',
+                                    _activityStatus(status),
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: scheme.onSurfaceVariant,
                                     ),
@@ -746,7 +760,7 @@ class _DownloadActivityPanel extends StatelessWidget {
                                     ? '100%'
                                     : progress == null
                                         ? '—'
-                                        : '${(progress * 100).round()}%',
+                                        : '${(progress * 100).clamp(0, 100).round()}%',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   fontFeatures: const [
@@ -789,13 +803,42 @@ class _DownloadTransferSheet extends StatefulWidget {
 }
 
 class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
+  late Transfer _transfer;
   bool _sharing = false;
+  bool _retrying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _transfer = widget.transfer;
+  }
+
+  Future<void> _retryDownload() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    try {
+      final restarted = await FileDownloader().transfers.getOrStart(
+        _transfer.task,
+        reEnqueueIfFailed: true,
+      );
+      if (mounted) setState(() => _transfer = restarted);
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          'Unable to retry this download. Please try again.',
+          type: AppFeedbackType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
 
   Future<void> _shareFile() async {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final file = await widget.transfer.file;
+      final file = await _transfer.file;
       final box = context.findRenderObject() as RenderBox?;
       final origin = box == null
           ? null
@@ -836,7 +879,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final transfer = widget.transfer;
+    final transfer = _transfer;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -992,6 +1035,37 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                   height: 1.5,
                 ),
               ),
+              if (isFailed) ...[
+                const SizedBox(height: 16),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(49),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _retrying ? null : _retryDownload,
+                      icon: _retrying
+                          ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(LucideIcons.refreshCw, size: 17),
+                      label: Text(_retrying ? 'Retrying...' : 'Retry download'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFD8A82E),
+                        foregroundColor: const Color(0xFF14233A),
+                        minimumSize: const Size.fromHeight(49),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                ]),
+              ],
               if (isComplete) ...[
                 const SizedBox(height: 14),
                 _DownloadInstructionList(platform: widget.platform),

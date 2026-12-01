@@ -64,6 +64,7 @@ Future<void> main() async {
   registerFirebaseBackgroundMessageHandler();
   unawaited(DisplayRefreshRateService.adaptToHighestRefreshRate());
   await FileDownloader().start(autoCleanDatabase: true);
+  await FileDownloader().transfers.rehydrateFromDatabase();
   FileDownloader().configureNotification(
     running: const TaskNotification('VTIndex download', '{filename} · {progress}'),
     complete: const TaskNotification('Download complete', '{filename} is ready'),

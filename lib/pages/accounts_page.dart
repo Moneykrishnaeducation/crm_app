@@ -1107,6 +1107,245 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
   }
 }
 
+class _DemoBalanceEntrySheet extends StatefulWidget {
+  const _DemoBalanceEntrySheet({
+    required this.operation,
+    required this.account,
+    required this.currentBalance,
+  });
+
+  final String operation;
+  final BrokerAccount account;
+  final double currentBalance;
+
+  @override
+  State<_DemoBalanceEntrySheet> createState() => _DemoBalanceEntrySheetState();
+}
+
+class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
+  late final TextEditingController _amountController;
+  String? _validationError;
+
+  bool get _isReset => widget.operation == 'reset';
+  bool get _isAdd => widget.operation == 'add';
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController = TextEditingController();
+    _amountController.addListener(_refreshPreview);
+  }
+
+  @override
+  void dispose() {
+    _amountController.removeListener(_refreshPreview);
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  void _refreshPreview() {
+    if (mounted) setState(() => _validationError = null);
+  }
+
+  double? get _enteredAmount {
+    if (_isReset) return 1000;
+    final value = double.tryParse(_amountController.text.trim());
+    if (value == null || !value.isFinite || value <= 0) return null;
+    return value;
+  }
+
+  double? get _newBalance {
+    final amount = _enteredAmount;
+    if (amount == null) return null;
+    return _isReset ? 1000 : widget.currentBalance + (_isAdd ? amount : -amount);
+  }
+
+  void _submit() {
+    final amount = _enteredAmount;
+    if (amount == null) {
+      setState(() => _validationError = 'Enter a valid amount greater than zero.');
+      return;
+    }
+    if (!_isReset && !_isAdd && amount > widget.currentBalance) {
+      setState(() => _validationError = 'The deduction cannot exceed the current balance.');
+      return;
+    }
+    if (_newBalance != null && _newBalance! < 0) {
+      setState(() => _validationError = 'The resulting balance cannot be negative.');
+      return;
+    }
+    Navigator.pop(context, amount);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final muted = cs.onSurfaceVariant;
+    final border = theme.dividerColor;
+    final screen = MediaQuery.sizeOf(context);
+    final accent = _isReset
+        ? const Color(0xFF3986E8)
+        : _isAdd ? const Color(0xFF10A875) : const Color(0xFFE06B70);
+    final title = _isReset ? 'Reset Demo Balance' : _isAdd ? 'Add Demo Balance' : 'Deduct Demo Balance';
+    final subtitle = _isReset
+        ? 'Restore this account to its default virtual balance.'
+        : _isAdd ? 'Add virtual funds to this demo trading account.' : 'Remove virtual funds from this demo trading account.';
+    final nextBalance = _newBalance;
+
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 560, maxHeight: screen.height * .92),
+            child: Container(
+              width: double.infinity,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: dark ? .34 : .12), blurRadius: 30, offset: const Offset(0, -8)),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 2),
+                    child: Container(width: 38, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: .45), borderRadius: BorderRadius.circular(10))),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 12, 14),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44, height: 44,
+                          decoration: BoxDecoration(color: accent.withValues(alpha: .13), borderRadius: BorderRadius.circular(15)),
+                          child: Icon(_isReset ? LucideIcons.rotateCcw : _isAdd ? LucideIcons.plus : LucideIcons.minus, color: accent, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(title, style: TextStyle(color: cs.onSurface, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 3),
+                          Text('Account #${widget.account.login}', style: TextStyle(color: muted, fontSize: 11)),
+                        ])),
+                        IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: Icon(LucideIcons.x, color: muted, size: 19)),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: border),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: .08),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: accent.withValues(alpha: .22)),
+                            ),
+                            child: Row(children: [
+                              Icon(LucideIcons.info, color: accent, size: 18),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(subtitle, style: TextStyle(color: cs.onSurface, fontSize: 11, height: 1.4, fontWeight: FontWeight.w600))),
+                            ]),
+                          ),
+                          const SizedBox(height: 18),
+                          Text('CURRENT BALANCE', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
+                          const SizedBox(height: 6),
+                          Text('$ ${widget.currentBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                          if (!_isReset) ...[
+                            const SizedBox(height: 20),
+                            Text(_isAdd ? 'AMOUNT TO ADD' : 'AMOUNT TO DEDUCT', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _amountController,
+                              autofocus: true,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              style: TextStyle(color: cs.onSurface, fontSize: 17, fontWeight: FontWeight.w700),
+                              decoration: InputDecoration(
+                                prefixText: '$ ',
+                                hintText: '0.00',
+                                filled: true,
+                                fillColor: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+                                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: border)),
+                                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: accent, width: 1.5)),
+                                errorText: _validationError,
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 20),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(color: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42), borderRadius: BorderRadius.circular(14), border: Border.all(color: border)),
+                              child: Row(children: [
+                                Icon(LucideIcons.rotateCcw, color: accent, size: 18),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text('New balance after reset', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600))),
+                                Text('$1,000.00', style: TextStyle(color: cs.onSurface, fontSize: 14, fontWeight: FontWeight.w900)),
+                              ]),
+                            ),
+                          ],
+                          if (!_isReset && nextBalance != null) ...[
+                            const SizedBox(height: 16),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(color: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42), borderRadius: BorderRadius.circular(14), border: Border.all(color: border)),
+                              child: Row(children: [
+                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('NEW BALANCE PREVIEW', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .7)),
+                                  const SizedBox(height: 5),
+                                  Text('$ ${nextBalance.toStringAsFixed(2)}', style: TextStyle(color: nextBalance < 0 ? const Color(0xFFE06B70) : cs.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
+                                ])),
+                                Icon(_isAdd ? LucideIcons.trendingUp : LucideIcons.trendingDown, color: accent, size: 22),
+                              ]),
+                            ),
+                          ],
+                          if (_validationError != null && _isReset)
+                            Padding(padding: const EdgeInsets.only(top: 10), child: Text(_validationError!, style: const TextStyle(color: Color(0xFFE06B70), fontSize: 11))),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, color: border),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(18, 13, 18, 16 + MediaQuery.viewPaddingOf(context).bottom),
+                    child: Row(children: [
+                      Expanded(child: SizedBox(height: 46, child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(foregroundColor: cs.onSurface, side: BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                        child: const Text('Cancel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      ))),
+                      const SizedBox(width: 10),
+                      Expanded(child: SizedBox(height: 46, child: FilledButton(
+                        onPressed: _submit,
+                        style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                        child: Text(_isReset ? 'Reset to $1,000' : _isAdd ? 'Add Funds' : 'Deduct Funds', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      ))),
+                    ]),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DemoBalanceActionsSheet extends StatelessWidget {
   const _DemoBalanceActionsSheet({
     required this.account,
@@ -2871,52 +3110,29 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _manageDemoBalance(String operation) async {
-    final isReset = operation == 'reset';
-    final amountController = TextEditingController(text: '1000');
-    final amount = isReset ? null : await showDialog<double>(
+    final currentBalance = _apiNumber(
+      _account.balance.replaceAll(RegExp(r'[^0-9.-]'), ''),
+    );
+    final amount = await showModalBottomSheet<double>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(operation == 'add' ? 'Add demo balance' : 'Deduct demo balance'),
-        content: TextField(
-          controller: amountController,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount', prefixText: r'$ '),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              final value = double.tryParse(amountController.text.trim());
-              if (value == null || !value.isFinite || value <= 0) return;
-              Navigator.pop(dialogContext, value);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (_) => _DemoBalanceEntrySheet(
+        operation: operation,
+        account: _account,
+        currentBalance: currentBalance,
       ),
     );
-    amountController.dispose();
-    if (!isReset && amount == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isReset ? 'Reset demo balance?' : operation == 'add' ? 'Confirm balance addition' : 'Confirm balance deduction'),
-        content: Text(isReset
-            ? 'This will reset demo account ${_account.login} to 1,000.'
-            : '${operation == 'add' ? 'Add' : 'Deduct'} ${_money(amount!)} ${operation == 'add' ? 'to' : 'from'} demo account ${_account.login}?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm')),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (amount == null || !mounted) return;
+
     try {
-      final result = isReset
+      final result = operation == 'reset'
           ? await AuthApi.instance.resetDemoAccountBalance(accountId: _account.login)
           : await AuthApi.instance.updateDemoAccountBalance(
               accountId: _account.login,
-              balance: _apiNumber(_account.balance.replaceAll(RegExp(r'[^0-9.-]'), '')) + (operation == 'add' ? amount! : -amount!),
+              balance: currentBalance + (operation == 'add' ? amount : -amount),
             );
       if (result['success'] == false || result['status'] == 'error' || result['error'] != null) {
         throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());

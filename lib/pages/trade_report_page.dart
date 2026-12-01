@@ -296,6 +296,25 @@ class _TradeReportPageState extends State<TradeReportPage> {
     return value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};
   }
 
+  /// Values returned by the report endpoint after a fresh MT5 UserAccountGet.
+  /// Keep null distinct from zero so a failed MT5 refresh never overwrites a
+  /// valid account-list value with a fabricated zero.
+  Map<String, dynamic> get _liveAccountData {
+    final value = _reportData?['current_account'];
+    return value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  double? _optionalTradeNumber(dynamic value) {
+    if (value == null || value.toString().trim().isEmpty) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString().replaceAll(',', '').trim());
+  }
+
+  String _accountMoney(double? liveValue, String fallback) {
+    final value = liveValue ?? parseFinancialNumber(fallback);
+    return value == null ? '—' : value.toStringAsFixed(2);
+  }
+
   List<Map<String, dynamic>> get _equitySnapshots {
     final curve = _reportData?['equity_curve'];
     if (curve is! Map || curve['snapshots'] is! List) {
@@ -698,8 +717,15 @@ class _TradeReportPageState extends State<TradeReportPage> {
     final mutedText = isDark ? const Color(0xFF91A0B5) : const Color(0xFF718096);
     final titleText = isDark ? const Color(0xFFF7FAFF) : const Color(0xFF142033);
     final currentAcc = _currentAccount;
-    final balanceStr = _formatCurrency(currentAcc.balance);
-    final equityStr = _formatCurrency(currentAcc.equity);
+    final liveAccount = _liveAccountData;
+    final balanceStr = _accountMoney(
+      _optionalTradeNumber(liveAccount['balance']),
+      currentAcc.balance,
+    );
+    final equityStr = _accountMoney(
+      _optionalTradeNumber(liveAccount['equity']),
+      currentAcc.equity,
+    );
 
     return Scaffold(
       backgroundColor: pageBg,
@@ -990,7 +1016,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
 
                   // Account Balance (USD)
                   Text(
-                    'Account Balance (USD)',
+                    'Account Balance (${acc.currency})',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.72),
                       fontSize: 12,
@@ -1017,7 +1043,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Account Equity (USD)',
+                              'Account Equity (${acc.currency})',
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.72),
                                 fontSize: 12,
@@ -1041,7 +1067,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              'Total Credit (USD)',
+                              'Total Credit (${acc.currency})',
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.72),
                                 fontSize: 12,

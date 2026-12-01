@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:crm_app/services/auth_api.dart';
 import 'package:crm_app/widgets/pool_trades_modal.dart';
 import 'package:crm_app/pages/trade_pattern_analysis_page.dart';
 import 'package:crm_app/pages/pamm_page.dart';
 import 'package:crm_app/pages/mam_available_page.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestTradingAccount {
   const _TestTradingAccount();
@@ -14,7 +20,28 @@ class _TestTradingAccount {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((_) async => http.Response('{"pools": [], "investments": [], "accounts": []}', 200)),
+    );
+    await AuthApi.instance.getProfile().catchError((_) => <String, dynamic>{});
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
+  });
 
   testWidgets('PoolTradesModal displays supplied live positions and KPI metrics', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
@@ -132,8 +159,12 @@ void main() {
     // The app must not expose sample manager accounts when the live API is
     // unavailable. The loading skeleton is allowed briefly, then the page
     // should resolve to its honest empty state.
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+    }
 
     expect(find.text('MohanTest'), findsNothing);
     expect(find.widgetWithText(OutlinedButton, 'Details'), findsNothing);

@@ -200,6 +200,7 @@ class _ReferenceAccountCard extends StatelessWidget {
     required this.account,
     this.isFavorite = false,
     this.onToggleFavorite,
+    this.showAccountType = true,
     required this.onTap,
     bool? selected,
   }) : _legacySelected = selected;
@@ -208,6 +209,7 @@ class _ReferenceAccountCard extends StatelessWidget {
   final bool isFavorite;
   final bool? _legacySelected;
   final VoidCallback? onToggleFavorite;
+  final bool showAccountType;
   final VoidCallback onTap;
 
   bool get effectiveFavorite => isFavorite || (_legacySelected ?? false);
@@ -264,7 +266,7 @@ class _ReferenceAccountCard extends StatelessWidget {
               const SizedBox(height: 5),
               Row(children: [
                 Flexible(child: Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600))),
-                if (account.accountType.isNotEmpty) ...[
+                if (showAccountType && account.accountType.isNotEmpty) ...[
                   const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),

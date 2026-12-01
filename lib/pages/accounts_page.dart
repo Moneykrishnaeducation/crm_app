@@ -1107,6 +1107,241 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
   }
 }
 
+class _DemoBalanceActionsSheet extends StatelessWidget {
+  const _DemoBalanceActionsSheet({
+    required this.account,
+    required this.onAction,
+  });
+
+  final BrokerAccount account;
+  final ValueChanged<String> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final muted = cs.onSurfaceVariant;
+    final border = theme.dividerColor;
+    final screen = MediaQuery.sizeOf(context);
+
+    Widget actionCard({
+      required IconData icon,
+      required Color color,
+      required String title,
+      required String subtitle,
+      required String tag,
+      required String operation,
+    }) => Material(
+      color: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42),
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: () => onAction(operation),
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: TextStyle(color: cs.onSurface, fontSize: 13, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
+                    Text(subtitle, style: TextStyle(color: muted, fontSize: 10, height: 1.3)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(tag, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Icon(LucideIcons.chevronRight, color: muted, size: 17),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 560, maxHeight: screen.height * .92),
+          child: Container(
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border.all(color: border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? .34 : .12),
+                  blurRadius: 30,
+                  offset: const Offset(0, -8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 2),
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: muted.withValues(alpha: .45),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 12, 14),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD8A82E).withValues(alpha: .13),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: const Icon(LucideIcons.wallet, color: Color(0xFFD8A82E), size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Demo Balance', style: TextStyle(color: cs.onSurface, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 3),
+                            Text('Account #${account.login} · ${account.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(context),
+                        icon: Icon(LucideIcons.x, color: muted, size: 19),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: border),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: .08),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: cs.primary.withValues(alpha: .22)),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(LucideIcons.info, color: cs.primary, size: 18),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Choose how to adjust the virtual funds in this demo trading account. These actions do not affect live funds.',
+                                  style: TextStyle(color: cs.onSurface, fontSize: 11, height: 1.4, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Text('01', style: TextStyle(color: cs.primary, fontSize: 10, fontWeight: FontWeight.w800)),
+                            const SizedBox(width: 8),
+                            Text('BALANCE FUNCTIONS', style: TextStyle(color: cs.onSurface, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        actionCard(
+                          icon: LucideIcons.rotateCcw,
+                          color: const Color(0xFF3986E8),
+                          title: 'Reset Balance',
+                          subtitle: 'Restore the demo balance to the default amount',
+                          tag: 'DEFAULT',
+                          operation: 'reset',
+                        ),
+                        const SizedBox(height: 10),
+                        actionCard(
+                          icon: LucideIcons.plus,
+                          color: const Color(0xFF10A875),
+                          title: 'Add Balance',
+                          subtitle: 'Increase available virtual trading funds',
+                          tag: 'CREDIT',
+                          operation: 'add',
+                        ),
+                        const SizedBox(height: 10),
+                        actionCard(
+                          icon: LucideIcons.minus,
+                          color: const Color(0xFFE06B70),
+                          title: 'Deduct Balance',
+                          subtitle: 'Reduce available virtual trading funds',
+                          tag: 'DEBIT',
+                          operation: 'deduct',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: border),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(18, 13, 18, 16 + MediaQuery.viewPaddingOf(context).bottom),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: cs.onSurface,
+                        side: BorderSide(color: border),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      ),
+                      child: const Text('Close', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum _SettingsView { menu, investorPassword, updateLeverage }
 enum _PasswordStep { input, confirm, done }
 
@@ -2621,18 +2856,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   void _showDemoBalanceActions() {
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Demo Balance', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 14),
-            ListTile(leading: const Icon(LucideIcons.rotateCcw), title: const Text('Reset Balance'), onTap: () { Navigator.pop(sheetContext); _manageDemoBalance('reset'); }),
-            ListTile(leading: const Icon(LucideIcons.plus), title: const Text('Add Balance'), onTap: () { Navigator.pop(sheetContext); _manageDemoBalance('add'); }),
-            ListTile(leading: const Icon(LucideIcons.minus), title: const Text('Deduct Balance'), onTap: () { Navigator.pop(sheetContext); _manageDemoBalance('deduct'); }),
-          ]),
-        ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (_) => _DemoBalanceActionsSheet(
+        account: _account,
+        onAction: (operation) {
+          Navigator.of(context).pop();
+          _manageDemoBalance(operation);
+        },
       ),
     );
   }

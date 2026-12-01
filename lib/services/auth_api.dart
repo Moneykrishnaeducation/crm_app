@@ -1807,6 +1807,25 @@ class AuthApi {
     );
   }
 
+  /// Adjust the balance of an owned MT5 demo account.
+  Future<Map<String, dynamic>> updateDemoAccountBalance({
+    required String accountId,
+    required double balance,
+  }) => _request(
+    'POST',
+    'update-demo-account/',
+    body: {'account_id': accountId, 'balance': balance},
+  );
+
+  /// Reset an owned MT5 demo account balance to USD 1,000.
+  Future<Map<String, dynamic>> resetDemoAccountBalance({
+    required String accountId,
+  }) => _request(
+    'POST',
+    'reset-demo-balance/${Uri.encodeComponent(accountId)}/',
+    body: {'balance': '1000'},
+  );
+
   /// Update the investor password for an owned MT5 trading account.
   Future<Map<String, dynamic>> updateTradingAccountPassword({
     required String accountId,

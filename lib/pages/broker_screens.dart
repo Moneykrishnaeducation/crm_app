@@ -2970,7 +2970,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _closedPositionsLoading = false;
   String? _closedPositionsError;
   int _closedPositionsRequestId = 0;
-  String? _expandedClosedTradeId;
   String? _expandedOpenTradeId;
   String? _expandedPendingOrderId;
   List<ActivityPendingOrder>? _remotePendingOrders;

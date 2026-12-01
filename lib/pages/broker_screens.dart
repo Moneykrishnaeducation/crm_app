@@ -3158,7 +3158,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       }
 
       final historyRows = extractRows(results[0] as Map<String, dynamic>);
-      final pendingRows = extractRows(results[1] as Map<String, dynamic>?);
+      final pendingRows = extractRows(results[1]);
       final list = <dynamic>[
         ...historyRows,
         ...pendingRows.whereType<Map>().map(

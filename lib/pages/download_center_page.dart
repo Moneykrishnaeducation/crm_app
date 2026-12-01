@@ -47,9 +47,9 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Download Android APK?'),
         content: const Text(
-          'This APK is downloaded from an external website, not the Google Play Store. '
-          'Continue only if you trust the source. Android may ask you to allow '
-          'installation from your browser.',
+          'The APK will be downloaded inside VTIndex. After it completes, use '
+          'the share sheet to save or open the file. Continue only if you trust '
+          'the download source.',
         ),
         actions: [
           TextButton(
@@ -64,8 +64,204 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       ),
     );
     if (proceed == true && context.mounted) {
-      await _openLink(context, _mt5AndroidApkUrl);
+      await _downloadAndShare(
+        context,
+        url: _mt5AndroidApkUrl,
+        fileName: 'MetaTrader5.apk',
+      );
     }
+  }
+
+  Future<void> _downloadAndShare(
+    BuildContext context, {
+    required String url,
+    required String fileName,
+  }) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty) {
+      showAppMessage('This download link is not valid.');
+      return;
+    }
+
+    final client = http.Client();
+    final transfer = ValueNotifier<_DownloadProgress>(
+      const _DownloadProgress(status: 'Connecting to download server...'),
+    );
+    var cancelled = false;
+    File? partialFile;
+
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => ValueListenableBuilder<_DownloadProgress>(
+        valueListenable: transfer,
+        builder: (context, state, _) => AlertDialog(
+          title: Text(state.isComplete ? 'Download complete' : 'Downloading $fileName'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LinearProgressIndicator(value: state.progress),
+                const SizedBox(height: 12),
+                Text(state.status, style: Theme.of(context).textTheme.bodySmall),
+                if (state.totalBytes > 0) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    '${_formatDownloadSize(state.receivedBytes)} of ${_formatDownloadSize(state.totalBytes)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+                if (state.error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    state.error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+                if (state.isComplete) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'The file is saved in VTIndex app storage. Share it to save it to your device or open it with a compatible app.',
+                    style: TextStyle(fontSize: 12, height: 1.4),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            if (state.isComplete)
+              TextButton.icon(
+                onPressed: () async {
+                  final box = context.findRenderObject() as RenderBox?;
+                  final origin = box == null
+                      ? null
+                      : box.localToGlobal(Offset.zero) & box.size;
+                  try {
+                    await SharePlus.instance.share(
+                      ShareParams(
+                        files: [XFile(state.filePath!)],
+                        subject: fileName,
+                        text: 'Downloaded from VTIndex Download Center',
+                        sharePositionOrigin: origin,
+                      ),
+                    );
+                  } catch (_) {
+                    showAppMessage('Unable to open the share menu for this file.');
+                  }
+                },
+                icon: const Icon(LucideIcons.share2, size: 16),
+                label: const Text('Share / Save'),
+              ),
+            TextButton(
+              onPressed: () {
+                cancelled = !state.isComplete;
+                if (cancelled) client.close();
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text(state.isComplete ? 'Done' : 'Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    unawaited(() async {
+      IOSink? sink;
+      try {
+        final response = await client.send(http.Request('GET', uri));
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw HttpException('Download server returned HTTP ${response.statusCode}.');
+        }
+        final contentType = response.headers['content-type']?.toLowerCase() ?? '';
+        if (contentType.contains('text/html')) {
+          throw const HttpException('The server returned a web page instead of a download file.');
+        }
+
+        final appDirectory = await getApplicationDocumentsDirectory();
+        final downloadDirectory = Directory('${appDirectory.path}/downloads');
+        await downloadDirectory.create(recursive: true);
+        partialFile = File('${downloadDirectory.path}/$fileName');
+        if (await partialFile!.exists()) {
+          await partialFile!.delete();
+        }
+        sink = partialFile!.openWrite();
+
+        final total = response.contentLength ?? 0;
+        var received = 0;
+        transfer.value = _DownloadProgress(
+          status: 'Downloading...',
+          totalBytes: total,
+        );
+
+        await for (final chunk in response.stream) {
+          if (cancelled) throw const _DownloadCancelled();
+          sink.add(chunk);
+          received += chunk.length;
+          transfer.value = _DownloadProgress(
+            status: total > 0
+                ? 'Downloading ${((received / total) * 100).clamp(0, 100).toStringAsFixed(0)}%'
+                : 'Downloaded ${_formatDownloadSize(received)}',
+            receivedBytes: received,
+            totalBytes: total,
+          );
+        }
+
+        await sink.flush();
+        await sink.close();
+        sink = null;
+
+        if (cancelled) throw const _DownloadCancelled();
+        if (received == 0) {
+          throw const HttpException('The download was empty. Please try again.');
+        }
+
+        transfer.value = _DownloadProgress(
+          status: 'Download finished successfully.',
+          receivedBytes: received,
+          totalBytes: total,
+          filePath: partialFile!.path,
+          isComplete: true,
+        );
+      } catch (error) {
+        if (sink != null) await sink.close();
+        if (partialFile != null && await partialFile!.exists()) {
+          await partialFile!.delete();
+        }
+        if (!cancelled) {
+          transfer.value = _DownloadProgress(
+            status: 'Download could not be completed.',
+            error: error is HttpException
+                ? error.message
+                : 'Check your connection and try again.',
+          );
+        }
+      } finally {
+        client.close();
+      }
+    }());
+
+    await dialogFuture;
+    cancelled = true;
+    client.close();
+    transfer.dispose();
+  }
+
+  static String _formatDownloadSize(int bytes) {
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '$bytes B';
   }
 
   @override
@@ -273,7 +469,11 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             buttonLabel: 'Download EXE',
                             icon: LucideIcons.monitor,
                             accent: const Color(0xFF3478F6),
-                            onTap: () => _openLink(context, _mt5WindowsUrl),
+                            onTap: () => _downloadAndShare(
+                              context,
+                              url: _mt5WindowsUrl,
+                              fileName: 'VTIndex-MT5-Windows.exe',
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -284,7 +484,11 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             buttonLabel: 'Download ZIP',
                             icon: LucideIcons.laptop,
                             accent: const Color(0xFF8B7CF6),
-                            onTap: () => _openLink(context, _mt5MacUrl),
+                            onTap: () => _downloadAndShare(
+                              context,
+                              url: _mt5MacUrl,
+                              fileName: 'MetaTrader5-macOS.zip',
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -320,7 +524,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     Icon(LucideIcons.info, size: 14, color: muted),
                     const SizedBox(width: 7),
                     Expanded(child: Text(
-                      'Installers are provided by the specified download sources. On Android, allow installation from your trusted browser only when prompted. On iPhone, installation is handled through the App Store.',
+                      'Windows, macOS and Android files download inside VTIndex with live progress. When complete, use Share / Save to export the file or open it with a compatible app. iPhone installation is handled through the App Store.',
                       style: TextStyle(color: muted, fontSize: 9, height: 1.45),
                     )),
                   ],
@@ -471,6 +675,31 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DownloadProgress {
+  const _DownloadProgress({
+    required this.status,
+    this.receivedBytes = 0,
+    this.totalBytes = 0,
+    this.filePath,
+    this.error,
+    this.isComplete = false,
+  });
+
+  final String status;
+  final int receivedBytes;
+  final int totalBytes;
+  final String? filePath;
+  final String? error;
+  final bool isComplete;
+
+  double? get progress =>
+      totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : null;
+}
+
+class _DownloadCancelled implements Exception {
+  const _DownloadCancelled();
 }
 
 class _DownloadPlatformCard extends StatefulWidget {

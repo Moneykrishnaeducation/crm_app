@@ -2618,6 +2618,67 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     }
   }
 
+  Future<void> _manageDemoBalance(String operation) async {
+    final isReset = operation == 'reset';
+    final amountController = TextEditingController(text: '1000');
+    final amount = isReset ? null : await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(operation == 'add' ? 'Add demo balance' : 'Deduct demo balance'),
+        content: TextField(
+          controller: amountController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Amount', prefixText: r'$ '),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final value = double.tryParse(amountController.text.trim());
+              if (value == null || !value.isFinite || value <= 0) return;
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    amountController.dispose();
+    if (!isReset && amount == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isReset ? 'Reset demo balance?' : operation == 'add' ? 'Confirm balance addition' : 'Confirm balance deduction'),
+        content: Text(isReset
+            ? 'This will reset demo account ${_account.login} to $1,000.'
+            : '${operation == 'add' ? 'Add' : 'Deduct'} ${_money(amount!)} ${operation == 'add' ? 'to' : 'from'} demo account ${_account.login}?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final result = isReset
+          ? await AuthApi.instance.resetDemoAccountBalance(accountId: _account.login)
+          : await AuthApi.instance.updateDemoAccountBalance(
+              accountId: _account.login,
+              balance: _apiNumber(_account.balance) + (operation == 'add' ? amount! : -amount!),
+            );
+      if (result['success'] == false || result['status'] == 'error' || result['error'] != null) {
+        throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());
+      }
+      if (!mounted) return;
+      showAppMessage((result['message'] ?? 'Demo balance updated successfully.').toString(), type: AppFeedbackType.success);
+      await _loadAccountDetails();
+    } on AuthApiException catch (error) {
+      if (mounted) showAppMessage(error.message, type: AppFeedbackType.error);
+    } catch (_) {
+      if (mounted) showAppMessage('Unable to update demo balance. Refresh the account and try again.', type: AppFeedbackType.error);
+    }
+  }
+
   String _money(double value) => (value < 0 ? '-' : '') + r'$' + value.abs().toStringAsFixed(2);
 
   void _showAccountSettings(BrokerAccount a) {
@@ -2818,8 +2879,13 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               action(LucideIcons.arrowDownToLine, 'Deposit', true, () => widget.onSelectPage('Deposit'), actionWidth),
               action(LucideIcons.arrowUpFromLine, 'Withdraw', false, () => widget.onSelectPage('Withdraw'), actionWidth),
               action(LucideIcons.arrowLeftRight, 'Transfer', false, () => widget.onSelectPage('Internal Transfer'), actionWidth),
+            ] else ...[
+              action(LucideIcons.wallet, 'Demo Balance', true, () => _manageDemoBalance('add'), actionWidth),
+              action(LucideIcons.rotateCcw, 'Reset Balance', false, () => _manageDemoBalance('reset'), actionWidth),
+              action(LucideIcons.plus, 'Add', false, () => _manageDemoBalance('add'), actionWidth),
+              action(LucideIcons.minus, 'Deduct', false, () => _manageDemoBalance('deduct'), actionWidth),
             ],
-            action(LucideIcons.settings, 'Settings', false, () => _showAccountSettings(_account), isLive ? actionWidth : (screenWidth - horizontalPadding * 2 - 8) / 2),
+            action(LucideIcons.settings, 'Settings', false, () => _showAccountSettings(_account), actionWidth),
           ]),
           const SizedBox(height: 17),
           panelCard(

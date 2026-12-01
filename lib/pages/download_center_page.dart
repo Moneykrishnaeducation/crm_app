@@ -136,7 +136,8 @@ class BrokerDownloadCenterPage extends StatelessWidget {
             icon: LucideIcons.download,
             isGold: true,
           );
-        } else if (result.status == TaskStatus.failed) {
+        } else if (result.status == TaskStatus.failed ||
+            result.status == TaskStatus.notFound) {
           await AppNotificationCenter.instance.sendNotification(
             title: 'Download failed',
             body: 'VTIndex could not download $fileName. Please try again.',
@@ -801,6 +802,8 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       TaskStatus.paused => 'Paused',
       TaskStatus.complete => 'Completed',
       TaskStatus.failed => 'Download failed',
+      TaskStatus.notFound => 'File not found',
+      TaskStatus.waitingToRetry => 'Retrying',
       TaskStatus.canceled => 'Cancelled',
       _ => status.toString().split('.').last,
     };
@@ -823,8 +826,9 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
         valueListenable: transfer.statusNotifier,
         builder: (context, status, _) {
           final isComplete = status == TaskStatus.complete;
-          final isFailed =
-              status == TaskStatus.failed || status == TaskStatus.canceled;
+          final isFailed = status == TaskStatus.failed ||
+              status == TaskStatus.notFound ||
+              status == TaskStatus.canceled;
           final isPaused = status == TaskStatus.paused;
 
           return Column(

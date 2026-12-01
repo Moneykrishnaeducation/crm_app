@@ -257,8 +257,10 @@ class _ReferenceAccountCard extends StatelessWidget {
             const SizedBox(width: 11),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                _AccountPill(label: live ? 'LIVE' : 'DEMO', color: live ? const Color(0xFF0B9E68) : const Color(0xFF4C91E8), foreground: Colors.white),
-                const SizedBox(width: 6),
+                if (live) ...[
+                  const _AccountPill(label: 'LIVE', color: Color(0xFF0B9E68), foreground: Colors.white),
+                  const SizedBox(width: 6),
+                ],
                 const _AccountPill(label: 'MT5', color: Color(0xFF315D86), foreground: Colors.white),
                 const SizedBox(width: 7),
                 Flexible(child: Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .1))),

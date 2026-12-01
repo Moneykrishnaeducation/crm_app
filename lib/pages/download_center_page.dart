@@ -236,7 +236,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         ),
         builder: (_) => _DownloadTransferSheet(
           transfer: transfer,
-          transferFileName: transferFileName,
+          fileName: transferFileName,
           platform: platform,
         ),
       );
@@ -1336,7 +1336,7 @@ class _DownloadInstructionList extends StatelessWidget {
 
   List<(String, String)> get _steps => switch (platform) {
     'Windows' => [
-      ('Locate the installer', 'After the download completes, open the VTIndex-MT5-Windows.exe file from your Downloads folder.'),
+      ('Locate the installer', 'After the download completes, open the downloaded VTIndex installer file from your Downloads folder.'),
       ('Review the security prompt', 'Continue only when the file source and publisher are trusted. Approve the Windows prompt.'),
       ('Complete setup', 'Follow the installer prompts, then launch MetaTrader 5 from the Start menu.'),
       ('Sign in', 'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.'),
@@ -1348,7 +1348,7 @@ class _DownloadInstructionList extends StatelessWidget {
       ('Sign in', 'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.'),
     ],
     'Android' => [
-      ('Open the APK', 'After the download, tap Share / Save and choose a file manager or open action to locate MetaTrader5.apk.'),
+      ('Open the APK', 'After the download, tap Share / Save and choose a file manager or open action to locate the downloaded APK file.'),
       ('Allow installation', 'If Android blocks the APK, allow your file manager or browser to install unknown apps only if you trust this source.'),
       ('Install the app', 'Open the APK and follow the Android installation prompts. Disable the unknown-app permission afterwards.'),
       ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),

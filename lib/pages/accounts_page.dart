@@ -1107,6 +1107,142 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
   }
 }
 
+class _DemoBalanceSuccessSheet extends StatelessWidget {
+  const _DemoBalanceSuccessSheet({
+    required this.operation,
+    required this.account,
+    required this.previousBalance,
+    required this.updatedBalance,
+    required this.message,
+  });
+
+  final String operation;
+  final BrokerAccount account;
+  final double previousBalance;
+  final double updatedBalance;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final muted = cs.onSurfaceVariant;
+    final border = theme.dividerColor;
+    final isReset = operation == 'reset';
+    final isAdd = operation == 'add';
+    final title = isReset ? 'Demo Balance Reset' : isAdd ? 'Balance Added Successfully' : 'Balance Deducted Successfully';
+    final detail = isReset
+        ? 'The demo account balance has been restored to the default amount.'
+        : isAdd
+            ? 'The requested virtual funds have been added to your demo trading account.'
+            : 'The requested virtual funds have been deducted from your demo trading account.';
+    final accent = const Color(0xFF10A875);
+
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(context).height * .88),
+          child: Container(
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border.all(color: border),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: dark ? .34 : .12), blurRadius: 30, offset: const Offset(0, -8)),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 2),
+                  child: Container(width: 38, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: .45), borderRadius: BorderRadius.circular(10))),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(color: accent.withValues(alpha: .12), shape: BoxShape.circle),
+                        child: const Icon(LucideIcons.checkCircle2, color: accent, size: 38),
+                      ),
+                      const SizedBox(height: 15),
+                      Text(title, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 7),
+                      Text(detail, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11, height: 1.45)),
+                      if (message.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(message, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10, height: 1.35)),
+                      ],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Container(
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(children: [
+                          Expanded(child: Text('Account', style: TextStyle(color: muted, fontSize: 10))),
+                          Text('#${account.login}', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ]),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Expanded(child: Text('Previous balance', style: TextStyle(color: muted, fontSize: 10))),
+                          Text('$ ${previousBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ]),
+                        const SizedBox(height: 10),
+                        Divider(height: 1, color: border),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: Text('Updated balance', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700))),
+                          Text('$ ${updatedBalance.toStringAsFixed(2)}', style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.w900)),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(18, 20, 18, 16 + MediaQuery.viewPaddingOf(context).bottom),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: const Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DemoBalanceEntrySheet extends StatefulWidget {
   const _DemoBalanceEntrySheet({
     required this.operation,
@@ -3127,19 +3263,38 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     );
     if (amount == null || !mounted) return;
 
+    final newBalance = operation == 'reset'
+        ? 1000.0
+        : currentBalance + (operation == 'add' ? amount : -amount);
     try {
       final result = operation == 'reset'
           ? await AuthApi.instance.resetDemoAccountBalance(accountId: _account.login)
           : await AuthApi.instance.updateDemoAccountBalance(
               accountId: _account.login,
-              balance: currentBalance + (operation == 'add' ? amount : -amount),
+              balance: newBalance,
             );
       if (result['success'] == false || result['status'] == 'error' || result['error'] != null) {
         throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());
       }
       if (!mounted) return;
-      showAppMessage((result['message'] ?? 'Demo balance updated successfully.').toString(), type: AppFeedbackType.success);
       await _loadAccountDetails();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        isDismissible: false,
+        enableDrag: false,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black54,
+        builder: (_) => _DemoBalanceSuccessSheet(
+          operation: operation,
+          account: _account,
+          previousBalance: currentBalance,
+          updatedBalance: newBalance,
+          message: (result['message'] ?? '').toString(),
+        ),
+      );
     } on AuthApiException catch (error) {
       if (mounted) showAppMessage(error.message, type: AppFeedbackType.error);
     } catch (_) {

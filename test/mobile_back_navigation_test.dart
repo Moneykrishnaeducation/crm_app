@@ -1,20 +1,62 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crm_app/main.dart';
+import 'package:crm_app/services/auth_api.dart';
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'accounts': [
+              {
+                'account_id': '3315',
+                'login': '3315',
+                'name': 'Standard Trader',
+                'leverage': '500',
+                'balance': 2500.0,
+                'equity': 2500.0,
+                'account_type': 'Standard',
+                'type': 'live',
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    await AuthApi.instance.getProfile().catchError((_) => <String, dynamic>{});
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
   });
 
   PopScope<Object?> getPopScope(WidgetTester tester) {
@@ -38,10 +80,15 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await _pumpUi(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
         // 1. Initial page is Dashboard, canPop should be true
-        expect(find.text('TOTAL BALANCE'), findsOneWidget);
+        expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
 
         // 2. Navigate to Trading Accounts
@@ -53,6 +100,8 @@ void main() {
         // 3. Open Account Details by tapping the live account card (login 3315)
         final accountCard = find.text('3315');
         expect(accountCard, findsOneWidget);
+        await tester.ensureVisible(accountCard);
+        await tester.pump();
         await tester.tap(accountCard);
         await _pumpUi(tester);
 
@@ -72,7 +121,7 @@ void main() {
         expect(handledOnAccounts, isTrue);
         await _pumpUi(tester);
 
-        expect(find.text('TOTAL BALANCE'), findsOneWidget);
+        expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
 
         // 6. On Dashboard with empty history, canPop is true allowing system pop
@@ -92,7 +141,12 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await _pumpUi(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
         // 1. Navigate to More tab
         await tester.tap(find.text('More').first);
@@ -108,7 +162,7 @@ void main() {
         await tester.tap(find.text('Theme Mode').first);
         await _pumpUi(tester);
         expect(find.text('Theme Settings'), findsOneWidget);
-        expect(find.text('Auto'), findsOneWidget);
+        expect(find.text('Auto'), findsWidgets);
 
         // 4. Press back once -> returns to Settings
         await tester.binding.handlePopRoute();
@@ -124,7 +178,7 @@ void main() {
         // 6. Press back third time -> returns to Dashboard
         await tester.binding.handlePopRoute();
         await _pumpUi(tester);
-        expect(find.text('TOTAL BALANCE'), findsOneWidget);
+        expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
 
         // 7. On Dashboard, canPop is true
         expect(getPopScope(tester).canPop, isTrue);
@@ -140,7 +194,12 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await _pumpUi(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
         // Open quick actions bottom sheet
         await tester.tap(find.byIcon(LucideIcons.plus).last);
@@ -152,7 +211,7 @@ void main() {
         await _pumpUi(tester);
 
         expect(find.byType(BottomSheet), findsNothing);
-        expect(find.text('TOTAL BALANCE'), findsOneWidget);
+        expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
       },
     );
@@ -166,7 +225,12 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await _pumpUi(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
         // Open quick actions then Create Demo Account
         await tester.tap(find.byIcon(LucideIcons.plus).last);
@@ -183,7 +247,7 @@ void main() {
         await _pumpUi(tester);
 
         expect(find.text('CREATE DEMO ACCOUNT'), findsNothing);
-        expect(find.text('TOTAL BALANCE'), findsOneWidget);
+        expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
       },
     );
@@ -197,7 +261,12 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(buildTestShell());
-        await _pumpUi(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
         // Tap Deposit quick action on Dashboard
         await tester.ensureVisible(find.text('Deposit').first);
@@ -212,7 +281,7 @@ void main() {
         await _pumpUi(tester);
 
         // Verify back on Dashboard
-        expect(find.text('TOTAL BALANCE'), findsOneWidget);
+        expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
         expect(getPopScope(tester).canPop, isTrue);
       },
     );

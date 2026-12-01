@@ -5424,8 +5424,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final activeCategory = _accountCategory(activeAccount);
     final activeIsDemo = activeCategory == 'Demo';
     final accountAccent = activeIsDemo
-        ? const Color(0xFFC5A2FF)
-        : const Color(0xFF7DB7FF);
+        ? const Color(0xFFD3B4FF)
+        : const Color(0xFF9BCBFF);
     final equityText = _hideEquity
         ? '•••••••• USD'
         : '${equity.toStringAsFixed(2)} USD';
@@ -5434,42 +5434,67 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ? '••••••'
         : '${totalPL > 0 ? '+' : ''}${totalPL.toStringAsFixed(2)}';
     final plColor = totalPL > 0
-        ? const Color(0xFF4ADE80)
+        ? const Color(0xFF65E6A5)
         : totalPL < 0
-        ? const Color(0xFFFF7777)
+        ? const Color(0xFFFF9292)
         : Colors.white;
 
-    Widget summaryMetric(String label, String value, Color valueColor) {
+    Widget metric({
+      required IconData icon,
+      required String label,
+      required String value,
+      required Color valueColor,
+    }) {
       return Expanded(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          constraints: const BoxConstraints(minHeight: 66),
+          padding: const EdgeInsets.fromLTRB(11, 10, 9, 10),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.09),
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+            color: Colors.white.withValues(alpha: 0.075),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.11)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.68),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.25,
+              Container(
+                width: 29,
+                height: 29,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.085),
+                  borderRadius: BorderRadius.circular(9),
                 ),
+                child: Icon(icon, color: Colors.white.withValues(alpha: 0.82), size: 14),
               ),
-              const SizedBox(height: 5),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: valueColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.45,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: valueColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -5480,20 +5505,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14),
-      padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(23),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF071A3D), Color(0xFF103B80), Color(0xFF1856A8)],
+          colors: [Color(0xFF071A3B), Color(0xFF103C82), Color(0xFF1B5AA8)],
+          stops: [0.0, 0.58, 1.0],
         ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0B3475)
-                .withValues(alpha: isDark ? 0.25 : 0.20),
-            blurRadius: 20,
-            offset: const Offset(0, 9),
+            color: const Color(0xFF0B3475).withValues(alpha: isDark ? 0.30 : 0.22),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -5503,110 +5529,91 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           Row(
             children: [
               Expanded(
-                child: InkWell(
-                  onTap: () => _openAccountSwitchSheet(context),
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.105),
                   borderRadius: BorderRadius.circular(15),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(
-                        color: activeIsDemo
-                            ? accountAccent.withValues(alpha: 0.65)
-                            : Colors.white.withValues(alpha: 0.20),
+                  child: InkWell(
+                    onTap: () => _openAccountSwitchSheet(context),
+                    borderRadius: BorderRadius.circular(15),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 54),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: accountAccent.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(11),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 35,
+                            height: 35,
+                            decoration: BoxDecoration(
+                              color: accountAccent.withValues(alpha: 0.17),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Icon(
+                              activeIsDemo ? LucideIcons.flaskConical : LucideIcons.walletCards,
+                              color: accountAccent,
+                              size: 17,
+                            ),
                           ),
-                          child: Icon(
-                            activeIsDemo
-                                ? LucideIcons.flaskConical
-                                : LucideIcons.walletCards,
-                            color: accountAccent,
-                            size: 17,
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                activeAccount.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  activeAccount.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: accountAccent.withValues(
-                                        alpha: 0.20,
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: accountAccent.withValues(alpha: 0.18),
+                                        borderRadius: BorderRadius.circular(5),
                                       ),
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                    child: Text(
-                                      activeIsDemo
-                                          ? 'DEMO'
-                                          : activeCategory.toUpperCase(),
-                                      style: TextStyle(
-                                        color: accountAccent,
-                                        fontSize: 8,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 0.35,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      '#${activeAccount.login}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.76,
+                                      child: Text(
+                                        activeIsDemo ? 'DEMO' : activeCategory.toUpperCase(),
+                                        style: TextStyle(
+                                          color: accountAccent,
+                                          fontSize: 8,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 0.45,
                                         ),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        '#${activeAccount.login}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(alpha: 0.70),
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 5),
-                        const Icon(
-                          LucideIcons.chevronDown,
-                          color: Colors.white,
-                          size: 17,
-                        ),
-                      ],
+                          const SizedBox(width: 5),
+                          Icon(LucideIcons.chevronDown, color: Colors.white.withValues(alpha: 0.8), size: 17),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -5614,7 +5621,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               const SizedBox(width: 8),
               Material(
                 color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(13),
                 child: InkWell(
                   onTap: () {
                     Navigator.of(context).push(
@@ -5628,32 +5635,20 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     );
                   },
                   onLongPress: () => _openTradeReportModal(context),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          LucideIcons.chartNoAxesCombined,
-                          color: Colors.white,
-                          size: 15,
-                        ),
+                        Icon(LucideIcons.chartNoAxesCombined, color: Colors.white, size: 15),
                         SizedBox(width: 6),
                         Text(
-                          'Trade Report',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          'Report',
+                          style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
                         ),
                         SizedBox(width: 3),
-                        Icon(
-                          LucideIcons.chevronRight,
-                          color: Colors.white,
-                          size: 13,
-                        ),
+                        Icon(LucideIcons.chevronRight, color: Colors.white70, size: 12),
                       ],
                     ),
                   ),
@@ -5661,16 +5656,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 19),
           Row(
             children: [
               Text(
                 'TOTAL EQUITY',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.70),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.0,
+                  color: Colors.white.withValues(alpha: 0.68),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.15,
                 ),
               ),
               const SizedBox(width: 7),
@@ -5687,35 +5682,58 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
               const Spacer(),
-              Text(
-                'ACCOUNT OVERVIEW',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.48),
-                  fontSize: 8,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.65,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'ACCOUNT OVERVIEW',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.58),
+                    fontSize: 7,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            equityText,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              height: 1.15,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.8,
-              fontFeatures: [FontFeature.tabularFigures()],
+          const SizedBox(height: 5),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Text(
+              equityText,
+              key: ValueKey(equityText),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 27,
+                height: 1.12,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.9,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 15),
           Row(
             children: [
-              summaryMetric('OPEN P&L', plText, plColor),
+              metric(
+                icon: LucideIcons.activity,
+                label: 'OPEN P&L',
+                value: plText,
+                valueColor: plColor,
+              ),
               const SizedBox(width: 9),
-              summaryMetric('BALANCE', balanceText, Colors.white),
+              metric(
+                icon: LucideIcons.wallet,
+                label: 'BALANCE',
+                value: balanceText,
+                valueColor: Colors.white,
+              ),
             ],
           ),
         ],

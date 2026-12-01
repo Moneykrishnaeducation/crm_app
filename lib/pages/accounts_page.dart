@@ -226,7 +226,6 @@ class _ReferenceAccountCard extends StatelessWidget {
     const gold = Color(0xFFFFC533);
     const green = Color(0xFF08B779);
     const red = Color(0xFFE45C68);
-    final live = account.type == 'Live MT5';
     final pnl = account.floatingPnl ?? 0;
     final pnlColor = pnl > 0 ? green : pnl < 0 ? red : theme.colorScheme.onSurface;
     final neutralChartColor = dark ? const Color(0xFF75A9FF) : const Color(0xFF2865D8);
@@ -1303,8 +1302,8 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                                 if (_successMessage.trim().isNotEmpty) ...[const SizedBox(height: 8), Text(_successMessage, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10, height: 1.35))],
                                 const SizedBox(height: 20),
                                 _balanceResultRow('Account', '#${widget.account.login}', cs, muted),
-                                _balanceResultRow('Previous balance', '${widget.currentBalance.toStringAsFixed(2)}', cs, muted),
-                                _balanceResultRow('Updated balance', '${(_isReset ? 1000.0 : widget.currentBalance + (_isAdd ? (_enteredAmount ?? 0) : -(_enteredAmount ?? 0))).toStringAsFixed(2)}', cs, muted, valueColor: const Color(0xFF10A875)),
+                                _balanceResultRow('Previous balance', widget.currentBalance.toStringAsFixed(2), cs, muted),
+                                _balanceResultRow('Updated balance', (_isReset ? 1000.0 : widget.currentBalance + (_isAdd ? (_enteredAmount ?? 0) : -(_enteredAmount ?? 0))).toStringAsFixed(2), cs, muted, valueColor: const Color(0xFF10A875)),
                               ],
                             )
                           : Column(

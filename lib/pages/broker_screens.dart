@@ -3434,6 +3434,45 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     return accountingNegative ? -parsed.abs() : parsed;
   }
 
+  DateTime? _activityDateForSort(dynamic value) {
+    if (value == null) return null;
+    final raw = value.toString().trim();
+    if (raw.isEmpty) return null;
+    final epoch = num.tryParse(raw);
+    if (epoch != null) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        epoch.abs() >= 1000000000000
+            ? epoch.round()
+            : (epoch * 1000).round(),
+        isUtc: true,
+      );
+    }
+    final normalized = raw.replaceFirstMapped(
+      RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+      (match) => '${match[1]}-${match[2]}-${match[3]}',
+    );
+    return DateTime.tryParse(normalized);
+  }
+
+  void _sortActivityNewestFirst<T>(
+    List<T> items,
+    DateTime? Function(T item) dateOf,
+  ) {
+    final indexed = items.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final first = dateOf(a.value);
+      final second = dateOf(b.value);
+      if (first == null && second == null) return a.key.compareTo(b.key);
+      if (first == null) return 1;
+      if (second == null) return -1;
+      final comparison = second.compareTo(first);
+      return comparison == 0 ? a.key.compareTo(b.key) : comparison;
+    });
+    items
+      ..clear()
+      ..addAll(indexed.map((entry) => entry.value));
+  }
+
   String _formatActivityTime(dynamic value) {
     if (value == null) return '';
     final raw = value.toString().trim();
@@ -3536,6 +3575,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           rawData: Map<String, dynamic>.from(item),
         );
       }).toList();
+      _sortActivityNewestFirst(
+        positions,
+        (position) => _activityDateForSort(
+          position.rawData['time'] ??
+              position.rawData['time_open'] ??
+              position.rawData['open_time'] ??
+              position.rawData['openTime'],
+        ),
+      );
       if (!mounted || requestId != _positionRequestId) return;
       setState(() {
         _remoteOpenPositions = positions;
@@ -3595,6 +3643,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             );
           })
           .toList();
+      _sortActivityNewestFirst(
+        orders,
+        (order) => _activityDateForSort(
+          order.rawData['time_setup'] ??
+              order.rawData['timeSetup'] ??
+              order.rawData['setup_time'] ??
+              order.rawData['time'],
+        ),
+      );
       if (!mounted || requestId != _pendingRequestId) return;
       setState(() {
         _remotePendingOrders = orders;
@@ -3656,6 +3713,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           rawData: Map<String, dynamic>.from(item),
         );
       }).toList();
+      _sortActivityNewestFirst(
+        positions,
+        (position) => _activityDateForSort(
+          position.rawData['close_time'] ??
+              position.rawData['time_close'] ??
+              position.rawData['closeTime'] ??
+              position.rawData['closed_at'],
+        ),
+      );
       if (!mounted || requestId != _closedPositionsRequestId) return;
       setState(() {
         _remoteClosedPositions = positions;

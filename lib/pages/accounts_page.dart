@@ -1204,14 +1204,14 @@ class _DemoBalanceSuccessSheet extends StatelessWidget {
                         const SizedBox(height: 12),
                         Row(children: [
                           Expanded(child: Text('Previous balance', style: TextStyle(color: muted, fontSize: 10))),
-                          Text('$ ${previousBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w700)),
+                          Text(' ${previousBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w700)),
                         ]),
                         const SizedBox(height: 10),
                         Divider(height: 1, color: border),
                         const SizedBox(height: 10),
                         Row(children: [
                           Expanded(child: Text('Updated balance', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700))),
-                          Text('$ ${updatedBalance.toStringAsFixed(2)}', style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.w900)),
+                          Text(' ${updatedBalance.toStringAsFixed(2)}', style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.w900)),
                         ]),
                       ],
                     ),

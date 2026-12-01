@@ -3453,7 +3453,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         );
       }
       final normalized = raw.replaceFirstMapped(
-        RegExp(r'^(\\d{4})\\.(\\d{2})\\.(\\d{2})'),
+        RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
         (match) => '${match[1]}-${match[2]}-${match[3]}',
       );
       final parsed = DateTime.tryParse(normalized);

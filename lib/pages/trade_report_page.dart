@@ -628,7 +628,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                           ),
                         ),
                         title: Text(
-                          '${acc.server ?? 'GTCGlobalSA-Server 2(MT5)'} - ${acc.login}',
+                          'MT5 Account · ${acc.login}',
                           style: TextStyle(
                             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                             fontSize: 14,
@@ -965,7 +965,7 @@ class _TradeReportPageState extends State<TradeReportPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '${acc.server ?? 'GTCGlobalSA-Server 2(MT5)'} - ${acc.login}',
+                              'MT5 Account · ${acc.login}',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,

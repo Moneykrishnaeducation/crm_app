@@ -120,14 +120,25 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _restoreSessionThenBiometrics() async {
-    // A biometric-enabled installation must explicitly unlock the locally
-    // persisted, server-issued device session before automatic restoration.
+    // Load the remembered identifier before attempting biometric sign-in.
+    // These operations must be sequential; racing them can leave the email
+    // field empty when the automatic biometric flow starts.
+    await _loadRememberedLogin();
+    if (!mounted) return;
+
     await _loadBiometricSignIn();
     if (!mounted) return;
-    if (_biometricEnabled) {
+
+    if (_biometricEnabled && _biometricAvailable && !_isSignUp) {
+      // Trigger the native biometric prompt automatically on the login
+      // screen. The platform still requires explicit user biometric
+      // authentication; this removes the extra in-app fingerprint-button tap.
+      await _signInWithBiometrics();
       return;
     }
-    if (await AuthApi.instance.tryCookieAutoLogin()) {
+
+    if (!_biometricEnabled &&
+        await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
     }
   }

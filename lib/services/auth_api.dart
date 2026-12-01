@@ -2510,15 +2510,32 @@ class AuthApi {
     if (deviceId.isEmpty) {
       throw const AuthApiException('This device could not be identified.');
     }
-    final response = await _request(
-      'POST',
-      'profile/security/biometric/key/',
-      body: <String, dynamic>{'public_key': publicKey, 'password': password},
-      encryptProfileBody: true,
-      extraHeaders: <String, String>{'X-Device-ID': deviceId},
-    );
-    _throwIfUnsuccessful(response);
-    return response;
+    Future<Map<String, dynamic>> submitEnrollment() async {
+      final response = await _request(
+        'POST',
+        'profile/security/biometric/key/',
+        body: <String, dynamic>{'public_key': publicKey, 'password': password},
+        encryptProfileBody: true,
+        extraHeaders: <String, String>{'X-Device-ID': deviceId},
+      );
+      _throwIfUnsuccessful(response);
+      return response;
+    }
+
+    try {
+      return await submitEnrollment();
+    } on AuthApiException catch (error) {
+      // The server consumes profile-encryption keys exactly once. If a
+      // transient cache race or expiry occurs between key issuance and body
+      // parsing, issue a fresh key and retry this idempotent key registration
+      // once. The request body is unchanged and no plaintext fallback is used.
+      final message = error.message.toLowerCase();
+      final isStaleEncryptionKey =
+          error.statusCode == 400 &&
+          message.contains('request encryption key expired or already used');
+      if (!isStaleEncryptionKey) rethrow;
+      return submitEnrollment();
+    }
   }
 
   /// Authenticates from a fully signed-out state using the enrolled device key.

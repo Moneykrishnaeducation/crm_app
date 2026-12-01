@@ -2,6 +2,7 @@ part of '../main.dart';
 
 class _SettingsPalette {
   static const navy = Color(0xFF173B70);
+  static const deepNavy = Color(0xFF102A4C);
   static const gold = Color(0xFFD6AD55);
   static const paleGold = Color(0xFFF7F0E1);
 

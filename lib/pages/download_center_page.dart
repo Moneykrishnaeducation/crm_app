@@ -86,172 +86,90 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       return;
     }
 
-    final client = http.Client();
-    final transfer = ValueNotifier<_DownloadProgress>(
-      const _DownloadProgress(status: 'Connecting to download server...'),
-    );
-    var cancelled = false;
-    File? partialFile;
+    try {
+      final task = DownloadTask(
+        url: uri.toString(),
+        filename: fileName,
+        baseDirectory: BaseDirectory.applicationDocuments,
+        directory: 'downloads',
+        updates: Updates.statusAndProgress,
+        allowPause: true,
+        transferHints: {
+          TransferHint.userInitiated,
+          TransferHint.largeFile,
+        },
+      );
+      final transfer = await FileDownloader().transfers.start(task);
+      var lastLivePercent = -10;
 
-    final dialogFuture = showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => ValueListenableBuilder<_DownloadProgress>(
-        valueListenable: transfer,
-        builder: (context, state, _) => AlertDialog(
-          title: Text(state.isComplete ? 'Download complete' : 'Downloading $fileName'),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LinearProgressIndicator(value: state.progress),
-                const SizedBox(height: 12),
-                Text(state.status, style: Theme.of(context).textTheme.bodySmall),
-                if (state.totalBytes > 0) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    '${_formatDownloadSize(state.receivedBytes)} of ${_formatDownloadSize(state.totalBytes)}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                if (state.error != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    state.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-                if (state.isComplete) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'The file is saved in VTIndex app storage. Share it to save it to your device or open it with a compatible app.',
-                    style: TextStyle(fontSize: 12, height: 1.4),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            if (state.isComplete)
-              TextButton.icon(
-                onPressed: () async {
-                  final box = context.findRenderObject() as RenderBox?;
-                  final origin = box == null
-                      ? null
-                      : box.localToGlobal(Offset.zero) & box.size;
-                  try {
-                    await SharePlus.instance.share(
-                      ShareParams(
-                        files: [XFile(state.filePath!)],
-                        subject: fileName,
-                        text: 'Downloaded from VTIndex Download Center',
-                        sharePositionOrigin: origin,
-                      ),
-                    );
-                  } catch (_) {
-                    showAppMessage('Unable to open the share menu for this file.');
-                  }
-                },
-                icon: const Icon(LucideIcons.share2, size: 16),
-                label: const Text('Share / Save'),
-              ),
-            TextButton(
-              onPressed: () {
-                cancelled = !state.isComplete;
-                if (cancelled) client.close();
-                Navigator.of(dialogContext).pop();
-              },
-              child: Text(state.isComplete ? 'Done' : 'Cancel'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    unawaited(() async {
-      IOSink? sink;
-      try {
-        final response = await client.send(http.Request('GET', uri));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw HttpException('Download server returned HTTP ${response.statusCode}.');
-        }
-        final contentType = response.headers['content-type']?.toLowerCase() ?? '';
-        if (contentType.contains('text/html')) {
-          throw const HttpException('The server returned a web page instead of a download file.');
-        }
-
-        final appDirectory = await getApplicationDocumentsDirectory();
-        final downloadDirectory = Directory('${appDirectory.path}/downloads');
-        await downloadDirectory.create(recursive: true);
-        partialFile = File('${downloadDirectory.path}/$fileName');
-        if (await partialFile!.exists()) {
-          await partialFile!.delete();
-        }
-        sink = partialFile!.openWrite();
-
-        final total = response.contentLength ?? 0;
-        var received = 0;
-        transfer.value = _DownloadProgress(
-          status: 'Downloading...',
-          totalBytes: total,
+      Future<void> updateDownloadLiveStatus({required int percent}) async {
+        await AppNotificationCenter.instance.updateLiveUpdate(
+          id: 7788,
+          title: 'VTIndex · Downloading',
+          body: percent < 0 ? fileName : '$fileName · $percent% complete',
+          subText: 'DOWNLOAD',
+          shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
+          colorHex: '#D8A82E',
+          iconType: 'vt',
         );
-
-        await for (final chunk in response.stream) {
-          if (cancelled) throw const _DownloadCancelled();
-          sink.add(chunk);
-          received += chunk.length;
-          transfer.value = _DownloadProgress(
-            status: total > 0
-                ? 'Downloading ${((received / total) * 100).clamp(0, 100).toStringAsFixed(0)}%'
-                : 'Downloaded ${_formatDownloadSize(received)}',
-            receivedBytes: received,
-            totalBytes: total,
-          );
-        }
-
-        await sink.flush();
-        await sink.close();
-        sink = null;
-
-        if (cancelled) throw const _DownloadCancelled();
-        if (received == 0) {
-          throw const HttpException('The download was empty. Please try again.');
-        }
-
-        transfer.value = _DownloadProgress(
-          status: 'Download finished successfully.',
-          receivedBytes: received,
-          totalBytes: total,
-          filePath: partialFile!.path,
-          isComplete: true,
-        );
-      } catch (error) {
-        if (sink != null) await sink.close();
-        if (partialFile != null && await partialFile!.exists()) {
-          await partialFile!.delete();
-        }
-        if (!cancelled) {
-          transfer.value = _DownloadProgress(
-            status: 'Download could not be completed.',
-            error: error is HttpException
-                ? error.message
-                : 'Check your connection and try again.',
-          );
-        }
-      } finally {
-        client.close();
       }
-    }());
 
-    await dialogFuture;
-    cancelled = true;
-    client.close();
-    transfer.dispose();
+      await updateDownloadLiveStatus(percent: 0);
+      void progressListener() {
+        final progress = transfer.progressNotifier.value;
+        final percent = progress == null ? -1 : (progress * 100).round();
+        if (percent < 0 || percent >= lastLivePercent + 5) {
+          lastLivePercent = percent;
+          unawaited(updateDownloadLiveStatus(percent: percent));
+        }
+      }
+      transfer.progressNotifier.addListener(progressListener);
+
+      unawaited(transfer.result.then((result) async {
+        transfer.progressNotifier.removeListener(progressListener);
+        await AppNotificationCenter.instance.stopLiveUpdate(7788);
+        if (result.status == TaskStatus.complete) {
+          await AppNotificationCenter.instance.sendNotification(
+            title: 'Download completed',
+            body: '$fileName is ready to share or save.',
+            category: 'General',
+            icon: LucideIcons.download,
+            isGold: true,
+          );
+        } else if (result.status == TaskStatus.failed) {
+          await AppNotificationCenter.instance.sendNotification(
+            title: 'Download failed',
+            body: 'VTIndex could not download $fileName. Please try again.',
+            category: 'General',
+            icon: LucideIcons.download,
+          );
+        }
+      }));
+
+      if (!context.mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        builder: (_) => _DownloadTransferSheet(
+          transfer: transfer,
+          fileName: fileName,
+        ),
+      );
+    } catch (error) {
+      await AppNotificationCenter.instance.stopLiveUpdate(7788);
+      showAppMessage(
+        error.toString().contains('Exception')
+            ? 'Unable to start this download. Please try again.'
+            : 'Download could not be started. Check your connection and try again.',
+        type: AppFeedbackType.error,
+      );
+    }
   }
 
   static String _formatDownloadSize(int bytes) {
@@ -677,30 +595,310 @@ class BrokerDownloadCenterPage extends StatelessWidget {
   }
 }
 
-class _DownloadProgress {
-  const _DownloadProgress({
-    required this.status,
-    this.receivedBytes = 0,
-    this.totalBytes = 0,
-    this.filePath,
-    this.error,
-    this.isComplete = false,
+class _DownloadTransferSheet extends StatefulWidget {
+  const _DownloadTransferSheet({
+    required this.transfer,
+    required this.fileName,
   });
 
-  final String status;
-  final int receivedBytes;
-  final int totalBytes;
-  final String? filePath;
-  final String? error;
-  final bool isComplete;
+  final Transfer transfer;
+  final String fileName;
 
-  double? get progress => totalBytes > 0
-      ? (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble()
-      : null;
+  @override
+  State<_DownloadTransferSheet> createState() => _DownloadTransferSheetState();
 }
 
-class _DownloadCancelled implements Exception {
-  const _DownloadCancelled();
+class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
+  bool _sharing = false;
+
+  Future<void> _shareFile() async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      final file = await widget.transfer.file;
+      final box = context.findRenderObject() as RenderBox?;
+      final origin = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          subject: widget.fileName,
+          text: 'Downloaded from VTIndex Download Center',
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        showAppMessage('Unable to share this file. Please try again.',
+            type: AppFeedbackType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  String _statusLabel(TaskStatus status) {
+    return switch (status) {
+      TaskStatus.enqueued => 'Queued',
+      TaskStatus.running => 'Downloading',
+      TaskStatus.paused => 'Paused',
+      TaskStatus.complete => 'Completed',
+      TaskStatus.failed => 'Download failed',
+      TaskStatus.canceled => 'Cancelled',
+      _ => status.toString().split('.').last,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final transfer = widget.transfer;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: ValueListenableBuilder<TaskStatus>(
+        valueListenable: transfer.statusNotifier,
+        builder: (context, status, _) {
+          final isComplete = status == TaskStatus.complete;
+          final isFailed =
+              status == TaskStatus.failed || status == TaskStatus.canceled;
+          final isPaused = status == TaskStatus.paused;
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: (isComplete
+                              ? const Color(0xFF16A36A)
+                              : isFailed
+                                  ? scheme.error
+                                  : const Color(0xFFD8A82E))
+                          .withValues(alpha: .13),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Icon(
+                      isComplete
+                          ? LucideIcons.check
+                          : isFailed
+                              ? LucideIcons.alertCircle
+                              : LucideIcons.download,
+                      color: isComplete
+                          ? const Color(0xFF16A36A)
+                          : isFailed
+                              ? scheme.error
+                              : const Color(0xFFD8A82E),
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isComplete
+                              ? 'Download ready'
+                              : isFailed
+                                  ? 'Download status'
+                                  : 'Downloading file',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Text(
+                      _statusLabel(status),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 25),
+              ValueListenableBuilder<double?>(
+                valueListenable: transfer.progressNotifier,
+                builder: (context, progress, _) {
+                  final percent = progress == null
+                      ? null
+                      : (progress * 100).clamp(0, 100).round();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            isComplete
+                                ? 'File saved in VTIndex'
+                                : isFailed
+                                    ? 'Transfer did not finish'
+                                    : isPaused
+                                        ? 'Download paused'
+                                        : 'Transfer progress',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            isComplete ? '100%' : percent == null ? '—' : '$percent%',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: LinearProgressIndicator(
+                          value: isComplete ? 1 : isFailed ? 0 : progress,
+                          minHeight: 9,
+                          backgroundColor: scheme.surfaceContainerHighest,
+                          color: isComplete
+                              ? const Color(0xFF16A36A)
+                              : const Color(0xFFD8A82E),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 15),
+              Text(
+                isComplete
+                    ? 'Your file is ready. Share it to save it to another location or open it with a compatible app.'
+                    : isFailed
+                        ? 'The download was interrupted or the server returned an error. You can close this panel and try again.'
+                        : 'You can leave this screen. VTIndex will continue tracking the transfer and show its status in system notifications.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 22),
+              if (isComplete) ...[
+                SizedBox(
+                  height: 49,
+                  child: FilledButton.icon(
+                    onPressed: _sharing ? null : _shareFile,
+                    icon: _sharing
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(LucideIcons.share2, size: 18),
+                    label: Text(_sharing ? 'Preparing file...' : 'Share / Save file'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFD8A82E),
+                      foregroundColor: const Color(0xFF14233A),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Done'),
+                ),
+              ] else if (isFailed) ...[
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ] else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          if (isPaused) {
+                            await transfer.resume();
+                          } else {
+                            await transfer.pause();
+                          }
+                        },
+                        icon: Icon(
+                          isPaused ? LucideIcons.play : LucideIcons.pause,
+                          size: 16,
+                        ),
+                        label: Text(isPaused ? 'Resume' : 'Pause'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(47),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: () async {
+                          await transfer.cancel();
+                          if (context.mounted) Navigator.of(context).pop();
+                        },
+                        icon: const Icon(LucideIcons.x, size: 16),
+                        label: const Text('Cancel download'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.error,
+                          minimumSize: const Size.fromHeight(47),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Continue in background'),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _DownloadPlatformCard extends StatefulWidget {

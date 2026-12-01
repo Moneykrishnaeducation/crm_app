@@ -1107,157 +1107,18 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
   }
 }
 
-class _DemoBalanceSuccessSheet extends StatelessWidget {
-  const _DemoBalanceSuccessSheet({
-    required this.operation,
-    required this.account,
-    required this.previousBalance,
-    required this.updatedBalance,
-    required this.message,
-  });
-
-  final String operation;
-  final BrokerAccount account;
-  final double previousBalance;
-  final double updatedBalance;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final muted = cs.onSurfaceVariant;
-    final border = theme.dividerColor;
-    final isReset = operation == 'reset';
-    final isAdd = operation == 'add';
-    final title = isReset ? 'Demo Balance Reset' : isAdd ? 'Balance Added Successfully' : 'Balance Deducted Successfully';
-    final detail = isReset
-        ? 'The demo account balance has been restored to the default amount.'
-        : isAdd
-            ? 'The requested virtual funds have been added to your demo trading account.'
-            : 'The requested virtual funds have been deducted from your demo trading account.';
-    final accent = const Color(0xFF10A875);
-
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(context).height * .88),
-          child: Container(
-            width: double.infinity,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: cs.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-              border: Border.all(color: border),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: dark ? .34 : .12), blurRadius: 30, offset: const Offset(0, -8)),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 2),
-                  child: Container(width: 38, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: .45), borderRadius: BorderRadius.circular(10))),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 68,
-                        height: 68,
-                        decoration: BoxDecoration(color: accent.withValues(alpha: .12), shape: BoxShape.circle),
-                        child: const Icon(LucideIcons.checkCircle2, color: accent, size: 38),
-                      ),
-                      const SizedBox(height: 15),
-                      Text(title, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 7),
-                      Text(detail, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11, height: 1.45)),
-                      if (message.trim().isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(message, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10, height: 1.35)),
-                      ],
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Container(
-                    padding: const EdgeInsets.all(15),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42),
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: border),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(children: [
-                          Expanded(child: Text('Account', style: TextStyle(color: muted, fontSize: 10))),
-                          Text('#${account.login}', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w800)),
-                        ]),
-                        const SizedBox(height: 12),
-                        Row(children: [
-                          Expanded(child: Text('Previous balance', style: TextStyle(color: muted, fontSize: 10))),
-                          Text(' ${previousBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w700)),
-                        ]),
-                        const SizedBox(height: 10),
-                        Divider(height: 1, color: border),
-                        const SizedBox(height: 10),
-                        Row(children: [
-                          Expanded(child: Text('Updated balance', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700))),
-                          Text(' ${updatedBalance.toStringAsFixed(2)}', style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.w900)),
-                        ]),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(18, 20, 18, 16 + MediaQuery.viewPaddingOf(context).bottom),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accent,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: const Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-Widget _balanceResultRow(String label, String value, ColorScheme cs, Color muted, {Color? valueColor}) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 7),
-  child: Row(children: [Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 10))), Text(value, style: TextStyle(color: valueColor ?? cs.onSurface, fontSize: 11, fontWeight: FontWeight.w800))]),
-);
-
 class _DemoBalanceEntrySheet extends StatefulWidget {
   const _DemoBalanceEntrySheet({
     required this.operation,
     required this.account,
     required this.currentBalance,
+    required this.onSubmit,
   });
 
   final String operation;
   final BrokerAccount account;
   final double currentBalance;
+  final Future<String> Function(double amount) onSubmit;
 
   @override
   State<_DemoBalanceEntrySheet> createState() => _DemoBalanceEntrySheetState();
@@ -1266,6 +1127,10 @@ class _DemoBalanceEntrySheet extends StatefulWidget {
 class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
   late final TextEditingController _amountController;
   String? _validationError;
+  String? _requestError;
+  bool _isSubmitting = false;
+  bool _isSuccess = false;
+  String _successMessage = '';
 
   bool get _isReset => widget.operation == 'reset';
   bool get _isAdd => widget.operation == 'add';
@@ -1301,21 +1166,21 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
     return _isReset ? 1000 : widget.currentBalance + (_isAdd ? amount : -amount);
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_isSubmitting || _isSuccess) return;
     final amount = _enteredAmount;
-    if (amount == null) {
-      setState(() => _validationError = 'Enter a valid amount greater than zero.');
-      return;
+    if (amount == null) { setState(() => _validationError = 'Enter a valid amount greater than zero.'); return; }
+    if (!_isReset && !_isAdd && amount > widget.currentBalance) { setState(() => _validationError = 'The deduction cannot exceed the current balance.'); return; }
+    if (_newBalance != null && _newBalance! < 0) { setState(() => _validationError = 'The resulting balance cannot be negative.'); return; }
+    setState(() { _isSubmitting = true; _requestError = null; });
+    try {
+      final message = await widget.onSubmit(amount);
+      if (!mounted) return;
+      setState(() { _isSubmitting = false; _isSuccess = true; _successMessage = message; });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _isSubmitting = false; _requestError = error is AuthApiException ? error.message : 'The request failed. Please try again.'; });
     }
-    if (!_isReset && !_isAdd && amount > widget.currentBalance) {
-      setState(() => _validationError = 'The deduction cannot exceed the current balance.');
-      return;
-    }
-    if (_newBalance != null && _newBalance! < 0) {
-      setState(() => _validationError = 'The resulting balance cannot be negative.');
-      return;
-    }
-    Navigator.pop(context, amount);
   }
 
   @override
@@ -3280,60 +3145,27 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _manageDemoBalance(String operation) async {
-    final currentBalance = _apiNumber(
-      _account.balance.replaceAll(RegExp(r'[^0-9.-]'), ''),
-    );
-    final amount = await showModalBottomSheet<double>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black54,
+    final currentBalance = _apiNumber(_account.balance.replaceAll(RegExp(r'[^0-9.-]'), ''));
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      isDismissible: false, enableDrag: false,
+      backgroundColor: Colors.transparent, barrierColor: Colors.black54,
       builder: (_) => _DemoBalanceEntrySheet(
-        operation: operation,
-        account: _account,
-        currentBalance: currentBalance,
+        operation: operation, account: _account, currentBalance: currentBalance,
+        onSubmit: (amount) async {
+          final updatedBalance = operation == 'reset' ? 1000.0 : currentBalance + (operation == 'add' ? amount : -amount);
+          final result = operation == 'reset'
+              ? await AuthApi.instance.resetDemoAccountBalance(accountId: _account.login)
+              : await AuthApi.instance.updateDemoAccountBalance(accountId: _account.login, balance: updatedBalance);
+          if (result['success'] == false || result['status'] == 'error' || result['error'] != null) {
+            throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());
+          }
+          if (!mounted) throw const AuthApiException('Account screen is no longer available.');
+          await _loadAccountDetails();
+          return (result['message'] ?? '').toString();
+        },
       ),
     );
-    if (amount == null || !mounted) return;
-
-    final newBalance = operation == 'reset'
-        ? 1000.0
-        : currentBalance + (operation == 'add' ? amount : -amount);
-    try {
-      final result = operation == 'reset'
-          ? await AuthApi.instance.resetDemoAccountBalance(accountId: _account.login)
-          : await AuthApi.instance.updateDemoAccountBalance(
-              accountId: _account.login,
-              balance: newBalance,
-            );
-      if (result['success'] == false || result['status'] == 'error' || result['error'] != null) {
-        throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());
-      }
-      if (!mounted) return;
-      await _loadAccountDetails();
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        isDismissible: false,
-        enableDrag: false,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black54,
-        builder: (_) => _DemoBalanceSuccessSheet(
-          operation: operation,
-          account: _account,
-          previousBalance: currentBalance,
-          updatedBalance: newBalance,
-          message: (result['message'] ?? '').toString(),
-        ),
-      );
-    } on AuthApiException catch (error) {
-      if (mounted) showAppMessage(error.message, type: AppFeedbackType.error);
-    } catch (_) {
-      if (mounted) showAppMessage('Unable to update demo balance. Refresh the account and try again.', type: AppFeedbackType.error);
-    }
   }
 
   String _money(double value) => (value < 0 ? '-' : '') + r'$' + value.abs().toStringAsFixed(2);

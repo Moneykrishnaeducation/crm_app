@@ -1,14 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crm_app/main.dart';
+import 'package:crm_app/services/auth_api.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response('{"status": "success", "success": true}', 200);
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await AuthApi.instance.getProfile().catchError((_) => <String, dynamic>{});
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
+  });
   testWidgets('account list and detail use the dashboard performance chart', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
@@ -166,10 +199,12 @@ void main() {
 
     // Tap CONFIRM -> Step 3: Success view
     await tester.tap(find.text('CONFIRM'));
-    await _pumpUi(tester);
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
-    expect(find.text('Investor Password Preview Ready'), findsOneWidget);
-    expect(find.text('This password is shown for preview only and has not been applied to MT5.'), findsOneWidget);
+    expect(find.text('Password Updated'), findsOneWidget);
     expect(find.text('New investor password'), findsOneWidget);
     expect(find.text('Access permission'), findsNothing);
     expect(find.text('Read-only (No trading execution)'), findsNothing);
@@ -179,7 +214,7 @@ void main() {
     await tester.tap(find.text('DONE'));
     await _pumpUi(tester);
 
-    expect(find.text('Investor Password Changed!'), findsNothing);
+    expect(find.text('Password Updated'), findsNothing);
     expect(find.text('Trading snapshot'), findsOneWidget);
   });
 
@@ -229,10 +264,13 @@ void main() {
 
     // Confirm leverage change
     await tester.tap(find.text('CONFIRM LEVERAGE'));
-    await _pumpUi(tester);
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     // Success view
-    expect(find.text('Leverage Successfully Updated'), findsOneWidget);
+    expect(find.text('Leverage Updated'), findsOneWidget);
     expect(find.text('Active New Leverage'), findsOneWidget);
     expect(find.text('DONE'), findsOneWidget);
 

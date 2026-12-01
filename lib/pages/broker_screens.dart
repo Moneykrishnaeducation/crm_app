@@ -5588,7 +5588,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                     const SizedBox(width: 6),
                                     Flexible(
                                       child: Text(
-                                        '#${activeAccount.login}',
+                                        activeAccount.login,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(

@@ -8,6 +8,23 @@ String _downloadPlatformForFileName(String fileName) {
   return 'Windows';
 }
 
+String _uniqueDownloadFileName(String requestedName) {
+  final existingNames = FileDownloader().transfers.notifier.value
+      .map((transfer) => transfer.task.filename)
+      .toSet();
+  if (!existingNames.contains(requestedName)) return requestedName;
+
+  final dot = requestedName.lastIndexOf('.');
+  final hasExtension = dot > 0;
+  final stem = hasExtension ? requestedName.substring(0, dot) : requestedName;
+  final extension = hasExtension ? requestedName.substring(dot) : '';
+  var suffix = 2;
+  while (existingNames.contains('$stem ($suffix)$extension')) {
+    suffix++;
+  }
+  return '$stem ($suffix)$extension';
+}
+
 const _mt5WindowsUrl =
     'https://download.terminal.free/cdn/web/vtindex.ltd/mt5/vtindex5setup.exe';
 const _mt5MacUrl =
@@ -97,9 +114,10 @@ class BrokerDownloadCenterPage extends StatelessWidget {
     }
 
     try {
+      final transferFileName = _uniqueDownloadFileName(fileName);
       final task = DownloadTask(
         url: uri.toString(),
-        filename: fileName,
+        filename: transferFileName,
         baseDirectory: BaseDirectory.applicationDocuments,
         directory: 'downloads',
         updates: Updates.statusAndProgress,
@@ -125,7 +143,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
             await AppNotificationCenter.instance.updateLiveUpdate(
               id: liveUpdateId,
               title: 'VTIndex · Downloading',
-              body: percent < 0 ? fileName : '$fileName · $percent% complete',
+              body: percent < 0 ? transferFileName : '$transferFileName · $percent% complete',
               subText: 'DOWNLOAD',
               shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
               colorHex: '#D8A82E',
@@ -170,18 +188,30 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         await stopDownloadLiveStatus();
         try {
           if (result.status == TaskStatus.complete) {
-            await AppNotificationCenter.instance.sendNotification(
-              title: 'Download completed',
-              body: '$fileName is ready to share or save.',
-              category: 'General',
-              icon: LucideIcons.download,
-              isGold: true,
-            );
+            final downloadedFile = await transfer.file;
+            final fileExists = await downloadedFile.exists();
+            final fileSize = fileExists ? await downloadedFile.length() : 0;
+            if (fileExists && fileSize > 0) {
+              await AppNotificationCenter.instance.sendNotification(
+                title: 'Download completed',
+                body: '$transferFileName is ready to share or save.',
+                category: 'General',
+                icon: LucideIcons.download,
+                isGold: true,
+              );
+            } else {
+              await AppNotificationCenter.instance.sendNotification(
+                title: 'Download could not be verified',
+                body: '$transferFileName is missing or empty. Please download it again.',
+                category: 'General',
+                icon: LucideIcons.download,
+              );
+            }
           } else if (result.status == TaskStatus.failed ||
               result.status == TaskStatus.notFound) {
             await AppNotificationCenter.instance.sendNotification(
               title: 'Download failed',
-              body: 'VTIndex could not download $fileName. Please try again.',
+              body: 'VTIndex could not download $transferFileName. Please try again.',
               category: 'General',
               icon: LucideIcons.download,
             );
@@ -206,7 +236,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         ),
         builder: (_) => _DownloadTransferSheet(
           transfer: transfer,
-          fileName: fileName,
+          transferFileName: transferFileName,
           platform: platform,
         ),
       );
@@ -839,6 +869,9 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
     setState(() => _sharing = true);
     try {
       final file = await _transfer.file;
+      if (!await file.exists() || await file.length() <= 0) {
+        throw StateError('Downloaded file is missing or empty');
+      }
       final box = context.findRenderObject() as RenderBox?;
       final origin = box == null
           ? null

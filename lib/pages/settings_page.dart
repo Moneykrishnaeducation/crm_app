@@ -404,24 +404,13 @@ class _ThemeModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const blue = Color(0xFF2454F5);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final selectedBackground = isDark
-        ? const Color(0xFF172B49)
-        : const Color(0xFFEAF1FF);
-    final selectedBorder = isDark
-        ? const Color(0xFF38577D)
-        : blue;
-    final titleColor = selected && isDark
-        ? const Color(0xFFF3F6FB)
-        : selected
-            ? const Color(0xFF172033)
-            : Theme.of(context).colorScheme.onSurface;
-    final subtitleColor = selected && isDark
-        ? const Color(0xFFB2C0D2)
-        : selected
-            ? const Color(0xFF667085)
-            : Theme.of(context).colorScheme.onSurfaceVariant;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final blue = colors.primary;
+    final selectedBackground = blue.withValues(alpha: theme.brightness == Brightness.dark ? .20 : .10);
+    final selectedBorder = blue;
+    final titleColor = colors.onSurface;
+    final subtitleColor = colors.onSurfaceVariant;
     return Material(
       color: selected ? selectedBackground : Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(14),
@@ -443,7 +432,7 @@ class _ThemeModeCard extends StatelessWidget {
               Container(
                 width: 42,
                 height: 42,
-                decoration: BoxDecoration(color: const Color(0xFFEAF1FF), shape: BoxShape.circle),
+                decoration: BoxDecoration(color: blue.withValues(alpha: .12), shape: BoxShape.circle),
                 child: Icon(icon, size: 22, color: blue),
               ),
               const SizedBox(width: 12),
@@ -460,7 +449,7 @@ class _ThemeModeCard extends StatelessWidget {
               ),
               _ThemePreview(mode: mode),
               const SizedBox(width: 10),
-              Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle, size: 18, color: selected ? blue : Theme.of(context).dividerColor),
+              Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle, size: 18, color: selected ? blue : colors.onSurfaceVariant.withValues(alpha: .45)),
             ],
           ),
         ),

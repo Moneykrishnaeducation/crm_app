@@ -1260,6 +1260,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       child: BrokerMorePage(
                                         onSelectPage: _selectPage,
                                         scrollController: _moreScrollController,
+                                        isActive: primaryIndex == 3,
+                                        hasLiveAccounts: _accountsLoading
+                                            ? null
+                                            : _accounts.isNotEmpty,
                                       ),
                                     ),
                                   ],

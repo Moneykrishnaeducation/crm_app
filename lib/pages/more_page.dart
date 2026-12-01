@@ -1,122 +1,159 @@
 part of '../main.dart';
 
-class BrokerMorePage extends StatelessWidget {
+class BrokerMorePage extends StatefulWidget {
   const BrokerMorePage({
     super.key,
     required this.onSelectPage,
     this.scrollController,
+    this.isActive = false,
+    this.hasLiveAccounts,
   });
   final ValueChanged<String> onSelectPage;
   final ScrollController? scrollController;
+  final bool isActive;
+  final bool? hasLiveAccounts;
+
+  @override
+  State<BrokerMorePage> createState() => _BrokerMorePageState();
+}
+
+class _BrokerMorePageState extends State<BrokerMorePage> {
+  final GlobalKey<_MoreProfileCardState> _profileCardKey =
+      GlobalKey<_MoreProfileCardState>();
+
+  @override
+  void didUpdateWidget(covariant BrokerMorePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _profileCardKey.currentState?.refresh(silent: true);
+    }
+  }
+
+  Future<void> _handleRefresh() async {
+    AppHaptics.lightImpact();
+    await _profileCardKey.currentState?.refresh(silent: false);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: ListView(
-        controller: scrollController,
-        primary: scrollController == null ? true : false,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
+      child: RefreshIndicator(
+        onRefresh: _handleRefresh,
+        child: ListView(
+          controller: widget.scrollController,
+          primary: widget.scrollController == null ? true : false,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            124 + MediaQuery.viewPaddingOf(context).bottom,
+          ),
+          children: [
+            _MoreProfileCard(
+              key: _profileCardKey,
+              onTap: () => widget.onSelectPage('Profile'),
+              hasLiveAccounts: widget.hasLiveAccounts,
+            ),
+            const SizedBox(height: 24),
+            const _MoreSectionLabel(
+              'INVESTMENT & PARTNERSHIPS',
+              subtitle: 'Manage investments, portfolios and referrals',
+            ),
+            _MoreMenuGroup(
+              children: [
+                _MoreMenuRow(
+                  icon: LucideIcons.layers,
+                  title: 'PAMM',
+                  subtitle: 'Managed pools and your investments',
+                  accent: const Color(0xFF365CEB),
+                  onTap: () => widget.onSelectPage('PAMM Account'),
+                ),
+                _MoreMenuRow(
+                  icon: LucideIcons.briefcaseBusiness,
+                  title: 'MAM',
+                  subtitle: 'Manager and investor accounts',
+                  accent: const Color(0xFF365CEB),
+                  onTap: () => widget.onSelectPage('MAM Account'),
+                ),
+                _MoreMenuRow(
+                  icon: LucideIcons.network,
+                  title: 'Partnership',
+                  subtitle: 'IB overview, referrals and commissions',
+                  accent: _brokerGold,
+                  onTap: () => widget.onSelectPage('Partnership'),
+                  showDivider: false,
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            const _MoreSectionLabel(
+              'PREFERENCES & SECURITY',
+              subtitle: 'Configure your experience and protect your account',
+            ),
+            _MoreMenuGroup(
+              children: [
+                _MoreMenuRow(
+                  icon: LucideIcons.download,
+                  title: 'Download Center',
+                  subtitle: 'Access platform downloads',
+                  accent: const Color(0xFF365CEB),
+                  onTap: () => widget.onSelectPage('Platform'),
+                ),
+                _MoreMenuRow(
+                  icon: LucideIcons.shieldCheck,
+                  title: 'Security Center',
+                  subtitle: 'Manage account protection and trusted devices',
+                  accent: _brokerGold,
+                  onTap: () => widget.onSelectPage('Security Center'),
+                ),
+                _MoreMenuRow(
+                  icon: LucideIcons.settings,
+                  title: 'Settings',
+                  subtitle: 'Application preferences',
+                  accent: const Color(0xFF365CEB),
+                  onTap: () => widget.onSelectPage('Settings'),
+                  showDivider: false,
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            const _MoreSectionLabel(
+              'SUPPORT',
+              subtitle: 'Get assistance and track your requests',
+            ),
+            _MoreMenuGroup(
+              children: [
+                _MoreMenuRow(
+                  icon: LucideIcons.messageSquare,
+                  title: 'Tickets',
+                  subtitle: 'View and manage support tickets',
+                  accent: _brokerGold,
+                  onTap: () => widget.onSelectPage('Tickets'),
+                  showDivider: false,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
         ),
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          124 + MediaQuery.viewPaddingOf(context).bottom,
-        ),
-        children: [
-          _MoreProfileCard(onTap: () => onSelectPage('Profile')),
-          const SizedBox(height: 24),
-          const _MoreSectionLabel(
-            'INVESTMENT & PARTNERSHIPS',
-            subtitle: 'Manage investments, portfolios and referrals',
-          ),
-          _MoreMenuGroup(
-            children: [
-              _MoreMenuRow(
-                icon: LucideIcons.layers,
-                title: 'PAMM',
-                subtitle: 'Managed pools and your investments',
-                accent: const Color(0xFF365CEB),
-                onTap: () => onSelectPage('PAMM Account'),
-              ),
-              _MoreMenuRow(
-                icon: LucideIcons.briefcaseBusiness,
-                title: 'MAM',
-                subtitle: 'Manager and investor accounts',
-                accent: const Color(0xFF365CEB),
-                onTap: () => onSelectPage('MAM Account'),
-              ),
-              _MoreMenuRow(
-                icon: LucideIcons.network,
-                title: 'Partnership',
-                subtitle: 'IB overview, referrals and commissions',
-                accent: _brokerGold,
-                onTap: () => onSelectPage('Partnership'),
-                showDivider: false,
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          const _MoreSectionLabel(
-            'PREFERENCES & SECURITY',
-            subtitle: 'Configure your experience and protect your account',
-          ),
-          _MoreMenuGroup(
-            children: [
-              _MoreMenuRow(
-                icon: LucideIcons.download,
-                title: 'Download Center',
-                subtitle: 'Access platform downloads',
-                accent: const Color(0xFF365CEB),
-                onTap: () => onSelectPage('Platform'),
-              ),
-              _MoreMenuRow(
-                icon: LucideIcons.shieldCheck,
-                title: 'Security Center',
-                subtitle: 'Manage account protection and trusted devices',
-                accent: _brokerGold,
-                onTap: () => onSelectPage('Security Center'),
-              ),
-              _MoreMenuRow(
-                icon: LucideIcons.settings,
-                title: 'Settings',
-                subtitle: 'Application preferences',
-                accent: const Color(0xFF365CEB),
-                onTap: () => onSelectPage('Settings'),
-                showDivider: false,
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          const _MoreSectionLabel(
-            'SUPPORT',
-            subtitle: 'Get assistance and track your requests',
-          ),
-          _MoreMenuGroup(
-            children: [
-              _MoreMenuRow(
-                icon: LucideIcons.messageSquare,
-                title: 'Tickets',
-                subtitle: 'View and manage support tickets',
-                accent: _brokerGold,
-                onTap: () => onSelectPage('Tickets'),
-                showDivider: false,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-        ],
       ),
     );
   }
 }
 
 class _MoreProfileCard extends StatefulWidget {
-  const _MoreProfileCard({required this.onTap});
+  const _MoreProfileCard({
+    super.key,
+    required this.onTap,
+    this.hasLiveAccounts,
+  });
   final VoidCallback onTap;
+  final bool? hasLiveAccounts;
 
   @override
   State<_MoreProfileCard> createState() => _MoreProfileCardState();
@@ -126,8 +163,11 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
   String _displayName = 'Loading profile…';
   String _displayEmail = '';
   String _clientId = '';
-  String _kycStatusLabel = 'KYC status unavailable';
+  String _kycStatusLabel = 'Checking KYC…';
+  String? _tierLabel;
   bool? _kycVerified;
+  bool _isLoading = true;
+  bool _loadFailed = false;
   ImageProvider? _profileImage;
 
   @override
@@ -135,6 +175,9 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
     super.initState();
     _loadProfileSummary();
   }
+
+  Future<void> refresh({bool silent = false}) =>
+      _loadProfileSummary(silent: silent);
 
   Map<String, dynamic> _unwrapProfile(Map<String, dynamic> response) {
     dynamic value = response;
@@ -165,7 +208,17 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
     return '';
   }
 
-  Future<void> _loadProfileSummary() async {
+  Future<void> _loadProfileSummary({bool silent = false}) async {
+    if (!silent && mounted) {
+      setState(() {
+        _isLoading = true;
+        _loadFailed = false;
+        if (_displayName == '—') {
+          _displayName = 'Loading profile…';
+          _kycStatusLabel = 'Checking KYC…';
+        }
+      });
+    }
     try {
       final response = await AuthApi.instance.getProfile();
       final profile = _unwrapProfile(response);
@@ -179,6 +232,9 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
       final verificationStatus = _firstValue(profile, const [
         'verification_status', 'kyc_status', 'verificationStatus',
       ]).toLowerCase();
+      final rawTier = _firstValue(profile, const [
+        'account_tier', 'tier', 'trader_tier',
+      ]);
       final adminApproved = profile['is_approved_by_admin'] == true;
       final serverVerified = adminApproved ||
           verificationStatus == 'approved' ||
@@ -195,36 +251,53 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                   : verificationStatus == 'under_review' || verificationStatus == 'in_review'
                       ? 'KYC in review'
                       : 'KYC pending';
-
-      ImageProvider? avatar;
-      if (_firstValue(profile, const ['profile_pic', 'profile_image', 'avatar']).isNotEmpty) {
-        try {
-          final bytes = await AuthApi.instance.getProfileImageBytes();
-          if (bytes.isNotEmpty) avatar = MemoryImage(bytes);
-        } catch (error) {
-          debugPrint('More page profile image load skipped: $error');
-        }
-      }
+      final hasAvatar = _firstValue(profile, const [
+        'profile_pic', 'profile_image', 'avatar',
+      ]).isNotEmpty;
 
       if (!mounted) return;
+      // Render profile text & KYC status immediately without waiting for avatar bytes
       setState(() {
         _displayName = name.isNotEmpty ? name : '—';
         _displayEmail = email;
         _clientId = clientId;
         _kycVerified = kycVerified;
         _kycStatusLabel = kycStatusLabel;
-        _profileImage = avatar;
+        _tierLabel = rawTier.isNotEmpty ? rawTier : null;
+        _isLoading = false;
+        _loadFailed = false;
       });
+
+      if (hasAvatar) {
+        unawaited(_loadProfileAvatar());
+      }
     } catch (error) {
       debugPrint('More page profile summary load failed: $error');
       if (!mounted) return;
+      if (silent && _displayName != 'Loading profile…' && _displayName != '—') {
+        return;
+      }
       setState(() {
         _displayName = '—';
         _displayEmail = '';
         _clientId = '';
         _kycVerified = null;
         _kycStatusLabel = 'KYC status unavailable';
+        _isLoading = false;
+        _loadFailed = true;
       });
+    }
+  }
+
+  Future<void> _loadProfileAvatar() async {
+    try {
+      final bytes = await AuthApi.instance.getProfileImageBytes();
+      if (!mounted || bytes.isEmpty) return;
+      setState(() {
+        _profileImage = MemoryImage(bytes);
+      });
+    } catch (error) {
+      debugPrint('More page profile image load skipped: $error');
     }
   }
 
@@ -365,18 +438,21 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
-                                    if (_kycVerified == true)
+                                    if (_kycVerified == true) ...[
+                                      const SizedBox(width: 6),
                                       const Icon(
                                         LucideIcons.badgeCheck,
                                         color: _brokerGold,
                                         size: 16,
                                       ),
+                                    ],
                                   ],
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  _displayEmail.isNotEmpty ? _displayEmail : 'Email unavailable',
+                                  _displayEmail.isNotEmpty
+                                      ? _displayEmail
+                                      : (_isLoading ? 'Loading email…' : 'Email unavailable'),
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: cs.onSurfaceVariant,
@@ -416,14 +492,16 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                                       const SizedBox(width: 4.5),
                                       Flexible(
                                         child: Text(
-                                          _clientId.isNotEmpty ? 'Client ID: $_clientId' : 'Client ID unavailable',
+                                          _clientId.isNotEmpty
+                                              ? 'Client ID: $_clientId'
+                                              : (_isLoading ? 'Client ID: —' : 'Client ID unavailable'),
                                           overflow: TextOverflow.ellipsis,
                                           maxLines: 1,
                                           style: TextStyle(
                                             color: isDark
                                                 ? const Color(0xFFBAC7D9)
                                                 : const Color(0xFF384961),
-                                            fontSize: 10,
+                                            fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             letterSpacing: 0.2,
                                           ),
@@ -490,7 +568,10 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                                 // Account Tier Pill
                                 _buildStatusPill(
                                   icon: LucideIcons.crown,
-                                  label: 'Live MT5 Trader',
+                                  label: _tierLabel ??
+                                      (widget.hasLiveAccounts == false
+                                          ? 'MT5 Trader'
+                                          : 'Live MT5 Trader'),
                                   bgColor: badgeTierBg,
                                   borderColor: badgeTierBorder,
                                   textColor: badgeTierText,
@@ -499,26 +580,43 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          // View profile link with subtle arrow
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'View profile',
-                                style: TextStyle(
-                                  color: cs.primary,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Icon(
-                                LucideIcons.chevronRight,
-                                size: 13,
+                          if (_loadFailed)
+                            IconButton(
+                              tooltip: 'Retry loading profile',
+                              onPressed: () {
+                                AppHaptics.selectionClick();
+                                _loadProfileSummary();
+                              },
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                              padding: EdgeInsets.zero,
+                              icon: Icon(
+                                LucideIcons.refreshCw,
+                                size: 14,
                                 color: cs.primary,
                               ),
-                            ],
-                          ),
+                            )
+                          else
+                            // View profile link with subtle arrow
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'View profile',
+                                  style: TextStyle(
+                                    color: cs.primary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 13,
+                                  color: cs.primary,
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ],
@@ -594,23 +692,24 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
             ),
           ),
         ),
-        // Active status indicator dot
-        Positioned(
-          bottom: 1,
-          right: 1,
-          child: Container(
-            width: 13,
-            height: 13,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFF10B981),
-              border: Border.all(
-                color: isDark ? const Color(0xFF14243B) : Colors.white,
-                width: 2,
+        // Active status indicator dot (shown only after profile loads)
+        if (!_isLoading && !_loadFailed)
+          Positioned(
+            bottom: 1,
+            right: 1,
+            child: Container(
+              width: 13,
+              height: 13,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF10B981),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF14243B) : Colors.white,
+                  width: 2,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -641,7 +740,7 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
               maxLines: 1,
               style: TextStyle(
                 color: textColor,
-                fontSize: 10,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.1,
               ),
@@ -694,6 +793,7 @@ class _MoreMenuGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
     padding: const EdgeInsets.symmetric(horizontal: 14),
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface,
@@ -734,7 +834,10 @@ class _MoreMenuRow extends StatelessWidget {
       Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTap,
+          onTap: () {
+            AppHaptics.selectionClick();
+            onTap();
+          },
           borderRadius: BorderRadius.circular(11),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 13),
@@ -770,7 +873,7 @@ class _MoreMenuRow extends StatelessWidget {
                             color: Theme.of(context)
                                 .colorScheme
                                 .onSurfaceVariant,
-                            fontSize: 9,
+                            fontSize: 11,
                             height: 1.25,
                           ),
                         ),

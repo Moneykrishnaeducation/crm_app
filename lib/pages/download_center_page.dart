@@ -5,24 +5,39 @@ String _downloadPlatformForFileName(String fileName) {
   if (name.contains('windows') || name.endsWith('.exe')) return 'Windows';
   if (name.contains('macos') || name.contains('mac') || name.endsWith('.pkg')) return 'macOS';
   if (name.endsWith('.apk')) return 'Android';
-  return 'Windows';
+  if (name.endsWith('.zip') && name.toLowerCase().contains('metatrader')) return 'macOS';
+  if (name.endsWith('.ipa')) return 'iOS';
+  return 'Unknown';
 }
 
-String _uniqueDownloadFileName(String requestedName) {
-  final existingNames = FileDownloader().transfers.notifier.value
-      .map((transfer) => transfer.task.filename)
-      .toSet();
-  if (!existingNames.contains(requestedName)) return requestedName;
+Future<void> _downloadNameQueue = Future<void>.value();
+final Set<String> _reservedDownloadFileNames = <String>{};
 
-  final dot = requestedName.lastIndexOf('.');
-  final hasExtension = dot > 0;
-  final stem = hasExtension ? requestedName.substring(0, dot) : requestedName;
-  final extension = hasExtension ? requestedName.substring(dot) : '';
-  var suffix = 2;
-  while (existingNames.contains('$stem ($suffix)$extension')) {
-    suffix++;
-  }
-  return '$stem ($suffix)$extension';
+Future<String> _reserveUniqueDownloadFileName(String requestedName) {
+  final result = Completer<String>();
+  _downloadNameQueue = _downloadNameQueue.then((_) {
+    final existingNames = FileDownloader().transfers.notifier.value
+        .map((transfer) => transfer.task.filename)
+        .toSet()
+      ..addAll(_reservedDownloadFileNames);
+    var candidate = requestedName;
+    if (existingNames.contains(candidate)) {
+      final dot = requestedName.lastIndexOf('.');
+      final hasExtension = dot > 0;
+      final stem = hasExtension ? requestedName.substring(0, dot) : requestedName;
+      final extension = hasExtension ? requestedName.substring(dot) : '';
+      var suffix = 2;
+      while (existingNames.contains('$stem ($suffix)$extension')) {
+        suffix++;
+      }
+      candidate = '$stem ($suffix)$extension';
+    }
+    _reservedDownloadFileNames.add(candidate);
+    result.complete(candidate);
+  }).catchError((Object error, StackTrace stackTrace) {
+    result.completeError(error, stackTrace);
+  });
+  return result.future;
 }
 
 const _mt5WindowsUrl =
@@ -52,6 +67,122 @@ int _allocateDownloadLiveUpdateId() {
 
 void _releaseDownloadLiveUpdateId(int id) {
   _activeDownloadLiveUpdateIds.remove(id);
+}
+
+final Map<String, _DownloadLifecycleObserver> _downloadLifecycleObservers = {};
+
+class _DownloadLifecycleObserver {
+  _DownloadLifecycleObserver(this.transfer, this.fileName)
+      : liveUpdateId = _allocateDownloadLiveUpdateId();
+
+  final Transfer transfer;
+  final String fileName;
+  final int liveUpdateId;
+  int _lastLivePercent = -10;
+  bool _stopped = false;
+  Future<void> _liveUpdateQueue = Future<void>.value();
+
+  static void attach(Transfer transfer, String fileName) {
+    final taskId = transfer.task.taskId;
+    final current = _downloadLifecycleObservers[taskId];
+    if (current != null && identical(current.transfer, transfer)) return;
+    if (current != null) current.dispose();
+    final observer = _DownloadLifecycleObserver(transfer, fileName);
+    _downloadLifecycleObservers[taskId] = observer;
+    observer._start();
+  }
+
+  void _start() {
+    transfer.progressNotifier.addListener(_onProgress);
+    final progress = transfer.progressNotifier.value;
+    _queueLiveUpdate(percent: progress == null ? 0 : (progress * 100).round());
+    unawaited(transfer.result.then(_onResult).catchError((Object _) async {
+      await _finish();
+    }));
+  }
+
+  void _onProgress() {
+    final progress = transfer.progressNotifier.value;
+    final percent = progress == null ? -1 : (progress * 100).round();
+    if (percent < 0 || percent >= _lastLivePercent + 5) {
+      _lastLivePercent = percent;
+      _queueLiveUpdate(percent: percent);
+    }
+  }
+
+  void _queueLiveUpdate({required int percent}) {
+    if (_stopped) return;
+    _liveUpdateQueue = _liveUpdateQueue.then((_) async {
+      if (_stopped) return;
+      try {
+        await AppNotificationCenter.instance.updateLiveUpdate(
+          id: liveUpdateId,
+          title: 'VTIndex · Downloading',
+          body: percent < 0 ? fileName : '$fileName · $percent% complete',
+          subText: 'DOWNLOAD',
+          shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
+          colorHex: '#D8A82E',
+          iconType: 'vt',
+        );
+      } catch (_) {
+        // Notification failures must not interrupt native transfer tracking.
+      }
+    });
+  }
+
+  Future<void> _onResult(TaskStatusUpdate result) async {
+    await _finish();
+    try {
+      if (result.status == TaskStatus.complete) {
+        final downloadedFile = await transfer.file;
+        final fileExists = await downloadedFile.exists();
+        final fileSize = fileExists ? await downloadedFile.length() : 0;
+        await AppNotificationCenter.instance.sendNotification(
+          title: fileExists && fileSize > 0
+              ? 'Download completed'
+              : 'Download could not be verified',
+          body: fileExists && fileSize > 0
+              ? '$fileName is ready to share or save.'
+              : '$fileName is missing or empty. Please download it again.',
+          category: 'General',
+          icon: LucideIcons.download,
+          isGold: fileExists && fileSize > 0,
+        );
+      } else if (result.status == TaskStatus.failed ||
+          result.status == TaskStatus.notFound) {
+        await AppNotificationCenter.instance.sendNotification(
+          title: 'Download failed',
+          body: 'VTIndex could not download $fileName. Please try again.',
+          category: 'General',
+          icon: LucideIcons.download,
+        );
+      }
+    } catch (_) {
+      // Notification delivery and file checks must not affect transfer state.
+    }
+  }
+
+  Future<void> _finish() async {
+    if (_stopped) return;
+    _stopped = true;
+    transfer.progressNotifier.removeListener(_onProgress);
+    try {
+      await _liveUpdateQueue;
+      await AppNotificationCenter.instance.stopLiveUpdate(liveUpdateId);
+    } catch (_) {
+      // Best-effort cleanup only.
+    } finally {
+      _releaseDownloadLiveUpdateId(liveUpdateId);
+      final taskId = transfer.task.taskId;
+      if (identical(_downloadLifecycleObservers[taskId], this)) {
+        _downloadLifecycleObservers.remove(taskId);
+      }
+    }
+  }
+
+  void dispose() {
+    unawaited(_finish());
+  }
 }
 
 
@@ -114,7 +245,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
     }
 
     try {
-      final transferFileName = _uniqueDownloadFileName(fileName);
+      final transferFileName = await _reserveUniqueDownloadFileName(fileName);
       final task = DownloadTask(
         url: uri.toString(),
         filename: transferFileName,
@@ -128,101 +259,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         },
       );
       final transfer = await FileDownloader().transfers.start(task);
-      final liveUpdateId = _allocateDownloadLiveUpdateId();
-      var lastLivePercent = -10;
-      var liveUpdateStopped = false;
-      var liveUpdateQueue = Future<void>.value();
-
-      Future<void> updateDownloadLiveStatus({required int percent}) {
-        if (liveUpdateStopped) return Future<void>.value();
-        // Serialize native updates so a delayed progress event cannot arrive
-        // after the terminal stop request and recreate a stale live status.
-        liveUpdateQueue = liveUpdateQueue.then((_) async {
-          if (liveUpdateStopped) return;
-          try {
-            await AppNotificationCenter.instance.updateLiveUpdate(
-              id: liveUpdateId,
-              title: 'VTIndex · Downloading',
-              body: percent < 0 ? transferFileName : '$transferFileName · $percent% complete',
-              subText: 'DOWNLOAD',
-              shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
-              colorHex: '#D8A82E',
-              iconType: 'vt',
-            );
-          } catch (_) {
-            // Native transfer tracking must continue even if a live-update
-            // notification is unavailable or the OS rejects an update.
-          }
-        });
-        return liveUpdateQueue;
-      }
-
-      Future<void> stopDownloadLiveStatus() async {
-        if (liveUpdateStopped) return;
-        liveUpdateStopped = true;
-        try {
-          // Drain any in-flight update before stopping this task's status.
-          await liveUpdateQueue;
-          await AppNotificationCenter.instance.stopLiveUpdate(liveUpdateId);
-        } catch (_) {
-          // Notification cleanup must never interrupt transfer completion.
-        } finally {
-          _releaseDownloadLiveUpdateId(liveUpdateId);
-        }
-      }
-
-      void progressListener() {
-        final progress = transfer.progressNotifier.value;
-        final percent = progress == null ? -1 : (progress * 100).round();
-        if (percent < 0 || percent >= lastLivePercent + 5) {
-          lastLivePercent = percent;
-          unawaited(updateDownloadLiveStatus(percent: percent));
-        }
-      }
-
-      // Attach lifecycle handlers before attempting any notification work.
-      transfer.progressNotifier.addListener(progressListener);
-      unawaited(updateDownloadLiveStatus(percent: 0));
-      unawaited(transfer.result.then((result) async {
-        transfer.progressNotifier.removeListener(progressListener);
-        await stopDownloadLiveStatus();
-        try {
-          if (result.status == TaskStatus.complete) {
-            final downloadedFile = await transfer.file;
-            final fileExists = await downloadedFile.exists();
-            final fileSize = fileExists ? await downloadedFile.length() : 0;
-            if (fileExists && fileSize > 0) {
-              await AppNotificationCenter.instance.sendNotification(
-                title: 'Download completed',
-                body: '$transferFileName is ready to share or save.',
-                category: 'General',
-                icon: LucideIcons.download,
-                isGold: true,
-              );
-            } else {
-              await AppNotificationCenter.instance.sendNotification(
-                title: 'Download could not be verified',
-                body: '$transferFileName is missing or empty. Please download it again.',
-                category: 'General',
-                icon: LucideIcons.download,
-              );
-            }
-          } else if (result.status == TaskStatus.failed ||
-              result.status == TaskStatus.notFound) {
-            await AppNotificationCenter.instance.sendNotification(
-              title: 'Download failed',
-              body: 'VTIndex could not download $transferFileName. Please try again.',
-              category: 'General',
-              icon: LucideIcons.download,
-            );
-          }
-        } catch (_) {
-          // A notification delivery failure must not affect the transfer.
-        }
-      }).catchError((Object _) async {
-        transfer.progressNotifier.removeListener(progressListener);
-        await stopDownloadLiveStatus();
-      }));
+      _DownloadLifecycleObserver.attach(transfer, transferFileName);
 
       if (!context.mounted) return;
       await showModalBottomSheet<void>(
@@ -848,6 +885,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
         _transfer.task,
         reEnqueueIfFailed: true,
       );
+      _DownloadLifecycleObserver.attach(restarted, widget.fileName);
       if (mounted) setState(() => _transfer = restarted);
     } catch (_) {
       if (mounted) {
@@ -928,7 +966,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
               status == TaskStatus.notFound ||
               status == TaskStatus.canceled;
           final isPaused = status == TaskStatus.paused;
-          final canRetry = status == TaskStatus.failed;
+          final canRetry = status == TaskStatus.failed || status == TaskStatus.notFound;
 
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -1349,10 +1387,14 @@ class _DownloadInstructionList extends StatelessWidget {
       ('Install the app', 'Open the APK and follow the Android installation prompts. Disable the unknown-app permission afterwards.'),
       ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),
     ],
-    _ => [
+    'iOS' => [
       ('Open the App Store', 'Continue to the official MetaTrader 5 App Store listing.'),
       ('Install the app', 'Tap Get and authenticate with your Apple Account, Face ID or Touch ID.'),
       ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),
+    ],
+    _ => [
+      ('Check your device', 'This file type is not recognized as a supported installer for this device.'),
+      ('Verify the source', 'Use the official VTIndex platform or contact support before opening the file.'),
     ],
   };
 

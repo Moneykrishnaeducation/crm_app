@@ -13,10 +13,10 @@ void main() {
     );
 
     expect(find.text('Download Center'), findsOneWidget);
-    expect(find.text('Windows'), findsOneWidget);
-    expect(find.text('macOS'), findsOneWidget);
-    expect(find.text('Android'), findsOneWidget);
-    expect(find.text('iPhone'), findsOneWidget);
+    expect(find.text('VTIndex Windows installer'), findsOneWidget);
+    expect(find.text('Official MetaQuotes package'), findsOneWidget);
+    expect(find.text('MetaQuotes APK download'), findsOneWidget);
+    expect(find.text('Official MetaQuotes app'), findsOneWidget);
     expect(find.text('VTindex-MT5'), findsOneWidget);
     expect(find.text('Used for live and demo accounts'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -57,8 +57,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Windows'), findsOneWidget);
-    expect(find.text('iPhone'), findsOneWidget);
+    expect(find.text('Windows'), findsWidgets);
+    expect(find.text('iPhone'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

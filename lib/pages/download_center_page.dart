@@ -1,5 +1,13 @@
 part of '../main.dart';
 
+String _downloadPlatformForFileName(String fileName) {
+  final name = fileName.toLowerCase();
+  if (name.contains('windows') || name.endsWith('.exe')) return 'Windows';
+  if (name.contains('macos') || name.contains('mac') || name.endsWith('.pkg')) return 'macOS';
+  if (name.endsWith('.apk')) return 'Android';
+  return 'Windows';
+}
+
 const _mt5WindowsUrl =
     'https://download.terminal.free/cdn/web/vtindex.ltd/mt5/vtindex5setup.exe';
 const _mt5MacUrl =
@@ -639,6 +647,7 @@ class _DownloadActivityPanel extends StatelessWidget {
                         builder: (_) => _DownloadTransferSheet(
                           transfer: transfer,
                           fileName: transfer.task.filename,
+                          platform: _downloadPlatformForFileName(transfer.task.filename),
                         ),
                       ),
                       child: Padding(

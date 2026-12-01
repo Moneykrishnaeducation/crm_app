@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:cross_file/cross_file.dart';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:share_plus/share_plus.dart';
 

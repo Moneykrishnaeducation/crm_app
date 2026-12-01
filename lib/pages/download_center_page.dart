@@ -3,7 +3,7 @@ part of '../main.dart';
 const _mt5WindowsUrl =
     'https://download.terminal.free/cdn/web/vtindex.ltd/mt5/vtindex5setup.exe';
 const _mt5MacUrl =
-    'https://download.mql5.com/cdn/web/metaquotes.ltd/mt5/MetaTrader5.pkg.zip?utm_source=www.metatrader5.com&utm_campaign=download.mt5.macos';
+    'https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/MetaTrader5.pkg.zip';
 const _mt5AndroidApkUrl =
     'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk?utm_source=www.metatrader5.com&utm_campaign=install.metaquotes';
 const _mt5IphoneUrl =
@@ -269,7 +269,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                           width: cardWidth,
                           child: _DownloadPlatformCard(
                             title: 'Windows',
-                            subtitle: 'Windows installer',
+                            subtitle: 'VTIndex Windows installer',
                             buttonLabel: 'Download EXE',
                             icon: LucideIcons.monitor,
                             accent: const Color(0xFF3478F6),
@@ -280,7 +280,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                           width: cardWidth,
                           child: _DownloadPlatformCard(
                             title: 'macOS',
-                            subtitle: 'Mac package ZIP',
+                            subtitle: 'Official MetaQuotes package',
                             buttonLabel: 'Download ZIP',
                             icon: LucideIcons.laptop,
                             accent: const Color(0xFF8B7CF6),
@@ -291,7 +291,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                           width: cardWidth,
                           child: _DownloadPlatformCard(
                             title: 'Android',
-                            subtitle: 'Android APK',
+                            subtitle: 'MetaQuotes APK download',
                             buttonLabel: 'Download APK',
                             icon: LucideIcons.smartphone,
                             accent: const Color(0xFF20A875),
@@ -302,7 +302,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                           width: cardWidth,
                           child: _DownloadPlatformCard(
                             title: 'iPhone',
-                            subtitle: 'Apple App Store',
+                            subtitle: 'Official MetaQuotes app',
                             buttonLabel: 'View in Store',
                             icon: LucideIcons.apple,
                             accent: const Color(0xFF64748B),
@@ -327,7 +327,44 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 22),
-                Text('GET STARTED', style: TextStyle(
+                Text('INSTALLATION GUIDE', style: TextStyle(
+                  color: muted, fontSize: 9, letterSpacing: 1.1, fontWeight: FontWeight.w800,
+                )),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
+                  decoration: BoxDecoration(
+                    color: theme.cardColor,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: border),
+                  ),
+                  child: const Column(
+                    children: [
+                      _DownloadCenterStep(
+                        number: '01',
+                        title: 'Windows',
+                        detail: 'Open the downloaded VTIndex setup .exe file, approve the Windows security prompt only if the publisher and source are trusted, then follow the installer.',
+                      ),
+                      _DownloadCenterStep(
+                        number: '02',
+                        title: 'macOS',
+                        detail: 'Extract the downloaded ZIP, open the MetaTrader 5 .pkg installer and follow the macOS installation prompts.',
+                      ),
+                      _DownloadCenterStep(
+                        number: '03',
+                        title: 'Android',
+                        detail: 'Prefer the Google Play version when available. For the APK, open the downloaded file and allow your browser to install apps only if you trust this source; disable that permission again after installation.',
+                      ),
+                      _DownloadCenterStep(
+                        number: '04',
+                        title: 'iPhone',
+                        detail: 'Open the App Store listing, tap Get and authenticate with your Apple Account, Face ID or Touch ID.',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text('CONNECT YOUR VTINDEX ACCOUNT', style: TextStyle(
                   color: muted, fontSize: 9, letterSpacing: 1.1, fontWeight: FontWeight.w800,
                 )),
                 const SizedBox(height: 10),
@@ -345,7 +382,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                       _DownloadCenterStep(number: '02', title: 'Choose your platform',
                         detail: 'Review the platform and device options available in the portal.'),
                       _DownloadCenterStep(number: '03', title: 'Connect your MT5 account',
-                        detail: 'Use your trading login and the correct VTIndex server in MetaTrader 5.'),
+                        detail: 'Use the MT5 login and password shown in your account details, then select the exact VTIndex server provided by VTIndex. Do not guess the server name.'),
                     ],
                   ),
                 ),

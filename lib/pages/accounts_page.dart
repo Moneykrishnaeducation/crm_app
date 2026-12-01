@@ -200,7 +200,6 @@ class _ReferenceAccountCard extends StatelessWidget {
     required this.account,
     this.isFavorite = false,
     this.onToggleFavorite,
-    this.showAccountType = true,
     required this.onTap,
     bool? selected,
   }) : _legacySelected = selected;
@@ -209,7 +208,6 @@ class _ReferenceAccountCard extends StatelessWidget {
   final bool isFavorite;
   final bool? _legacySelected;
   final VoidCallback? onToggleFavorite;
-  final bool showAccountType;
   final VoidCallback onTap;
 
   bool get effectiveFavorite => isFavorite || (_legacySelected ?? false);
@@ -257,38 +255,12 @@ class _ReferenceAccountCard extends StatelessWidget {
             const SizedBox(width: 11),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                if (live) ...[
-                  const _AccountPill(label: 'LIVE', color: Color(0xFF0B9E68), foreground: Colors.white),
-                  const SizedBox(width: 6),
-                ],
                 const _AccountPill(label: 'MT5', color: Color(0xFF315D86), foreground: Colors.white),
                 const SizedBox(width: 7),
                 Flexible(child: Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .1))),
               ]),
               const SizedBox(height: 5),
-              Row(children: [
-                Flexible(child: Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600))),
-                if (showAccountType && account.accountType.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: (dark ? const Color(0xFFFFC533) : const Color(0xFFD97706)).withValues(alpha: dark ? .16 : .12),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: (dark ? const Color(0xFFFFC533) : const Color(0xFFD97706)).withValues(alpha: .35), width: .8),
-                    ),
-                    child: Text(
-                      account.accountType,
-                      style: TextStyle(
-                        color: dark ? const Color(0xFFFFC533) : const Color(0xFFB45309),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: .2,
-                      ),
-                    ),
-                  ),
-                ],
-              ]),
+              Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
             ])),
             SizedBox(width: sparkWidth, height: 35, child: RepaintBoundary(
               child: CustomPaint(

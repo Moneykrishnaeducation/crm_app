@@ -648,7 +648,6 @@ class _DownloadActivityPanel extends StatelessWidget {
     TaskStatus.failed => 'Download failed · tap to retry',
     TaskStatus.notFound => 'File not found · tap to retry',
     TaskStatus.canceled => 'Cancelled',
-    _ => status.toString().split('.').last,
   };
 
   @override
@@ -713,7 +712,6 @@ class _DownloadActivityPanel extends StatelessWidget {
                     final failed = status == TaskStatus.failed ||
                         status == TaskStatus.notFound;
                     final cancelled = status == TaskStatus.canceled;
-                    final paused = status == TaskStatus.paused;
                     final accent = complete
                         ? const Color(0xFF16A36A)
                         : failed || cancelled
@@ -866,16 +864,16 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
 
   Future<void> _shareFile() async {
     if (_sharing) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
     setState(() => _sharing = true);
     try {
       final file = await _transfer.file;
       if (!await file.exists() || await file.length() <= 0) {
         throw StateError('Downloaded file is missing or empty');
       }
-      final box = context.findRenderObject() as RenderBox?;
-      final origin = box == null
-          ? null
-          : box.localToGlobal(Offset.zero) & box.size;
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
@@ -904,7 +902,6 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       TaskStatus.notFound => 'File not found',
       TaskStatus.waitingToRetry => 'Retrying',
       TaskStatus.canceled => 'Cancelled',
-      _ => status.toString().split('.').last,
     };
   }
 
@@ -1362,7 +1359,6 @@ class _DownloadInstructionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
       decoration: BoxDecoration(

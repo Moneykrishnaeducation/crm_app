@@ -279,28 +279,37 @@ class _SettingsTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (value != null)
-                Flexible(
-                  child: Text(
-                    value!,
-                    textAlign: TextAlign.end,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: onTap == null ? colors.onSurfaceVariant : colors.primary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+              SizedBox(
+                width: 96,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.max,
+                  children: [
+                    if (value != null)
+                      Flexible(
+                        child: Text(
+                          value!,
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: onTap == null ? colors.onSurfaceVariant : colors.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    if (showChevron) ...[
+                      if (value != null) const SizedBox(width: 7),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 16,
+                        color: colors.onSurfaceVariant.withValues(alpha: .7),
+                      ),
+                    ],
+                  ],
                 ),
-              if (showChevron) ...[
-                const SizedBox(width: 7),
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: 16,
-                  color: colors.onSurfaceVariant.withValues(alpha: .7),
-                ),
-              ],
+              ),
             ],
           ),
         ),

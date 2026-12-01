@@ -2899,7 +2899,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               action(LucideIcons.arrowUpFromLine, 'Withdraw', false, () => widget.onSelectPage('Withdraw'), actionWidth),
               action(LucideIcons.arrowLeftRight, 'Transfer', false, () => widget.onSelectPage('Internal Transfer'), actionWidth),
             ] else
-              action(LucideIcons.wallet, 'Demo Balance', true, _showDemoBalanceActions, actionWidth),
+              action(LucideIcons.wallet, 'Demo Balance', false, _showDemoBalanceActions, actionWidth),
             action(LucideIcons.settings, 'Settings', false, () => _showAccountSettings(_account), actionWidth),
           ]),
           const SizedBox(height: 17),

@@ -714,37 +714,68 @@ class BrokerDownloadCenterPage extends StatelessWidget {
   }
 }
 
-class _DownloadActivityPanel extends StatelessWidget {
+class _DownloadActivityPanel extends StatefulWidget {
   const _DownloadActivityPanel();
+
+  @override
+  State<_DownloadActivityPanel> createState() => _DownloadActivityPanelState();
+}
+
+class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
+  String _filter = 'All';
 
   String _activityStatus(TaskStatus status) => switch (status) {
     TaskStatus.enqueued => 'Queued',
     TaskStatus.running => 'Downloading',
     TaskStatus.paused => 'Paused',
     TaskStatus.waitingToRetry => 'Connection interrupted · retrying',
-    TaskStatus.complete => 'Ready to share',
+    TaskStatus.complete => 'Completed',
     TaskStatus.failed => 'Download failed · tap to retry',
     TaskStatus.notFound => 'File not found · tap to retry',
     TaskStatus.canceled => 'Cancelled',
   };
+
+  bool _matchesFilter(TaskStatus status) {
+    switch (_filter) {
+      case 'Active':
+        return status == TaskStatus.enqueued ||
+            status == TaskStatus.running ||
+            status == TaskStatus.paused ||
+            status == TaskStatus.waitingToRetry;
+      case 'Completed':
+        return status == TaskStatus.complete;
+      case 'Issues':
+        return status == TaskStatus.failed ||
+            status == TaskStatus.notFound ||
+            status == TaskStatus.canceled;
+      default:
+        return true;
+    }
+  }
+
+  String _formatCreatedAt(DateTime value) {
+    final local = value.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · $hour:$minute $period';
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Transfer>>(
       valueListenable: FileDownloader().transfers.notifier,
       builder: (context, transfers, _) {
-        final visible = transfers.where((transfer) {
-          final status = transfer.statusNotifier.value;
-          return status == TaskStatus.enqueued ||
-              status == TaskStatus.running ||
-              status == TaskStatus.paused ||
-              status == TaskStatus.waitingToRetry ||
-              status == TaskStatus.complete ||
-              status == TaskStatus.failed ||
-              status == TaskStatus.notFound ||
-              status == TaskStatus.canceled;
-        }).toList(growable: false);
-        if (visible.isEmpty) return const SizedBox.shrink();
+        final visible = transfers.where((transfer) =>
+            _matchesFilter(transfer.statusNotifier.value)).toList()
+          ..sort((a, b) => b.task.creationTime.compareTo(a.task.creationTime));
 
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
@@ -760,8 +791,7 @@ class _DownloadActivityPanel extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(LucideIcons.arrowDownToLine,
-                      size: 16, color: scheme.primary),
+                  Icon(LucideIcons.arrowDownToLine, size: 16, color: scheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -781,110 +811,178 @@ class _DownloadActivityPanel extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 7),
-              ...visible.reversed.map((transfer) {
-                return ValueListenableBuilder<TaskStatus>(
-                  valueListenable: transfer.statusNotifier,
-                  builder: (context, status, _) {
-                    final complete = status == TaskStatus.complete;
-                    final failed = status == TaskStatus.failed ||
-                        status == TaskStatus.notFound;
-                    final cancelled = status == TaskStatus.canceled;
-                    final accent = complete
-                        ? const Color(0xFF16A36A)
-                        : failed || cancelled
-                            ? scheme.error
-                            : const Color(0xFFD8A82E);
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => showModalBottomSheet<void>(
-                        context: context,
-                        isScrollControlled: true,
-                        useSafeArea: true,
-                        showDragHandle: true,
-                        backgroundColor: scheme.surface,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(26),
-                          ),
-                        ),
-                        builder: (_) => _DownloadTransferSheet(
-                          transfer: transfer,
-                          fileName: transfer.task.filename,
-                          platform: _downloadPlatformForFileName(transfer.task.filename),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 7,
+                runSpacing: 6,
+                children: ['All', 'Active', 'Completed', 'Issues'].map((filter) {
+                  return ChoiceChip(
+                    label: Text(filter),
+                    selected: _filter == filter,
+                    onSelected: (_) => setState(() => _filter = filter),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                    selectedColor: const Color(0xFFD8A82E).withValues(alpha: .20),
+                    side: BorderSide(
+                      color: _filter == filter
+                          ? const Color(0xFFD8A82E)
+                          : scheme.outlineVariant,
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 6),
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 22),
+                  child: Column(
+                    children: [
+                      Icon(LucideIcons.inbox, size: 25, color: scheme.onSurfaceVariant),
+                      const SizedBox(height: 8),
+                      Text(
+                        transfers.isEmpty
+                            ? 'No downloads yet'
+                            : 'No ${_filter.toLowerCase()} downloads',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: accent.withValues(alpha: .12),
-                                borderRadius: BorderRadius.circular(10),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Your download activity will appear here.',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ...visible.map((transfer) {
+                  return ValueListenableBuilder<TaskStatus>(
+                    valueListenable: transfer.statusNotifier,
+                    builder: (context, status, _) {
+                      final complete = status == TaskStatus.complete;
+                      final failed = status == TaskStatus.failed ||
+                          status == TaskStatus.notFound;
+                      final cancelled = status == TaskStatus.canceled;
+                      final accent = complete
+                          ? const Color(0xFF16A36A)
+                          : failed || cancelled
+                              ? scheme.error
+                              : const Color(0xFFD8A82E);
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          showDragHandle: true,
+                          backgroundColor: scheme.surface,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                          ),
+                          builder: (_) => _DownloadTransferSheet(
+                            transfer: transfer,
+                            fileName: transfer.task.filename,
+                            platform: _downloadPlatformForFileName(transfer.task.filename),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: .12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(
+                                  complete
+                                      ? LucideIcons.check
+                                      : failed || cancelled
+                                          ? LucideIcons.alertCircle
+                                          : LucideIcons.download,
+                                  size: 17,
+                                  color: accent,
+                                ),
                               ),
-                              child: Icon(
-                                complete
-                                    ? LucideIcons.check
-                                    : failed || cancelled
-                                        ? LucideIcons.alertCircle
-                                        : LucideIcons.download,
-                                size: 17,
-                                color: accent,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    transfer.task.filename,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      transfer.task.filename,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    _activityStatus(status),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '${_activityStatus(status)} · ${_formatCreatedAt(transfer.task.creationTime)}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ValueListenableBuilder<double?>(
-                              valueListenable: transfer.progressNotifier,
-                              builder: (context, progress, _) => Text(
-                                complete
-                                    ? '100%'
-                                    : progress == null
-                                        ? '—'
-                                        : '${(progress * 100).clamp(0, 100).round()}%',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
+                                    if (complete)
+                                      FutureBuilder<io.File>(
+                                        future: transfer.file,
+                                        builder: (context, snapshot) {
+                                          if (!snapshot.hasData) return const SizedBox.shrink();
+                                          return FutureBuilder<int>(
+                                            future: snapshot.data!.length(),
+                                            builder: (context, sizeSnapshot) {
+                                              if (!sizeSnapshot.hasData) return const SizedBox.shrink();
+                                              return Padding(
+                                                padding: const EdgeInsets.only(top: 3),
+                                                child: Text(
+                                                  _formatBytes(sizeSnapshot.data!),
+                                                  style: theme.textTheme.labelSmall?.copyWith(
+                                                    color: scheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          );
+                                        },
+                                      ),
                                   ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 5),
-                            Icon(LucideIcons.chevronRight,
-                                size: 16, color: scheme.onSurfaceVariant),
-                          ],
+                              const SizedBox(width: 8),
+                              ValueListenableBuilder<double?>(
+                                valueListenable: transfer.progressNotifier,
+                                builder: (context, progress, _) => Text(
+                                  complete
+                                      ? '100%'
+                                      : progress == null
+                                          ? '—'
+                                          : '${(progress * 100).clamp(0, 100).round()}%',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                );
-              }),
+                      );
+                    },
+                  );
+                }),
             ],
           ),
         );

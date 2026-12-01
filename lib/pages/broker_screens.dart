@@ -3098,7 +3098,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (!AuthApi.instance.hasToken) return;
     final requestId = ++_transactionsRequestId;
     final selectedLogin = _selectedLogin;
-    final fundsFilter = _fundsFilter;
     final search = _activitySearch;
     final dateFilter = _activityDateFilter;
     if (!mounted) return;
@@ -7599,7 +7598,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         if (_fundsFilter == filter) return;
                         setState(() {
                           _fundsFilter = filter;
-                          _remoteFunds = null;
                         });
                         unawaited(_loadUserTransactions());
                       },

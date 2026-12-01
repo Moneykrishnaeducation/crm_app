@@ -881,16 +881,19 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
     final scheme = theme.colorScheme;
     final transfer = _transfer;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: ValueListenableBuilder<TaskStatus>(
-        valueListenable: transfer.statusNotifier,
-        builder: (context, status, _) {
+    final media = MediaQuery.of(context);
+    final keyboardInset = media.viewInsets.bottom;
+    final availableHeight = (media.size.height - keyboardInset - media.padding.top - 24)
+        .clamp(240.0, media.size.height * .9);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: availableHeight),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + keyboardInset),
+        child: ValueListenableBuilder<TaskStatus>(
+          valueListenable: transfer.statusNotifier,
+          builder: (context, status, _) {
           final isComplete = status == TaskStatus.complete;
           final isFailed = status == TaskStatus.failed ||
               status == TaskStatus.notFound ||
@@ -1087,14 +1090,6 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                     style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(49), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   )),
                 ]),
-              ] else if (isFailed) ...[
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
-                  ),
-                ),
               ] else ...[
                 Row(
                   children: [
@@ -1145,7 +1140,8 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
               ],
             ],
           );
-        },
+          },
+        ),
       ),
     );
   }
@@ -1269,9 +1265,16 @@ class _DownloadConfirmSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final media = MediaQuery.of(context);
+    final keyboardInset = media.viewInsets.bottom;
+    final availableHeight = (media.size.height - keyboardInset - media.padding.top - 24)
+        .clamp(180.0, media.size.height * .9);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: availableHeight),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + keyboardInset),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFD8A82E).withValues(alpha: .14), borderRadius: BorderRadius.circular(14)), child: const Icon(LucideIcons.download, color: Color(0xFFD8A82E))),
           const SizedBox(width: 12),
@@ -1289,7 +1292,8 @@ class _DownloadConfirmSheet extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(child: FilledButton.icon(onPressed: () => Navigator.of(context).pop(true), icon: const Icon(LucideIcons.download, size: 17), label: const Text('Download'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))))),
         ]),
-      ]),
+        ]),
+      ),
     );
   }
 }

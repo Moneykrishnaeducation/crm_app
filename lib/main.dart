@@ -198,10 +198,18 @@ class _AppEntryState extends State<_AppEntry> {
 
   Future<void> _restoreExistingSession() async {
     try {
-      await AuthApi.instance.restoreSession();
-      if (AuthApi.instance.hasToken &&
-          await AuthApi.instance.isAuthenticated()) {
-        _hasRestoredSession = true;
+      // Biometric preference takes precedence over persisted JWT restoration.
+      // When enabled, always route through LoginPage so its native biometric
+      // prompt authorizes each fresh app launch before opening the dashboard.
+      final biometricEnabled = await BiometricSignIn.instance.isEnabled();
+      if (biometricEnabled) {
+        _hasRestoredSession = false;
+      } else {
+        await AuthApi.instance.restoreSession();
+        if (AuthApi.instance.hasToken &&
+            await AuthApi.instance.isAuthenticated()) {
+          _hasRestoredSession = true;
+        }
       }
     } catch (_) {
       // A failed session check falls back to the login screen.

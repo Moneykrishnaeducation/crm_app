@@ -2669,7 +2669,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       builder: (dialogContext) => AlertDialog(
         title: Text(isReset ? 'Reset demo balance?' : operation == 'add' ? 'Confirm balance addition' : 'Confirm balance deduction'),
         content: Text(isReset
-            ? 'This will reset demo account ${_account.login} to $1,000.'
+            ? 'This will reset demo account ${_account.login} to 1,000.'
             : '${operation == 'add' ? 'Add' : 'Deduct'} ${_money(amount!)} ${operation == 'add' ? 'to' : 'from'} demo account ${_account.login}?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),

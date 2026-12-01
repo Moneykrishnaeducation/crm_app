@@ -235,6 +235,8 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 18),
+                const _DownloadActivityPanel(),
                 const SizedBox(height: 20),
 
                 // Primary destination: VTIndex client platform.
@@ -591,6 +593,169 @@ class BrokerDownloadCenterPage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DownloadActivityPanel extends StatelessWidget {
+  const _DownloadActivityPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<List<Transfer>>(
+      valueListenable: FileDownloader().transfers.notifier,
+      builder: (context, transfers, _) {
+        final visible = transfers.where((transfer) {
+          final status = transfer.statusNotifier.value;
+          return status == TaskStatus.enqueued ||
+              status == TaskStatus.running ||
+              status == TaskStatus.paused ||
+              status == TaskStatus.complete;
+        }).toList(growable: false);
+        if (visible.isEmpty) return const SizedBox.shrink();
+
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
+        return Container(
+          padding: const EdgeInsets.fromLTRB(14, 13, 14, 8),
+          decoration: BoxDecoration(
+            color: theme.cardColor,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: theme.dividerColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(LucideIcons.arrowDownToLine,
+                      size: 16, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'DOWNLOAD ACTIVITY',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${visible.length} item${visible.length == 1 ? '' : 's'}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              ...visible.reversed.take(3).map((transfer) {
+                return ValueListenableBuilder<TaskStatus>(
+                  valueListenable: transfer.statusNotifier,
+                  builder: (context, status, _) {
+                    final complete = status == TaskStatus.complete;
+                    final paused = status == TaskStatus.paused;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        showDragHandle: true,
+                        backgroundColor: scheme.surface,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(26),
+                          ),
+                        ),
+                        builder: (_) => _DownloadTransferSheet(
+                          transfer: transfer,
+                          fileName: transfer.task.filename,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: (complete
+                                        ? const Color(0xFF16A36A)
+                                        : const Color(0xFFD8A82E))
+                                    .withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                complete
+                                    ? LucideIcons.check
+                                    : LucideIcons.download,
+                                size: 17,
+                                color: complete
+                                    ? const Color(0xFF16A36A)
+                                    : const Color(0xFFD8A82E),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    transfer.task.filename,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    complete
+                                        ? 'Ready to share'
+                                        : paused
+                                            ? 'Paused'
+                                            : 'Downloading · tap for controls',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ValueListenableBuilder<double?>(
+                              valueListenable: transfer.progressNotifier,
+                              builder: (context, progress, _) => Text(
+                                complete
+                                    ? '100%'
+                                    : progress == null
+                                        ? '—'
+                                        : '${(progress * 100).round()}%',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Icon(LucideIcons.chevronRight,
+                                size: 16, color: scheme.onSurfaceVariant),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              }),
+            ],
+          ),
+        );
+      },
     );
   }
 }

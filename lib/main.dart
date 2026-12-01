@@ -60,16 +60,26 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFirebaseBackgroundMessageHandler();
   unawaited(DisplayRefreshRateService.adaptToHighestRefreshRate());
-  await FileDownloader().start(autoCleanDatabase: true);
-  await FileDownloader().transfers.rehydrateFromDatabase();
-  FileDownloader().configureNotification(
-    running: const TaskNotification('VTIndex download', '{filename} · {progress}'),
-    complete: const TaskNotification('Download complete', '{filename} is ready'),
-    error: const TaskNotification('Download failed', 'Could not download {filename}'),
-    paused: const TaskNotification('Download paused', '{filename}'),
-    progressBar: true,
-    tapOpensFile: false,
-  );
+  // Initialize native transfer tracking before the UI starts. A platform
+  // initialization failure must not prevent users from opening the CRM; the
+  // Download Center will surface a clear error if a transfer cannot start.
+  try {
+    await FileDownloader().start(autoCleanDatabase: true);
+    FileDownloader().configureNotification(
+      running: const TaskNotification('VTIndex download', '{filename} · {progress}'),
+      complete: const TaskNotification('Download complete', '{filename} is ready'),
+      error: const TaskNotification('Download failed', 'Could not download {filename}'),
+      paused: const TaskNotification('Download paused', '{filename}'),
+      progressBar: true,
+      tapOpensFile: false,
+    );
+    // Reconnect persisted native transfers after configuration so resumed
+    // task updates use the same notification policy as newly started tasks.
+    await FileDownloader().transfers.rehydrateFromDatabase();
+  } catch (error, stackTrace) {
+    debugPrint('VTIndex download manager initialization failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
   await AppNotificationCenter.instance.initialize();
   final preferences = await SharedPreferences.getInstance();
   final stored = preferences.getString('vtindex_theme_mode');

@@ -14,9 +14,19 @@ class BrokerDownloadCenterPage extends StatelessWidget {
   const BrokerDownloadCenterPage({super.key});
 
   Future<void> _openLink(BuildContext context, String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty) {
+      if (context.mounted) {
+        showAppMessage('This download link is not valid.');
+      }
+      return;
+    }
     try {
       final opened = await launchUrl(
-        Uri.parse(url),
+        uri,
         mode: LaunchMode.externalApplication,
       );
       if (!opened && context.mounted) {
@@ -28,6 +38,33 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       if (context.mounted) {
         showAppMessage('Unable to open this link. Check your connection and try again.');
       }
+    }
+  }
+
+  Future<void> _confirmAndroidDownload(BuildContext context) async {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Download Android APK?'),
+        content: const Text(
+          'This APK is downloaded from an external website, not the Google Play Store. '
+          'Continue only if you trust the source. Android may ask you to allow '
+          'installation from your browser.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (proceed == true && context.mounted) {
+      await _openLink(context, _mt5AndroidApkUrl);
     }
   }
 
@@ -220,7 +257,10 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                 const SizedBox(height: 12),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final cardWidth = (constraints.maxWidth - 10) / 2;
+                    final columns = constraints.maxWidth < 340 ? 1 : 2;
+                    final cardWidth = columns == 1
+                        ? constraints.maxWidth
+                        : (constraints.maxWidth - 10) / 2;
                     return Wrap(
                       spacing: 10,
                       runSpacing: 10,
@@ -255,7 +295,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             buttonLabel: 'Download APK',
                             icon: LucideIcons.smartphone,
                             accent: const Color(0xFF20A875),
-                            onTap: () => _openLink(context, _mt5AndroidApkUrl),
+                            onTap: () => _confirmAndroidDownload(context),
                           ),
                         ),
                         SizedBox(

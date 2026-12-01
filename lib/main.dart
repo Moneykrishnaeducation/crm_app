@@ -1054,6 +1054,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           'Demo Accounts' => BrokerDemoAccountsPage(
             accounts: _demoAccounts,
             onAccountCreated: _addDemoAccount,
+            onRefresh: () => _loadTradingAccounts(refresh: true),
             onOpenLiveAccounts: () => _selectPage('Trading Accounts'),
             onAccountSelected: _openDemoAccount,
           ),
@@ -1260,6 +1261,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         isLoading: _accountsLoading,
                                         loadError: _accountsError,
                                         onRetry: () => _loadTradingAccounts(refresh: true),
+                                        onRefresh: () => _loadTradingAccounts(refresh: true),
                                       ),
                                     ),
                                     _buildPrimaryTabLayer(

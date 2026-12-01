@@ -41,8 +41,8 @@ class _FakeBiometricSignIn extends BiometricSignIn {
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
@@ -94,6 +94,10 @@ void main() {
   testWidgets(
     'when biometric is disabled, password bottom sheet opens, and entering password verifies',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final fakeBio = _FakeBiometricSignIn(
         enabled: false,
         available: true,
@@ -136,7 +140,7 @@ void main() {
       );
       expect(find.text('CRM PASSWORD'), findsOneWidget);
       expect(
-        find.text('Protected by 256-bit encryption. Your password is not stored.'),
+        find.text('Your password is verified against your CRM login credentials.'),
         findsOneWidget,
       );
 
@@ -168,6 +172,10 @@ void main() {
   );
 
   testWidgets('dismissing or closing bottom sheet returns false or null', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     final fakeBio = _FakeBiometricSignIn(
       enabled: false,
       available: false,
@@ -229,6 +237,10 @@ void main() {
   testWidgets(
     'when biometric fails, falls back to password bottom sheet with fingerprint shortcut',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final fakeBio = _FakeBiometricSignIn(
         enabled: true,
         available: true,
@@ -278,6 +290,10 @@ void main() {
   testWidgets(
     'when biometric throws exception, falls back to password bottom sheet',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final fakeBio = _FakeBiometricSignIn(
         enabled: true,
         available: true,
@@ -295,6 +311,7 @@ void main() {
                   result = await showSecurityPasswordModal(
                     context,
                     biometricSignIn: fakeBio,
+                    verifyPassword: (_) async => <String, dynamic>{'verified': true},
                   );
                 },
                 child: const Text('Open'),

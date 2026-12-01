@@ -1,8 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:crm_app/app_notifications.dart';
 import 'package:crm_app/biometric_sign_in.dart';
 import 'package:crm_app/pages/security_center_page.dart';
+import 'package:crm_app/services/auth_api.dart';
 
 class _FakeBiometricSignIn extends BiometricSignIn {
   _FakeBiometricSignIn({
@@ -37,6 +45,12 @@ class _FakeBiometricSignIn extends BiometricSignIn {
   Future<void> setEnabled(bool value) async {
     enabled = value;
   }
+
+  @override
+  Future<String> createSigningKey() async => 'fake-public-key-base64';
+
+  @override
+  Future<void> deleteSigningKey() async {}
 }
 
 Future<void> _pumpUi(WidgetTester tester) async {
@@ -336,6 +350,88 @@ void main() {
       await _pumpUi(tester);
 
       expect(result, isTrue);
+    },
+  );
+
+  testWidgets(
+    'enabling biometrics surfaces AuthApiException message instead of generic error',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'vt_device_id': 'test-device-123',
+      });
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      await AuthApi.instance.resetForTesting();
+      addTearDown(() async => AuthApi.instance.resetForTesting());
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/verify-password/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{'verified': true}),
+              200,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.endsWith('/biometric/key/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'message': 'This device must be trusted before enabling biometrics.',
+              }),
+              403,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.endsWith('/pub/rsa_key/') ||
+              request.url.path.contains('encryption')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{'detail': 'No encryption key'}),
+              404,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+
+      final fakeBio = _FakeBiometricSignIn(enabled: false, available: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: appScaffoldMessengerKey,
+          home: Scaffold(
+            body: SecurityCenterPage(
+              onBack: () {},
+              onSelectPage: (_) {},
+              biometricSignIn: fakeBio,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final switches = find.byType(Switch);
+      await tester.ensureVisible(switches.last);
+      await tester.tap(switches.last);
+      await _pumpUi(tester);
+
+      expect(find.text('Verify your identity'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Enter your current password'),
+        'MyPassword123!',
+      );
+      await tester.tap(find.text('Verify & Continue'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Should surface the specific AuthApiException message, not a generic fallback
+      expect(
+        find.text('Could not enable biometric sign-in.'),
+        findsNothing,
+      );
     },
   );
 }

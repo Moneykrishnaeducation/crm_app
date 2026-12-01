@@ -2514,7 +2514,11 @@ class AuthApi {
       final response = await _request(
         'POST',
         'profile/security/biometric/key/',
-        body: <String, dynamic>{'public_key': publicKey, 'password': password},
+        body: <String, dynamic>{
+          'public_key': publicKey,
+          'password': password,
+          'device_id': deviceId,
+        },
         encryptProfileBody: true,
         extraHeaders: <String, String>{'X-Device-ID': deviceId},
       );

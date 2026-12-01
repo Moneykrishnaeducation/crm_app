@@ -305,7 +305,22 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         _showSnack('Hardware-backed biometric sign-in enabled');
       } on PlatformException catch (error) {
         _showSnack(error.message ?? 'Biometric authentication failed.');
-      } catch (_) {
+      } on AuthApiException catch (error) {
+        if (error.statusCode == 404) {
+          _showSnack(
+            'Biometric sign-in is not yet supported on the server (404).',
+          );
+        } else {
+          _showSnack(
+            error.message.isNotEmpty
+                ? error.message
+                : 'Could not enable biometric sign-in.',
+          );
+        }
+      } on TimeoutException {
+        _showSnack('Request timed out while enabling biometric sign-in.');
+      } catch (error) {
+        debugPrint('Security Center biometric enable failed: $error');
         _showSnack('Could not enable biometric sign-in.');
       } finally {
         if (mounted) setState(() => _biometricUpdating = false);

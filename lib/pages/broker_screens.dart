@@ -7546,43 +7546,52 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           ),
         )
         .toList();
+    bool isPendingFund(ActivityFundTransaction f) {
+      final s = f.status.toLowerCase();
+      return s.contains('pending') ||
+          s.contains('process') ||
+          s.contains('review') ||
+          s.contains('submit') ||
+          s.contains('hold') ||
+          s == 'initiated' ||
+          s == 'waiting';
+    }
+
+    final pendingFunds = allFunds.where(isPendingFund).toList();
+    final depositFunds = allFunds
+        .where(
+          (f) =>
+              f.isDeposit &&
+              !f.isTransfer &&
+              f.method != 'Internal Transfer',
+        )
+        .toList();
+    final withdrawalFunds = allFunds
+        .where(
+          (f) =>
+              !f.isDeposit &&
+              !f.isTransfer &&
+              f.method != 'Internal Transfer',
+        )
+        .toList();
+    final transferFunds = allFunds
+        .where((f) => f.isTransfer || f.method == 'Internal Transfer')
+        .toList();
+
     final filteredFunds = switch (_fundsFilter) {
-      'Pending' => allFunds.where((f) {
-        final s = f.status.toLowerCase();
-        return s.contains('pending') ||
-            s.contains('process') ||
-            s.contains('review') ||
-            s.contains('submit') ||
-            s.contains('hold') ||
-            s == 'initiated' ||
-            s == 'waiting';
-      }).toList(),
-      'Deposits' =>
-        allFunds
-            .where(
-              (f) =>
-                  f.isDeposit &&
-                  !f.isTransfer &&
-                  f.method != 'Internal Transfer',
-            )
-            .toList(),
-      'Withdrawals' =>
-        allFunds
-            .where(
-              (f) =>
-                  !f.isDeposit &&
-                  !f.isTransfer &&
-                  f.method != 'Internal Transfer',
-            )
-            .toList(),
-      'Transfers' =>
-        allFunds
-            .where((f) => f.isTransfer || f.method == 'Internal Transfer')
-            .toList(),
+      'Pending' => pendingFunds,
+      'Deposits' => depositFunds,
+      'Withdrawals' => withdrawalFunds,
+      'Transfers' => transferFunds,
       _ => allFunds,
     };
 
-    final filterOptions = ['Pending', 'Deposits', 'Withdrawals', 'Transfers'];
+    final filterOptions = [
+      ('Pending', pendingFunds.length),
+      ('Deposits', depositFunds.length),
+      ('Withdrawals', withdrawalFunds.length),
+      ('Transfers', transferFunds.length),
+    ];
 
     return Column(
       children: [
@@ -7596,38 +7605,59 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             ),
             child: Row(
               children: [
-                for (final filter in filterOptions)
+                for (final option in filterOptions)
                   Expanded(
                     child: InkWell(
                       onTap: () {
-                        if (_fundsFilter == filter) return;
+                        if (_fundsFilter == option.$1) return;
                         setState(() {
-                          _fundsFilter = filter;
+                          _fundsFilter = option.$1;
                         });
                         unawaited(_loadUserTransactions());
                       },
                       borderRadius: BorderRadius.circular(10),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
                         decoration: BoxDecoration(
-                          color: _fundsFilter == filter
+                          color: _fundsFilter == option.$1
                               ? const Color(0xFF1658C9)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Text(
-                          filter,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _fundsFilter == filter
-                                ? Colors.white
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              option.$1,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: _fundsFilter == option.$1
+                                    ? Colors.white
+                                    : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${option.$2}',
+                              style: TextStyle(
+                                color: _fundsFilter == option.$1
+                                    ? Colors.white.withValues(alpha: 0.82)
+                                    : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant
+                                          .withValues(alpha: 0.75),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

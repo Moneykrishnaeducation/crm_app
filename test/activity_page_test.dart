@@ -5,8 +5,8 @@ import 'package:crm_app/main.dart';
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
@@ -139,8 +139,8 @@ void main() {
       // Verify Hero Equity & Balance Card
       expect(find.text('TOTAL EQUITY'), findsOneWidget);
       expect(find.text('Trade Report'), findsOneWidget);
-      expect(find.text('Position Total P&L'), findsOneWidget);
-      expect(find.text('Balance'), findsOneWidget);
+      expect(find.text('OPEN P&L'), findsOneWidget);
+      expect(find.text('BALANCE'), findsOneWidget);
       expect(find.textContaining('USD'), findsWidgets);
 
       // Verify 4 Tabs
@@ -206,6 +206,8 @@ void main() {
       expect(find.text('P&L Analysis'), findsOneWidget);
 
       // Pop back via Chevron Left
+      await tester.ensureVisible(find.byIcon(LucideIcons.chevronLeft));
+      await tester.pump();
       await tester.tap(find.byIcon(LucideIcons.chevronLeft));
       await _pumpUi(tester);
 
@@ -235,6 +237,8 @@ void main() {
       expect(find.text('XRSIM-USD-1'), findsOneWidget);
 
       // Tap account 3315
+      await tester.ensureVisible(find.text('XRSIM-USD-1'));
+      await tester.pump();
       await tester.tap(find.text('XRSIM-USD-1'));
       await _pumpUi(tester);
 
@@ -317,6 +321,8 @@ void main() {
       // Switch account to 3315
       await tester.tap(find.text('V Tamizharasan'));
       await _pumpUi(tester);
+      await tester.ensureVisible(find.text('XRSIM-USD-1'));
+      await tester.pump();
       await tester.tap(find.text('XRSIM-USD-1'));
       await _pumpUi(tester);
 

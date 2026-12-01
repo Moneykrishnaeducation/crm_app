@@ -7327,66 +7327,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final profitColor = isProfit
         ? const Color(0xFF16A34A)
         : const Color(0xFFDC2626);
-    final tradeKey = pos.id.isNotEmpty
-        ? pos.id
-        : '${pos.symbol}_${pos.closeTime}';
-    final isExpanded = _expandedClosedTradeId == tradeKey;
-    // Always show the normalized fields used by this card. Some backend
-    // responses contain only these mapped values, or an older cached object
-    // may not retain the raw response map.
-    final normalizedDetails =
-        <MapEntry<String, dynamic>>[
-              MapEntry('Ticket', pos.id),
-              MapEntry('Symbol', pos.symbol),
-              MapEntry('Order Type', pos.isBuy ? 'Buy' : 'Sell'),
-              MapEntry('Volume', '${pos.lots}'),
-              MapEntry('Open Price', '${pos.openPrice}'),
-              MapEntry('Close Price', '${pos.closePrice}'),
-              MapEntry('Net Profit', '${pos.netProfit}'),
-              MapEntry('Close Time', pos.closeTime),
-            ]
-            .where(
-              (entry) =>
-                  entry.value.toString().trim().isNotEmpty &&
-                  !_isActivityIpField(entry.key),
-            )
-            .toList();
-    final normalizedKeys = normalizedDetails
-        .map((entry) => _canonicalActivityFieldKey(entry.key))
-        .toSet();
-    final rawEntries = pos.rawData.entries
-        .where(
-          (entry) =>
-              entry.value != null &&
-              !_isActivityIpField(entry.key) &&
-              !_isNormalizedActivityField(entry.key, normalizedKeys),
-        )
-        .toList();
-
-    String displayLabel(String key) {
-      final spaced = key
-          .replaceAll(RegExp(r'([a-z0-9])([A-Z])'), r'$1 $2')
-          .replaceAll('_', ' ')
-          .replaceAll('-', ' ')
-          .trim();
-      if (spaced.isEmpty) return 'Other';
-      return spaced
-          .split(RegExp(r'\s+'))
-          .map(
-            (word) => word.isEmpty
-                ? word
-                : '${word[0].toUpperCase()}${word.substring(1)}',
-          )
-          .join(' ');
-    }
-
-    String displayValue(dynamic value) {
-      if (value is bool) return value ? 'Yes' : 'No';
-      if (value is Map || value is List) return value.toString();
-      final text = value.toString().trim();
-      return text.isEmpty ? '—' : text;
-    }
-
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(13),
@@ -7477,9 +7417,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
               const SizedBox(width: 2),
               IconButton(
-                tooltip: isExpanded
-                    ? 'Hide MT5 trade details'
-                    : 'View complete MT5 trade details',
+                tooltip: 'View complete MT5 trade details',
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints.tightFor(
                   width: 32,
@@ -7503,14 +7441,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   },
                   rawData: pos.rawData,
                 ),
-                icon: AnimatedRotation(
-                  turns: isExpanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(
-                    LucideIcons.chevronDown,
-                    size: 19,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                icon: Icon(
+                  LucideIcons.chevronDown,
+                  size: 19,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -7548,144 +7482,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
             ],
-          ),
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 200),
-            crossFadeState: isExpanded
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            firstChild: const SizedBox(width: double.infinity, height: 0),
-            secondChild: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Divider(
-                    height: 1,
-                    color: scheme.outlineVariant.withValues(alpha: 0.7),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.database,
-                        size: 15,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        'COMPLETE MT5 TRADE DATA',
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.55,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        '${normalizedDetails.length + rawEntries.length} fields',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 9),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0E1B2D)
-                          : const Color(0xFFF5F7FB),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < normalizedDetails.length; i++) ...[
-                          if (i > 0)
-                            Divider(
-                              height: 14,
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.55,
-                              ),
-                            ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 4,
-                                child: Text(
-                                  normalizedDetails[i].key,
-                                  style: TextStyle(
-                                    color: scheme.onSurfaceVariant,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 6,
-                                child: SelectableText(
-                                  displayValue(normalizedDetails[i].value),
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    color: scheme.onSurface,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        for (var i = 0; i < rawEntries.length; i++) ...[
-                          Divider(
-                            height: 14,
-                            color: scheme.outlineVariant.withValues(
-                              alpha: 0.55,
-                            ),
-                          ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 4,
-                                child: Text(
-                                  displayLabel(rawEntries[i].key),
-                                  style: TextStyle(
-                                    color: scheme.onSurfaceVariant,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 6,
-                                child: SelectableText(
-                                  displayValue(rawEntries[i].value),
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    color: scheme.onSurface,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
       ),

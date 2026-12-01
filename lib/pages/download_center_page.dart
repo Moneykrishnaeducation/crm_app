@@ -21,27 +21,6 @@ const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
 class BrokerDownloadCenterPage extends StatelessWidget {
   const BrokerDownloadCenterPage({super.key});
 
-  Future<void> _showStoreGuide(BuildContext context) async {
-    final proceed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      builder: (_) => const _DownloadGuideSheet(
-        platform: 'iPhone',
-        fileName: 'MetaTrader 5 · App Store',
-        storeOnly: true,
-      ),
-    );
-    if (proceed == true && context.mounted) {
-      await _openLink(context, _mt5IphoneUrl);
-    }
-  }
-
   Future<void> _openLink(BuildContext context, String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null ||
@@ -85,7 +64,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
-      builder: (_) => _DownloadGuideSheet(platform: platform, fileName: fileName),
+      builder: (_) => _DownloadConfirmSheet(platform: platform, fileName: fileName),
     );
     if (proceed != true || !context.mounted) return;
     final uri = Uri.tryParse(url);
@@ -441,7 +420,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             buttonLabel: 'View in Store',
                             icon: LucideIcons.apple,
                             accent: const Color(0xFF64748B),
-                            onTap: () => _showStoreGuide(context),
+                            onTap: () => _openLink(context, _mt5IphoneUrl),
                           ),
                         ),
                       ],
@@ -961,32 +940,20 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                 const SizedBox(height: 14),
                 _DownloadInstructionList(platform: widget.platform),
                 const SizedBox(height: 14),
-                SizedBox(
-                  height: 49,
-                  child: FilledButton.icon(
+                Row(children: [
+                  Expanded(child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(49), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    child: const Text('Done'),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(child: FilledButton.icon(
                     onPressed: _sharing ? null : _shareFile,
-                    icon: _sharing
-                        ? const SizedBox(
-                            width: 17,
-                            height: 17,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(LucideIcons.share2, size: 18),
-                    label: Text(_sharing ? 'Preparing file...' : 'Share / Save file'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFD8A82E),
-                      foregroundColor: const Color(0xFF14233A),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Done'),
-                ),
+                    icon: _sharing ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(LucideIcons.share2, size: 18),
+                    label: Text(_sharing ? 'Preparing...' : 'Share / Save'),
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(49), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  )),
+                ]),
               ] else if (isFailed) ...[
                 SizedBox(
                   height: 48,
@@ -1161,75 +1128,38 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
 }
 
 
-class _DownloadGuideSheet extends StatelessWidget {
-  const _DownloadGuideSheet({
-    required this.platform,
-    required this.fileName,
-    this.storeOnly = false,
-  });
-
+class _DownloadConfirmSheet extends StatelessWidget {
+  const _DownloadConfirmSheet({required this.platform, required this.fileName});
   final String platform;
   final String fileName;
-  final bool storeOnly;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [
-            Container(
-              width: 44, height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD8A82E).withValues(alpha: .14),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(LucideIcons.bookOpen, color: Color(0xFFD8A82E)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('$platform installation guide',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 3),
-                Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-              ],
-            )),
-          ]),
-          const SizedBox(height: 16),
-          _DownloadInstructionList(platform: platform),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: 49,
-            child: FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFD8A82E),
-                foregroundColor: const Color(0xFF14233A),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              child: Text(storeOnly ? 'Continue to App Store' : 'Continue to download',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-            ),
-          ),
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFD8A82E).withValues(alpha: .14), borderRadius: BorderRadius.circular(14)), child: const Icon(LucideIcons.download, color: Color(0xFFD8A82E))),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Confirm download', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text('$platform · $fileName', maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ])),
+        ]),
+        const SizedBox(height: 12),
+        Text('The file will download in VTIndex. You can monitor progress, pause it, or continue in the background.', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.45)),
+        const SizedBox(height: 18),
+        Row(children: [
+          Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(false), style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Text('Cancel'))),
+          const SizedBox(width: 10),
+          Expanded(child: FilledButton.icon(onPressed: () => Navigator.of(context).pop(true), icon: const Icon(LucideIcons.download, size: 17), label: const Text('Download'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))))),
+        ]),
+      ]),
     );
   }
 }
-
 class _DownloadInstructionList extends StatelessWidget {
   const _DownloadInstructionList({required this.platform});
   final String platform;

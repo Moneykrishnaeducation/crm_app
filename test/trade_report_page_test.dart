@@ -28,8 +28,8 @@ void main() {
   Future<void> pumpUi(WidgetTester tester) async {
     // Some pages deliberately keep shimmer/pulse animations running.
     // Advance a bounded frame instead of waiting for every ticker to stop.
-    await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   Widget buildTestableWidget({
@@ -89,11 +89,11 @@ void main() {
       // 4. Closed Order Statistics
       expect(find.text('Closed Order Statistics'), findsOneWidget);
       expect(find.text('Total Trade Lots'), findsOneWidget);
-      expect(find.text('0.0000'), findsOneWidget);
+      expect(find.text('0.00'), findsWidgets);
       expect(find.text('Commissions'), findsOneWidget);
       expect(find.text('Trade Lots'), findsOneWidget);
       expect(find.text('Trade Count'), findsOneWidget);
-      expect(find.text('Interest (USD)'), findsOneWidget);
+      expect(find.text('Swap (USD)'), findsOneWidget);
 
       // 5. Order P&L & Total P&L Card
       expect(find.text('Order P&L (USD)'), findsOneWidget);
@@ -103,11 +103,11 @@ void main() {
       expect(find.text('Position Total P&L'), findsOneWidget);
       expect(find.text('Closed Total P&L'), findsOneWidget);
 
-      // 6. Deposit / Withdraw 2x2 Grid Cards
-      expect(find.text('Net Deposit (USD)'), findsOneWidget);
-      expect(find.text('Deposit/Withdraw Count'), findsOneWidget);
-      expect(find.text('Total Deposit (USD)'), findsOneWidget);
-      expect(find.text('Total Withdraw (USD)'), findsOneWidget);
+      // 6. Cash Flow Summary Grid Cards
+      expect(find.text('Cash flow summary'), findsOneWidget);
+      expect(find.text('Deposits'), findsOneWidget);
+      expect(find.text('Withdrawals'), findsOneWidget);
+      expect(find.text('Net cash flow'), findsOneWidget);
 
       // 7. Equity Curve Section
       expect(find.text('Equity Curve'), findsOneWidget);

@@ -694,8 +694,9 @@ class _DownloadProgress {
   final String? error;
   final bool isComplete;
 
-  double? get progress =>
-      totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : null;
+  double? get progress => totalBytes > 0
+      ? (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble()
+      : null;
 }
 
 class _DownloadCancelled implements Exception {

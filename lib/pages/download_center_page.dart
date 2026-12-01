@@ -896,6 +896,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
               status == TaskStatus.notFound ||
               status == TaskStatus.canceled;
           final isPaused = status == TaskStatus.paused;
+          final canRetry = status == TaskStatus.failed;
 
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -1048,22 +1049,24 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                       child: const Text('Close'),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _retrying ? null : _retryDownload,
-                      icon: _retrying
-                          ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(LucideIcons.refreshCw, size: 17),
-                      label: Text(_retrying ? 'Retrying...' : 'Retry download'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFD8A82E),
-                        foregroundColor: const Color(0xFF14233A),
-                        minimumSize: const Size.fromHeight(49),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  if (canRetry) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _retrying ? null : _retryDownload,
+                        icon: _retrying
+                            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(LucideIcons.refreshCw, size: 17),
+                        label: Text(_retrying ? 'Retrying...' : 'Retry download'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFD8A82E),
+                          foregroundColor: const Color(0xFF14233A),
+                          minimumSize: const Size.fromHeight(49),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ]),
               ],
               if (isComplete) ...[

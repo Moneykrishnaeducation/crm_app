@@ -1,14 +1,86 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crm_app/main.dart';
+import 'package:crm_app/services/auth_api.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
-  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  var transferred = false;
+
+  setUp(() async {
+    transferred = false;
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          transferred = true;
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'status': 'success',
+              'success': true,
+              'transaction_id': '1001',
+              'message': 'Transfer completed',
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'accounts': [
+              {
+                'account_id': '3315',
+                'name': 'Standard Account',
+                'leverage': '500',
+                'balance': transferred ? 2300.0 : 2500.0,
+                'equity': transferred ? 2300.0 : 2500.0,
+                'account_type': 'Live MT5',
+                'server': 'VTIndex-MT5',
+              },
+              {
+                'account_id': '3311',
+                'name': 'ECN Account',
+                'leverage': '500',
+                'balance': transferred ? 1200.0 : 1000.0,
+                'equity': transferred ? 1200.0 : 1000.0,
+                'account_type': 'Live MT5',
+                'server': 'VTIndex-MT5',
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    await AuthApi.instance.getProfile().catchError((_) => <String, dynamic>{});
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
+  });
+
   final testAccounts = [
     const BrokerAccount(
       'Standard Account',
@@ -163,14 +235,19 @@ void main() {
     expect(find.text('Confirm & Transfer'), findsOneWidget);
 
     // Tap Confirm & Transfer
-    await tester.tap(find.text('Confirm & Transfer'));
+    await tester.ensureVisible(find.text('Confirm & Transfer'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    await _pumpUi(tester);
+    await tester.tap(find.text('Confirm & Transfer'));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(transferCalled, isTrue);
     expect(transferAmount, 200.0);
-    expect(find.text('Transfer Successful!'), findsOneWidget);
+    expect(find.text('Transfer Completed'), findsOneWidget);
 
     // Tap Done
     await tester.tap(find.text('Done'));

@@ -113,28 +113,38 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       final liveUpdateId = _allocateDownloadLiveUpdateId();
       var lastLivePercent = -10;
       var liveUpdateStopped = false;
+      var liveUpdateQueue = Future<void>.value();
 
-      Future<void> updateDownloadLiveStatus({required int percent}) async {
-        try {
-          await AppNotificationCenter.instance.updateLiveUpdate(
-            id: liveUpdateId,
-            title: 'VTIndex · Downloading',
-            body: percent < 0 ? fileName : '$fileName · $percent% complete',
-            subText: 'DOWNLOAD',
-            shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
-            colorHex: '#D8A82E',
-            iconType: 'vt',
-          );
-        } catch (_) {
-          // Native transfer tracking must continue even if a live-update
-          // notification is unavailable or the OS rejects an update.
-        }
+      Future<void> updateDownloadLiveStatus({required int percent}) {
+        if (liveUpdateStopped) return Future<void>.value();
+        // Serialize native updates so a delayed progress event cannot arrive
+        // after the terminal stop request and recreate a stale live status.
+        liveUpdateQueue = liveUpdateQueue.then((_) async {
+          if (liveUpdateStopped) return;
+          try {
+            await AppNotificationCenter.instance.updateLiveUpdate(
+              id: liveUpdateId,
+              title: 'VTIndex · Downloading',
+              body: percent < 0 ? fileName : '$fileName · $percent% complete',
+              subText: 'DOWNLOAD',
+              shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
+              colorHex: '#D8A82E',
+              iconType: 'vt',
+            );
+          } catch (_) {
+            // Native transfer tracking must continue even if a live-update
+            // notification is unavailable or the OS rejects an update.
+          }
+        });
+        return liveUpdateQueue;
       }
 
       Future<void> stopDownloadLiveStatus() async {
         if (liveUpdateStopped) return;
         liveUpdateStopped = true;
         try {
+          // Drain any in-flight update before stopping this task's status.
+          await liveUpdateQueue;
           await AppNotificationCenter.instance.stopLiveUpdate(liveUpdateId);
         } catch (_) {
           // Notification cleanup must never interrupt transfer completion.
@@ -200,11 +210,11 @@ class BrokerDownloadCenterPage extends StatelessWidget {
           platform: platform,
         ),
       );
-    } catch (error) {
+    } catch (_) {
+      // Keep plugin/platform exception details out of the user-facing message.
+      // A failed start must not leave a misleading active Live Update behind.
       showAppMessage(
-        error.toString().contains('Exception')
-            ? 'Unable to start this download. Please try again.'
-            : 'Download could not be started. Check your connection and try again.',
+        'Unable to start this download. Check your connection and try again.',
         type: AppFeedbackType.error,
       );
     }

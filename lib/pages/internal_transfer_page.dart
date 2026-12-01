@@ -214,30 +214,13 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
       child: Scaffold(
       backgroundColor: isDark ? const Color(0xFF071941) : const Color(0xFFF5F7FB),
       appBar: AppBar(
-        title: Text(
-          'Internal Transfer',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -.2,
-          ),
-        ),
-        centerTitle: true,
+        automaticallyImplyLeading: false,
+        title: null,
+        centerTitle: false,
         backgroundColor: isDark ? const Color(0xFF0C2B68) : Colors.white,
         elevation: 0,
-        scrolledUnderElevation: 1,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(LucideIcons.arrowLeft),
-          onPressed: widget.onBack ?? () => Navigator.maybePop(context),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Transfer information',
-            icon: const Icon(LucideIcons.circleHelp),
-            onPressed: () => _showGuidelines(context),
-          ),
-          const SizedBox(width: 4),
-        ],
+        scrolledUnderElevation: 0,
+        toolbarHeight: 0,
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -276,36 +259,15 @@ class _BrokerInternalTransferPageState extends State<BrokerInternalTransferPage>
                               ],
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withValues(alpha: .12),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: .3)),
+                          IconButton(
+                            tooltip: 'Transfer information',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              LucideIcons.circleHelp,
+                              color: muted,
+                              size: 22,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFF10B981),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                const Text(
-                                  'INSTANT',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFF10B981),
-                                    letterSpacing: .5,
-                                  ),
-                                ),
-                              ],
-                            ),
+                            onPressed: () => _showGuidelines(context),
                           ),
                         ],
                       ),

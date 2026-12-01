@@ -3106,12 +3106,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       _transactionsLoading = true;
       _transactionsError = null;
     });
-    final type = switch (fundsFilter) {
-      'Deposits' => 'deposit',
-      'Withdrawals' => 'withdrawal',
-      'Transfers' => 'internal_transfer',
-      _ => null,
-    };
     final now = DateTime.now();
     final dateTo = dateFilter == 'All time'
         ? null
@@ -3129,59 +3123,62 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ? null
         : '${from.year.toString().padLeft(4, '0')}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
     try {
-      final Map<String, dynamic> response;
-      if (fundsFilter == 'Pending') {
-        Map<String, dynamic>? pendingResp;
-        try {
-          pendingResp = await AuthApi.instance.getPendingTransactions(
-            type: type,
-            search: search,
-            dateFrom: dateFrom,
-            dateTo: dateTo,
-            page: 1,
-            pageSize: 100,
-          );
-        } catch (_) {
-          pendingResp = null;
-        }
-        final pendingData = pendingResp?['data'];
-        if (pendingResp != null &&
-            (pendingResp['results'] is List ||
-                pendingResp['transactions'] is List ||
-                pendingResp['data'] is List ||
-                (pendingData is Map &&
-                    (pendingData['results'] is List ||
-                        pendingData['transactions'] is List ||
-                        pendingData['data'] is List)))) {
-          response = pendingResp;
-        } else {
-          response = await AuthApi.instance.getUserTransactions(
-            type: type,
-            search: search,
-            dateFrom: dateFrom,
-            dateTo: dateTo,
-            page: 1,
-            pageSize: 100,
-          );
-        }
-      } else {
-        response = await AuthApi.instance.getUserTransactions(
-          type: type,
+      // Always load the complete set of approved/history transactions and
+      // pending requests. Filtering by the selected chip happens locally so
+      // the Funds total never changes when the user switches sub-tabs.
+      final results = await Future.wait([
+        AuthApi.instance.getUserTransactions(
           search: search,
           dateFrom: dateFrom,
           dateTo: dateTo,
           page: 1,
           pageSize: 100,
-        );
+        ),
+        AuthApi.instance
+            .getPendingTransactions(
+              search: search,
+              dateFrom: dateFrom,
+              dateTo: dateTo,
+              page: 1,
+              pageSize: 100,
+            )
+            .then<Map<String, dynamic>?>((value) => value)
+            .catchError((_) => null),
+      ]);
+      List<dynamic> extractRows(Map<String, dynamic>? response) {
+        if (response == null) return const [];
+        dynamic payload = response;
+        for (var depth = 0; depth < 4 && payload is Map; depth++) {
+          final map = payload.cast<String, dynamic>();
+          final rows =
+              map['results'] ?? map['transactions'] ?? map['data'];
+          if (rows is List) return rows;
+          payload = map['data'] ?? map['result'] ?? map['payload'];
+        }
+        return const [];
       }
-      final nested = response['data'];
-      final payload = nested is Map ? nested.cast<String, dynamic>() : response;
-      final rows =
-          payload['results'] ?? payload['transactions'] ?? payload['data'];
-      final list = rows is List
-          ? rows
-          : (response['data'] is List ? response['data'] as List : const []);
-      final funds = list.whereType<Map>().map((raw) {
+
+      final list = <dynamic>[
+        ...extractRows(results[0] as Map<String, dynamic>),
+        ...extractRows(results[1] as Map<String, dynamic>?),
+      ];
+      final seenTransactionKeys = <String>{};
+      final uniqueList = list.where((raw) {
+        if (raw is! Map) return false;
+        final item = raw.cast<String, dynamic>();
+        final id = '${item['id'] ?? item['transaction_id'] ?? ''}'.trim();
+        final key = id.isNotEmpty
+            ? 'id:$id'
+            : [
+                item['transaction_type'] ?? item['type'] ?? '',
+                item['amount'] ?? '',
+                item['created_at'] ?? item['date'] ?? '',
+                item['trading_account'] ?? item['account_id'] ?? '',
+                item['status'] ?? '',
+              ].join('|');
+        return seenTransactionKeys.add(key);
+      }).toList(growable: false);
+      final funds = uniqueList.whereType<Map>().map((raw) {
         final item = raw.cast<String, dynamic>();
         final rawType =
             '${item['transaction_type_display'] ?? item['transaction_type'] ?? item['type'] ?? ''}';

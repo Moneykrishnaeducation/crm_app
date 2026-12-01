@@ -29,21 +29,34 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
         children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(maxWidth: 680),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 22),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 17),
+                        margin: const EdgeInsets.only(bottom: 22),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primary.withValues(alpha: .13),
+                              colors.surfaceContainerLow,
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: colors.primary.withValues(alpha: .16)),
+                        ),
                         child: Row(children: [
                           Container(
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: colors.primary.withValues(alpha: .10),
+                              color: colors.primary.withValues(alpha: .14),
                               borderRadius: BorderRadius.circular(15),
                             ),
                             child: Icon(LucideIcons.settings2, color: colors.primary, size: 23),
@@ -52,22 +65,11 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                           Expanded(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Personalize your experience',
-                                style: TextStyle(
-                                  color: colors.onSurface,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+                              Text('Settings', style: TextStyle(color: colors.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
                               const SizedBox(height: 4),
                               Text(
-                                'Manage appearance, privacy, and app details.',
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                  fontSize: 12,
-                                  height: 1.4,
-                                ),
+                                'Personalize your app experience, privacy, and preferences.',
+                                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11, height: 1.4),
                               ),
                             ],
                           )),
@@ -78,8 +80,8 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                         children: [
                           _SettingsTile(
                             icon: LucideIcons.sun,
-                            title: 'Theme Mode',
-                            subtitle: 'Choose light, dark, or device default.',
+                            title: 'Appearance',
+                            subtitle: 'Choose light, dark, or follow your device.',
                             value: _themeModeLabel(widget.themeMode),
                             onTap: () => widget.onSelectPage?.call('Theme Mode'),
                           ),
@@ -94,12 +96,13 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                       ),
                       const SizedBox(height: 22),
                       _SettingsSection(
-                        title: 'ABOUT',
+                        title: 'APPLICATION',
                         children: const [
                           _SettingsTile(
                             icon: LucideIcons.info,
-                            title: 'Version',
-                            value: 'V 1.0.0 (1)',
+                            title: 'App version',
+                            subtitle: 'Installed application version',
+                            value: '1.0.0 (1)',
                             showChevron: false,
                           ),
                           _SettingsDivider(),
@@ -128,8 +131,8 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
-                      height: 52,
-                      child: FilledButton.icon(
+                      height: 50,
+                      child: OutlinedButton.icon(
                         onPressed: () {
                           AppHaptics.selectionClick();
                           showModalBottomSheet<void>(
@@ -150,8 +153,8 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                         icon: const Icon(LucideIcons.logOut, size: 19),
                         label: const Text('Log Out'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: colors.error,
-                          foregroundColor: colors.onError,
+                          foregroundColor: colors.error,
+                          side: BorderSide(color: colors.error.withValues(alpha: .55)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                         ),
@@ -159,7 +162,7 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                     ),
                     const SizedBox(height: 7),
                     Text(
-                      'You can sign back in at any time.',
+                      'You can sign in again whenever you need.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
                     ),
@@ -243,12 +246,12 @@ class _SettingsTile extends StatelessWidget {
               },
         borderRadius: BorderRadius.circular(17),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
           child: Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: colors.primary.withValues(alpha: .09),
                   borderRadius: BorderRadius.circular(12),
@@ -283,36 +286,28 @@ class _SettingsTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox(
-                width: 96,
-                child: Row(
-                  children: [
-                    if (value != null) ...[
-                      Expanded(
-                        child: Text(
-                          value!,
-                          textAlign: TextAlign.end,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: onTap == null ? colors.onSurfaceVariant : colors.primary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (showChevron) const SizedBox(width: 7),
-                    ] else
-                      const Spacer(),
-                    if (showChevron)
-                      Icon(
-                        LucideIcons.chevronRight,
-                        size: 16,
-                        color: colors.onSurfaceVariant.withValues(alpha: .7),
-                      ),
-                  ],
+              if (value != null)
+                Flexible(
+                  child: Text(
+                    value!,
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: onTap == null ? colors.onSurfaceVariant : colors.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
+              if (showChevron) ...[
+                const SizedBox(width: 7),
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: colors.onSurfaceVariant.withValues(alpha: .7),
+                ),
+              ],
             ],
           ),
         ),
@@ -356,7 +351,7 @@ class BrokerThemeModePage extends StatelessWidget {
     return ColoredBox(
       color: theme.colorScheme.surface,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
         children: [
           Text('Theme Settings', style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
@@ -364,7 +359,7 @@ class BrokerThemeModePage extends StatelessWidget {
             'Choose your preferred display mode. You can also switch automatically based on your system settings.',
             style: TextStyle(color: muted, fontSize: 12, height: 1.45),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 20),
           _ThemeModeCard(
             mode: ThemeMode.system,
             title: 'Auto',
@@ -373,7 +368,7 @@ class BrokerThemeModePage extends StatelessWidget {
             selected: themeMode == ThemeMode.system,
             onTap: () => onThemeModeChanged?.call(ThemeMode.system),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 11),
           _ThemeModeCard(
             mode: ThemeMode.light,
             title: 'Light Mode',
@@ -437,8 +432,8 @@ class _ThemeModeCard extends StatelessWidget {
         },
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          height: 124,
-          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          height: 98,
+          padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: selected ? selectedBorder : Theme.of(context).dividerColor.withValues(alpha: .65), width: selected ? 1.2 : .8),
@@ -446,8 +441,8 @@ class _ThemeModeCard extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(color: const Color(0xFFEAF1FF), shape: BoxShape.circle),
                 child: Icon(icon, size: 22, color: blue),
               ),
@@ -457,9 +452,9 @@ class _ThemeModeCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: TextStyle(color: titleColor, fontSize: 15, fontWeight: FontWeight.w700)),
+                    Text(title, style: TextStyle(color: titleColor, fontSize: 14, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 7),
-                    Text(subtitle, style: TextStyle(color: subtitleColor, fontSize: 10, height: 1.3)),
+                    Text(subtitle, style: TextStyle(color: subtitleColor, fontSize: 10.5, height: 1.3)),
                   ],
                 ),
               ),
@@ -481,10 +476,10 @@ class _ThemePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 82,
-      height: 104,
+      width: 58,
+      height: 76,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.circular(7),
         child: mode == ThemeMode.system
             ? const Row(
                 children: [

@@ -1183,6 +1183,36 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
     }
   }
 
+  Widget _balanceResultRow(
+    String label,
+    String value,
+    ColorScheme cs,
+    Color muted, {
+    Color? valueColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: muted, fontSize: 10),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: valueColor ?? cs.onSurface,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

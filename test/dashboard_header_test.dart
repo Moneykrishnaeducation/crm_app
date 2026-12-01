@@ -1,14 +1,37 @@
 import 'package:crm_app/main.dart';
 import 'package:crm_app/services/auth_api.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
   setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     await AuthApi.instance.resetForTesting();
+    AuthApi.instance.setSessionForTesting(
+      accessToken: 'test-token',
+      cookies: <String, String>{'client_access_token': 'test-token'},
+    );
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+    );
     AppNotificationCenter.instance.resetToDefault();
     AppNotificationCenter.instance.unreadCountNotifier.value = 100;
+  });
+
+  tearDown(() async {
+    await AuthApi.instance.resetForTesting();
   });
 
   Widget createTestWidget() {
@@ -100,22 +123,27 @@ void main() {
 
       // 3. Customer support modal bottom sheet
       await tester.tap(find.byTooltip('Customer Support'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Customer Support'), findsOneWidget);
       expect(find.text('Support Tickets'), findsOneWidget);
       expect(find.text('Email Support'), findsOneWidget);
       // Dismiss support bottom sheet
       await tester.tap(find.byIcon(LucideIcons.x));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // 4. Detail page verification with onBack != null
       // Navigate to 'More' tab
       await tester.tap(find.text('More'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // In More tab, tap 'View profile'
+      await tester.ensureVisible(find.text('View profile').first);
       await tester.tap(find.text('View profile').first);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Detail page: should show Back button and 'Profile' title
       expect(find.byTooltip('Back'), findsOneWidget);
@@ -123,7 +151,8 @@ void main() {
 
       // Tap back button
       await tester.tap(find.byTooltip('Back'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Now back on 'More' tab, brand header is restored (VT Index logo, Search, Support, 99+)
       expect(find.byTooltip('Customer Support'), findsOneWidget);
@@ -143,7 +172,8 @@ void main() {
 
       // 1. Verify tapping Search opens MarketSearchBottomSheet
       await tester.tap(find.byTooltip('Search'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Verify it is a bottom sheet and NOT an AlertDialog popup
       expect(find.byType(AlertDialog), findsNothing);
@@ -157,12 +187,14 @@ void main() {
 
       // Dismiss search bottom sheet via close button
       await tester.tap(find.byTooltip('Close'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Search Markets'), findsNothing);
 
       // 2. Verify tapping Notifications opens NotificationCenterBottomSheet
       await tester.tap(find.byTooltip('Notifications').first);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Verify it is a bottom sheet and NOT an AlertDialog popup
       expect(find.byType(AlertDialog), findsNothing);
@@ -178,7 +210,8 @@ void main() {
 
       // Dismiss notification bottom sheet
       await tester.tap(find.byTooltip('Close'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Mark read'), findsNothing);
     },
   );

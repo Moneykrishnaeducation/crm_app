@@ -187,6 +187,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
             ...filtered.map((account) => _ReferenceAccountCard(
               account: account,
               isFavorite: false,
+              showAccountType: false,
               onTap: () {
                 AppHaptics.selectionClick();
                 widget.onAccountSelected(account);

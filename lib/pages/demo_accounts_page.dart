@@ -8,6 +8,7 @@ class BrokerDemoAccountsPage extends StatefulWidget {
     this.onAccountSelected = _noopAccount,
     this.accounts,
     this.onAccountCreated,
+    this.onRefresh,
   })  : onOpenLiveAccounts = onOpenLiveAccounts ?? onOpenTradingAccounts ?? _noop;
 
   static void _noop() {}
@@ -16,6 +17,7 @@ class BrokerDemoAccountsPage extends StatefulWidget {
   final ValueChanged<BrokerAccount> onAccountSelected;
   final List<BrokerAccount>? accounts;
   final ValueChanged<BrokerAccount>? onAccountCreated;
+  final Future<void> Function()? onRefresh;
   @override
   State<BrokerDemoAccountsPage> createState() => _BrokerDemoAccountsPageState();
 }
@@ -69,7 +71,11 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
 
     return Container(
       color: dark ? navy : Theme.of(context).scaffoldBackgroundColor,
-      child: ListView(
+      child: RefreshIndicator(
+        onRefresh: widget.onRefresh ?? () async {},
+        color: Theme.of(context).colorScheme.primary,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        child: ListView(
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         padding: EdgeInsets.fromLTRB(14, 12, 14, bottomNavPadding),
         children: [
@@ -193,6 +199,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
               },
             )),
         ],
+        ),
       ),
     );
   }

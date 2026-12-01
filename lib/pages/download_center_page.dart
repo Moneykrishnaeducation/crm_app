@@ -13,6 +13,27 @@ const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
 class BrokerDownloadCenterPage extends StatelessWidget {
   const BrokerDownloadCenterPage({super.key});
 
+  Future<void> _showStoreGuide(BuildContext context) async {
+    final proceed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (_) => const _DownloadGuideSheet(
+        platform: 'iPhone',
+        fileName: 'MetaTrader 5 · App Store',
+        storeOnly: true,
+      ),
+    );
+    if (proceed == true && context.mounted) {
+      await _openLink(context, _mt5IphoneUrl);
+    }
+  }
+
   Future<void> _openLink(BuildContext context, String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null ||
@@ -41,42 +62,24 @@ class BrokerDownloadCenterPage extends StatelessWidget {
     }
   }
 
-  Future<void> _confirmAndroidDownload(BuildContext context) async {
-    final proceed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Download Android APK?'),
-        content: const Text(
-          'The APK will be downloaded inside VTIndex. After it completes, use '
-          'the share sheet to save or open the file. Continue only if you trust '
-          'the download source.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-    if (proceed == true && context.mounted) {
-      await _downloadAndShare(
-        context,
-        url: _mt5AndroidApkUrl,
-        fileName: 'MetaTrader5.apk',
-      );
-    }
-  }
-
   Future<void> _downloadAndShare(
     BuildContext context, {
     required String url,
     required String fileName,
+    required String platform,
   }) async {
+    final proceed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (_) => _DownloadGuideSheet(platform: platform, fileName: fileName),
+    );
+    if (proceed != true || !context.mounted) return;
     final uri = Uri.tryParse(url);
     if (uri == null ||
         uri.scheme != 'https' ||
@@ -160,6 +163,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         builder: (_) => _DownloadTransferSheet(
           transfer: transfer,
           fileName: fileName,
+          platform: platform,
         ),
       );
     } catch (error) {
@@ -385,6 +389,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                               context,
                               url: _mt5WindowsUrl,
                               fileName: 'VTIndex-MT5-Windows.exe',
+                              platform: 'Windows',
                             ),
                           ),
                         ),
@@ -400,6 +405,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                               context,
                               url: _mt5MacUrl,
                               fileName: 'MetaTrader5-macOS.zip',
+                              platform: 'macOS',
                             ),
                           ),
                         ),
@@ -411,7 +417,12 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             buttonLabel: 'Download APK',
                             icon: LucideIcons.smartphone,
                             accent: const Color(0xFF20A875),
-                            onTap: () => _confirmAndroidDownload(context),
+                            onTap: () => _downloadAndShare(
+                              context,
+                              url: _mt5AndroidApkUrl,
+                              fileName: 'MetaTrader5.apk',
+                              platform: 'Android',
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -422,7 +433,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             buttonLabel: 'View in Store',
                             icon: LucideIcons.apple,
                             accent: const Color(0xFF64748B),
-                            onTap: () => _openLink(context, _mt5IphoneUrl),
+                            onTap: () => _showStoreGuide(context),
                           ),
                         ),
                       ],
@@ -442,43 +453,6 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                   ],
                 ),
 
-                const SizedBox(height: 22),
-                Text('INSTALLATION GUIDE', style: TextStyle(
-                  color: muted, fontSize: 9, letterSpacing: 1.1, fontWeight: FontWeight.w800,
-                )),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
-                  decoration: BoxDecoration(
-                    color: theme.cardColor,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: border),
-                  ),
-                  child: const Column(
-                    children: [
-                      _DownloadCenterStep(
-                        number: '01',
-                        title: 'Windows',
-                        detail: 'Open the downloaded VTIndex setup .exe file, approve the Windows security prompt only if the publisher and source are trusted, then follow the installer.',
-                      ),
-                      _DownloadCenterStep(
-                        number: '02',
-                        title: 'macOS',
-                        detail: 'Extract the downloaded ZIP, open the MetaTrader 5 .pkg installer and follow the macOS installation prompts.',
-                      ),
-                      _DownloadCenterStep(
-                        number: '03',
-                        title: 'Android',
-                        detail: 'Prefer the Google Play version when available. For the APK, open the downloaded file and allow your browser to install apps only if you trust this source; disable that permission again after installation.',
-                      ),
-                      _DownloadCenterStep(
-                        number: '04',
-                        title: 'iPhone',
-                        detail: 'Open the App Store listing, tap Get and authenticate with your Apple Account, Face ID or Touch ID.',
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 22),
                 Text('CONNECT YOUR VTINDEX ACCOUNT', style: TextStyle(
                   color: muted, fontSize: 9, letterSpacing: 1.1, fontWeight: FontWeight.w800,
@@ -759,10 +733,12 @@ class _DownloadTransferSheet extends StatefulWidget {
   const _DownloadTransferSheet({
     required this.transfer,
     required this.fileName,
+    required this.platform,
   });
 
   final Transfer transfer;
   final String fileName;
+  final String platform;
 
   @override
   State<_DownloadTransferSheet> createState() => _DownloadTransferSheetState();
@@ -972,8 +948,10 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                   height: 1.5,
                 ),
               ),
-              const SizedBox(height: 22),
               if (isComplete) ...[
+                const SizedBox(height: 14),
+                _DownloadInstructionList(platform: widget.platform),
+                const SizedBox(height: 14),
                 SizedBox(
                   height: 49,
                   child: FilledButton.icon(
@@ -1167,6 +1145,130 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
                     ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _DownloadGuideSheet extends StatelessWidget {
+  const _DownloadGuideSheet({
+    required this.platform,
+    required this.fileName,
+    this.storeOnly = false,
+  });
+
+  final String platform;
+  final String fileName;
+  final bool storeOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD8A82E).withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(LucideIcons.bookOpen, color: Color(0xFFD8A82E)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$platform installation guide',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+            )),
+          ]),
+          const SizedBox(height: 16),
+          _DownloadInstructionList(platform: platform),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 49,
+            child: FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD8A82E),
+                foregroundColor: const Color(0xFF14233A),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: Text(storeOnly ? 'Continue to App Store' : 'Continue to download',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DownloadInstructionList extends StatelessWidget {
+  const _DownloadInstructionList({required this.platform});
+  final String platform;
+
+  List<(String, String)> get _steps => switch (platform) {
+    'Windows' => [
+      ('Locate the installer', 'After the download completes, open the VTIndex-MT5-Windows.exe file from your Downloads folder.'),
+      ('Review the security prompt', 'Continue only when the file source and publisher are trusted. Approve the Windows prompt.'),
+      ('Complete setup', 'Follow the installer prompts, then launch MetaTrader 5 from the Start menu.'),
+      ('Sign in', 'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.'),
+    ],
+    'macOS' => [
+      ('Extract the package', 'Open the downloaded ZIP file to extract the MetaTrader 5 installer package.'),
+      ('Run the installer', 'Open the .pkg file and follow the macOS installation prompts.'),
+      ('Open MetaTrader 5', 'Launch the app from Applications. If macOS displays a security warning, verify the source before allowing it.'),
+      ('Sign in', 'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.'),
+    ],
+    'Android' => [
+      ('Open the APK', 'After the download, tap Share / Save and choose a file manager or open action to locate MetaTrader5.apk.'),
+      ('Allow installation', 'If Android blocks the APK, allow your file manager or browser to install unknown apps only if you trust this source.'),
+      ('Install the app', 'Open the APK and follow the Android installation prompts. Disable the unknown-app permission afterwards.'),
+      ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),
+    ],
+    _ => [
+      ('Open the App Store', 'Continue to the official MetaTrader 5 App Store listing.'),
+      ('Install the app', 'Tap Get and authenticate with your Apple Account, Face ID or Touch ID.'),
+      ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),
+    ],
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Theme.of(context).dividerColor),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < _steps.length; i++)
+            _DownloadCenterStep(
+              number: (i + 1).toString().padLeft(2, '0'),
+              title: _steps[i].$1,
+              detail: _steps[i].$2,
+            ),
         ],
       ),
     );

@@ -1,7 +1,13 @@
 part of '../main.dart';
 
+const _mt5WindowsUrl =
+    'https://download.terminal.free/cdn/web/vtindex.ltd/mt5/vtindex5setup.exe';
+const _mt5MacUrl =
+    'https://download.mql5.com/cdn/web/metaquotes.ltd/mt5/MetaTrader5.pkg.zip?utm_source=www.metatrader5.com&utm_campaign=download.mt5.macos';
 const _mt5AndroidApkUrl =
-    'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk';
+    'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk?utm_source=www.metatrader5.com&utm_campaign=install.metaquotes';
+const _mt5IphoneUrl =
+    'https://apps.apple.com/us/app/metatrader-5/id413251709?utm_campaign=install.metaquotes&utm_source=www.metatrader5.com';
 const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
 
 class BrokerDownloadCenterPage extends StatelessWidget {
@@ -198,83 +204,83 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 22),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                Text('METATRADER 5', style: TextStyle(
+                  color: muted, fontSize: 9, letterSpacing: 1.1,
+                  fontWeight: FontWeight.w800,
+                )),
+                const SizedBox(height: 5),
+                Text('Choose your device', style: TextStyle(
+                  color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w800,
+                )),
+                const SizedBox(height: 5),
+                Text(
+                  'Download MetaTrader 5 for your operating system using the links below.',
+                  style: TextStyle(color: muted, fontSize: 10, height: 1.45),
+                ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cardWidth = (constraints.maxWidth - 10) / 2;
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
                       children: [
-                        Text('TRADING APPLICATION', style: TextStyle(
-                          color: muted, fontSize: 9, letterSpacing: 1.1,
-                          fontWeight: FontWeight.w800,
-                        )),
-                        const SizedBox(height: 5),
-                        Text('MetaTrader 5', style: TextStyle(
-                          color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w800,
-                        )),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _DownloadPlatformCard(
+                            title: 'Windows',
+                            subtitle: 'Windows installer',
+                            buttonLabel: 'Download EXE',
+                            icon: LucideIcons.monitor,
+                            accent: const Color(0xFF3478F6),
+                            onTap: () => _openLink(context, _mt5WindowsUrl),
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _DownloadPlatformCard(
+                            title: 'macOS',
+                            subtitle: 'Mac package ZIP',
+                            buttonLabel: 'Download ZIP',
+                            icon: LucideIcons.laptop,
+                            accent: const Color(0xFF8B7CF6),
+                            onTap: () => _openLink(context, _mt5MacUrl),
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _DownloadPlatformCard(
+                            title: 'Android',
+                            subtitle: 'Android APK',
+                            buttonLabel: 'Download APK',
+                            icon: LucideIcons.smartphone,
+                            accent: const Color(0xFF20A875),
+                            onTap: () => _openLink(context, _mt5AndroidApkUrl),
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _DownloadPlatformCard(
+                            title: 'iPhone',
+                            subtitle: 'Apple App Store',
+                            buttonLabel: 'View in Store',
+                            icon: LucideIcons.apple,
+                            accent: const Color(0xFF64748B),
+                            onTap: () => _openLink(context, _mt5IphoneUrl),
+                          ),
+                        ),
                       ],
-                    )),
-                    Text('ANDROID', style: TextStyle(
-                      color: muted, fontSize: 8, letterSpacing: .8, fontWeight: FontWeight.w800,
-                    )),
-                  ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(15),
-                  decoration: BoxDecoration(
-                    color: theme.cardColor,
-                    borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46, height: 46,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF3478F6).withValues(alpha: dark ? .18 : .10),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Icon(LucideIcons.smartphone, color: Color(0xFF3E9BFF), size: 23),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('MT5 for Android', style: TextStyle(
-                              color: scheme.onSurface, fontSize: 12, fontWeight: FontWeight.w800,
-                            )),
-                            const SizedBox(height: 4),
-                            Text('APK installer • Android devices',
-                              style: TextStyle(color: muted, fontSize: 9)),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: () => _openLink(context, _mt5AndroidApkUrl),
-                        icon: const Icon(LucideIcons.download, size: 14),
-                        label: const Text('Get APK'),
-                        style: FilledButton.styleFrom(
-                          foregroundColor: dark ? const Color(0xFFB8D2FF) : const Color(0xFF245DB5),
-                          backgroundColor: dark ? const Color(0xFF203B60) : const Color(0xFFEAF1FC),
-                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
-                          textStyle: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 9),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(LucideIcons.info, size: 14, color: muted),
                     const SizedBox(width: 7),
                     Expanded(child: Text(
-                      'APK files install outside Google Play. Verify the download source before installing and never share your MT5 password.',
+                      'Installers are provided by the specified download sources. On Android, allow installation from your trusted browser only when prompted. On iPhone, installation is handled through the App Store.',
                       style: TextStyle(color: muted, fontSize: 9, height: 1.45),
                     )),
                   ],
@@ -327,6 +333,81 @@ class BrokerDownloadCenterPage extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DownloadPlatformCard extends StatelessWidget {
+  const _DownloadPlatformCard({
+    required this.title,
+    required this.subtitle,
+    required this.buttonLabel,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final String buttonLabel;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: dark ? .20 : .10),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, color: accent, size: 20),
+          ),
+          const SizedBox(height: 10),
+          Text(title, style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          )),
+          const SizedBox(height: 3),
+          Text(subtitle, style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 9,
+          )),
+          const SizedBox(height: 11),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+              onPressed: onTap,
+              style: FilledButton.styleFrom(
+                foregroundColor: dark ? accent.withValues(alpha: .95) : accent,
+                backgroundColor: accent.withValues(alpha: dark ? .18 : .09),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                textStyle: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(buttonLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+        ],
       ),
     );
   }

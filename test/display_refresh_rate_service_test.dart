@@ -108,9 +108,22 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MaterialApp(
+      const packageInfoChannel = MethodChannel('dev.fluttercommunity.plus/package_info');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(packageInfoChannel, (call) async => {
+                'appName': 'VTIndex',
+                'packageName': 'com.vtindex.crm',
+                'version': '1.0.0',
+                'buildNumber': '1',
+                'buildSignature': '',
+                'installerStore': null,
+              });
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF173B70))),
         home: Scaffold(
-          body: BrokerSettingsPage(),
+          body: BrokerSettingsPage(
+            onSelectPage: (page) {},
+          ),
         ),
       ));
       await tester.pumpAndSettle();
@@ -120,6 +133,9 @@ void main() {
       expect(find.text('120 Hz'), findsNothing);
       expect(find.text('Appearance'), findsOneWidget);
       expect(find.text('Privacy Policy'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('1.0.0 (1)'), findsOneWidget);
+      expect(tester.widget<Icon>(find.byIcon(LucideIcons.sun)).color, const Color(0xFF173B70));
     });
   });
 }

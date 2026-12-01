@@ -5,6 +5,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:cross_file/cross_file.dart';
+import 'package:background_downloader/background_downloader.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -62,6 +63,15 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFirebaseBackgroundMessageHandler();
   unawaited(DisplayRefreshRateService.adaptToHighestRefreshRate());
+  await FileDownloader().start(autoCleanDatabase: true);
+  FileDownloader().configureNotification(
+    running: const TaskNotification('VTIndex download', '{filename} · {progress}'),
+    complete: const TaskNotification('Download complete', '{filename} is ready'),
+    error: const TaskNotification('Download failed', 'Could not download {filename}'),
+    paused: const TaskNotification('Download paused', '{filename}'),
+    progressBar: true,
+    tapOpensFile: false,
+  );
   await AppNotificationCenter.instance.initialize();
   final preferences = await SharedPreferences.getInstance();
   final stored = preferences.getString('vtindex_theme_mode');

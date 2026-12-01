@@ -1,5 +1,19 @@
 part of '../main.dart';
 
+class _SettingsPalette {
+  static const navy = Color(0xFF173B70);
+  static const deepNavy = Color(0xFF102A4C);
+  static const gold = Color(0xFFD6AD55);
+  static const paleGold = Color(0xFFF7F0E1);
+
+  static Color blue(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? const Color(0xFF8DB5F0) : navy;
+  static Color goldTint(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? gold.withValues(alpha: .16)
+          : paleGold;
+}
+
 class BrokerSettingsPage extends StatefulWidget {
   const BrokerSettingsPage({
     super.key,
@@ -44,22 +58,22 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              colors.primary.withValues(alpha: .13),
-                              colors.surfaceContainerLow,
+                              _SettingsPalette.gold.withValues(alpha: .20),
+                              _SettingsPalette.navy.withValues(alpha: theme.brightness == Brightness.dark ? .42 : .07),
                             ],
                           ),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: colors.primary.withValues(alpha: .16)),
+                          border: Border.all(color: _SettingsPalette.gold.withValues(alpha: .48)),
                         ),
                         child: Row(children: [
                           Container(
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: colors.primary.withValues(alpha: .14),
+                              color: _SettingsPalette.gold.withValues(alpha: .18),
                               borderRadius: BorderRadius.circular(15),
                             ),
-                            child: Icon(LucideIcons.settings2, color: colors.primary, size: 23),
+                            child: Icon(LucideIcons.settings2, color: _SettingsPalette.blue(context), size: 23),
                           ),
                           const SizedBox(width: 13),
                           Expanded(child: Column(
@@ -246,10 +260,10 @@ class _SettingsTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: .09),
+                  color: _SettingsPalette.goldTint(context),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, size: 19, color: colors.primary),
+                child: Icon(icon, size: 19, color: _SettingsPalette.blue(context)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -293,7 +307,7 @@ class _SettingsTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: onTap == null ? colors.onSurfaceVariant : colors.primary,
+                            color: onTap == null ? colors.onSurfaceVariant : _SettingsPalette.blue(context),
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -408,9 +422,10 @@ class _ThemeModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final blue = colors.primary;
-    final selectedBackground = blue.withValues(alpha: theme.brightness == Brightness.dark ? .20 : .10);
-    final selectedBorder = blue;
+    final blue = _SettingsPalette.blue(context);
+    final gold = _SettingsPalette.gold;
+    final selectedBackground = gold.withValues(alpha: theme.brightness == Brightness.dark ? .17 : .12);
+    final selectedBorder = gold;
     final titleColor = colors.onSurface;
     final subtitleColor = colors.onSurfaceVariant;
     return Material(
@@ -434,7 +449,7 @@ class _ThemeModeCard extends StatelessWidget {
               Container(
                 width: 42,
                 height: 42,
-                decoration: BoxDecoration(color: blue.withValues(alpha: .12), shape: BoxShape.circle),
+                decoration: BoxDecoration(color: gold.withValues(alpha: .18), shape: BoxShape.circle),
                 child: Icon(icon, size: 22, color: blue),
               ),
               const SizedBox(width: 12),
@@ -451,7 +466,7 @@ class _ThemeModeCard extends StatelessWidget {
               ),
               _ThemePreview(mode: mode),
               const SizedBox(width: 10),
-              Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle, size: 18, color: selected ? blue : colors.onSurfaceVariant.withValues(alpha: .45)),
+              Icon(selected ? LucideIcons.circleCheck : LucideIcons.circle, size: 18, color: selected ? gold : colors.onSurfaceVariant.withValues(alpha: .45)),
             ],
           ),
         ),

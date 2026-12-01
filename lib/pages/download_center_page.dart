@@ -1,5 +1,33 @@
 part of '../main.dart';
 
+Future<bool> _hasExpectedDownloadSignature(io.File file, String fileName) async {
+  final name = fileName.toLowerCase();
+  final isWindowsInstaller = name.endsWith('.exe');
+  final isZipArchive = name.endsWith('.zip') || name.endsWith('.apk');
+  if (!isWindowsInstaller && !isZipArchive) return false;
+
+  io.RandomAccessFile? handle;
+  try {
+    handle = await file.open(mode: io.FileMode.read);
+    final header = await handle.read(4);
+    if (isWindowsInstaller) {
+      return header.length >= 2 && header[0] == 0x4d && header[1] == 0x5a;
+    }
+    return header.length >= 4 &&
+        header[0] == 0x50 &&
+        header[1] == 0x4b &&
+        ((header[2] == 0x03 && header[3] == 0x04) ||
+            (header[2] == 0x05 && header[3] == 0x06) ||
+            (header[2] == 0x07 && header[3] == 0x08));
+  } catch (_) {
+    return false;
+  } finally {
+    try {
+      await handle?.close();
+    } catch (_) {}
+  }
+}
+
 String _downloadPlatformForFileName(String fileName) {
   final name = fileName.toLowerCase();
   if (name.contains('windows') || name.endsWith('.exe')) return 'Windows';
@@ -137,16 +165,19 @@ class _DownloadLifecycleObserver {
         final downloadedFile = await transfer.file;
         final fileExists = await downloadedFile.exists();
         final fileSize = fileExists ? await downloadedFile.length() : 0;
+        final signatureValid = fileExists &&
+            fileSize > 0 &&
+            await _hasExpectedDownloadSignature(downloadedFile, fileName);
         await AppNotificationCenter.instance.sendNotification(
-          title: fileExists && fileSize > 0
+          title: signatureValid
               ? 'Download completed'
               : 'Download could not be verified',
-          body: fileExists && fileSize > 0
-              ? '$fileName is ready to share or save.'
-              : '$fileName is missing or empty. Please download it again.',
+          body: signatureValid
+              ? '$fileName passed a basic file-format check and is ready to share.'
+              : '$fileName is empty or has an unexpected file format. Do not open it; download it again.',
           category: 'General',
           icon: LucideIcons.download,
-          isGold: fileExists && fileSize > 0,
+          isGold: signatureValid,
         );
       } else if (result.status == TaskStatus.failed ||
           result.status == TaskStatus.notFound) {
@@ -194,7 +225,15 @@ class BrokerDownloadCenterPage extends StatelessWidget {
     if (uri == null ||
         uri.scheme != 'https' ||
         !uri.hasAuthority ||
-        uri.host.isEmpty) {
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443) ||
+        uri.hasFragment ||
+        !const {
+          'client.vtindex.com',
+          'apps.apple.com',
+          'download.terminal.free',
+        }.contains(uri.host.toLowerCase())) {
       if (context.mounted) {
         showAppMessage('This download link is not valid.');
       }
@@ -239,8 +278,11 @@ class BrokerDownloadCenterPage extends StatelessWidget {
     if (uri == null ||
         uri.scheme != 'https' ||
         !uri.hasAuthority ||
-        uri.host.isEmpty) {
-      showAppMessage('This download link is not valid.');
+        uri.host.toLowerCase() != 'download.terminal.free' ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443) ||
+        uri.hasFragment) {
+      showAppMessage('This download link is not valid or is not from an approved download host.');
       return;
     }
 
@@ -908,8 +950,10 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
     setState(() => _sharing = true);
     try {
       final file = await _transfer.file;
-      if (!await file.exists() || await file.length() <= 0) {
-        throw StateError('Downloaded file is missing or empty');
+      if (!await file.exists() ||
+          await file.length() <= 0 ||
+          !await _hasExpectedDownloadSignature(file, widget.fileName)) {
+        throw StateError('Downloaded file is missing, empty, or has an unexpected format');
       }
       await SharePlus.instance.share(
         ShareParams(

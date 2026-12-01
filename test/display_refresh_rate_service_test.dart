@@ -109,16 +109,6 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const packageInfoChannel = MethodChannel('dev.fluttercommunity.plus/package_info');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(packageInfoChannel, (call) async => {
-                'appName': 'VTIndex',
-                'packageName': 'com.vtindex.crm',
-                'version': '1.0.0',
-                'buildNumber': '1',
-                'buildSignature': '',
-                'installerStore': null,
-              });
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF173B70))),
         home: Scaffold(

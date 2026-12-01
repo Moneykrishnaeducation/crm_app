@@ -577,29 +577,38 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             ),
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Trading Analytics',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: _muted,
-                fontWeight: FontWeight.w600,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  'Trading Analytics',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    color: _muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Icon(LucideIcons.chevronRight, size: 12, color: _muted),
-            const SizedBox(width: 6),
-            Text(
-              'Trade Pattern Analysis',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: _gold,
-                fontWeight: FontWeight.w700,
+              const SizedBox(width: 6),
+              Icon(LucideIcons.chevronRight, size: 12, color: _muted),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Trade Pattern Analysis',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    color: _gold,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -644,12 +653,14 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Trade Pattern Analysis',
-                    style: GoogleFonts.inter(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: _text,
+                  Expanded(
+                    child: Text(
+                      'Trade Pattern Analysis',
+                      style: GoogleFonts.inter(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: _text,
+                      ),
                     ),
                   ),
                 ],
@@ -774,16 +785,19 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               // MT5 Account Dropdown
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: _subCard,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _border),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedAccount,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: _subCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _border),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _selectedAccount,
                     icon: Icon(LucideIcons.chevronDown, size: 14, color: _muted),
                     dropdownColor: _cardBg,
                     style: GoogleFonts.inter(
@@ -794,16 +808,20 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
                     items: _accountOptions.map((acc) {
                       return DropdownMenuItem<String>(
                         value: acc.accountId,
-                        child: Text('${acc.accountName} (${acc.accountId})'),
+                        child: Text(
+                          '${acc.accountName} (${acc.accountId})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       );
                     }).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        AppHaptics.selectionClick();
-                        setState(() => _selectedAccount = val);
-                        _loadClosedPositions();
-                      }
-                    },
+                      onChanged: (val) {
+                        if (val != null) {
+                          AppHaptics.selectionClick();
+                          setState(() => _selectedAccount = val);
+                          _loadClosedPositions();
+                        }
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -1129,15 +1147,19 @@ class _TradePatternAnalysisPageState extends State<TradePatternAnalysisPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                  color: _muted,
-                  letterSpacing: 0.5,
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    color: _muted,
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
+              const SizedBox(width: 4),
               Icon(icon, size: 14, color: _muted),
             ],
           ),

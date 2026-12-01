@@ -766,12 +766,12 @@ class AppNotificationCenter {
       return 'DEP READY';
     }
     if (lower.contains('xau') || lower.contains('gold')) {
-      final pnlMatch = RegExp(r'\+?\$?([0-9.]+)').firstMatch(body);
-      final pnl = pnlMatch != null ? pnlMatch.group(1) : '58.80';
-      return 'XAU ▲ +\$$pnl';
+      final pnlMatch = RegExp(r'\+?\$?([0-9]+(?:\.[0-9]+)?)').firstMatch(body);
+      final pnl = pnlMatch?.group(1);
+      return pnl != null ? 'XAU ▲ +\$$pnl' : 'XAU UPDATE';
     }
     if (lower.contains('eur')) {
-      return 'EUR BUY 0.2';
+      return 'EUR UPDATE';
     }
     if (lower.contains('transfer')) {
       return 'XFER READY';

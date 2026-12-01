@@ -211,6 +211,19 @@ class PartnershipDashboardView extends StatelessWidget {
   Widget _buildTopBar(PartnershipColors colors) {
     return Row(
       children: [
+        if (onBack != null) ...[
+          IconButton(
+            tooltip: 'Back',
+            onPressed: () {
+              AppHaptics.selectionClick();
+              onBack!();
+            },
+            icon: Icon(LucideIcons.arrowLeft, color: colors.text, size: 20),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          ),
+          const SizedBox(width: 6),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

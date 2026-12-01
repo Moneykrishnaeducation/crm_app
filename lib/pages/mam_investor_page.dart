@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -1446,11 +1448,8 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
       withdrawal: false,
       accountId: acc.accountId,
       accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
-      onCompleted: (amt) {
-        if (!mounted) return;
-        setState(() {
-          acc.balance += amt;
-        });
+      onCompleted: (_) {
+        unawaited(_refreshInvestorAccountBalance(acc.accountId));
       },
     );
   }
@@ -1466,13 +1465,41 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
       withdrawal: true,
       accountId: acc.accountId,
       accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
-      onCompleted: (amt) {
-        if (!mounted) return;
-        setState(() {
-          acc.balance = (acc.balance - amt).clamp(0.0, double.infinity);
-        });
+      onCompleted: (_) {
+        unawaited(_refreshInvestorAccountBalance(acc.accountId));
       },
     );
+  }
+
+  Future<void> _refreshInvestorAccountBalance(String accountId) async {
+    try {
+      final response = await AuthApi.instance.getUserMamInvestments();
+      final rawList = response['investments'] ??
+          response['accounts'] ??
+          (response['data'] is List ? response['data'] : null);
+      if (rawList is List) {
+        for (final item in rawList.whereType<Map>()) {
+          final id = (item['account_id'] ?? item['id'] ?? '').toString();
+          if (id == accountId) {
+            final serverBalance = _tradeNumber(item['balance']);
+            if (!mounted) return;
+            setState(() {
+              for (final acc in _accounts) {
+                if (acc.accountId == accountId) {
+                  acc.balance = serverBalance;
+                }
+              }
+            });
+            break;
+          }
+        }
+      }
+    } catch (_) {
+      // Keep current state if refresh fails; next overview poll will reconcile.
+    }
+    if (mounted) {
+      unawaited(_refreshTradeOverview());
+    }
   }
 
   // ---------------------------------------------------------------------------

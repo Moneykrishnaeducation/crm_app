@@ -2424,8 +2424,11 @@ return Container(
     final acc = _activeTradingAccount;
     final methodName = _payout == 0 ? 'Bank Transfer' : 'Crypto Wallet (USDT)';
     final rawFee = _withdrawalInfo?['withdrawal_fee'];
-    final fee = rawFee is num && rawFee.isFinite && rawFee >= 0
+    final parsedFee = rawFee is num
         ? rawFee.toDouble()
+        : double.tryParse((rawFee ?? '').toString().trim());
+    final fee = parsedFee != null && parsedFee.isFinite && parsedFee >= 0
+        ? parsedFee
         : null;
     final settlementTime =
         _payout == 0 ? '1–3 Business Days' : 'Near-Instant (~10–30m)';

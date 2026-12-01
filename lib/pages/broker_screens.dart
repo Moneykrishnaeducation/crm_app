@@ -5884,7 +5884,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   DateTime? _activityDate(String value) {
-    final normalized = value.trim().toLowerCase();
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.toLowerCase();
     final now = DateTime.now();
     if (normalized == 'just now') return now;
     if (normalized.startsWith('today')) {
@@ -5894,7 +5896,50 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final yesterday = now.subtract(const Duration(days: 1));
       return DateTime(yesterday.year, yesterday.month, yesterday.day);
     }
-    return DateTime.tryParse(value.trim());
+    final iso = DateTime.tryParse(trimmed);
+    if (iso != null) return iso;
+
+    final epoch = num.tryParse(trimmed);
+    if (epoch != null) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        epoch.abs() >= 1000000000000
+            ? epoch.round()
+            : (epoch * 1000).round(),
+        isUtc: true,
+      ).toLocal();
+    }
+
+    // Match display format produced by _formatActivityTime (e.g. "Nov 30, 2026 2:15 PM").
+    final formattedMatch = RegExp(
+      r'^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})\s+(AM|PM))?$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (formattedMatch != null) {
+      const monthNames = <String, int>{
+        'jan': 1,
+        'feb': 2,
+        'mar': 3,
+        'apr': 4,
+        'may': 5,
+        'jun': 6,
+        'jul': 7,
+        'aug': 8,
+        'sep': 9,
+        'oct': 10,
+        'nov': 11,
+        'dec': 12,
+      };
+      final month = monthNames[formattedMatch.group(1)!.toLowerCase()]!;
+      final day = int.parse(formattedMatch.group(2)!);
+      final year = int.parse(formattedMatch.group(3)!);
+      var hour = int.tryParse(formattedMatch.group(4) ?? '') ?? 0;
+      final minute = int.tryParse(formattedMatch.group(5) ?? '') ?? 0;
+      final period = (formattedMatch.group(6) ?? '').toUpperCase();
+      if (period == 'PM' && hour < 12) hour += 12;
+      if (period == 'AM' && hour == 12) hour = 0;
+      return DateTime(year, month, day, hour, minute);
+    }
+    return null;
   }
 
   bool _matchesActivity(String query, String dateValue) {

@@ -66,10 +66,13 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(seconds: 1)),
-      );
-      await tester.pump();
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+        if (find.text('trader@example.com').evaluate().isNotEmpty) break;
+      }
 
       expect(_requestedPaths, contains('/client/api/profile/'));
       expect(find.text('trader@example.com'), findsOneWidget);

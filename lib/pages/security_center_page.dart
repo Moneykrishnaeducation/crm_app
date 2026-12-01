@@ -32,12 +32,13 @@ Future<bool?> showSecurityPasswordModal(
   VoidCallback? onVerified,
   BiometricSignIn? biometricSignIn,
   Future<Map<String, dynamic>> Function(String password)? verifyPassword,
+  bool allowBiometricShortcut = true,
 }) async {
   final bio = biometricSignIn ?? BiometricSignIn.instance;
-  final isEnabled = await bio.isEnabled();
-  final isAvailable = await bio.isAvailable();
+  final isEnabled = allowBiometricShortcut ? await bio.isEnabled() : false;
+  final isAvailable = allowBiometricShortcut ? await bio.isAvailable() : false;
 
-  if (isEnabled && isAvailable) {
+  if (allowBiometricShortcut && isEnabled && isAvailable) {
     try {
       final authenticated = await bio.authenticate(
         localizedReason: 'Authenticate to access Security Center',
@@ -96,6 +97,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   bool _loginCaptchaEnabled = true;
   bool _email2faEnabled = false;
   bool _securitySettingsLoading = true;
+  bool _captchaUpdating = false;
+  bool _twoFactorUpdating = false;
+  bool _biometricUpdating = false;
   bool _biometricEnabled = false;
   String _emailAddress = '';
   bool _emailLoading = true;
@@ -123,6 +127,15 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   void dispose() {
     _devicePageRevision.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshSecurityCenter() async {
+    AppHaptics.lightImpact();
+    await Future.wait([
+      _checkBiometricStatus(),
+      _loadProfileEmail(),
+      _loadSecuritySettings(),
+    ]);
   }
 
   Future<void> _loadSecuritySettings() async {
@@ -192,8 +205,12 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   }
 
   Future<void> _updateCaptchaSetting(bool value) async {
+    if (_captchaUpdating) return;
     final previous = _loginCaptchaEnabled;
-    setState(() => _loginCaptchaEnabled = value);
+    setState(() {
+      _captchaUpdating = true;
+      _loginCaptchaEnabled = value;
+    });
     try {
       await AuthApi.instance.setCaptchaSettings(value);
       _showSnack('Login CAPTCHA setting updated');
@@ -203,12 +220,18 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     } catch (_) {
       if (mounted) setState(() => _loginCaptchaEnabled = previous);
       _showSnack('Could not update CAPTCHA settings.');
+    } finally {
+      if (mounted) setState(() => _captchaUpdating = false);
     }
   }
 
   Future<void> _updateTwoFactorSetting(bool value) async {
+    if (_twoFactorUpdating) return;
     final previous = _email2faEnabled;
-    setState(() => _email2faEnabled = value);
+    setState(() {
+      _twoFactorUpdating = true;
+      _email2faEnabled = value;
+    });
     try {
       await AuthApi.instance.setTwoFactorSettings(value);
       _showSnack('Email OTP setting updated');
@@ -218,6 +241,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     } catch (_) {
       if (mounted) setState(() => _email2faEnabled = previous);
       _showSnack('Could not update email OTP settings.');
+    } finally {
+      if (mounted) setState(() => _twoFactorUpdating = false);
     }
   }
 
@@ -232,6 +257,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   }
 
   Future<void> _toggleBiometric(bool value) async {
+    if (_biometricUpdating) return;
+    setState(() => _biometricUpdating = true);
     final bio = widget.biometricSignIn ?? BiometricSignIn.instance;
     if (value) {
       try {
@@ -250,6 +277,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         final passwordVerified = await showSecurityPasswordModal(
           context,
           biometricSignIn: bio,
+          allowBiometricShortcut: false,
           verifyPassword: (password) async {
             final response = await AuthApi.instance.verifyProfilePassword(password);
             enrollmentPassword = password;
@@ -279,6 +307,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         _showSnack(error.message ?? 'Biometric authentication failed.');
       } catch (_) {
         _showSnack('Could not enable biometric sign-in.');
+      } finally {
+        if (mounted) setState(() => _biometricUpdating = false);
       }
     } else {
       try {
@@ -295,6 +325,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         }
       } catch (_) {
         _showSnack('Could not disable biometric sign-in.');
+      } finally {
+        if (mounted) setState(() => _biometricUpdating = false);
       }
     }
   }
@@ -344,66 +376,73 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         child: Column(
           children: [
             Expanded(
-              child: ListView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 112),
-                children: [
-                  _buildSecurityIntro(),
-                  const SizedBox(height: 22),
-                  _securitySectionLabel('ACCOUNT SECURITY'),
-                  const SizedBox(height: 10),
-                  _securityPanel([
-                    _securityActionRow(
-                      title: 'Email address',
-                      subtitle: 'Your registered account email',
-                      trailing: _emailLoading
-                          ? 'Loading...'
-                          : _emailAddress.isNotEmpty
-                          ? _emailAddress
-                          : 'Unavailable',
-                      icon: LucideIcons.mail,
-                      onTap: null,
-                    ),
-                    _securityActionRow(
-                      title: 'Login password',
-                      subtitle: 'Update your password regularly',
-                      trailing: 'Change',
-                      trailingColor: _brokerGold,
-                      icon: LucideIcons.lockKeyhole,
-                      onTap: _showChangeLoginPassword,
-                    ),
-                    AppSkeletonizer(
-                      enabled: _securitySettingsLoading,
-                      child: Column(
-                        children: [
-                          _securityToggleRow(
-                            title: 'Mail OTP',
-                            subtitle:
-                                'One-time sign-in code sent to your email',
-                            value: _email2faEnabled,
-                            icon: LucideIcons.mailCheck,
-                            onChanged: _updateTwoFactorSetting,
-                          ),
-                          _securityToggleRow(
-                            title: 'Captcha',
-                            subtitle:
-                                'Additional check during account sign-in',
-                            value: _loginCaptchaEnabled,
-                            icon: LucideIcons.scanFace,
-                            onChanged: _updateCaptchaSetting,
-                          ),
-                        ],
+              child: RefreshIndicator(
+                onRefresh: _refreshSecurityCenter,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 112),
+                  children: [
+                    _buildSecurityIntro(),
+                    const SizedBox(height: 22),
+                    _securitySectionLabel('ACCOUNT SECURITY'),
+                    const SizedBox(height: 10),
+                    _securityPanel([
+                      _securityActionRow(
+                        title: 'Email address',
+                        subtitle: 'Your registered account email',
+                        trailing: _emailLoading
+                            ? 'Loading...'
+                            : _emailAddress.isNotEmpty
+                            ? _emailAddress
+                            : 'Unavailable',
+                        icon: LucideIcons.mail,
+                        onTap: null,
                       ),
-                    ),
-                    _securityToggleRow(
-                      title: 'Biometrics',
-                      subtitle: 'Use fingerprint or Face ID on this device',
-                      value: _biometricEnabled,
-                      icon: LucideIcons.fingerprint,
-                      onChanged: _toggleBiometric,
-                      showDivider: false,
-                    ),
-                  ]),
+                      _securityActionRow(
+                        title: 'Login password',
+                        subtitle: 'Update your password regularly',
+                        trailing: _changingPassword ? 'Updating…' : 'Change',
+                        trailingColor: _brokerGold,
+                        icon: LucideIcons.lockKeyhole,
+                        onTap: _changingPassword ? null : _showChangeLoginPassword,
+                      ),
+                      AppSkeletonizer(
+                        enabled: _securitySettingsLoading,
+                        child: Column(
+                          children: [
+                            _securityToggleRow(
+                              title: 'Mail OTP',
+                              subtitle:
+                                  'One-time sign-in code sent to your email',
+                              value: _email2faEnabled,
+                              icon: LucideIcons.mailCheck,
+                              enabled: !_twoFactorUpdating,
+                              onChanged: _updateTwoFactorSetting,
+                            ),
+                            _securityToggleRow(
+                              title: 'Captcha',
+                              subtitle:
+                                  'Additional check during account sign-in',
+                              value: _loginCaptchaEnabled,
+                              icon: LucideIcons.scanFace,
+                              enabled: !_captchaUpdating,
+                              onChanged: _updateCaptchaSetting,
+                            ),
+                          ],
+                        ),
+                      ),
+                      _securityToggleRow(
+                        title: 'Biometrics',
+                        subtitle: 'Use fingerprint or Face ID on this device',
+                        value: _biometricEnabled,
+                        icon: LucideIcons.fingerprint,
+                        enabled: !_biometricUpdating,
+                        onChanged: _toggleBiometric,
+                        showDivider: false,
+                      ),
+                    ]),
                   const SizedBox(height: 22),
                   _securitySectionLabel('DEVICE & ACCOUNT'),
                   const SizedBox(height: 10),
@@ -444,6 +483,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                     ],
                   ),
                 ],
+                ),
               ),
             ),
           ],
@@ -619,6 +659,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     required bool value,
     required ValueChanged<bool> onChanged,
     required IconData icon,
+    bool enabled = true,
     bool showDivider = true,
   }) => Container(
     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -665,10 +706,12 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         const SizedBox(width: 8),
         Switch.adaptive(
           value: value,
-          onChanged: (newValue) {
-            AppHaptics.selectionClick();
-            onChanged(newValue);
-          },
+          onChanged: enabled
+              ? (newValue) {
+                  AppHaptics.selectionClick();
+                  onChanged(newValue);
+                }
+              : null,
           activeThumbColor: _brokerGold,
           activeTrackColor: _blueRoyal,
         ),
@@ -685,7 +728,12 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     required IconData icon,
     bool showDivider = true,
   }) => InkWell(
-    onTap: onTap,
+    onTap: onTap == null
+        ? null
+        : () {
+            AppHaptics.selectionClick();
+            onTap();
+          },
     borderRadius: BorderRadius.circular(13),
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -980,9 +1028,15 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               _deviceStatusBadge(
                 icon: status == 'trusted' ? LucideIcons.shieldCheck : LucideIcons.clock,
                 label: status.toUpperCase(),
-                background: status == 'trusted' ? _greenLight : _goldLight,
-                foreground: status == 'trusted' ? _greenAccent : _goldAccent,
-                border: status == 'trusted' ? _greenBorder : _goldBorder,
+                background: status == 'trusted'
+                    ? (_isDark ? const Color(0xFF103528) : _greenLight)
+                    : (_isDark ? const Color(0xFF332611) : _goldLight),
+                foreground: status == 'trusted'
+                    ? (_isDark ? const Color(0xFF34D399) : _greenAccent)
+                    : (_isDark ? _brokerGold : _goldAccent),
+                border: status == 'trusted'
+                    ? (_isDark ? const Color(0xFF1C5E46) : _greenBorder)
+                    : (_isDark ? const Color(0xFF5D461C) : _goldBorder),
               ),
             ],
           ),
@@ -2000,8 +2054,10 @@ class _NewPasswordFormSheetState extends State<_NewPasswordFormSheet> {
     String hint,
     TextEditingController controller,
     bool hidden,
-    VoidCallback toggle,
-  ) {
+    VoidCallback toggle, {
+    TextInputAction? textInputAction,
+    ValueChanged<String>? onSubmitted,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2023,6 +2079,8 @@ class _NewPasswordFormSheetState extends State<_NewPasswordFormSheet> {
           child: TextField(
             controller: controller,
             obscureText: hidden,
+            textInputAction: textInputAction,
+            onSubmitted: onSubmitted,
             style: TextStyle(color: _text, fontSize: 14),
             onChanged: (_) {
               if (_error != null) setState(() => _error = null);
@@ -2036,7 +2094,11 @@ class _NewPasswordFormSheetState extends State<_NewPasswordFormSheet> {
                 size: 18,
               ),
               suffixIcon: IconButton(
-                onPressed: toggle,
+                tooltip: hidden ? 'Show password' : 'Hide password',
+                onPressed: () {
+                  AppHaptics.selectionClick();
+                  toggle();
+                },
                 icon: Icon(
                   hidden ? LucideIcons.eye : LucideIcons.eyeOff,
                   color: _muted,
@@ -2229,6 +2291,8 @@ class _NewPasswordFormSheetState extends State<_NewPasswordFormSheet> {
                   _confirm,
                   _hideConfirm,
                   () => setState(() => _hideConfirm = !_hideConfirm),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _continue(),
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -2481,13 +2545,24 @@ class _PasswordChangeSuccessSheet extends StatelessWidget {
   }
 }
 
-class _SecurityReferenceSubPage extends StatelessWidget {
+class _SecurityReferenceSubPage extends StatefulWidget {
   const _SecurityReferenceSubPage({required this.title, this.content});
   final String title;
   final Widget? content;
 
   @override
+  State<_SecurityReferenceSubPage> createState() =>
+      _SecurityReferenceSubPageState();
+}
+
+class _SecurityReferenceSubPageState extends State<_SecurityReferenceSubPage> {
+  final GlobalKey<_AccountStatusBadgeState> _accountStatusKey =
+      GlobalKey<_AccountStatusBadgeState>();
+
+  @override
   Widget build(BuildContext context) {
+    final title = widget.title;
+    final content = widget.content;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurfaceVariant;
@@ -2518,155 +2593,6 @@ class _SecurityReferenceSubPage extends StatelessWidget {
         children: [
           if (title == 'Device Management') ...[
             ?content,
-            if (content == null) ...[
-              for (final device in const [
-                (
-                  'Android / App 2.19.1',
-                  'Current Device',
-                  'Logged In',
-                  'Primary Device',
-                  '2026/10/29 12:16:30',
-                  '210.18.*.*',
-                  'India Chennai',
-                  '968200012202147840',
-                  true,
-                ),
-                (
-                  'Windows / Chrome 153.0.0.0',
-                  'Logged Out',
-                  '',
-                  '',
-                  '2026/09/26 16:14:54',
-                  '2a00:f29:10e0:31ec:947:e027:***:*',
-                  'United Arab Emirates Dubai',
-                  '961725672053043200',
-                  false,
-                ),
-                (
-                  'Windows / Edge 153.0.0.0',
-                  'Logged Out',
-                  '',
-                  '',
-                  '2026/09/26 10:30:18',
-                  '210.18.*.*',
-                  'India Chennai',
-                  '962373710482104320',
-                  false,
-                ),
-                (
-                  'Windows / Edge 153.0.0.0',
-                  'Logged Out',
-                  '',
-                  '',
-                  '2026/09/25 15:42:02',
-                  '210.18.*.*',
-                  'India Chennai',
-                  '962088947942121472',
-                  false,
-                ),
-              ])
-                _subCard(
-                  context,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              color: device.$9
-                                  ? const Color(0xFFE3FFF3)
-                                  : const Color(0xFFEAF1FF),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Icon(
-                              device.$9
-                                  ? LucideIcons.smartphone
-                                  : LucideIcons.monitor,
-                              color: device.$9
-                                  ? const Color(0xFF00B96B)
-                                  : const Color(0xFF245BFF),
-                              size: 29,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  device.$1,
-                                  style: TextStyle(
-                                    color: scheme.onSurface,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    _tag(
-                                      device.$2,
-                                      device.$9
-                                          ? const Color(0xFFE0FFF1)
-                                          : const Color(0xFFFFF0F0),
-                                      device.$9
-                                          ? const Color(0xFF00B96B)
-                                          : const Color(0xFFFF3152),
-                                    ),
-                                    if (device.$3.isNotEmpty)
-                                      _tag(
-                                        device.$3,
-                                        const Color(0xFFEAF1FF),
-                                        const Color(0xFF245BFF),
-                                      ),
-                                    if (device.$4.isNotEmpty)
-                                      _tag(
-                                        device.$4,
-                                        const Color(0xFFE0FFF1),
-                                        const Color(0xFF00B96B),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  device.$5,
-                                  style: TextStyle(color: muted, fontSize: 11),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 24),
-                      _dateRow('IP', device.$6, muted),
-                      const SizedBox(height: 12),
-                      _dateRow('Region', device.$7, muted),
-                      const SizedBox(height: 12),
-                      _dateRow('Device ID', device.$8, muted),
-                      if (!device.$9) ...[
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          width: double.infinity,
-                          child: _dangerButton(
-                            context,
-                            'Remove',
-                            () => _message(
-                              context,
-                              'Device removal is not connected yet.',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-            ],
           ] else if (title == 'Account Management') ...[
             Container(
               width: double.infinity,
@@ -2745,7 +2671,7 @@ class _SecurityReferenceSubPage extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const _AccountStatusBadge(),
+                      _AccountStatusBadge(key: _accountStatusKey),
                     ],
                   ),
                   const SizedBox(height: 15),
@@ -2870,28 +2796,6 @@ class _SecurityReferenceSubPage extends StatelessWidget {
                 ],
               ),
             ),
-          ] else ...[
-            _subCard(
-              context,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Recent account activity',
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'No account log records are connected in this preview.',
-                    style: TextStyle(color: muted, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
           ],
         ],
       ),
@@ -2915,7 +2819,10 @@ class _SecurityReferenceSubPage extends StatelessWidget {
       color: scheme.surface,
       borderRadius: BorderRadius.circular(17),
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          AppHaptics.selectionClick();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(17),
         child: Container(
           padding: const EdgeInsets.all(15),
@@ -2988,7 +2895,7 @@ class _SecurityReferenceSubPage extends StatelessWidget {
     );
   }
 
-  static Future<void> _confirmAccountRequest(
+  Future<void> _confirmAccountRequest(
     BuildContext context, {
     required bool deactivate,
   }) async {
@@ -3001,6 +2908,8 @@ class _SecurityReferenceSubPage extends StatelessWidget {
     final passwordController = TextEditingController();
     final reasonController = TextEditingController();
     var submitting = false;
+    var obscurePassword = true;
+    String? errorMessage;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -3074,13 +2983,40 @@ class _SecurityReferenceSubPage extends StatelessWidget {
                     TextField(
                       controller: passwordController,
                       enabled: !submitting,
-                      obscureText: true,
-                      decoration: const InputDecoration(
+                      obscureText: obscurePassword,
+                      onChanged: (_) {
+                        if (errorMessage != null) {
+                          setSheetState(() => errorMessage = null);
+                        }
+                      },
+                      decoration: InputDecoration(
                         labelText: 'CRM login password',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(LucideIcons.lockKeyhole),
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(LucideIcons.lockKeyhole),
+                        suffixIcon: IconButton(
+                          tooltip: obscurePassword ? 'Show password' : 'Hide password',
+                          onPressed: () {
+                            AppHaptics.selectionClick();
+                            setSheetState(() => obscurePassword = !obscurePassword);
+                          },
+                          icon: Icon(
+                            obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
+                            size: 18,
+                          ),
+                        ),
                       ),
                     ),
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        errorMessage!,
+                        style: const TextStyle(
+                          color: _redAccent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     Row(
                       children: [
@@ -3102,12 +3038,16 @@ class _SecurityReferenceSubPage extends StatelessWidget {
                                 ? null
                                 : () async {
                                     if (passwordController.text.isEmpty) {
-                                      showAppMessage(
-                                        'Enter your CRM login password.',
+                                      AppHaptics.heavyImpact();
+                                      setSheetState(
+                                        () => errorMessage = 'Enter your CRM login password.',
                                       );
                                       return;
                                     }
-                                    setSheetState(() => submitting = true);
+                                    setSheetState(() {
+                                      submitting = true;
+                                      errorMessage = null;
+                                    });
                                     try {
                                       await AuthApi.instance
                                           .submitAccountClosureRequest(
@@ -3122,12 +3062,13 @@ class _SecurityReferenceSubPage extends StatelessWidget {
                                       Navigator.pop(sheetContext, true);
                                     } catch (error) {
                                       if (!sheetContext.mounted) return;
-                                      setSheetState(() => submitting = false);
-                                      showAppMessage(
-                                        error is AuthApiException
+                                      AppHaptics.heavyImpact();
+                                      setSheetState(() {
+                                        submitting = false;
+                                        errorMessage = error is AuthApiException
                                             ? error.message
-                                            : 'Unable to submit your request. Please try again.',
-                                      );
+                                            : 'Unable to submit your request. Please try again.';
+                                      });
                                     }
                                   },
                             child: submitting
@@ -3154,84 +3095,21 @@ class _SecurityReferenceSubPage extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            deactivate
-                ? 'Deactivation request submitted for review.'
-                : 'Account deletion request submitted for review.',
-          ),
-        ),
+      _accountStatusKey.currentState?.reload();
+      showAppMessage(
+        deactivate
+            ? 'Deactivation request submitted for review.'
+            : 'Account deletion request submitted for review.',
       );
     }
     passwordController.dispose();
     reasonController.dispose();
   }
-
-  static Widget _subCard(BuildContext context, Widget child) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: child,
-  );
-
-  static Widget _tag(String text, Color bg, Color fg) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(7),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w600),
-    ),
-  );
-
-  static Widget _dateRow(String label, String value, Color muted) => Row(
-    children: [
-      Expanded(
-        child: Text(label, style: TextStyle(color: muted, fontSize: 13)),
-      ),
-      Flexible(
-        child: Text(
-          value,
-          textAlign: TextAlign.end,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-        ),
-      ),
-    ],
-  );
-
-  static Widget _dangerButton(
-    BuildContext context,
-    String label,
-    VoidCallback onTap,
-  ) => SizedBox(
-    height: 48,
-    child: FilledButton(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        backgroundColor: const Color(0xFFFFE4E4),
-        foregroundColor: const Color(0xFFFF1744),
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      child: Text(label),
-    ),
-  );
-
-  static void _message(BuildContext context, String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
 }
 
 
 class _AccountStatusBadge extends StatefulWidget {
-  const _AccountStatusBadge();
+  const _AccountStatusBadge({super.key});
 
   @override
   State<_AccountStatusBadge> createState() => _AccountStatusBadgeState();
@@ -3244,6 +3122,13 @@ class _AccountStatusBadgeState extends State<_AccountStatusBadge> {
   void initState() {
     super.initState();
     _statusFuture = AuthApi.instance.getAccountClosureRequest();
+  }
+
+  void reload() {
+    if (!mounted) return;
+    setState(() {
+      _statusFuture = AuthApi.instance.getAccountClosureRequest();
+    });
   }
 
   @override

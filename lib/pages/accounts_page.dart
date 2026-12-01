@@ -3243,7 +3243,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final horizontalPadding = screenWidth < 360 ? 12.0 : 16.0;
     final bottomNavPadding = 116.0 + MediaQuery.paddingOf(context).bottom;
-    final actionWidth = (screenWidth - horizontalPadding * 2 - 24) / 4;
+    final actionWidth = (screenWidth - horizontalPadding * 2 - 8) / 2;
 
     Widget metric(String label, String value, {Color? valueColor, bool prominent = false}) => Expanded(
       child: Padding(
@@ -3405,15 +3405,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           const SizedBox(height: 17),
           panelCard(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-            child: Row(children: [
-              infoCell(LucideIcons.scale, 'Leverage', a.leverage),
-              Container(width: 1, height: 34, color: border),
-              const SizedBox(width: 9),
-              infoCell(LucideIcons.coins, 'Currency', a.currency),
-              Container(width: 1, height: 34, color: border),
-              const SizedBox(width: 9),
-              infoCell(LucideIcons.server, 'Server', a.server ?? 'Not connected'),
-            ]),
+            child: Row(
+              children: [
+                Expanded(child: infoCell(LucideIcons.scale, 'Leverage', a.leverage)),
+                Container(width: 1, height: 34, color: border),
+                const SizedBox(width: 14),
+                Expanded(child: infoCell(LucideIcons.coins, 'Currency', a.currency)),
+              ],
+            ),
           ),
           const SizedBox(height: 17),
           Container(

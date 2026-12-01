@@ -884,7 +884,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
     final media = MediaQuery.of(context);
     final keyboardInset = media.viewInsets.bottom;
     final availableHeight = (media.size.height - keyboardInset - media.padding.top - 24)
-        .clamp(240.0, media.size.height * .9);
+        .clamp(240.0, media.size.height * .9).toDouble();
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: availableHeight),
@@ -1090,7 +1090,7 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                     style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(49), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   )),
                 ]),
-              ] else ...[
+              ] else if (!isFailed) ...[
                 Row(
                   children: [
                     Expanded(
@@ -1268,7 +1268,7 @@ class _DownloadConfirmSheet extends StatelessWidget {
     final media = MediaQuery.of(context);
     final keyboardInset = media.viewInsets.bottom;
     final availableHeight = (media.size.height - keyboardInset - media.padding.top - 24)
-        .clamp(180.0, media.size.height * .9);
+        .clamp(180.0, media.size.height * .9).toDouble();
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: availableHeight),
       child: SingleChildScrollView(

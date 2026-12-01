@@ -2,7 +2,6 @@ part of '../main.dart';
 
 class _SettingsPalette {
   static const navy = Color(0xFF173B70);
-  static const deepNavy = Color(0xFF102A4C);
   static const gold = Color(0xFFD6AD55);
   static const paleGold = Color(0xFFF7F0E1);
 
@@ -33,6 +32,8 @@ class BrokerSettingsPage extends StatefulWidget {
 }
 
 class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -111,13 +112,22 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                       const SizedBox(height: 22),
                       _SettingsSection(
                         title: 'APPLICATION',
-                        children: const [
-                          _SettingsTile(
-                            icon: LucideIcons.info,
-                            title: 'App version',
-                            subtitle: 'Installed application version',
-                            value: '1.0.0 (1)',
-                            showChevron: false,
+                        children: [
+                          FutureBuilder<PackageInfo>(
+                            future: _packageInfo,
+                            builder: (context, snapshot) {
+                              final info = snapshot.data;
+                              final version = info == null
+                                  ? (snapshot.hasError ? 'Unavailable' : 'Loading…')
+                                  : '${info.version} (${info.buildNumber})';
+                              return _SettingsTile(
+                                icon: LucideIcons.info,
+                                title: 'App version',
+                                subtitle: 'Installed application version',
+                                value: version,
+                                showChevron: false,
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -364,12 +374,34 @@ class BrokerThemeModePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final colors = theme.colorScheme;
+    final accent = _SettingsPalette.gold;
+    final pageBackground = theme.brightness == Brightness.dark
+        ? _SettingsPalette.deepNavy
+        : colors.surface;
     return ColoredBox(
-      color: theme.colorScheme.surface,
+      color: pageBackground,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
         children: [
-          Text('Theme Settings', style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w700)),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: theme.brightness == Brightness.dark ? .14 : .12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: accent.withValues(alpha: .42)),
+            ),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: accent.withValues(alpha: .20), borderRadius: BorderRadius.circular(12)),
+                child: Icon(LucideIcons.palette, color: _SettingsPalette.blue(context)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Theme Settings', style: TextStyle(color: colors.onSurface, fontSize: 18, fontWeight: FontWeight.w800))),
+            ]),
+          ),
           const SizedBox(height: 8),
           Text(
             'Choose your preferred display mode. You can also switch automatically based on your system settings.',
@@ -424,12 +456,12 @@ class _ThemeModeCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final blue = _SettingsPalette.blue(context);
     final gold = _SettingsPalette.gold;
-    final selectedBackground = gold.withValues(alpha: theme.brightness == Brightness.dark ? .17 : .12);
+    final selectedBackground = gold.withValues(alpha: theme.brightness == Brightness.dark ? .20 : .13);
     final selectedBorder = gold;
     final titleColor = colors.onSurface;
     final subtitleColor = colors.onSurfaceVariant;
     return Material(
-      color: selected ? selectedBackground : Theme.of(context).colorScheme.surface,
+      color: selected ? selectedBackground : (theme.brightness == Brightness.dark ? _SettingsPalette.deepNavy.withValues(alpha: .55) : colors.surface),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: () {

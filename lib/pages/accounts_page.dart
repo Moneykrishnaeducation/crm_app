@@ -13,6 +13,7 @@ class BrokerAccountsPage extends StatefulWidget {
     this.isLoading = false,
     this.loadError,
     this.onRetry,
+    this.onRefresh,
   });
   final ValueChanged<String> onSelectPage;
   final List<BrokerAccount> accounts;
@@ -24,6 +25,7 @@ class BrokerAccountsPage extends StatefulWidget {
   final bool isLoading;
   final String? loadError;
   final VoidCallback? onRetry;
+  final Future<void> Function()? onRefresh;
   @override
   State<BrokerAccountsPage> createState() => _BrokerAccountsPageState();
 }
@@ -89,7 +91,11 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
 
     return Container(
       color: theme.scaffoldBackgroundColor,
-      child: CustomScrollView(
+      child: RefreshIndicator(
+        onRefresh: widget.onRefresh ?? () async {},
+        color: Theme.of(context).colorScheme.primary,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        child: CustomScrollView(
         controller: widget.scrollController,
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         slivers: [
@@ -190,6 +196,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
               ),
             ),
         ],
+        ),
       ),
     );
   }
@@ -3330,7 +3337,11 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
 
     return Container(
       color: bg,
-      child: ListView(
+      child: RefreshIndicator(
+        onRefresh: _loadAccountData,
+        color: Theme.of(context).colorScheme.primary,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        child: ListView(
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, bottomNavPadding),
         children: [
@@ -3759,6 +3770,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             ])),
           ],
         ],
+        ),
       ),
     );
   }

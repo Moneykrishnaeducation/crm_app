@@ -444,7 +444,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     Icon(LucideIcons.info, size: 14, color: muted),
                     const SizedBox(width: 7),
                     Expanded(child: Text(
-                      'Windows, macOS and Android files download inside VTIndex with live progress. When complete, use Share / Save to export the file or open it with a compatible app. iPhone installation is handled through the App Store.',
+                      'Windows, macOS and Android downloads show live progress in this panel and continue through native background transfer when you leave the app. System notifications show download status; completed files remain available in Download Activity. iPhone installation is handled through the App Store.',
                       style: TextStyle(color: muted, fontSize: 9, height: 1.45),
                     )),
                   ],

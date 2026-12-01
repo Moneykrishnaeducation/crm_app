@@ -74,7 +74,17 @@ Future<void> main() async {
     );
     // Reconnect persisted native transfers after configuration so resumed
     // task updates use the same notification policy as newly started tasks.
-    await FileDownloader().transfers.rehydrateFromDatabase();
+    final restoredTransfers =
+        await FileDownloader().transfers.rehydrateFromDatabase();
+    for (final transfer in restoredTransfers) {
+      final status = transfer.statusNotifier.value;
+      if (status == TaskStatus.enqueued ||
+          status == TaskStatus.running ||
+          status == TaskStatus.paused ||
+          status == TaskStatus.waitingToRetry) {
+        _DownloadLifecycleObserver.attach(transfer, transfer.task.filename);
+      }
+    }
   } catch (error, stackTrace) {
     debugPrint('VTIndex download manager initialization failed: $error');
     debugPrintStack(stackTrace: stackTrace);

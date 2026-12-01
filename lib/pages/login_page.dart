@@ -80,7 +80,6 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     unawaited(_restoreSessionThenBiometrics());
-    unawaited(_loadRememberedLogin());
     unawaited(_loadCaptchaConfig());
   }
 

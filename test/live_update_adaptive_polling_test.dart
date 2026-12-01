@@ -1,13 +1,26 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crm_app/app_notifications.dart';
+import 'package:crm_app/services/auth_api.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    await AuthApi.instance.resetForTesting();
     AppNotificationCenter.instance.resetToDefault();
   });
 
-  tearDown(() {
+  tearDown(() async {
     AppNotificationCenter.instance.resetToDefault();
+    await AuthApi.instance.resetForTesting();
   });
 
   group('Adaptive Live Update Polling', () {
@@ -80,6 +93,107 @@ void main() {
       // After reset, account count is cleared and reverts to 60s long poll default
       expect(center.getOpenPositionCountForAccount('acc_test'), 0);
       expect(center.getPollIntervalForAccount('acc_test'), const Duration(seconds: 60));
+    });
+
+    test('0 open positions does not create a Live Update notification during long polling', () async {
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/user-trading-accounts/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'accounts': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'account_id': '1001',
+                    'account_name': 'Standard Live',
+                    'account_type': 'Standard',
+                    'is_demo': false,
+                  },
+                ],
+              }),
+              200,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.contains('/open-positions/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{'positions': const []}),
+              200,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+
+      final center = AppNotificationCenter.instance;
+      final started = await center.startPortfolioMonitoring();
+      expect(started, isTrue);
+      expect(center.getOpenPositionCountForAccount('1001'), 0);
+      expect(center.getPollIntervalForAccount('1001'), const Duration(seconds: 60));
+      expect(center.hasActiveLiveUpdateNotification, isFalse);
+
+      await center.stopPortfolioMonitoring();
+    });
+
+    test('Live Update notification activates when positions exist and clears when 0 positions remain', () async {
+      var hasTrade = true;
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/user-trading-accounts/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'accounts': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'account_id': '1001',
+                    'account_name': 'Standard Live',
+                    'account_type': 'Standard',
+                    'is_demo': false,
+                  },
+                ],
+              }),
+              200,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.contains('/open-positions/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'positions': hasTrade
+                    ? <Map<String, dynamic>>[
+                        <String, dynamic>{
+                          'ticket': '9001',
+                          'symbol': 'XAUUSD',
+                          'type': 'BUY',
+                          'volume': 0.1,
+                          'profit': 25.5,
+                        },
+                      ]
+                    : const [],
+              }),
+              200,
+              headers: <String, String>{'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+
+      final center = AppNotificationCenter.instance;
+      await center.startPortfolioMonitoring();
+      expect(center.getOpenPositionCountForAccount('1001'), 1);
+      expect(center.getPollIntervalForAccount('1001'), const Duration(seconds: 15));
+      expect(center.hasActiveLiveUpdateNotification, isTrue);
+
+      // Simulate closing the trade and restarting/resuming monitoring
+      hasTrade = false;
+      await center.resumePositionMonitoring();
+      expect(center.getOpenPositionCountForAccount('1001'), 0);
+      expect(center.getPollIntervalForAccount('1001'), const Duration(seconds: 60));
+      expect(center.hasActiveLiveUpdateNotification, isFalse);
+
+      await center.stopPortfolioMonitoring();
     });
   });
 }

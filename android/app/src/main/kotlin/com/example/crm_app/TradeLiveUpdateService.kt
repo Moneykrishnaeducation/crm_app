@@ -197,6 +197,15 @@ class TradeLiveUpdateService : Service() {
                 }
             }
 
+            // Do not keep or display a Live Update notification when 0 open positions remain.
+            if (demoCount == 0 && liveCount == 0) {
+                hasBuiltInitialNotification = true
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                NotificationManagerCompat.from(this).cancel(notificationId)
+                stopSelf()
+                return
+            }
+
             val totalPnl = demoPnl + livePnl
             val body = buildString {
                 if (demoCount > 0) {
@@ -208,15 +217,8 @@ class TradeLiveUpdateService : Service() {
                     append("LIVE · $liveAccountCount accounts · $liveCount positions · P/L ${money(livePnl)}")
                     liveDetails.forEach { append("\n  ").append(it) }
                 }
-                if (isEmpty()) {
-                    append("No open positions · Monitoring portfolio")
-                }
             }
-            val short = if (demoCount > 0 || liveCount > 0) {
-                "D${if (demoPnl >= 0) "+" else "-"}${DecimalFormat("0").format(kotlin.math.abs(demoPnl))} L${if (livePnl >= 0) "+" else "-"}${DecimalFormat("0").format(kotlin.math.abs(livePnl))}"
-            } else {
-                "0 trades"
-            }
+            val short = "D${if (demoPnl >= 0) "+" else "-"}${DecimalFormat("0").format(kotlin.math.abs(demoPnl))} L${if (livePnl >= 0) "+" else "-"}${DecimalFormat("0").format(kotlin.math.abs(livePnl))}"
             val notification = buildNotification(
                 "VT Index · Portfolio Live",
                 body,

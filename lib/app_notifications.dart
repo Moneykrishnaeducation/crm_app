@@ -156,6 +156,10 @@ class AppNotificationCenter {
   final Map<String, List<Map<String, dynamic>>> _accountCachedPositions =
       <String, List<Map<String, dynamic>>>{};
   bool _hasBuiltInitialLiveUpdate = false;
+  bool _hasActiveLiveUpdateNotification = false;
+
+  /// Whether a Live Update notification is currently active (true only when >=1 open position exists).
+  bool get hasActiveLiveUpdateNotification => _hasActiveLiveUpdateNotification;
 
   /// Returns the adaptive poll interval for an account based on whether it has open positions.
   Duration getPollIntervalForAccount(String accountId) {
@@ -404,19 +408,22 @@ class AppNotificationCenter {
       }
       _portfolioMonitorEnabled = true;
 
-      // Start while the Activity is visible. Android then owns polling even
-      // after the app is backgrounded or its Flutter engine is reclaimed.
-      if (defaultTargetPlatform == TargetPlatform.android) {
+      // Poll once before starting the native Android foreground service so users
+      // with 0 open positions never get an unwanted foreground notification.
+      await _refreshPortfolioPositions(revision: revision, forceAll: true);
+      if (revision != _portfolioMonitorRevision) return false;
+
+      if (_hasActiveLiveUpdateNotification && defaultTargetPlatform == TargetPlatform.android) {
         final started = await _nativeChannel.invokeMethod<bool>(
           'startPositionService',
           <String, dynamic>{...config, 'startedAt': DateTime.now().millisecondsSinceEpoch},
         ) ?? false;
         if (revision != _portfolioMonitorRevision) return false;
         _portfolioNativeServiceActive = started;
+      } else {
+        _portfolioNativeServiceActive = false;
       }
 
-      await _refreshPortfolioPositions(revision: revision, forceAll: true);
-      if (revision != _portfolioMonitorRevision) return false;
       if (_portfolioNativeServiceActive) {
         _portfolioMonitorTimer?.cancel();
         _portfolioMonitorTimer = null;
@@ -476,6 +483,7 @@ class AppNotificationCenter {
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
     _hasBuiltInitialLiveUpdate = false;
+    _hasActiveLiveUpdateNotification = false;
     if (defaultTargetPlatform == TargetPlatform.android) {
       try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
     }
@@ -555,6 +563,21 @@ class AppNotificationCenter {
 
       final demo = allRows.where((row) => row['_isDemo'] == true).toList();
       final live = allRows.where((row) => row['_isDemo'] != true).toList();
+
+      // Do not create or show a Live Update notification when there are 0 open positions.
+      if (demo.isEmpty && live.isEmpty) {
+        if (_hasActiveLiveUpdateNotification) {
+          _hasActiveLiveUpdateNotification = false;
+          await stopLiveUpdate(7777);
+          if (defaultTargetPlatform == TargetPlatform.android && _portfolioNativeServiceActive) {
+            _portfolioNativeServiceActive = false;
+            try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
+          }
+        }
+        _hasBuiltInitialLiveUpdate = true;
+        return;
+      }
+
       double sum(List<Map<String, dynamic>> rows) => rows.fold<double>(
         0, (total, row) => total + _number(row['profit']),
       );
@@ -586,20 +609,19 @@ class AppNotificationCenter {
       ].join('\n');
       final demoSign = demoPnl >= 0 ? '+' : '-';
       final liveSign = livePnl >= 0 ? '+' : '-';
-      final short = (demo.isNotEmpty || live.isNotEmpty)
-          ? 'D$demoSign${demoPnl.abs().toStringAsFixed(0)} L$liveSign${livePnl.abs().toStringAsFixed(0)}'
-          : '0 trades';
+      final short = 'D$demoSign${demoPnl.abs().toStringAsFixed(0)} L$liveSign${livePnl.abs().toStringAsFixed(0)}';
 
       await updateLiveUpdate(
         id: 7777,
         title: 'VT Index · Portfolio Live',
-        body: body.isNotEmpty ? body : 'No open positions · Monitoring portfolio',
+        body: body,
         subText: 'OPEN POSITIONS',
         shortText: short,
         colorHex: totalPnl >= 0 ? '#10B981' : '#EF4444',
         iconType: 'trade',
         usesChronometer: false,
       );
+      _hasActiveLiveUpdateNotification = true;
       _hasBuiltInitialLiveUpdate = true;
     } catch (error) {
       debugPrint('AppNotificationCenter: portfolio refresh failed: $error');
@@ -1071,5 +1093,6 @@ class AppNotificationCenter {
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
     _hasBuiltInitialLiveUpdate = false;
+    _hasActiveLiveUpdateNotification = false;
   }
 }

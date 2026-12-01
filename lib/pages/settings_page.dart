@@ -33,8 +33,6 @@ class BrokerSettingsPage extends StatefulWidget {
 }
 
 class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
-  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -114,21 +112,12 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                       _SettingsSection(
                         title: 'APPLICATION',
                         children: [
-                          FutureBuilder<PackageInfo>(
-                            future: _packageInfo,
-                            builder: (context, snapshot) {
-                              final info = snapshot.data;
-                              final version = info == null
-                                  ? (snapshot.hasError ? 'Unavailable' : 'Loading…')
-                                  : '${info.version} (${info.buildNumber})';
-                              return _SettingsTile(
-                                icon: LucideIcons.info,
-                                title: 'App version',
-                                subtitle: 'Installed application version',
-                                value: version,
-                                showChevron: false,
-                              );
-                            },
+                          const _SettingsTile(
+                            icon: LucideIcons.info,
+                            title: 'App version',
+                            subtitle: 'Installed application version',
+                            value: '1.0.0 (1)',
+                            showChevron: false,
                           ),
                         ],
                       ),

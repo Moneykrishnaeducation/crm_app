@@ -1264,7 +1264,7 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                           const SizedBox(height: 18),
                           Text('CURRENT BALANCE', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
                           const SizedBox(height: 6),
-                          Text('$ ${widget.currentBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                          Text(' ${widget.currentBalance.toStringAsFixed(2)}', style: TextStyle(color: cs.onSurface, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
                           if (!_isReset) ...[
                             const SizedBox(height: 20),
                             Text(_isAdd ? 'AMOUNT TO ADD' : 'AMOUNT TO DEDUCT', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
@@ -1275,7 +1275,7 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               style: TextStyle(color: cs.onSurface, fontSize: 17, fontWeight: FontWeight.w700),
                               decoration: InputDecoration(
-                                prefixText: '$ ',
+                                prefixText: ' ',
                                 hintText: '0.00',
                                 filled: true,
                                 fillColor: cs.surfaceContainerHighest.withValues(alpha: dark ? .28 : .42),
@@ -1294,7 +1294,7 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                                 Icon(LucideIcons.rotateCcw, color: accent, size: 18),
                                 const SizedBox(width: 10),
                                 Expanded(child: Text('New balance after reset', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600))),
-                                Text('$1,000.00', style: TextStyle(color: cs.onSurface, fontSize: 14, fontWeight: FontWeight.w900)),
+                                Text('1,000.00', style: TextStyle(color: cs.onSurface, fontSize: 14, fontWeight: FontWeight.w900)),
                               ]),
                             ),
                           ],
@@ -1307,7 +1307,7 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text('NEW BALANCE PREVIEW', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .7)),
                                   const SizedBox(height: 5),
-                                  Text('$ ${nextBalance.toStringAsFixed(2)}', style: TextStyle(color: nextBalance < 0 ? const Color(0xFFE06B70) : cs.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
+                                  Text(' ${nextBalance.toStringAsFixed(2)}', style: TextStyle(color: nextBalance < 0 ? const Color(0xFFE06B70) : cs.onSurface, fontSize: 19, fontWeight: FontWeight.w900)),
                                 ])),
                                 Icon(_isAdd ? LucideIcons.trendingUp : LucideIcons.trendingDown, color: accent, size: 22),
                               ]),
@@ -1332,7 +1332,7 @@ class _DemoBalanceEntrySheetState extends State<_DemoBalanceEntrySheet> {
                       Expanded(child: SizedBox(height: 46, child: FilledButton(
                         onPressed: _submit,
                         style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-                        child: Text(_isReset ? 'Reset to $1,000' : _isAdd ? 'Add Funds' : 'Deduct Funds', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                        child: Text(_isReset ? 'Reset to 1,000' : _isAdd ? 'Add Funds' : 'Deduct Funds', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                       ))),
                     ]),
                   ),

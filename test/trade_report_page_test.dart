@@ -254,7 +254,7 @@ void main() {
       expect(find.textContaining('3315'), findsOneWidget);
 
       // Select Demo account 3315
-      await tester.tap(find.text('VTIndex-Demo - 3315'));
+      await tester.tap(find.text('MT5 Account · 3315'));
       await pumpUi(tester);
 
       expect(selectedLogin, equals('3315'));

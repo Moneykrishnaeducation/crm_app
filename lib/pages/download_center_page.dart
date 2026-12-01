@@ -382,7 +382,65 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                       _DownloadCenterStep(number: '02', title: 'Choose your platform',
                         detail: 'Review the platform and device options available in the portal.'),
                       _DownloadCenterStep(number: '03', title: 'Connect your MT5 account',
-                        detail: 'Use the MT5 login and password shown in your account details, then select the exact VTIndex server provided by VTIndex. Do not guess the server name.'),
+                        detail: 'Use the MT5 login and password shown in your account details. Select VTindex-MT5 for live and demo accounts.'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: dark ? .14 : .06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: scheme.primary.withValues(alpha: .20)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: .10),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(LucideIcons.server, color: scheme.primary, size: 19),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('VTIndex MT5 server', style: TextStyle(
+                              color: muted, fontSize: 9, fontWeight: FontWeight.w700,
+                            )),
+                            const SizedBox(height: 3),
+                            Text('VTindex-MT5', style: TextStyle(
+                              color: scheme.onSurface, fontSize: 14,
+                              fontWeight: FontWeight.w800, letterSpacing: .2,
+                            )),
+                            const SizedBox(height: 2),
+                            Text('Used for live and demo accounts', style: TextStyle(
+                              color: muted, fontSize: 9,
+                            )),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            const ClipboardData(text: 'VTindex-MT5'),
+                          );
+                          if (context.mounted) {
+                            showAppMessage('Server name copied.');
+                          }
+                        },
+                        icon: const Icon(LucideIcons.copy, size: 14),
+                        label: const Text('Copy'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -415,7 +473,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
   }
 }
 
-class _DownloadPlatformCard extends StatelessWidget {
+class _DownloadPlatformCard extends StatefulWidget {
   const _DownloadPlatformCard({
     required this.title,
     required this.subtitle,
@@ -430,7 +488,24 @@ class _DownloadPlatformCard extends StatelessWidget {
   final String buttonLabel;
   final IconData icon;
   final Color accent;
-  final VoidCallback onTap;
+  final Future<void> Function() onTap;
+
+  @override
+  State<_DownloadPlatformCard> createState() => _DownloadPlatformCardState();
+}
+
+class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
+  bool _isOpening = false;
+
+  Future<void> _handleTap() async {
+    if (_isOpening) return;
+    setState(() => _isOpening = true);
+    try {
+      await widget.onTap();
+    } finally {
+      if (mounted) setState(() => _isOpening = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -451,19 +526,19 @@ class _DownloadPlatformCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: dark ? .20 : .10),
+              color: widget.accent.withValues(alpha: dark ? .20 : .10),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: accent, size: 20),
+            child: Icon(widget.icon, color: widget.accent, size: 20),
           ),
           const SizedBox(height: 10),
-          Text(title, style: TextStyle(
+          Text(widget.title, style: TextStyle(
             color: scheme.onSurface,
             fontSize: 12,
             fontWeight: FontWeight.w800,
           )),
           const SizedBox(height: 3),
-          Text(subtitle, style: TextStyle(
+          Text(widget.subtitle, style: TextStyle(
             color: scheme.onSurfaceVariant,
             fontSize: 9,
           )),
@@ -471,17 +546,34 @@ class _DownloadPlatformCard extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: FilledButton.tonal(
-              onPressed: onTap,
+              onPressed: _isOpening ? null : _handleTap,
               style: FilledButton.styleFrom(
-                foregroundColor: dark ? accent.withValues(alpha: .95) : accent,
-                backgroundColor: accent.withValues(alpha: dark ? .18 : .09),
+                foregroundColor: dark
+                    ? widget.accent.withValues(alpha: .95)
+                    : widget.accent,
+                backgroundColor: widget.accent.withValues(
+                  alpha: dark ? .18 : .09,
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                textStyle: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800),
+                textStyle: const TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: Text(buttonLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: _isOpening
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      widget.buttonLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
             ),
           ),
         ],

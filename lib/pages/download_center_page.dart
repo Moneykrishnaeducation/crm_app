@@ -18,6 +18,26 @@ const _mt5IphoneUrl =
     'https://apps.apple.com/us/app/metatrader-5/id413251709?utm_campaign=install.metaquotes&utm_source=www.metatrader5.com';
 const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
 
+int _nextDownloadLiveUpdateId = 7788;
+final Set<int> _activeDownloadLiveUpdateIds = <int>{};
+
+int _allocateDownloadLiveUpdateId() {
+  while (_activeDownloadLiveUpdateIds.contains(_nextDownloadLiveUpdateId)) {
+    _nextDownloadLiveUpdateId++;
+    if (_nextDownloadLiveUpdateId > 0x7fffffff) _nextDownloadLiveUpdateId = 7788;
+  }
+  final id = _nextDownloadLiveUpdateId;
+  _activeDownloadLiveUpdateIds.add(id);
+  _nextDownloadLiveUpdateId++;
+  if (_nextDownloadLiveUpdateId > 0x7fffffff) _nextDownloadLiveUpdateId = 7788;
+  return id;
+}
+
+void _releaseDownloadLiveUpdateId(int id) {
+  _activeDownloadLiveUpdateIds.remove(id);
+}
+
+
 class BrokerDownloadCenterPage extends StatelessWidget {
   const BrokerDownloadCenterPage({super.key});
 
@@ -90,21 +110,39 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         },
       );
       final transfer = await FileDownloader().transfers.start(task);
+      final liveUpdateId = _allocateDownloadLiveUpdateId();
       var lastLivePercent = -10;
+      var liveUpdateStopped = false;
 
       Future<void> updateDownloadLiveStatus({required int percent}) async {
-        await AppNotificationCenter.instance.updateLiveUpdate(
-          id: 7788,
-          title: 'VTIndex · Downloading',
-          body: percent < 0 ? fileName : '$fileName · $percent% complete',
-          subText: 'DOWNLOAD',
-          shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
-          colorHex: '#D8A82E',
-          iconType: 'vt',
-        );
+        try {
+          await AppNotificationCenter.instance.updateLiveUpdate(
+            id: liveUpdateId,
+            title: 'VTIndex · Downloading',
+            body: percent < 0 ? fileName : '$fileName · $percent% complete',
+            subText: 'DOWNLOAD',
+            shortText: percent < 0 ? 'DOWNLOADING' : 'DL $percent%',
+            colorHex: '#D8A82E',
+            iconType: 'vt',
+          );
+        } catch (_) {
+          // Native transfer tracking must continue even if a live-update
+          // notification is unavailable or the OS rejects an update.
+        }
       }
 
-      await updateDownloadLiveStatus(percent: 0);
+      Future<void> stopDownloadLiveStatus() async {
+        if (liveUpdateStopped) return;
+        liveUpdateStopped = true;
+        try {
+          await AppNotificationCenter.instance.stopLiveUpdate(liveUpdateId);
+        } catch (_) {
+          // Notification cleanup must never interrupt transfer completion.
+        } finally {
+          _releaseDownloadLiveUpdateId(liveUpdateId);
+        }
+      }
+
       void progressListener() {
         final progress = transfer.progressNotifier.value;
         final percent = progress == null ? -1 : (progress * 100).round();
@@ -113,28 +151,37 @@ class BrokerDownloadCenterPage extends StatelessWidget {
           unawaited(updateDownloadLiveStatus(percent: percent));
         }
       }
-      transfer.progressNotifier.addListener(progressListener);
 
+      // Attach lifecycle handlers before attempting any notification work.
+      transfer.progressNotifier.addListener(progressListener);
+      unawaited(updateDownloadLiveStatus(percent: 0));
       unawaited(transfer.result.then((result) async {
         transfer.progressNotifier.removeListener(progressListener);
-        await AppNotificationCenter.instance.stopLiveUpdate(7788);
-        if (result.status == TaskStatus.complete) {
-          await AppNotificationCenter.instance.sendNotification(
-            title: 'Download completed',
-            body: '$fileName is ready to share or save.',
-            category: 'General',
-            icon: LucideIcons.download,
-            isGold: true,
-          );
-        } else if (result.status == TaskStatus.failed ||
-            result.status == TaskStatus.notFound) {
-          await AppNotificationCenter.instance.sendNotification(
-            title: 'Download failed',
-            body: 'VTIndex could not download $fileName. Please try again.',
-            category: 'General',
-            icon: LucideIcons.download,
-          );
+        await stopDownloadLiveStatus();
+        try {
+          if (result.status == TaskStatus.complete) {
+            await AppNotificationCenter.instance.sendNotification(
+              title: 'Download completed',
+              body: '$fileName is ready to share or save.',
+              category: 'General',
+              icon: LucideIcons.download,
+              isGold: true,
+            );
+          } else if (result.status == TaskStatus.failed ||
+              result.status == TaskStatus.notFound) {
+            await AppNotificationCenter.instance.sendNotification(
+              title: 'Download failed',
+              body: 'VTIndex could not download $fileName. Please try again.',
+              category: 'General',
+              icon: LucideIcons.download,
+            );
+          }
+        } catch (_) {
+          // A notification delivery failure must not affect the transfer.
         }
+      }).catchError((Object _) async {
+        transfer.progressNotifier.removeListener(progressListener);
+        await stopDownloadLiveStatus();
       }));
 
       if (!context.mounted) return;
@@ -154,7 +201,6 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         ),
       );
     } catch (error) {
-      await AppNotificationCenter.instance.stopLiveUpdate(7788);
       showAppMessage(
         error.toString().contains('Exception')
             ? 'Unable to start this download. Please try again.'

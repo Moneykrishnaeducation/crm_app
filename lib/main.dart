@@ -362,6 +362,43 @@ class _MyAppState extends State<MyApp> {
       dividerColor: dark ? const Color(0xFF2A3A53) : _border,
       fontFamily: GoogleFonts.poppins().fontFamily,
       fontFamilyFallback: const ['sans-serif', 'Roboto'],
+      // Consistent tactile feedback for Material controls across the app.
+      splashFactory: InkRipple.splashFactory,
+      splashColor: _gold.withValues(alpha: .18),
+      highlightColor: _blue.withValues(alpha: .06),
+      hoverColor: _blue.withValues(alpha: .05),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          animationDuration: const Duration(milliseconds: 160),
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          animationDuration: const Duration(milliseconds: 160),
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          animationDuration: const Duration(milliseconds: 160),
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          animationDuration: const Duration(milliseconds: 160),
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        ),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: dark ? const Color(0xFF101D31) : Colors.white,
         foregroundColor: dark ? const Color(0xFFF2F5FA) : _sidebar,

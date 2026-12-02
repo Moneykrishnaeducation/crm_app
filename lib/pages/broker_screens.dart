@@ -30,6 +30,7 @@ class BrokerDashboardPage extends StatefulWidget {
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   bool _loadingDetails = false;
+  bool _loadingPerformance = false;
   String? _detailsError;
   int _detailsRequestId = 0;
   int _openPositionCount = 0;
@@ -69,6 +70,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           _realizedPerformance = const [];
           _realizedPerformanceDates = const [];
           _loadingDetails = false;
+          _loadingPerformance = false;
           _detailsError = null;
         });
       }
@@ -77,70 +79,78 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     if (mounted) {
       setState(() {
         _loadingDetails = true;
+        _loadingPerformance = true;
         _detailsError = null;
       });
     }
+
+    String? firstError;
+    String errorMessage(Object error) => error is AuthApiException
+        ? error.message
+        : 'Some account activity could not be refreshed.';
+
     try {
-      String? firstError;
-      final results = await Future.wait(
-        accounts.map((account) async {
-          final positionsFuture = AuthApi.instance
-              .getOpenPositions(account.login)
-              .catchError((Object error) {
-                firstError ??= error is AuthApiException
-                    ? error.message
-                    : 'Some account activity could not be refreshed.';
-                return <Map<String, dynamic>>[];
-              });
-          final tradesFuture = AuthApi.instance
-              .getClosedPositions(account.login, daysBack: 90)
-              .catchError((Object error) {
-                firstError ??= error is AuthApiException
-                    ? error.message
-                    : 'Some account activity could not be refreshed.';
-                return <Map<String, dynamic>>[];
-              });
-          final positions = await positionsFuture;
-          final trades = await tradesFuture;
-          final profits = trades
-              .map((row) {
-                final rawDate =
-                    row['close_time'] ??
-                    row['time_close'] ??
-                    row['closeTime'] ??
-                    row['closed_at'] ??
-                    row['created_at'] ??
-                    row['time'] ??
-                    row['date'];
-                final normalizedDate = rawDate?.toString().replaceFirstMapped(
-                  RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
-                  (match) => '${match[1]}-${match[2]}-${match[3]}',
-                );
-                final parsedDate = normalizedDate == null
-                    ? null
-                    : DateTime.tryParse(normalizedDate);
-                return (
-                  date: parsedDate?.toUtc().toIso8601String().substring(0, 10),
-                  value: _number(
-                    row['profit'] ??
-                        row['net_profit'] ??
-                        row['pnl'] ??
-                        row['closed_profit'],
-                  ),
-                );
-              })
-              .where((item) => item.date != null)
-              .toList();
-          return (positions: positions, profits: profits);
-        }),
+      // Start both request groups together, but publish positions as soon as
+      // they are ready instead of waiting for the 90-day history endpoint.
+      final positionsFuture = Future.wait(
+        accounts.map((account) => AuthApi.instance
+            .getOpenPositions(account.login)
+            .catchError((Object error) {
+              firstError ??= errorMessage(error);
+              return <Map<String, dynamic>>[];
+            })),
       );
+      final tradesFuture = Future.wait(
+        accounts.map((account) => AuthApi.instance
+            .getClosedPositions(account.login, daysBack: 90)
+            .catchError((Object error) {
+              firstError ??= errorMessage(error);
+              return <Map<String, dynamic>>[];
+            })),
+      );
+
+      final positionResults = await positionsFuture;
       if (!mounted || requestId != _detailsRequestId) return;
-      final allPositions = results.expand((item) => item.positions).toList();
+      final allPositions = positionResults.expand((rows) => rows).toList();
+      setState(() {
+        _openPositionCount = allPositions.length;
+        _openPositionPnl = allPositions.fold<double>(
+          0,
+          (sum, row) =>
+              sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+        );
+        _loadingDetails = false;
+        _detailsError = firstError;
+      });
+
+      final tradeResults = await tradesFuture;
+      if (!mounted || requestId != _detailsRequestId) return;
       final daily = <String, double>{};
-      for (final result in results) {
-        for (final trade in result.profits) {
-          final key = trade.date!;
-          daily[key] = (daily[key] ?? 0) + trade.value;
+      for (final trades in tradeResults) {
+        for (final row in trades) {
+          final rawDate =
+              row['close_time'] ??
+              row['time_close'] ??
+              row['closeTime'] ??
+              row['closed_at'] ??
+              row['created_at'] ??
+              row['time'] ??
+              row['date'];
+          final normalizedDate = rawDate?.toString().replaceFirstMapped(
+            RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+            (match) => '${match[1]}-${match[2]}-${match[3]}',
+          );
+          final parsedDate =
+              normalizedDate == null ? null : DateTime.tryParse(normalizedDate);
+          final date = parsedDate?.toUtc().toIso8601String().substring(0, 10);
+          if (date == null) continue;
+          final value = _number(
+            row['profit'] ??
+                row['net_profit'] ??
+                row['pnl'] ??
+                row['closed_profit'],
+          );
+          daily[date] = (daily[date] ?? 0) + value;
         }
       }
       var cumulative = 0.0;
@@ -161,21 +171,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         chartDates = [chartDates.first, chartDates.first];
       }
       setState(() {
-        _openPositionCount = allPositions.length;
-        _openPositionPnl = allPositions.fold<double>(
-          0,
-          (sum, row) =>
-              sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
-        );
         _realizedPerformance = chartPoints;
         _realizedPerformanceDates = chartDates;
-        _loadingDetails = false;
+        _loadingPerformance = false;
         _detailsError = firstError;
       });
     } catch (_) {
       if (!mounted || requestId != _detailsRequestId) return;
       setState(() {
         _loadingDetails = false;
+        _loadingPerformance = false;
         _detailsError = 'Some account activity could not be refreshed.';
       });
     }
@@ -319,7 +324,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     _DashboardPerformanceCard(
                       values: isMixedCurrency ? const [] : _realizedPerformance,
                       dates: isMixedCurrency ? const [] : _realizedPerformanceDates,
-                      loading: _loadingDetails && !isMixedCurrency,
+                      loading: _loadingPerformance && !isMixedCurrency,
                       currency: currency,
                       error: isMixedCurrency
                           ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'

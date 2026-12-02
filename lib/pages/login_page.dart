@@ -1190,19 +1190,25 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
             ),
-            InkWell(
-              onTap: _showHelpModal,
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                child: Text(
-                  'Forgot Password?',
-                  style: TextStyle(
-                    color: isDark
-                        ? const Color(0xFF6DA2F5)
-                        : const Color(0xFF134282),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                onTap: _showHelpModal,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    'Forgot Password?',
+                    style: TextStyle(
+                      color: isDark
+                          ? const Color(0xFF6DA2F5)
+                          : const Color(0xFF134282),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

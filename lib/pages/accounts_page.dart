@@ -128,21 +128,30 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Stack(
-                      alignment: Alignment.center,
+                    Row(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 90),
+                        IconButton(
+                          tooltip: 'Back to dashboard',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => widget.onSelectPage('Dashboard'),
+                          icon: Icon(
+                            LucideIcons.arrowLeft,
+                            color: fg,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 isDemoSelected ? 'Demo Accounts' : 'Live Accounts',
-                                textAlign: TextAlign.center,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: fg,
-                                  fontSize: 18,
+                                  fontSize: 20,
                                   height: 1.15,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -.4,
@@ -153,61 +162,26 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                                 isDemoSelected
                                     ? 'Your simulated MT5 trading accounts'
                                     : 'Manage your live MT5 trading accounts',
-                                textAlign: TextAlign.center,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: muted,
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   height: 1.3,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: 'Back to dashboard',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => widget.onSelectPage('Dashboard'),
-                            icon: Icon(
-                              LucideIcons.arrowLeft,
-                              color: fg,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: isDemoSelected
-                                    ? 'Create demo account'
-                                    : 'Open live account',
-                                visualDensity: VisualDensity.compact,
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 36,
-                                  height: 36,
-                                ),
-                                padding: EdgeInsets.zero,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: visibleColor,
-                                  foregroundColor: Colors.white,
-                                  shape: const CircleBorder(),
-                                ),
-                                onPressed: isDemoSelected
-                                    ? _showDemoAccountCreateSheet
-                                    : () => _showOpenLiveAccountSheet(
-                                        context,
-                                        widget.onAccountCreated,
-                                      ),
-                                icon: const Icon(LucideIcons.plus, size: 18),
-                              ),
-                            ],
-                          ),
+                        const SizedBox(width: 8),
+                        _AccountStatusBadge(
+                          label: isDemoSelected ? 'DEMO' : 'LIVE',
+                          color: isDemoSelected
+                              ? const Color(0xFF7C3AED)
+                              : const Color(0xFF16A34A),
+                          icon: isDemoSelected
+                              ? LucideIcons.flaskConical
+                              : null,
                         ),
                       ],
                     ),
@@ -233,17 +207,27 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                     _AccountSegmentControl(
                       child: Row(children: [
                         Expanded(child: _AccountSegmentButton(
-                          label: 'Live ${liveAccounts.length}',
-                          selected: !_showDemoAccounts,
-                          selectedIcon: Icons.circle,
-                          selectedIconColor: const Color(0xFF10B981),
-                          onTap: () => setState(() => _showDemoAccounts = false),
+                          label: isDemoSelected
+                              ? 'Create Demo account'
+                              : 'Create Live account',
+                          selected: true,
+                          selectedIcon: LucideIcons.plus,
+                          onTap: isDemoSelected
+                              ? _showDemoAccountCreateSheet
+                              : () => _showOpenLiveAccountSheet(
+                                  context,
+                                  widget.onAccountCreated,
+                                ),
                         )),
                         Expanded(child: _AccountSegmentButton(
-                          label: 'Demo ${demoAccounts.length}',
-                          selected: _showDemoAccounts,
-                          selectedIcon: LucideIcons.flaskConical,
-                          onTap: () => setState(() => _showDemoAccounts = true),
+                          label: isDemoSelected ? 'Go Live' : 'Go Demo',
+                          selected: false,
+                          selectedIcon: isDemoSelected
+                              ? Icons.circle
+                              : LucideIcons.flaskConical,
+                          selectedIconColor: const Color(0xFF10B981),
+                          onTap: () =>
+                              setState(() => _showDemoAccounts = !isDemoSelected),
                         )),
                       ]),
                     ),
@@ -377,7 +361,7 @@ class _AccountSummaryPanel extends StatelessWidget {
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.centerLeft,
@@ -387,8 +371,8 @@ class _AccountSummaryPanel extends StatelessWidget {
             Color.alphaBlend(color.withValues(alpha: .055), theme.colorScheme.surface),
           ],
         ),
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: color.withValues(alpha: .13)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: color.withValues(alpha: .2)),
         boxShadow: [
           BoxShadow(
             color: color.withValues(alpha: .035),
@@ -399,11 +383,11 @@ class _AccountSummaryPanel extends StatelessWidget {
       ),
       child: Row(children: [
         Container(
-          width: 42,
-          height: 42,
+          width: 52,
+          height: 52,
           decoration: BoxDecoration(
             color: color.withValues(alpha: .09),
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Icon(icon, color: color, size: 23),
         ),
@@ -416,7 +400,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                 title,
                 style: TextStyle(
                   color: muted,
-                  fontSize: 9,
+                  fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: .45,
                 ),
@@ -426,7 +410,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                 count,
                 style: TextStyle(
                   color: fg,
-                  fontSize: 22,
+                  fontSize: 26,
                   fontWeight: FontWeight.w900,
                   height: 1,
                 ),
@@ -434,7 +418,7 @@ class _AccountSummaryPanel extends StatelessWidget {
             ],
           ),
         ),
-        Container(width: 1, height: 42, color: theme.dividerColor),
+        Container(width: 1, height: 52, color: theme.dividerColor),
         const SizedBox(width: 13),
         Expanded(
           flex: 2,
@@ -445,7 +429,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                 metricTitle,
                 style: TextStyle(
                   color: muted,
-                  fontSize: 9,
+                  fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: .45,
                 ),
@@ -458,7 +442,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                   metricValue,
                   style: TextStyle(
                     color: fg,
-                    fontSize: 19,
+                    fontSize: 22,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -469,6 +453,51 @@ class _AccountSummaryPanel extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _AccountStatusBadge extends StatelessWidget {
+  const _AccountStatusBadge({
+    required this.label,
+    required this.color,
+    this.icon,
+  });
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .1),
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: color.withValues(alpha: .32)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon == null)
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          )
+        else
+          Icon(icon, color: color, size: 15),
+        const SizedBox(width: 7),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            letterSpacing: .3,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _AccountSegmentControl extends StatelessWidget {
@@ -515,6 +544,9 @@ class _AccountSegmentButton extends StatelessWidget {
     final fg = theme.brightness == Brightness.dark
         ? const Color(0xFFF8FAFC)
         : const Color(0xFF0F172A);
+    final muted = theme.brightness == Brightness.dark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -549,11 +581,13 @@ class _AccountSegmentButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (selected && selectedIcon != null) ...[
+              if (selectedIcon != null) ...[
                 Icon(
                   selectedIcon,
                   size: selectedIcon == Icons.circle ? 7 : 14,
-                  color: selectedIconColor ?? Colors.white,
+                  color: selected
+                      ? selectedIconColor ?? Colors.white
+                      : muted,
                 ),
                 const SizedBox(width: 5),
               ],

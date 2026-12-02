@@ -110,58 +110,37 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           padding: EdgeInsets.fromLTRB(16, 14, 16, bottomNavPadding),
           children: [
-            Stack(
-              alignment: Alignment.center,
+            Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 90),
-                  child: Column(children: [
-                    Text(
-                      isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 18, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.4),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      isLiveSelected
-                          ? 'Manage your live MT5 trading accounts'
-                          : 'Your simulated MT5 trading accounts',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: muted, fontSize: 11, height: 1.35),
-                    ),
-                  ]),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        tooltip: isLiveSelected
-                            ? 'Open live account'
-                            : 'Create demo account',
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 36,
-                          height: 36,
-                        ),
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: visibleColor,
-                          foregroundColor: Colors.white,
-                          shape: const CircleBorder(),
-                        ),
-                        onPressed: isLiveSelected
-                            ? _showLiveAccountCreateSheet
-                            : _showCreateSheet,
-                        icon: const Icon(LucideIcons.plus, size: 18),
+                      Text(
+                        isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 20, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.4),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        isLiveSelected
+                            ? 'Manage your live MT5 trading accounts'
+                            : 'Your simulated MT5 trading accounts',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: muted, fontSize: 11, height: 1.35),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(width: 8),
+                _AccountStatusBadge(
+                  label: isLiveSelected ? 'LIVE' : 'DEMO',
+                  color: isLiveSelected
+                      ? const Color(0xFF16A34A)
+                      : const Color(0xFF7C3AED),
+                  icon: isLiveSelected ? null : LucideIcons.flaskConical,
                 ),
               ],
             ),
@@ -185,17 +164,24 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
             _AccountSegmentControl(
               child: Row(children: [
                 Expanded(child: _AccountSegmentButton(
-                  label: 'Demo ${demoAccounts.length}',
-                  selected: !_showLiveAccounts,
-                  selectedIcon: LucideIcons.flaskConical,
-                  onTap: () => setState(() => _showLiveAccounts = false),
+                  label: isLiveSelected
+                      ? 'Create Live account'
+                      : 'Create Demo account',
+                  selected: true,
+                  selectedIcon: LucideIcons.plus,
+                  onTap: isLiveSelected
+                      ? _showLiveAccountCreateSheet
+                      : _showCreateSheet,
                 )),
                 Expanded(child: _AccountSegmentButton(
-                  label: 'Live ${liveAccounts.length}',
-                  selected: _showLiveAccounts,
-                  selectedIcon: Icons.circle,
+                  label: isLiveSelected ? 'Go Demo' : 'Go Live',
+                  selected: false,
+                  selectedIcon: isLiveSelected
+                      ? LucideIcons.flaskConical
+                      : Icons.circle,
                   selectedIconColor: const Color(0xFF10B981),
-                  onTap: () => setState(() => _showLiveAccounts = true),
+                  onTap: () =>
+                      setState(() => _showLiveAccounts = !isLiveSelected),
                 )),
               ]),
             ),

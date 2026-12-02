@@ -128,20 +128,22 @@ void main() {
     );
     await _pumpUi(tester);
 
-    expect(find.text('Live 1'), findsOneWidget);
-    expect(find.text('Demo 1'), findsOneWidget);
+    expect(find.text('Create Live account'), findsOneWidget);
+    expect(find.text('Go Demo'), findsOneWidget);
+    expect(find.text('LIVE'), findsOneWidget);
     expect(find.text('2001'), findsNothing);
 
-    await tester.tap(find.text('Demo 1'));
+    await tester.tap(find.text('Go Demo'));
     await _pumpUi(tester);
 
     expect(find.text('Demo Accounts'), findsWidgets);
     expect(find.text('Virtual Balance'), findsOneWidget);
-    expect(find.byTooltip('Create demo account'), findsOneWidget);
-    expect(find.text('DEMO'), findsNothing);
+    expect(find.text('Create Demo account'), findsOneWidget);
+    expect(find.text('Go Live'), findsOneWidget);
+    expect(find.text('DEMO'), findsOneWidget);
     expect(find.text('2001'), findsOneWidget);
     expect(find.text('Demo'), findsOneWidget);
-    await tester.tap(find.byTooltip('Create demo account'));
+    await tester.tap(find.text('Create Demo account'));
     await _pumpUi(tester);
     expect(find.text('Create Demo Account'), findsOneWidget);
     Navigator.of(tester.element(find.text('Create Demo Account'))).pop();
@@ -189,20 +191,23 @@ void main() {
     );
     await _pumpUi(tester);
 
-    expect(find.text('Demo 1'), findsOneWidget);
-    expect(find.text('Live 1'), findsOneWidget);
+    expect(find.text('Create Demo account'), findsOneWidget);
+    expect(find.text('Go Live'), findsOneWidget);
+    expect(find.text('DEMO'), findsOneWidget);
     expect(find.text('1001'), findsNothing);
     expect(find.text('\$10,000.00'), findsNWidgets(2));
 
-    await tester.tap(find.text('Live 1'));
+    await tester.tap(find.text('Go Live'));
     await _pumpUi(tester);
 
     expect(find.text('Live Accounts'), findsWidgets);
     expect(find.text('Total Equity'), findsOneWidget);
-    expect(find.byTooltip('Open live account'), findsOneWidget);
+    expect(find.text('Create Live account'), findsOneWidget);
+    expect(find.text('Go Demo'), findsOneWidget);
+    expect(find.text('LIVE'), findsOneWidget);
     expect(find.text('1001'), findsOneWidget);
     expect(find.text('Live'), findsOneWidget);
-    await tester.tap(find.byTooltip('Open live account'));
+    await tester.tap(find.text('Create Live account'));
     await _pumpUi(tester);
     expect(find.text('Open Live Account'), findsOneWidget);
     expect(createdAccount, isNull);
@@ -225,8 +230,8 @@ void main() {
       onToggleFavorite: (_) {},
     ))));
     await _pumpUi(tester);
-    expect(find.text('Open live account'), findsNothing);
-    await tester.tap(find.byTooltip('Open live account'));
+    expect(find.byTooltip('Open live account'), findsNothing);
+    await tester.tap(find.text('Create Live account'));
     await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).last, 'Test Trader');
     await tester.tap(find.text('CREATE LIVE ACCOUNT'));
@@ -249,7 +254,7 @@ void main() {
       onAccountCreated: (account) => createdAccount = account,
     ))));
     await _pumpUi(tester);
-    await tester.tap(find.byTooltip('Create demo account'));
+    await tester.tap(find.text('Create Demo account'));
     await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).at(1), 'Practice Trader');
     await tester.tap(find.text('CREATE DEMO ACCOUNT'));

@@ -95,7 +95,7 @@ void main() {
       onToggleFavorite: (_) {},
     ))));
     await _pumpUi(tester);
-    await tester.tap(find.text('Open live account'));
+    await tester.tap(find.text('Open Live Account'));
     await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).last, 'Test Trader');
     await tester.tap(find.text('CREATE LIVE ACCOUNT'));

@@ -785,18 +785,36 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
                 ),
               ),
               const SizedBox(height: 20),
-              OutlinedButton(
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: scheme.error,
-                  foregroundColor: scheme.onError,
-                ),
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-                child: Text(individual ? 'Clear download' : 'Clear activity'),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () => Navigator.of(sheetContext).pop(true),
+                      child: Text(individual ? 'Clear download' : 'Clear activity'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

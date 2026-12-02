@@ -297,8 +297,7 @@ class CustomerSupportBottomSheet extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 2),
+                  Padding(                    padding: const EdgeInsets.only(top: 10, bottom: 2),
                     child: Container(
                       width: 38,
                       height: 4,
@@ -597,8 +596,7 @@ class _SupportActionCard extends StatelessWidget {
               const SizedBox(width: 8),
               if (trailingWidget != null)
                 trailingWidget!
-              else
-                Icon(LucideIcons.chevronRight, size: 16, color: muted.withValues(alpha: 0.7)),
+              else                Icon(LucideIcons.chevronRight, size: 16, color: muted.withValues(alpha: 0.7)),
             ],
           ),
         ),
@@ -644,11 +642,6 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
   final _searchController = TextEditingController();
   String _selectedCategory = 'All';
   String _query = '';
-
-  // Search destinations mirror the pages and secondary views registered in
-  // AppShell. Keep page identifiers identical to _selectPage/_buildSecondaryPage.
-  // Search is driven by the app-level navigation registry in main.dart.
-  List<AppSearchAction> get _appActions => AppNavigationRegistry.destinations;
 
   static const List<_MarketSearchItem> _allMarkets = [
     _MarketSearchItem(
@@ -755,7 +748,28 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final screen = MediaQuery.sizeOf(context);
 
     final q = _query.trim();
-    final filteredActions = AppNavigationRegistry.searchActions(q);
+    final registeredActions = AppNavigationRegistry.searchActions(q);
+    // Expose the ticket-creation bottom sheet as a direct command, not only
+    // the Tickets page. Keep this command specific to explicit create intent.
+    final normalizedQuery = AppNavigationRegistry._normalizeSearchText(q);
+    final createTicketIntent = const <String>[
+      'create ticket',
+      'new ticket',
+      'submit ticket',
+      'raise ticket',
+      'open ticket',
+    ].any(normalizedQuery.contains);
+    final createTicketAction = AppSearchAction(
+      title: 'Create Support Ticket',
+      subtitle: 'Open the new ticket request form',
+      keywords: 'create new submit raise open support ticket inquiry request',
+      icon: Icons.confirmation_number_outlined,
+      action: 'create_ticket',
+    );
+    final filteredActions = <AppSearchAction>[
+      ...registeredActions,
+      if (q.isNotEmpty && createTicketIntent) createTicketAction,
+    ];
     // Keep the initial sheet compact; typing reveals the complete ranked set.
     final visibleActions = q.isEmpty
         ? filteredActions.take(8).toList()
@@ -765,8 +779,15 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
         : _allMarkets.where((item) {
             final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
             final searchable = '${item.symbol} ${item.name} ${item.category}'.toLowerCase();
-            final matchesQuery = q.isEmpty || AppNavigationRegistry._normalizeSearchText(searchable)
-                .contains(AppNavigationRegistry._normalizeSearchText(q));
+            final marketWords = AppNavigationRegistry._normalizeSearchText(searchable)
+                .split(' ')
+                .where((word) => word.isNotEmpty)
+                .toSet();
+            final marketTerms = AppNavigationRegistry._normalizeSearchText(q)
+                .split(' ')
+                .where((word) => word.isNotEmpty);
+            final matchesQuery = q.isEmpty || marketTerms.every((term) =>
+                marketWords.any((word) => word == term || (term.length >= 2 && word.startsWith(term))));
             return matchesCategory && matchesQuery;
           }).toList();
 
@@ -897,8 +918,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                     icon: Icon(LucideIcons.x, size: 16, color: muted),
                                     onPressed: () {
                                       _searchController.clear();
-                                      setState(() => _query = '');
-                                    },
+                                      setState(() => _query = '');                                    },
                                   )
                                 : null,
                             hintText: 'Search features, pages, actions or symbols…',
@@ -1197,8 +1217,7 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                         child: Container(
                           width: 38,
                           height: 4,
-                          decoration: BoxDecoration(
-                            color: muted.withValues(alpha: 0.45),
+                          decoration: BoxDecoration(                            color: muted.withValues(alpha: 0.45),
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
@@ -1497,8 +1516,7 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                                               shape: BoxShape.circle,
                                               color: badgeBg,
                                               border: Border.all(
-                                                color: badgeColor.withValues(alpha: 0.35),
-                                              ),
+                                                color: badgeColor.withValues(alpha: 0.35),                                              ),
                                             ),
                                             child: Icon(item.icon, color: badgeColor, size: 18),
                                           ),

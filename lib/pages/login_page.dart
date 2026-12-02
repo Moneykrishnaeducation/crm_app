@@ -4039,7 +4039,7 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
                         widthFactor: _progress,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
+                            color: const Color(0xFFD4AF37).withValues(alpha: 0.32),
                             borderRadius: BorderRadius.circular(28),
                           ),
                         ),
@@ -4069,23 +4069,30 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
                     height: thumbSize,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.22),
+                      color: Colors.white,
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.58),
-                        width: 1,
+                        color: const Color(0xFFE6C65A),
+                        width: 2,
                       ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x33D4AF37),
+                          blurRadius: 6,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
                     ),
                     child: widget.busy
                         ? const Padding(
                             padding: EdgeInsets.all(11),
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: Color(0xFF1E70E8),
                             ),
                           )
                         : Icon(
                             Icons.arrow_forward_rounded,
-                            color: Colors.white,
+                            color: Color(0xFF1E70E8),
                             size: 22,
                           ),
                   ),

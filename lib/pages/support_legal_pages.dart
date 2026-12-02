@@ -76,12 +76,19 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
     final status = _ticketStatus(ticket);
     final statusColor = _ticketStatusColor(status);
     final ticketId = (ticket['id'] ?? '').toString();
-    return InkWell(
+    return _TicketPressFeedback(
       onTap: () => _openTicketDetails(ticket),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
+      child: Material(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: () => _openTicketDetails(ticket),
+          borderRadius: BorderRadius.circular(16),
+          splashColor: scheme.primary.withValues(alpha: .10),
+          highlightColor: scheme.primary.withValues(alpha: .045),
+          child: Container(
         margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(16),
+        decoration: BoxDecoration(color: Colors.transparent, borderRadius: BorderRadius.circular(16),
           border: Border.all(color: theme.dividerColor.withValues(alpha: .8))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -109,6 +116,8 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
             Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
           ]),
         ]),
+          ),
+        ),
       ),
     );
   }
@@ -746,6 +755,44 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
             const SizedBox(height: 5),
             Text(_date(message['created_at']), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10)),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TicketPressFeedback extends StatefulWidget {
+  const _TicketPressFeedback({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  State<_TicketPressFeedback> createState() => _TicketPressFeedbackState();
+}
+
+class _TicketPressFeedbackState extends State<_TicketPressFeedback> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value || !mounted) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? .985 : 1,
+        duration: const Duration(milliseconds: 105),
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: _pressed ? .94 : 1,
+          duration: const Duration(milliseconds: 105),
+          child: widget.child,
         ),
       ),
     );

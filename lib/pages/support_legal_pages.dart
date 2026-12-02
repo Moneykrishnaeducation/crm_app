@@ -44,6 +44,17 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
     final match = RegExp(r'^\[([^\]]+)\]').firstMatch((ticket['subject'] ?? '').toString());
     return match?.group(1) ?? 'General Support';
   }
+  String _ticketDateLabel(Map<String, dynamic> ticket) {
+    final raw = ticket['updated_at'] ?? ticket['created_at'];
+    final date = DateTime.tryParse((raw ?? '').toString())?.toLocal();
+    if (date == null) return 'Date unavailable';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final day = date.day.toString().padLeft(2, '0');
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final minute = date.minute.toString().padLeft(2, '0');
+    final period = date.hour >= 12 ? 'PM' : 'AM';
+    return 'Updated $day \${months[date.month - 1]} \${date.year} · $hour:$minute $period';
+  }
   List<Map<String, dynamic>> get _visibleTickets {
     final rows = _filter == 'All'
         ? List<Map<String, dynamic>>.from(_tickets)
@@ -97,7 +108,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
               child: Text(status.toUpperCase(), style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w900))),
           ]),
           const SizedBox(height: 9),
-          Text(_ticketSubject(ticket), style: TextStyle(color: scheme.onSurface, fontSize: 14, fontWeight: FontWeight.w800, height: 1.35)),
+          Text(_ticketSubject(ticket), style: TextStyle(color: scheme.onSurface, fontSize: 15, fontWeight: FontWeight.w800, height: 1.35)),
           const SizedBox(height: 9),
           Row(children: [
             Icon(LucideIcons.folder, size: 12, color: scheme.onSurfaceVariant),
@@ -111,7 +122,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
           Row(children: [
             Icon(LucideIcons.clock3, size: 12, color: scheme.onSurfaceVariant),
             const SizedBox(width: 5),
-            Expanded(child: Text('Updated ${ticket['updated_at'] ?? ticket['created_at']}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11))),
+            Expanded(child: Text(_ticketDateLabel(ticket), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5))),
             Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
           ]),
         ]),
@@ -144,9 +155,9 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('HELP CENTRE', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.45)),
               const SizedBox(height: 5),
-              Text('Support tickets', style: TextStyle(color: scheme.onSurface, fontSize: 25, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: -.65)),
+              Text('Support tickets', style: TextStyle(color: scheme.onSurface, fontSize: 27, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: -.65)),
               const SizedBox(height: 5),
-              Text('Track your requests and get help from our team.', style: TextStyle(color: muted, fontSize: 11, height: 1.4)),
+              Text('Track your requests and get help from our team.', style: TextStyle(color: muted, fontSize: 12, height: 1.45)),
             ])),
             const SizedBox(width: 10),
             Container(
@@ -200,8 +211,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
               Text('View and filter your support history', style: TextStyle(color: muted, fontSize: 10)),
             ])),
           ]),
-          const SizedBox(height: 12),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(children: [
             for (final item in [
               ('Open', _tickets.where((t) => _ticketStatus(t) == 'open').length, const Color(0xFFE39A24)),
@@ -286,7 +296,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
                 Text(_filter == 'All' ? 'No support tickets yet.' : 'No ${_filter.toLowerCase()} tickets.',
                   style: TextStyle(color: scheme.onSurface, fontSize: 13, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 5),
-                Text(_filter == 'All' ? 'Create a ticket and our team will follow up here.' : 'Try another status filter or refresh.',
+                Text(_filter == 'All' ? 'Create a ticket and our team will follow up here.' : 'Try another status filter or pull down to refresh.',
                   textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
                 if (_filter == 'All') ...[
                   const SizedBox(height: 10),

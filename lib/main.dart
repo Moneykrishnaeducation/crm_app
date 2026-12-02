@@ -512,7 +512,7 @@ class _MyAppState extends State<MyApp> {
       tabBarTheme: TabBarThemeData(
         labelColor: primary,
         unselectedLabelColor: scheme.onSurfaceVariant,
-        indicatorColor: gold,
+        indicatorColor: primary,
         dividerColor: scheme.outlineVariant,
       ),
       snackBarTheme: SnackBarThemeData(

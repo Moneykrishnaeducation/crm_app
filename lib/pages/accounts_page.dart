@@ -196,7 +196,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                     const SizedBox(height: 9),
                     _AccountSegmentControl(
                       child: Row(children: [
-                        Expanded(child: _AccountSegmentButton(
+                        Expanded(flex: 6, child: _AccountSegmentButton(
                           label: isDemoSelected
                               ? 'Create Demo account'
                               : 'Create Live account',
@@ -209,7 +209,8 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                                   widget.onAccountCreated,
                                 ),
                         )),
-                        Expanded(child: _AccountSegmentButton(
+                        const SizedBox(width: 8),
+                        Expanded(flex: 4, child: _AccountSegmentButton(
                           label: isDemoSelected ? 'Go Live' : 'Go Demo',
                           selected: false,
                           selectedIcon: isDemoSelected
@@ -600,17 +601,21 @@ class _AccountSegmentControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF17243A)
-            : const Color(0xFFEAF1FC),
-        borderRadius: BorderRadius.circular(11),
+        color: isDark ? const Color(0xFF17243A) : const Color(0xFFF1F6FF),
+        borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: isDark
-              ? const Color(0xFF263750)
-              : const Color(0xFFE2E8F0),
+          color: isDark ? const Color(0xFF314766) : const Color(0xFFBFD7FA),
+          width: 1,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF2563EB).withValues(alpha: isDark ? .08 : .10),
+            blurRadius: 13,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: child,
     );
@@ -625,61 +630,94 @@ class _AccountSegmentButton extends StatelessWidget {
     this.selectedIcon,
     this.selectedIconColor,
   });
+
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final IconData? selectedIcon;
   final Color? selectedIconColor;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fg = theme.brightness == Brightness.dark
-        ? const Color(0xFFF8FAFC)
-        : const Color(0xFF0F172A);
-    final muted = theme.brightness == Brightness.dark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
+    final isDark = theme.brightness == Brightness.dark;
+    const blue = Color(0xFF2563EB);
+    final textColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF10213D);
+    final inactiveSurface = isDark ? const Color(0xFF202F45) : Colors.white;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        splashColor: const Color(0xFF2563EB).withValues(alpha: .15),
-        highlightColor: const Color(0xFF2563EB).withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(15),
+        splashColor: blue.withValues(alpha: .12),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOutCubic,
-          constraints: const BoxConstraints(minHeight: 36),
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: EdgeInsets.symmetric(
+            horizontal: selected ? 8 : 7,
+            vertical: 6,
+          ),
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(
-                    colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                    colors: [Color(0xFF3182F6), Color(0xFF0752D5)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
                 : null,
-            borderRadius: BorderRadius.circular(9),
+            color: selected ? null : inactiveSurface,
+            borderRadius: BorderRadius.circular(14),
+            border: selected
+                ? Border.all(color: const Color(0xFF5B9BFF).withValues(alpha: .55))
+                : Border.all(
+                    color: isDark
+                        ? const Color(0xFF344A67)
+                        : const Color(0xFFE4ECF8),
+                  ),
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF2563EB).withValues(alpha: .35),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+                      color: blue.withValues(alpha: .25),
+                      blurRadius: 9,
+                      offset: const Offset(0, 3),
                     ),
                   ]
-                : null,
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF183B70).withValues(alpha: .06),
+                      blurRadius: 7,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: selected
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceEvenly,
             children: [
-              if (selectedIcon != null) ...[
+              if (selected) ...[
+                Container(
+                  width: 25,
+                  height: 25,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .96),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    selectedIcon ?? LucideIcons.plus,
+                    color: blue,
+                    size: 16,
+                  ),
+                ),
+                const SizedBox(width: 7),
+              ] else ...[
                 Icon(
-                  selectedIcon,
-                  size: selectedIcon == Icons.circle ? 6 : 12,
-                  color: selected
-                      ? selectedIconColor ?? Colors.white
-                      : muted,
+                  selectedIcon ?? LucideIcons.arrowRight,
+                  color: blue,
+                  size: 19,
                 ),
                 const SizedBox(width: 4),
               ],
@@ -688,13 +726,23 @@ class _AccountSegmentButton extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: selected ? Colors.white : fg,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : textColor,
+                    fontSize: selected ? 10.5 : 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.15,
                   ),
                 ),
               ),
+              if (!selected) ...[
+                const SizedBox(width: 3),
+                Icon(
+                  LucideIcons.arrowRight,
+                  color: blue,
+                  size: 17,
+                ),
+              ],
             ],
           ),
         ),

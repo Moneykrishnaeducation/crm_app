@@ -36,7 +36,6 @@ import 'utils/financial_value_parser.dart';
 
 part 'widgets/app_header.dart';
 part 'generated/app_route_search_index.g.dart';
-part 'pages/dashboard_page.dart';
 part 'pages/broker_screens.dart';
 part 'pages/trade_report_page.dart';
 part 'pages/accounts_page.dart';

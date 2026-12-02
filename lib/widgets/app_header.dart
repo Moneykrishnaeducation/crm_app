@@ -655,27 +655,32 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
   String _selectedCategory = 'All';
   String _query = '';
 
+  // Search destinations mirror the pages and secondary views registered in
+  // AppShell. Keep page identifiers identical to _selectPage/_buildSecondaryPage.
   static const List<_AppSearchAction> _appActions = [
-    _AppSearchAction(title: 'Dashboard', subtitle: 'Overview, balance and account performance', keywords: 'home overview balance equity pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
-    _AppSearchAction(title: 'Transactions', subtitle: 'Deposits, withdrawals and activity history', keywords: 'activity transaction history funds', icon: Icons.receipt_long_outlined, page: 'Transactions'),
-    _AppSearchAction(title: 'Trading Accounts', subtitle: 'View and manage live trading accounts', keywords: 'live account mt5 login balance', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
-    _AppSearchAction(title: 'Demo Accounts', subtitle: 'View or create a practice account', keywords: 'demo practice simulated account', icon: Icons.science_outlined, page: 'Demo Accounts'),
-    _AppSearchAction(title: 'Deposit', subtitle: 'Add funds to a trading account', keywords: 'add money funding payment', icon: Icons.south_west, page: 'Deposit'),
-    _AppSearchAction(title: 'Withdraw', subtitle: 'Request a withdrawal', keywords: 'cash out payout withdraw money', icon: Icons.north_east, page: 'Withdraw'),
-    _AppSearchAction(title: 'Internal Transfer', subtitle: 'Move funds between your accounts', keywords: 'transfer move funds account to account', icon: Icons.swap_horiz, page: 'Internal Transfer'),
-    _AppSearchAction(title: 'Trade Report', subtitle: 'Review trading history and performance', keywords: 'report statement profit loss trades', icon: Icons.analytics_outlined, page: 'Trade Report'),
-    _AppSearchAction(title: 'Support Tickets', subtitle: 'Track existing requests and replies', keywords: 'help support ticket request', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
-    _AppSearchAction(title: 'Profile', subtitle: 'Personal information and account profile', keywords: 'user details personal information', icon: Icons.person_outline, page: 'Profile'),
-    _AppSearchAction(title: 'Security Center', subtitle: 'Password, devices and security controls', keywords: 'password biometric trusted device security', icon: Icons.security_outlined, page: 'Security Center'),
-    _AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings', icon: Icons.settings_outlined, page: 'Settings'),
-    _AppSearchAction(title: 'Theme Mode', subtitle: 'Switch light or dark appearance', keywords: 'dark light theme appearance', icon: Icons.palette_outlined, page: 'Theme Mode'),
-    _AppSearchAction(title: 'Download Center', subtitle: 'Trading platforms and downloadable files', keywords: 'platform mt5 install windows mac download', icon: Icons.download_outlined, page: 'Platform'),
-    _AppSearchAction(title: 'Partnership', subtitle: 'Partner and introducing broker information', keywords: 'ib affiliate partner referral', icon: Icons.people_alt_outlined, page: 'Partnership'),
-    _AppSearchAction(title: 'MAM / Social Trading', subtitle: 'Explore managed and social trading', keywords: 'mam pamm investor manager copy trading', icon: Icons.groups_outlined, page: 'MAM'),
-    _AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live account application', keywords: 'create open live account registration', icon: Icons.person_add_alt_1, page: 'Open Account'),
+    _AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
+    _AppSearchAction(title: 'Transactions', subtitle: 'Funding activity, deposits and withdrawals', keywords: 'activity history transaction deposits withdrawal money', icon: Icons.receipt_long_outlined, page: 'Transactions'),
+    _AppSearchAction(title: 'Trading Accounts', subtitle: 'Manage your live MT5 accounts', keywords: 'live account mt5 login balance equity', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
+    _AppSearchAction(title: 'Demo Accounts', subtitle: 'Manage practice and simulated accounts', keywords: 'demo practice simulated paper account', icon: Icons.science_outlined, page: 'Demo Accounts'),
+    _AppSearchAction(title: 'Deposit', subtitle: 'Add funds to a trading account', keywords: 'add money funding payment deposit', icon: Icons.south_west, page: 'Deposit'),
+    _AppSearchAction(title: 'Withdraw', subtitle: 'Request a withdrawal', keywords: 'cash out payout withdraw money bank', icon: Icons.north_east, page: 'Withdraw'),
+    _AppSearchAction(title: 'Internal Transfer', subtitle: 'Move funds between your own accounts', keywords: 'transfer move funds between account wallet', icon: Icons.swap_horiz, page: 'Internal Transfer'),
+    _AppSearchAction(title: 'Trade Report', subtitle: 'Review trading history and performance reports', keywords: 'report statement profit loss trades performance', icon: Icons.analytics_outlined, page: 'Trade Report'),
+    _AppSearchAction(title: 'Trade Pattern Analysis', subtitle: 'Review trading patterns and behaviour', keywords: 'analysis pattern trading behaviour analytics', icon: Icons.query_stats, page: 'Trade Pattern Analysis'),
+    _AppSearchAction(title: 'Support Tickets', subtitle: 'View and manage your support requests', keywords: 'help support ticket request replies contact', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
+    _AppSearchAction(title: 'Profile', subtitle: 'Personal information and client profile', keywords: 'user details personal information email client id', icon: Icons.person_outline, page: 'Profile'),
+    _AppSearchAction(title: 'Security Center', subtitle: 'Password, biometrics and trusted devices', keywords: 'password biometric fingerprint trusted device security login', icon: Icons.security_outlined, page: 'Security Center'),
+    _AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings configuration', icon: Icons.settings_outlined, page: 'Settings'),
+    _AppSearchAction(title: 'Theme Mode', subtitle: 'Change light, dark or system appearance', keywords: 'dark light theme appearance mode', icon: Icons.palette_outlined, page: 'Theme Mode'),
+    _AppSearchAction(title: 'Download Center', subtitle: 'Trading platforms and downloadable files', keywords: 'platform mt5 install windows mac download center', icon: Icons.download_outlined, page: 'Platform'),
+    _AppSearchAction(title: 'Partnership', subtitle: 'Partner and introducing broker information', keywords: 'ib affiliate partner referral commission', icon: Icons.people_alt_outlined, page: 'Partnership'),
+    _AppSearchAction(title: 'MAM / Social Trading', subtitle: 'Managed accounts, investors and social trading', keywords: 'mam pamm investor manager copy social trading portfolio', icon: Icons.groups_outlined, page: 'MAM'),
+    _AppSearchAction(title: 'PAMM Account', subtitle: 'Explore PAMM investment accounts', keywords: 'pamm pool investment portfolio manager', icon: Icons.account_tree_outlined, page: 'PAMM Account'),
+    _AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live trading account application', keywords: 'create open live account registration', icon: Icons.person_add_alt_1, page: 'Open Account'),
     _AppSearchAction(title: 'Create Demo Account', subtitle: 'Open a new practice account', keywords: 'new demo account create practice', page: 'Create Demo Account', icon: Icons.add_circle_outline),
-    _AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
-    _AppSearchAction(title: 'Customer Support', subtitle: 'Support ticket, email and help options', keywords: 'contact support email help desk', icon: LucideIcons.headset, action: 'support'),
+    _AppSearchAction(title: 'Privacy Policy', subtitle: 'Read the application privacy policy', keywords: 'privacy data protection policy legal', icon: Icons.privacy_tip_outlined, page: 'Privacy Policy'),
+    _AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket new request', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
+    _AppSearchAction(title: 'Customer Support', subtitle: 'Support tickets, email and help options', keywords: 'contact support email help desk', icon: LucideIcons.headset, action: 'support'),
     _AppSearchAction(title: 'Notifications', subtitle: 'View app alerts and updates', keywords: 'alerts messages notification center', icon: LucideIcons.bell, action: 'notifications'),
   ];
 
@@ -824,13 +829,22 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final screen = MediaQuery.sizeOf(context);
 
     final q = _query.trim().toLowerCase();
-    final filteredActions = _appActions.where((item) =>
-      q.isEmpty || item.title.toLowerCase().contains(q) ||
-      item.subtitle.toLowerCase().contains(q) || item.keywords.toLowerCase().contains(q)
-    ).toList();
-    final visibleActions = q.isEmpty
-        ? _appActions.where((item) => const ['Dashboard', 'Deposit', 'Withdraw', 'Internal Transfer', 'Trade Report', 'Support Tickets'].contains(item.title)).toList()
-        : filteredActions;
+    final queryTerms = q.split(RegExp(r'\\s+')).where((term) => term.isNotEmpty);
+    final filteredActions = _appActions.where((item) {
+      final searchable = '${item.title} ${item.subtitle} ${item.keywords}'.toLowerCase();
+      return q.isEmpty || queryTerms.every(searchable.contains);
+    }).toList()
+      ..sort((a, b) {
+        final aExact = a.title.toLowerCase() == q ? 0 : 1;
+        final bExact = b.title.toLowerCase() == q ? 0 : 1;
+        if (aExact != bExact) return aExact.compareTo(bExact);
+        final aPrefix = a.title.toLowerCase().startsWith(q) ? 0 : 1;
+        final bPrefix = b.title.toLowerCase().startsWith(q) ? 0 : 1;
+        return aPrefix.compareTo(bPrefix);
+      });
+    // Show every searchable app feature on an empty query; quick links are
+    // ranked by exact/prefix/keyword matching when the user starts typing.
+    final visibleActions = filteredActions;
     final filtered = _allMarkets.where((item) {
       final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
       final matchesQuery = q.isEmpty || item.symbol.toLowerCase().contains(q) ||

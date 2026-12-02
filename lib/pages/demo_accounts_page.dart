@@ -174,13 +174,12 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                       : _showCreateSheet,
                 )),
                 const SizedBox(width: 8),
-                        Expanded(flex: 4, child: _AccountSegmentButton(
+                Expanded(flex: 4, child: _AccountSegmentButton(
                   label: isLiveSelected ? 'Go Demo' : 'Go Live',
                   selected: false,
                   selectedIcon: isLiveSelected
                       ? LucideIcons.flaskConical
                       : Icons.circle,
-                  selectedIconColor: const Color(0xFF10B981),
                   onTap: () =>
                       setState(() => _showLiveAccounts = !isLiveSelected),
                 )),

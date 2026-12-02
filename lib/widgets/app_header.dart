@@ -779,7 +779,12 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final hostContext = Navigator.of(context, rootNavigator: true).context;
     Navigator.of(context).pop();
     if (item.page != null) {
-      widget.onSelectPage?.call(item.page!);
+      final page = item.page!;
+      if (!AppNavigationRegistry.containsPage(page)) {
+        showAppMessage('This application destination is not registered yet.');
+        return;
+      }
+      widget.onSelectPage?.call(page);
       return;
     }
     switch (item.action) {

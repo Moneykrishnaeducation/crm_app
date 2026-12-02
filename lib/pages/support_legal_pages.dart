@@ -1,9 +1,7 @@
 part of '../main.dart';
 
 String _supportErrorMessage(Object error, String fallback) {
-  if (error is AuthApiException && error.message.isNotEmpty) {
-    return error.message;
-  }
+  // Avoid exposing raw server/internal exception details in the UI.
   return fallback;
 }
 
@@ -46,7 +44,15 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
     final match = RegExp(r'^\[([^\]]+)\]').firstMatch((ticket['subject'] ?? '').toString());
     return match?.group(1) ?? 'General Support';
   }
-  List<Map<String, dynamic>> get _visibleTickets => _filter == 'All' ? _tickets : _tickets.where((t) => _ticketStatus(t) == _filter.toLowerCase()).toList();
+  List<Map<String, dynamic>> get _visibleTickets {
+    final rows = _filter == 'All'
+        ? List<Map<String, dynamic>>.from(_tickets)
+        : _tickets.where((t) => _ticketStatus(t) == _filter.toLowerCase()).toList();
+    DateTime updated(Map<String, dynamic> ticket) =>
+        DateTime.tryParse((ticket['updated_at'] ?? ticket['created_at'] ?? '').toString()) ?? DateTime.fromMillisecondsSinceEpoch(0);
+    rows.sort((a, b) => updated(b).compareTo(updated(a)));
+    return rows;
+  }
 
   void _openTicketDetails(Map<String, dynamic> ticket) async {
     AppHaptics.selectionClick();
@@ -79,18 +85,18 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
           border: Border.all(color: theme.dividerColor.withValues(alpha: .8))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('TICKET #$ticketId', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .45))),
+            Expanded(child: Text('TICKET #$ticketId', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .45))),
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(color: statusColor.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
-              child: Text(status.toUpperCase(), style: TextStyle(color: statusColor, fontSize: 9, fontWeight: FontWeight.w900))),
+              child: Text(status.toUpperCase(), style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w900))),
           ]),
           const SizedBox(height: 9),
-          Text(_ticketSubject(ticket), style: TextStyle(color: scheme.onSurface, fontSize: 12, fontWeight: FontWeight.w800, height: 1.35)),
+          Text(_ticketSubject(ticket), style: TextStyle(color: scheme.onSurface, fontSize: 14, fontWeight: FontWeight.w800, height: 1.35)),
           const SizedBox(height: 9),
           Row(children: [
             Icon(LucideIcons.folder, size: 12, color: scheme.onSurfaceVariant),
             const SizedBox(width: 5),
-            Expanded(child: Text(_ticketDepartment(ticket), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9))),
+            Expanded(child: Text(_ticketDepartment(ticket), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11))),
 
           ]),
           const SizedBox(height: 11),
@@ -99,7 +105,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
           Row(children: [
             Icon(LucideIcons.clock3, size: 12, color: scheme.onSurfaceVariant),
             const SizedBox(width: 5),
-            Expanded(child: Text('Updated ${ticket['updated_at'] ?? ticket['created_at']}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9))),
+            Expanded(child: Text('Updated ${ticket['updated_at'] ?? ticket['created_at']}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11))),
             Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
           ]),
         ]),
@@ -120,7 +126,9 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
 
     return Container(
       color: theme.scaffoldBackgroundColor,
-      child: ListView(
+      child: RefreshIndicator(
+        onRefresh: _loadTickets,
+        child: ListView(
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         padding: EdgeInsets.fromLTRB(16, 14, 16, 116 + MediaQuery.paddingOf(context).bottom),
         children: [
@@ -183,7 +191,12 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
               const SizedBox(height: 3),
               Text('View and filter your support history', style: TextStyle(color: muted, fontSize: 10)),
             ])),
-            Icon(LucideIcons.listFilter, color: muted, size: 17),
+            IconButton(
+              tooltip: 'Refresh tickets',
+              onPressed: _loading ? null : _loadTickets,
+              icon: Icon(LucideIcons.refreshCw, color: muted, size: 17),
+              visualDensity: VisualDensity.compact,
+            ),
           ]),
           const SizedBox(height: 12),
           const SizedBox(height: 12),
@@ -265,7 +278,19 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
           else if (_visibleTickets.isEmpty)
             Container(padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
-              child: Center(child: Text('No tickets in this status.', style: TextStyle(color: muted, fontSize: 11))))
+              child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(LucideIcons.inbox, size: 28, color: muted),
+                const SizedBox(height: 8),
+                Text(_filter == 'All' ? 'No support tickets yet.' : 'No ${_filter.toLowerCase()} tickets.',
+                  style: TextStyle(color: scheme.onSurface, fontSize: 13, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 5),
+                Text(_filter == 'All' ? 'Create a ticket and our team will follow up here.' : 'Try another status filter or refresh.',
+                  textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
+                if (_filter == 'All') ...[
+                  const SizedBox(height: 10),
+                  TextButton.icon(onPressed: _openRequestForm, icon: const Icon(LucideIcons.plus, size: 15), label: const Text('Create ticket')),
+                ],
+              ])))
           else ...[
             if (_loading) const Padding(padding: EdgeInsets.only(bottom: 10), child: LinearProgressIndicator(minHeight: 2)),
             for (final ticket in _visibleTickets) _ticketCard(ticket, theme),
@@ -273,6 +298,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
           const SizedBox(height: 12),
 
         ],
+        ),
       ),
     );
   }
@@ -522,6 +548,28 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
     if (d == null) return '—';
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
+
+  Future<void> _openMessageAttachment(Map<String, dynamic> message) async {
+    final raw = (message['file'] ?? message['file_url'] ?? message['attachment_url'] ?? '').toString().trim();
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Attachment link is not available.')));
+      return;
+    }
+    try {
+      final base = AuthApi.instance.baseUri;
+      final uri = Uri.parse(raw);
+      final resolved = uri.hasScheme ? uri : base.resolve(raw.startsWith('/') ? raw : '/$raw');
+      if (resolved.scheme != 'https' || resolved.host != AuthApi.instance.activeHost) {
+        throw const FormatException('Untrusted attachment URL');
+      }
+      final opened = await launchUrl(resolved, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open attachment.')));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Attachment link is invalid or unavailable.')));
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -593,7 +641,7 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
                   Text(dept, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10)),
                   if ((ticket['description'] ?? '').toString().isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    Text(ticket['description'].toString(), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.45)),
+                    Text(ticket['description'].toString(), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13, height: 1.5)),
                   ],
                   const SizedBox(height: 8),
                   Text('Created ${_date(ticket['created_at'])} · Updated ${_date(ticket['updated_at'])}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9)),
@@ -670,9 +718,31 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
             Text(mine ? 'You' : (message['sender_name'] ?? 'Support team').toString(),
               style: TextStyle(color: mine ? scheme.primary : scheme.onSurface, fontSize: 9, fontWeight: FontWeight.w900)),
             if (content.isNotEmpty) ...[const SizedBox(height: 6), Text(content, style: TextStyle(color: scheme.onSurface, fontSize: 11, height: 1.45))],
-            if (fileName.isNotEmpty) ...[const SizedBox(height: 8), Text('Attachment: $fileName', style: TextStyle(color: scheme.primary, fontSize: 9, fontWeight: FontWeight.w700))],
+            if (fileName.isNotEmpty || (message['file'] ?? message['file_url'] ?? message['attachment_url']) != null) ...[
+              const SizedBox(height: 8),
+              Material(
+                color: scheme.primary.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  onTap: () => _openMessageAttachment(message),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(LucideIcons.paperclip, size: 15, color: scheme.primary),
+                      const SizedBox(width: 7),
+                      Flexible(child: Text(fileName.isNotEmpty ? fileName : 'Open attachment',
+                        maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w700))),
+                      const SizedBox(width: 6),
+                      Icon(LucideIcons.externalLink, size: 13, color: scheme.primary),
+                    ]),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 5),
-            Text(_date(message['created_at']), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 8)),
+            Text(_date(message['created_at']), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10)),
           ]),
         ),
       ),

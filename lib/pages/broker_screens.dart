@@ -804,6 +804,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
     required this.values,
     required this.dates,
     required this.loading,
+    required this.currency,
     required this.error,
     this.onRetry,
   });
@@ -811,6 +812,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
   final List<double> values;
   final List<String> dates;
   final bool loading;
+  final String currency;
   final String? error;
   final VoidCallback? onRetry;
 
@@ -846,6 +848,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 labelColor: theme.colorScheme.onSurfaceVariant,
                 gridColor: theme.dividerColor.withValues(alpha: .35),
                 textDirection: Directionality.of(context),
+                currency: currency,
               ),
             ),
           ),
@@ -921,7 +924,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _dashboardPnlLabel(values.last),
+                        _dashboardPnlLabel(values.last, currency),
                         style: TextStyle(
                           color: pnlColor,
                           fontSize: 12,
@@ -1012,8 +1015,11 @@ class _DashboardPerformanceCard extends StatelessWidget {
   }
 }
 
-String _dashboardPnlLabel(double value) =>
-    '${value < 0 ? '-\$' : '+\$'}${value.abs().toStringAsFixed(2)}';
+String _dashboardPnlLabel(double value, String currency) {
+  final code = currency.trim().toUpperCase();
+  final symbol = code == 'USD' ? r'$' : code == 'EUR' ? '€' : code == 'GBP' ? '£' : code == 'INR' ? '₹' : '$code ';
+  return '${value < 0 ? '-' : '+'}$symbol${value.abs().toStringAsFixed(2)}';
+}
 
 class _DashboardPortfolioLinePainter extends CustomPainter {
   const _DashboardPortfolioLinePainter({
@@ -1033,6 +1039,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
   final Color labelColor;
   final Color gridColor;
   final TextDirection textDirection;
+  final String currency;
 
   void _drawLabel(
     Canvas canvas,
@@ -1076,16 +1083,12 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
 
   String _formatTick(double value) {
     final absolute = value.abs();
-    final sign = value < 0 ? '-\$' : '\$';
-    if (absolute >= 1000000) {
-      return '$sign${(absolute / 1000000).toStringAsFixed(1)}M';
-    }
-    if (absolute >= 10000) {
-      return '$sign${(absolute / 1000).toStringAsFixed(0)}k';
-    }
-    if (absolute >= 1000) {
-      return '$sign${(absolute / 1000).toStringAsFixed(1)}k';
-    }
+    final code = currency.trim().toUpperCase();
+    final symbol = code == 'USD' ? r'$' : code == 'EUR' ? '€' : code == 'GBP' ? '£' : code == 'INR' ? '₹' : '$code ';
+    final sign = value < 0 ? '-$symbol' : symbol;
+    if (absolute >= 1000000) return '$sign${(absolute / 1000000).toStringAsFixed(1)}M';
+    if (absolute >= 10000) return '$sign${(absolute / 1000).toStringAsFixed(0)}k';
+    if (absolute >= 1000) return '$sign${(absolute / 1000).toStringAsFixed(1)}k';
     return '$sign${absolute.toStringAsFixed(absolute < 100 ? 2 : 0)}';
   }
 
@@ -1212,7 +1215,8 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
       old.fillColor != fillColor ||
       old.labelColor != labelColor ||
       old.gridColor != gridColor ||
-      old.textDirection != textDirection;
+      old.textDirection != textDirection ||
+      old.currency != currency;
 }
 
 class _DashboardSectionHeading extends StatelessWidget {

@@ -278,7 +278,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   ),
                   const SizedBox(height: 18),
                   if (isMixedCurrency)
-                    _MixedCurrencyPortfolioNotice(accountCount: accounts.length)
+                    _MixedCurrencyPortfolioNotice(
+                      accounts: accounts,
+                      visible: widget.balanceVisible,
+                    )
                   else ...[
                     _PortfolioSummaryCard(
                       balance: balance,
@@ -356,53 +359,119 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 }
 
 class _MixedCurrencyPortfolioNotice extends StatelessWidget {
-  const _MixedCurrencyPortfolioNotice({required this.accountCount});
+  const _MixedCurrencyPortfolioNotice({
+    required this.accounts,
+    required this.visible,
+  });
 
-  final int accountCount;
+  final List<BrokerAccount> accounts;
+  final bool visible;
+
+  String _money(dynamic value, String currency) {
+    final amount = parseFinancialNumber(value) ?? 0;
+    final code = currency.trim().toUpperCase();
+    final prefix = code == 'USD' ? r'$' : code.isEmpty ? '' : '$code ';
+    return '${amount < 0 ? '-' : ''}$prefix${amount.abs().toStringAsFixed(2)}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: .55),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: colors.outlineVariant),
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.currency_exchange_rounded, color: colors.onSurfaceVariant),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Separate currency accounts',
-                  style: TextStyle(
-                    color: colors.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
+          Row(
+            children: [
+              Icon(Icons.currency_exchange_rounded, color: colors.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Account balances by currency',
+                  style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w800),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  '$accountCount accounts use different or unspecified currencies. '
-                  'Combined balance, equity and P&L are hidden until reliable FX conversion is available.',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+          const SizedBox(height: 6),
+          Text(
+            'Currencies are kept separate. No unsupported FX conversion is applied.',
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.35),
+          ),
+          const SizedBox(height: 12),
+          ...accounts.map((account) {
+            final accountCurrency = account.currency.trim().isEmpty
+                ? 'Currency not set'
+                : account.currency.trim().toUpperCase();
+            final pnl = account.floatingPnl ??
+                ((parseFinancialNumber(account.equity) ?? 0) -
+                    (parseFinancialNumber(account.balance) ?? 0));
+            return Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                color: colors.surface.withValues(alpha: .75),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                      Text(accountCurrency, style: TextStyle(color: colors.primary, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text('Account ${account.login}', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: _MixedCurrencyValue(label: 'Balance', value: visible ? _money(account.balance, accountCurrency) : '••••••')),
+                      Expanded(child: _MixedCurrencyValue(label: 'Equity', value: visible ? _money(account.equity, accountCurrency) : '••••••')),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  _MixedCurrencyValue(
+                    label: 'Floating P&L',
+                    value: visible ? '${pnl >= 0 ? '+' : '-'}${_money(pnl.abs(), accountCurrency)}' : '••••••',
+                    valueColor: pnl >= 0 ? const Color(0xFF169B68) : colors.error,
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
     );
   }
+}
+
+class _MixedCurrencyValue extends StatelessWidget {
+  const _MixedCurrencyValue({required this.label, required this.value, this.valueColor});
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
+      const SizedBox(height: 3),
+      Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: valueColor ?? Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.w800)),
+    ],
+  );
 }
 
 class _PortfolioSummaryCard extends StatelessWidget {

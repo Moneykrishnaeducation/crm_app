@@ -141,8 +141,8 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: fg,
-                                  fontSize: 25,
-                                  height: 1.12,
+                                  fontSize: 22,
+                                  height: 1.15,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -.4,
                                 ),
@@ -363,7 +363,7 @@ class _AccountSummaryPanel extends StatelessWidget {
     final surface = theme.colorScheme.surface;
     final foreground = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final radius = BorderRadius.circular(25);
+    final radius = BorderRadius.circular(20);
 
     return Container(
       decoration: BoxDecoration(
@@ -371,8 +371,8 @@ class _AccountSummaryPanel extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: color.withValues(alpha: .12),
-            blurRadius: 24,
-            offset: const Offset(0, 9),
+            blurRadius: 17,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -400,7 +400,7 @@ class _AccountSummaryPanel extends StatelessWidget {
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               decoration: BoxDecoration(
                 borderRadius: radius,
                 border: Border.all(color: color.withValues(alpha: .34), width: 1.15),
@@ -408,16 +408,16 @@ class _AccountSummaryPanel extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 55,
-                    height: 55,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(icon, color: color, size: 29),
+                    child: Icon(icon, color: color, size: 23),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 9),
                   Expanded(
                     flex: 5,
                     child: Column(
@@ -430,17 +430,17 @@ class _AccountSummaryPanel extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: muted,
-                            fontSize: 11,
+                            fontSize: 9,
                             height: 1.15,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           count,
                           style: TextStyle(
                             color: foreground,
-                            fontSize: 27,
+                            fontSize: 22,
                             height: 1,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -.7,
@@ -451,10 +451,10 @@ class _AccountSummaryPanel extends StatelessWidget {
                   ),
                   Container(
                     width: 1,
-                    height: 58,
+                    height: 46,
                     color: color.withValues(alpha: .28),
                   ),
-                  const SizedBox(width: 13),
+                  const SizedBox(width: 10),
                   Expanded(
                     flex: 7,
                     child: Column(
@@ -467,7 +467,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: muted,
-                            fontSize: 11,
+                            fontSize: 9,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -480,7 +480,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                             maxLines: 1,
                             style: TextStyle(
                               color: foreground,
-                              fontSize: 25,
+                              fontSize: 20,
                               height: 1,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -.65,

@@ -1,107 +1,124 @@
-# VTIndex CRM Application Audit and Fix Record
+# VTIndex CRM Application Audit â€” Re-audit
 
-**Audit date:** 2026-12-02  
-**Scope:** Flutter UI/UX and touch interactions, navigation and feature flows, accessibility affordances, security-sensitive behavior, CI configuration, and automated validation.  
-**Method:** Source/config review, focused widget tests, full Flutter test suite, and static analysis. No live service request, signed production build, device/browser session, screen-reader session, or penetration test was performed.
+**Audit date:** 2026-12-02
+**Scope:** UI/UX and interaction feedback, navigation, financial/MAM workflows, authentication and session handling, accessibility, mobile platform configuration, CI and release readiness.
+**Method:** Fresh source/config review, `flutter analyze`, and full `flutter test`. This audit did not call live services, build/sign a release, run on a physical device/browser, use a screen reader, or perform penetration testing.
 
 ## Executive summary
 
-The audited issues were addressed or reconciled with the current implementation. The MAM investment affordance is now visibly disabled until an allocation service exists; ticket composer controls expose descriptive names; touch feedback is consistent for quick actions; and the Download Center CTA fits a narrow viewport. Tests that had drifted from current labels and test setup were updated without removing the underlying behavior checks.
+The previous roundâ€™s fixes remain present. The dashboard uses account data and offers Refresh/Open accounts when empty; quick actions have haptic feedback; ticket detail controls have accessible labels; the Download Center CTA wraps at narrow widths; and the formerly stale widget assertions have been brought in line with the current UI.
 
-The dashboard preview finding from the initial audit was stale against the current checkout. The dashboard uses live account data when available and provides Refresh and Open accounts actions when no trading accounts are available.
+Fresh review found additional release and data-integrity risks. The active MAM route has investment actions backed by a client API call, so the earlier reportâ€™s claim that the live MAM investment action was disabled was mis-scoped to an unused legacy widget. However, the MAM master-creation UI can show â€œDailyâ€ while sending `weekly`, and investor-fetch failures can leave zero/incomplete investor and AUM figures looking authoritative. The iOS project still uses an example bundle identifier and has no checked-in Firebase/APNs configuration. A ticket-creation close button is unnamed for assistive technology.
 
-Final validation: `flutter analyze` reports no issues, and `flutter test` passes **242 tests with 0 failures**. Device-level and live-backend behavior remains outside this validation.
+Validation is green: `flutter analyze` found no issues; the full Flutter suite passed **242 tests with 0 failures**.
 
-## Findings and resolution
+## Findings
 
-### APP-01 — MAM investment action was an unavailable flow
+### RE-AUDIT-01 â€” MAM payout choice can disagree with the submitted payout period
 
-**Priority:** P1 — High user impact  
-**Status:** Resolved by disabling the unsupported action  
-**Evidence:** `lib/pages/mam_available_page.dart:911-920`, `lib/widgets/mam_modals.dart:1037-1074`
+**Priority:** P1 â€” High; financial workflow correctness
+**Evidence:** `lib/widgets/mam_modals.dart:245-251,275-284`; `lib/services/auth_api.dart:1942-1968`
 
-The pool card and manager profile now show an unavailable state, explain that the live allocation service is not connected, and do not invoke an investment callback. This keeps an unfinished financial action from appearing executable. No allocation endpoint or success path was invented.
+The master-creation form includes a `Daily` selection, but maps it to `weekly` in the API request. The locally created master then uses the selected text (`daily`) for its displayed payout value. The user can therefore see Daily selected and confirmed while the client submits Weekly.
 
-**Remaining product capability:** MAM allocation itself remains unavailable until the server endpoint is implemented.
+**Recommended action:** Send the selected period when the backend supports it. If the server only supports weekly, remove or relabel the Daily option and show the server-supported period in the confirmation state. Verify allowed enum values against the backend contract.
 
-### APP-02 — Dashboard portfolio overview was reported as preview-only
+### RE-AUDIT-02 â€” MAM investor-fetch failures can appear as complete totals
 
-**Priority:** P2 — Medium  
-**Status:** Closed; finding was stale for the current checkout  
-**Evidence:** `lib/pages/broker_screens.dart:263-307,414-459`
+**Priority:** P2 â€” Medium; financial data integrity
+**Evidence:** `lib/pages/mam_page.dart:1918-1934,1969-1992`
 
-The current dashboard displays live account summary/performance when accounts are available. Its empty-account state offers Refresh and Open accounts actions. It does not render the “PREVIEW DATA” surface described by the initial audit.
+The MAM master loader initializes each master with zero investors and AUM equal to the master balance. If fetching that masterâ€™s investors fails, it logs the error and returns those defaults without marking the row or total as partial. The screen can present incomplete investor counts and AUM as final values.
 
-### APP-03 — Support ticket actions lacked accessible names
+**Recommended action:** Track investor-load status per master. Show an unavailable/partial state or warning, and avoid presenting the fallback AUM as a complete investor-inclusive total.
 
-**Priority:** P2 — Medium  
-**Status:** Resolved  
-**Evidence:** `lib/pages/support_legal_pages.dart:598-602,704-730`
+### RE-AUDIT-03 â€” iOS bundle identifier is still the Flutter example value
 
-Refresh, remove attachment, and attach-file controls now expose descriptive tooltips. Send reply has a tooltip and explicit button semantics, including disabled/busy state labels.
+**Priority:** P1 if iOS distribution is planned; release blocker until confirmed
+**Evidence:** `ios/Runner.xcodeproj/project.pbxproj:386,567,589`; Android uses `com.vtindex.crm` in `android/app/build.gradle.kts:26`
 
-### APP-04 — Quick-action haptic feedback was inconsistent
+The iOS Runner target is configured as `com.example.crmApp`. That is a placeholder identity and does not match the Android application ID. Store provisioning, push registration, and app identity cannot be assumed to work with this value.
 
-**Priority:** P3 — Low  
-**Status:** Resolved  
-**Evidence:** `lib/pages/broker_screens.dart:1438-1464`
+**Recommended action:** Confirm the registered iOS bundle ID, align every Runner build configuration and associated Firebase/APNs provisioning with it, and validate a signed archive before distribution.
 
-`_QuickActionItem` now triggers the shared selection haptic immediately before its callback.
+### RE-AUDIT-04 â€” iOS Firebase/APNs push configuration is absent from the checkout
 
-### APP-05 — Widget tests asserted stale UI contracts and missed a narrow-screen overflow
+**Priority:** P2 â€” Medium; iOS feature readiness
+**Evidence:** `lib/push_messaging.dart:53-68`; `ios/Runner/Info.plist:56-60`; `ios/Runner.xcodeproj/project.pbxproj`
 
-**Priority:** P1 — High release confidence risk  
-**Status:** Resolved for the observed baseline  
-**Evidence:** Test updates in `test/activity_page_test.dart`, `test/dashboard_header_test.dart`, `test/dashboard_markets_quick_trade_test.dart`, `test/download_center_page_test.dart`, `test/mobile_back_navigation_test.dart`, and `test/settings_page_test.dart`; responsive fix in `lib/pages/download_center_page.dart:520-534`.
+The repository has remote-notification background mode but no `ios/Runner/GoogleService-Info.plist`, Runner entitlements file, `aps-environment`, or Xcode Push Notifications capability found in this audit. The CI iOS job only compiles an unsigned debug app and does not provide these files. APNs registration and delivery are therefore not established for iOS.
 
-The tests now use current account labels, “Demo Trade,” search/settings copy, and the generic download confirmation flow. The Download Center test mounts the embedded page under a `Scaffold` and uses bounded pumps for the active spinner. A real 320px CTA overflow was fixed by allowing its label to wrap.
+**Recommended action:** Add the correct environment-specific Firebase/APNs provisioning through the projectâ€™s secure configuration process, enable the Xcode Push Notifications capability and entitlements, and verify on a provisioned device. Do not commit private Firebase configuration if repository policy keeps it external.
 
-The header integration test now seeds a deterministic empty-account response and verifies the empty state’s Open accounts action, while retaining header, quick-action, market, support, and profile-navigation assertions.
+### RE-AUDIT-05 â€” Legacy biometric password cleanup is deferred after logout
 
-### APP-06 — Analyzer reported an informational lint
+**Priority:** P2 â€” Medium; legacy credential hygiene
+**Evidence:** `lib/biometric_sign_in.dart:57,77-84`; `lib/services/auth_api.dart:1556`; `lib/pages/login_page.dart:176-182`
 
-**Priority:** P3 — Low  
-**Status:** Resolved; final analyzer is clean  
-**Evidence:** `lib/pages/support_legal_pages.dart:56`; unused declarations removed from `lib/main.dart`.
+Current biometric sign-in uses a device signing key and does not save/replay an account password. However, `clearSessionCredentials()` is an empty compatibility method, and logout calls it instead of deleting the legacy secure-storage keys. Those old keys are removed when LoginPage initializes; if the app is terminated before that screen loads, they can remain stored after logout.
 
-String interpolation replaced the concatenated date label. The final analyzer also identified two unused constants, which were removed.
+**Recommended action:** Await `clearCredentials()` from the logout cleanup path so legacy identifier/password entries are removed at sign-out, independent of whether LoginPage is mounted.
 
-### APP-07 — Automated coverage did not establish live-service/device behavior, and CI repeated jobs
+### RE-AUDIT-06 â€” Create-ticket modal close control has no accessible name
 
-**Priority:** P2 — Medium assurance gap  
-**Status:** CI duplication reduced; platform assurance remains unverified  
-**Evidence:** `.github/workflows/flutter-ci.yml`, `.github/workflows/flutter-quality.yml`
+**Priority:** P2 â€” Medium; accessibility
+**Evidence:** `lib/pages/support_legal_pages.dart:420`
 
-The quality workflow now runs on manual dispatch; the CI workflow retains automatic analysis/tests plus Android debug and unsigned iOS compilation on pushes and pull requests. This removes duplicate automatic analysis/test runs while preserving manual quality reruns.
+The create-ticket modalâ€™s close button is an icon-only `IconButton` without a tooltip or explicit semantic label. Ticket detail refresh, attachment, and reply controls have been improved, but this separate modal control remains unnamed.
 
-Live backend compatibility, signed store builds, on-device biometrics/notifications, browser use, and screen-reader behavior were not exercised in this audit.
+**Recommended action:** Add a descriptive tooltip and accessible label such as â€œClose create support ticket.â€
+
+### RE-AUDIT-07 â€” Ticket reply target is 44Ã—44 logical pixels
+
+**Priority:** P3 â€” Low; touch target polish
+**Evidence:** `lib/pages/support_legal_pages.dart:722-726`
+
+The send-reply control has explicit semantics but is constrained to 44Ã—44, smaller than the appâ€™s 48-pixel target used in other key controls.
+
+**Recommended action:** Increase its hit target to at least 48Ã—48 while preserving the visual icon size and spacing.
+
+### RE-AUDIT-08 â€” Search-index workflow writes generated changes directly to `main`
+
+**Priority:** P2 â€” Medium; CI/change-control integrity
+**Evidence:** `.github/workflows/update-app-search-index.yml:3-11,23-35`
+
+On matching pushes to `main`, this workflow has `contents: write`, regenerates the search index, commits changes, and pushes directly to the branch. The primary CI workflow does not independently check that the generated index is current.
+
+**Recommended action:** Generate/check the index in pull-request CI and fail on drift, or open a bot pull request for generated changes instead of pushing directly to `main`.
+
+## Reconciliation with the previous audit
+
+- **MAM investment availability:** The earlier APP-01 finding described `MamAvailablePage`, which has no production callsite. The production route in `lib/main.dart:1577` opens `MamPage(initialTab: 2)`. That screen exposes `Invest in this MAM` actions (`lib/pages/mam_page.dart:3047,3548,3799`) that call `_investInManager` and `AuthApi.createMamInvestment` (`lib/pages/mam_page.dart:2658-2674`, `lib/services/auth_api.dart:1992`). The client route exists; the live server outcome was not verified.
+- **Dashboard preview:** The earlier APP-02 finding was stale. The current dashboard renders account data or a no-account state with Refresh/Open accounts (`lib/pages/broker_screens.dart:263-307,414-459`).
+- **Support ticket detail accessibility:** Refresh, attachment, removal, and send controls now have descriptive tooltips/semantics (`lib/pages/support_legal_pages.dart:598-730`). The separate create-ticket modal close control remains open as RE-AUDIT-06.
+- **Haptics and narrow-width layout:** Quick-action selection haptics remain in place (`lib/pages/broker_screens.dart:1438-1464`), and the Download Center CTA remains responsive at narrow widths (`lib/pages/download_center_page.dart:520-534`).
+- **CI duplication:** The quality workflow is manual-dispatch only, while `flutter-ci.yml` runs automatic analysis/tests and Android/iOS compile checks.
 
 ## Positive findings
 
-- Biometric sign-in uses a device-protected signing key and server challenge; the implementation does not retain a reusable account password (`lib/biometric_sign_in.dart`, `lib/services/auth_api.dart`).
-- Dashboard empty states and the trade analytics surfaces avoid presenting fabricated account/performance data.
-- Shared haptics, ripple/hover styling, semantic labels in key controls, and `AppCopyButton` success feedback provide a useful interaction foundation.
-- Android release signing requirements and cleartext defaults are present in `android/app/build.gradle.kts` and `android/app/src/main/AndroidManifest.xml`.
+- Biometric login is challenge/signature based and does not persist reusable account credentials (`lib/biometric_sign_in.dart`, `lib/services/auth_api.dart`).
+- Transfer requests use durable idempotency keys, and MAM settlement prevents duplicate concurrent submissions and requires a positive pending amount.
+- Analytics and account empty states avoid inventing live balances or performance results.
+- Android release signing inputs are required, release shrinking is enabled, and cleartext traffic is denied by default (`android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/xml/network_security_config.xml`).
+- CI runs analysis/tests, Android debug build, and unsigned iOS compilation. The quality workflow no longer duplicates automatic test jobs.
 
-## Final validation
+## Validation record
 
 | Check | Result |
 |---|---|
-| `flutter analyze` | Passed — no issues found |
-| `flutter test` | Passed — 242 passed, 0 failed |
-| Focused repaired suites | Passed — Activity, dashboard/header, quick-trade, Download Center, navigation, and Settings checks; dashboard-header tests passed after the final fixture adjustment |
-| `git diff --check` | Passed |
-| Android/iOS build | Not run during this fix pass |
-| Live backend/device/accessibility testing | Not performed |
+| `flutter analyze` | Passed â€” no issues found |
+| `flutter test` | Passed â€” 242 passed, 0 failed |
+| `git diff --check` | Passed; working tree was clean before this report refresh |
+| Android/iOS signed release build | Not run |
+| Live backend and financial endpoint behavior | Not exercised |
+| Physical device, browser, biometric prompt, APNs delivery, screen reader | Not exercised |
+| Penetration/security testing | Not performed |
 
-## Agents and deliverables
+## Audit roles
 
-- **Planner:** grouped findings into P1/P2/P3 ownership and set validation boundaries; no files changed.
-- **P1 implementation and test triage:** disabled unsupported MAM investment controls, added a disabled-state widget test, and updated stale test fixtures/assertions in the six files listed above.
-- **P2 implementation:** added support-control labels, removed duplicate automatic CI work, and fixed the Download Center narrow-width overflow.
-- **P3 implementation:** added quick-action haptics and removed unused constants reported by the final analyzer.
-- **Reviewer:** independently reviewed the implementation and confirmed the dashboard finding was already resolved in current source; no blocking implementation issues were found.
-
-## Historical audit reconciliation
-
-Earlier reports described password replay in biometric sign-in and widespread direct generic haptic usage. Those findings do not describe the current code. The Nov 30 test count and Dec 1 claimed clean test result were replaced by the fresh final result above.
+- **Planner:** split the audit into UI/UX, feature/security, and platform/quality scopes.
+- **UI/UX reviewer:** rechecked prior interaction fixes and found the unnamed create-ticket close button and 44Ã—44 send target.
+- **Feature/security reviewer:** corrected the MAM route scope and found the payout mismatch, partial investor totals, and deferred legacy credential cleanup.
+- **Platform/quality reviewer:** found the iOS identity/push provisioning gaps and direct-to-main search-index workflow.
+- **Parent validation:** reran `flutter analyze` and the full test suite; both passed as recorded above.
+- **Final reviewer:** confirmed findings and citations; no blocking corrections.

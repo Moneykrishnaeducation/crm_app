@@ -2534,6 +2534,13 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
               },
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                 isDense: true,
                 hintText: 'Email Address',
                 hintStyle: TextStyle(
@@ -2746,6 +2753,13 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
               },
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                 isDense: true,
                 hintText: 'New Password (min. 8 characters)',
                 hintStyle: TextStyle(
@@ -2830,6 +2844,13 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
               },
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                 isDense: true,
                 hintText: 'Confirm New Password',
                 hintStyle: TextStyle(

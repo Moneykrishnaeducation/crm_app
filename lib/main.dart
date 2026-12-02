@@ -879,7 +879,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ? null
           : profit == null ? equity - balance : _accountNumber(profit),
       margin: _accountNumber(item['margin'] ?? item['used_margin'] ?? item['usedMargin']),
-      freeMargin: _accountNumber(item['free_margin'] ?? item['freeMargin']),
+      freeMargin: item.containsKey('free_margin')
+          ? _accountNumber(item['free_margin'])
+          : item.containsKey('freeMargin')
+              ? _accountNumber(item['freeMargin'])
+              : equity - _accountNumber(
+                  item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
+                ),
       marginLevel: _accountNumber(item['margin_level'] ?? item['marginLevel']),
       credit: _accountNumber(item['credit']),
       groupName: group,

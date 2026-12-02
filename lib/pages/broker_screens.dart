@@ -60,7 +60,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     }
   }
 
-  bool _sameAccountLogins(List<BrokerAccount> first, List<BrokerAccount> second) {
+  bool _sameAccountLogins(
+    List<BrokerAccount> first,
+    List<BrokerAccount> second,
+  ) {
     if (first.length != second.length) return false;
     final firstLogins = first.map((account) => account.login).toSet();
     return firstLogins.length == second.length &&

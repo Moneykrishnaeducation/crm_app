@@ -47,7 +47,18 @@ void main() {
       );
     });
 
-    test('returns all destinations for an empty query', () {
+    test('does not match arbitrary substrings inside tokens', () {
+      final results = AppNavigationRegistry.searchActions('ade');
+      expect(results.map((item) => item.title), isNot(contains('Trade Report')));
+    });
+
+    test('deduplicates aliases that open the same destination', () {
+      final results = AppNavigationRegistry.searchActions('trading history');
+      expect(results, hasLength(1));
+      expect(results.single.page, 'Trade Report');
+    });
+
+    test('returns all registered labels for an empty query', () {
       expect(
         AppNavigationRegistry.searchActions(''),
         hasLength(AppNavigationRegistry.destinations.length),

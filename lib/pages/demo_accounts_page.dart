@@ -95,7 +95,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
               title: 'DEMO ACCOUNTS',
               count: demoAccounts.length.toString(),
               metricTitle: 'VIRTUAL BALANCE',
-              metricValue: '$' + totalBalance.toStringAsFixed(2),
+              metricValue: '\${totalBalance.toStringAsFixed(2)}',
               color: purple,
             ),
             const SizedBox(height: 14),
@@ -187,31 +187,6 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
       ),
     );
   }
-}
-
-class _DemoMetric extends StatelessWidget {
-  const _DemoMetric({required this.icon, required this.label, required this.value,
-    required this.surface, required this.border, required this.fg, required this.muted, required this.accent});
-  final IconData icon;
-  final String label, value;
-  final Color surface, border, fg, muted, accent;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(11),
-    decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: border)),
-    child: Row(children: [
-      Icon(icon, color: accent, size: 18),
-      const SizedBox(width: 8),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: muted, fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .3)),
-        const SizedBox(height: 4),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-          child: Text(value, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w800))),
-      ])),
-    ]),
-  );
 }
 
 class _CreateDemoAccountSheet extends StatefulWidget {

@@ -971,6 +971,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           .where((account) => account.type.startsWith('Demo MT5'))
           .toList(growable: false);
       if (!mounted) return;
+      final selectedLogin = _selectedAccount?.login;
+      final refreshedSelectedAccount = selectedLogin == null
+          ? null
+          : mapped.where((account) => account.login == selectedLogin).firstOrNull;
+      final selectedAccountWasRemoved =
+          _selectedAccount != null && refreshedSelectedAccount == null;
       setState(() {
         _accounts
           ..clear()
@@ -978,6 +984,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _demoAccounts
           ..clear()
           ..addAll(demoAccounts);
+        if (selectedAccountWasRemoved) {
+          _selectedAccount = liveAccounts.isNotEmpty ? liveAccounts.first : null;
+          if (_selectedPage == 'Account Details') {
+            _selectedPage = 'Trading Accounts';
+            _navigationHistory.clear();
+            _secondaryPageNavId++;
+          }
+        } else if (refreshedSelectedAccount != null) {
+          _selectedAccount = refreshedSelectedAccount;
+        }
         _accountsLoading = false;
       });
     } on AuthApiException catch (error) {

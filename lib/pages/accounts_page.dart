@@ -59,12 +59,10 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
     const blue = Color(0xFF0875E8);
     const navy = Color(0xFF0A376F);
     const green = Color(0xFF16A34A);
     final surface = theme.colorScheme.surface;
-    final border = theme.dividerColor.withValues(alpha: dark ? .72 : .82);
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final liveAccounts = widget.accounts.where((a) {
@@ -73,7 +71,9 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
       if (accountType.contains('standard')) return true;
       if (accountType.contains('vip') || accountType.contains('ecn') ||
           accountType.contains('pro') || accountType.contains('cent') ||
-          accountType.contains('pamm') || accountType.contains('mam')) return false;
+          accountType.contains('pamm') || accountType.contains('mam')) {
+        return false;
+      }
       return accountType.isEmpty || accountType == 'live' || accountType == 'standard mt5';
     }).toList();
     final query = _query.trim().toLowerCase();
@@ -121,7 +121,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                       title: 'LIVE ACCOUNTS',
                       count: liveAccounts.length.toString(),
                       metricTitle: 'TOTAL EQUITY',
-                      metricValue: '$' + totalEquity.toStringAsFixed(2),
+                      metricValue: '\${totalEquity.toStringAsFixed(2)}',
                       color: blue,
                     ),
                     const SizedBox(height: 14),

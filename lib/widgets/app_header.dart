@@ -147,7 +147,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
       _headerAction(
         context: context,
         tooltip: 'Notifications',
-        icon: LucideIcons.bell,
+        icon: Icons.notifications_outlined,
         onPressed: () => _showNotificationsSheet(context),
         overlay: ValueListenableBuilder<int>(
           valueListenable: AppNotificationCenter.instance.unreadCountNotifier,
@@ -187,7 +187,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
       _headerAction(
         context: context,
         tooltip: 'Customer Support',
-        icon: LucideIcons.headset,
+        icon: Icons.support_agent,
         onPressed: () => _showSupportDialog(context),
       ),
       _headerAction(
@@ -386,7 +386,7 @@ class CustomerSupportBottomSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         _SupportActionCard(
-                          icon: LucideIcons.ticketPlus,
+                          icon: Icons.confirmation_number_outlinedPlus,
                           iconColor: gold,
                           iconBg: gold.withValues(alpha: 0.12),
                           title: 'Submit a Ticket',
@@ -656,25 +656,25 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
   String _query = '';
 
   static const List<_AppSearchAction> _appActions = [
-    _AppSearchAction(title: 'Dashboard', subtitle: 'Overview, balance and account performance', keywords: 'home overview balance equity pnl', icon: LucideIcons.layoutDashboard, page: 'Dashboard'),
-    _AppSearchAction(title: 'Transactions', subtitle: 'Deposits, withdrawals and activity history', keywords: 'activity transaction history funds', icon: LucideIcons.receiptText, page: 'Transactions'),
-    _AppSearchAction(title: 'Trading Accounts', subtitle: 'View and manage live trading accounts', keywords: 'live account mt5 login balance', icon: LucideIcons.wallet, page: 'Trading Accounts'),
-    _AppSearchAction(title: 'Demo Accounts', subtitle: 'View or create a practice account', keywords: 'demo practice simulated account', icon: LucideIcons.flaskConical, page: 'Demo Accounts'),
-    _AppSearchAction(title: 'Deposit', subtitle: 'Add funds to a trading account', keywords: 'add money funding payment', icon: LucideIcons.arrowDownToLine, page: 'Deposit'),
-    _AppSearchAction(title: 'Withdraw', subtitle: 'Request a withdrawal', keywords: 'cash out payout withdraw money', icon: LucideIcons.arrowUpFromLine, page: 'Withdraw'),
-    _AppSearchAction(title: 'Internal Transfer', subtitle: 'Move funds between your accounts', keywords: 'transfer move funds account to account', icon: LucideIcons.arrowLeftRight, page: 'Internal Transfer'),
-    _AppSearchAction(title: 'Trade Report', subtitle: 'Review trading history and performance', keywords: 'report statement profit loss trades', icon: LucideIcons.chartNoAxesCombined, page: 'Trade Report'),
+    _AppSearchAction(title: 'Dashboard', subtitle: 'Overview, balance and account performance', keywords: 'home overview balance equity pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
+    _AppSearchAction(title: 'Transactions', subtitle: 'Deposits, withdrawals and activity history', keywords: 'activity transaction history funds', icon: Icons.receipt_long_outlined, page: 'Transactions'),
+    _AppSearchAction(title: 'Trading Accounts', subtitle: 'View and manage live trading accounts', keywords: 'live account mt5 login balance', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
+    _AppSearchAction(title: 'Demo Accounts', subtitle: 'View or create a practice account', keywords: 'demo practice simulated account', icon: Icons.science_outlined, page: 'Demo Accounts'),
+    _AppSearchAction(title: 'Deposit', subtitle: 'Add funds to a trading account', keywords: 'add money funding payment', icon: Icons.south_west, page: 'Deposit'),
+    _AppSearchAction(title: 'Withdraw', subtitle: 'Request a withdrawal', keywords: 'cash out payout withdraw money', icon: Icons.north_east, page: 'Withdraw'),
+    _AppSearchAction(title: 'Internal Transfer', subtitle: 'Move funds between your accounts', keywords: 'transfer move funds account to account', icon: Icons.swap_horiz, page: 'Internal Transfer'),
+    _AppSearchAction(title: 'Trade Report', subtitle: 'Review trading history and performance', keywords: 'report statement profit loss trades', icon: Icons.analytics_outlined, page: 'Trade Report'),
     _AppSearchAction(title: 'Support Tickets', subtitle: 'Track existing requests and replies', keywords: 'help support ticket request', icon: LucideIcons.ticket, page: 'Tickets'),
-    _AppSearchAction(title: 'Profile', subtitle: 'Personal information and account profile', keywords: 'user details personal information', icon: LucideIcons.userRound, page: 'Profile'),
-    _AppSearchAction(title: 'Security Center', subtitle: 'Password, devices and security controls', keywords: 'password biometric trusted device security', icon: LucideIcons.shieldCheck, page: 'Security Center'),
-    _AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings', icon: LucideIcons.settings, page: 'Settings'),
-    _AppSearchAction(title: 'Theme Mode', subtitle: 'Switch light or dark appearance', keywords: 'dark light theme appearance', icon: LucideIcons.palette, page: 'Theme Mode'),
-    _AppSearchAction(title: 'Download Center', subtitle: 'Trading platforms and downloadable files', keywords: 'platform mt5 install windows mac download', icon: LucideIcons.download, page: 'Platform'),
-    _AppSearchAction(title: 'Partnership', subtitle: 'Partner and introducing broker information', keywords: 'ib affiliate partner referral', icon: LucideIcons.handshake, page: 'Partnership'),
-    _AppSearchAction(title: 'MAM / Social Trading', subtitle: 'Explore managed and social trading', keywords: 'mam pamm investor manager copy trading', icon: LucideIcons.users, page: 'MAM'),
-    _AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live account application', keywords: 'create open live account registration', icon: LucideIcons.userPlus, page: 'Open Account'),
-    _AppSearchAction(title: 'Create Demo Account', subtitle: 'Open a new practice account', keywords: 'new demo account create practice', page: 'Create Demo Account', icon: LucideIcons.plusCircle),
-    _AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket', icon: LucideIcons.ticketPlus, action: 'create_ticket'),
+    _AppSearchAction(title: 'Profile', subtitle: 'Personal information and account profile', keywords: 'user details personal information', icon: Icons.person_outline, page: 'Profile'),
+    _AppSearchAction(title: 'Security Center', subtitle: 'Password, devices and security controls', keywords: 'password biometric trusted device security', icon: Icons.security_outlined, page: 'Security Center'),
+    _AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings', icon: Icons.settings_outlined, page: 'Settings'),
+    _AppSearchAction(title: 'Theme Mode', subtitle: 'Switch light or dark appearance', keywords: 'dark light theme appearance', icon: Icons.palette_outlined, page: 'Theme Mode'),
+    _AppSearchAction(title: 'Download Center', subtitle: 'Trading platforms and downloadable files', keywords: 'platform mt5 install windows mac download', icon: Icons.download_outlined, page: 'Platform'),
+    _AppSearchAction(title: 'Partnership', subtitle: 'Partner and introducing broker information', keywords: 'ib affiliate partner referral', icon: Icons.people_alt_outlined, page: 'Partnership'),
+    _AppSearchAction(title: 'MAM / Social Trading', subtitle: 'Explore managed and social trading', keywords: 'mam pamm investor manager copy trading', icon: Icons.groups_outlined, page: 'MAM'),
+    _AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live account application', keywords: 'create open live account registration', icon: Icons.person_add_alt_1, page: 'Open Account'),
+    _AppSearchAction(title: 'Create Demo Account', subtitle: 'Open a new practice account', keywords: 'new demo account create practice', page: 'Create Demo Account', icon: Icons.add_circle_outline),
+    _AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
     _AppSearchAction(title: 'Customer Support', subtitle: 'Support ticket, email and help options', keywords: 'contact support email help desk', icon: LucideIcons.headset, action: 'support'),
     _AppSearchAction(title: 'Notifications', subtitle: 'View app alerts and updates', keywords: 'alerts messages notification center', icon: LucideIcons.bell, action: 'notifications'),
   ];
@@ -918,39 +918,18 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                   Row(
                                     children: [
                                       Text(
-                                        'Search Markets',
+                                        'Search App & Markets',
                                         style: TextStyle(
                                           color: cs.onSurface,
                                           fontSize: 17,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: _brokerGold.withValues(alpha: 0.14),
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(
-                                            color: _brokerGold.withValues(alpha: 0.3),
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          'REFERENCE',
-                                          style: TextStyle(
-                                            color: dark ? const Color(0xFFFFD566) : const Color(0xFFB3861B),
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.5,
-                                          ),
-                                        ),
-                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Indicative market quotes · Forex, metals, crypto & indices',
+                                    'Find application pages, actions and market symbols',
                                     style: TextStyle(color: muted, fontSize: 11),
                                   ),
                                 ],
@@ -990,7 +969,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                     },
                                   )
                                 : null,
-                            hintText: 'Search symbols (e.g. EURUSD, XAUUSD, BTC)...',
+                            hintText: 'Search features, pages, actions or symbols…',
                             hintStyle: TextStyle(color: muted, fontSize: 11.5),
                             filled: true,
                             fillColor: cs.surfaceContainerHighest.withValues(alpha: dark ? 0.35 : 0.45),

@@ -346,67 +346,192 @@ class _MyAppState extends State<MyApp> {
 
   static ThemeData _buildTheme(Brightness brightness) {
     final dark = brightness == Brightness.dark;
+    const gold = _gold;
+    const brandBlue = _blue;
+    final surface = dark ? const Color(0xFF17243A) : Colors.white;
+    final pageBackground =
+        dark ? const Color(0xFF0B1424) : const Color(0xFFF4F7FC);
+    final textColor = dark ? const Color(0xFFF2F5FA) : _sidebar;
+    final primary = dark ? const Color(0xFF6DA2F5) : brandBlue;
     final scheme = ColorScheme.fromSeed(
-      seedColor: _blue,
+      seedColor: brandBlue,
       brightness: brightness,
-      primary: _blue,
-      secondary: _gold,
-      surface: dark ? const Color(0xFF17243A) : Colors.white,
+      primary: primary,
+      secondary: gold,
+      surface: surface,
+    ).copyWith(
+      primary: primary,
+      onPrimary: Colors.white,
+      secondary: gold,
+      onSecondary: _sidebar,
+      surface: surface,
+      onSurface: textColor,
+      onSurfaceVariant: dark
+          ? const Color(0xFFB9C8DF)
+          : const Color(0xFF536987),
+      outline: dark ? const Color(0xFF536987) : const Color(0xFFCBD5E1),
+      outlineVariant: dark
+          ? const Color(0xFF2A3A53)
+          : const Color(0xFFE2E8F0),
+      error: const Color(0xFFDC2626),
+      onError: Colors.white,
     );
+
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(13),
+    );
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(
+        color: dark ? const Color(0xFF536987) : const Color(0xFFCBD5E1),
+      ),
+    );
+
     return ThemeData(
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: dark ? const Color(0xFF0B1424) : _background,
-      cardColor: dark ? const Color(0xFF17243A) : Colors.white,
-      dividerColor: dark ? const Color(0xFF2A3A53) : _border,
+      primaryColor: brandBlue,
+      scaffoldBackgroundColor: pageBackground,
+      cardColor: surface,
+      dividerColor: dark ? const Color(0xFF2A3A53) : const Color(0xFFE2E8F0),
+      canvasColor: surface,
       fontFamily: GoogleFonts.poppins().fontFamily,
       fontFamilyFallback: const ['sans-serif', 'Roboto'],
-      // Consistent tactile feedback for Material controls across the app.
       splashFactory: InkRipple.splashFactory,
-      splashColor: _gold.withValues(alpha: .18),
-      highlightColor: _blue.withValues(alpha: .06),
-      hoverColor: _blue.withValues(alpha: .05),
+      splashColor: gold.withValues(alpha: .18),
+      highlightColor: primary.withValues(alpha: .06),
+      hoverColor: primary.withValues(alpha: .05),
+      focusColor: gold.withValues(alpha: .12),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: primary,
+        selectionColor: primary.withValues(alpha: .25),
+        selectionHandleColor: gold,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surface,
+        labelStyle: TextStyle(color: scheme.onSurfaceVariant),
+        hintStyle: TextStyle(
+          color: scheme.onSurfaceVariant.withValues(alpha: .75),
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 13,
+        ),
+        border: inputBorder,
+        enabledBorder: inputBorder,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: primary, width: 1.6),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.error, width: 1.6),
+        ),
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          backgroundColor: brandBlue,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: scheme.onSurface.withValues(alpha: .12),
+          disabledForegroundColor: scheme.onSurface.withValues(alpha: .38),
           animationDuration: const Duration(milliseconds: 160),
           minimumSize: const Size(48, 48),
           tapTargetSize: MaterialTapTargetSize.padded,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+          shape: buttonShape,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: brandBlue,
+          foregroundColor: Colors.white,
           animationDuration: const Duration(milliseconds: 160),
           minimumSize: const Size(48, 48),
           tapTargetSize: MaterialTapTargetSize.padded,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+          shape: buttonShape,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundColor: primary,
+          side: BorderSide(color: primary.withValues(alpha: .65)),
           animationDuration: const Duration(milliseconds: 160),
           minimumSize: const Size(48, 48),
           tapTargetSize: MaterialTapTargetSize.padded,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+          shape: buttonShape,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          foregroundColor: primary,
           animationDuration: const Duration(milliseconds: 160),
           minimumSize: const Size(48, 48),
           tapTargetSize: MaterialTapTargetSize.padded,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+          shape: buttonShape,
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? const Color(0xFF101D31) : Colors.white,
-        foregroundColor: dark ? const Color(0xFFF2F5FA) : _sidebar,
+        backgroundColor: surface,
+        foregroundColor: textColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        modalBackgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        indicatorColor: gold.withValues(alpha: dark ? .2 : .16),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: primary);
+          }
+          return IconThemeData(color: scheme.onSurfaceVariant);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          return TextStyle(
+            color: states.contains(WidgetState.selected)
+                ? primary
+                : scheme.onSurfaceVariant,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
+            fontSize: 12,
+          );
+        }),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: primary,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+        indicatorColor: gold,
+        dividerColor: scheme.outlineVariant,
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: dark ? const Color(0xFF263750) : _sidebar,
         contentTextStyle: const TextStyle(color: Colors.white),
+        actionTextColor: gold,
+        behavior: SnackBarBehavior.floating,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: primary,
+        linearTrackColor: primary.withValues(alpha: .15),
+        circularTrackColor: primary.withValues(alpha: .15),
+      ),
+      iconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+      listTileTheme: ListTileThemeData(
+        iconColor: scheme.onSurfaceVariant,
+        textColor: textColor,
+        selectedColor: primary,
+        selectedTileColor: gold.withValues(alpha: .12),
       ),
       useMaterial3: true,
     );

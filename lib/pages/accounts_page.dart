@@ -3848,11 +3848,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final dark = theme.brightness == Brightness.dark;
     const navy = Color(0xFF071629);
     const panel = Color(0xFF101F34);
-    const gold = Color(0xFFFFC533);
     const blue = Color(0xFF39B5FF);
     const green = Color(0xFF08D879);
     const red = Color(0xFFFF6268);
-    final neutralChartColor = dark ? const Color(0xFFFFD76A) : const Color(0xFFC58A12);
+    final neutralChartColor = dark ? const Color(0xFF75A9FF) : const Color(0xFF2865D8);
     final bg = dark ? navy : theme.scaffoldBackgroundColor;
     final surface = dark ? panel : Colors.white;
     final border = dark ? const Color(0xFF29415F) : const Color(0xFFD9E2EE);
@@ -3884,7 +3883,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
 
     Widget infoCell(IconData icon, String label, String value) => Expanded(
       child: Row(children: [
-        Icon(icon, color: gold, size: 17),
+        Icon(icon, color: blue, size: 17),
         const SizedBox(width: 7),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w600)),
@@ -3899,14 +3898,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       child: OutlinedButton(
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
-          backgroundColor: primary ? gold : surface,
+          backgroundColor: primary ? blue : surface,
           foregroundColor: primary ? const Color(0xFF101A29) : fg,
-          side: BorderSide(color: primary ? gold : border, width: 1),
+          side: BorderSide(color: primary ? blue : border, width: 1),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, color: primary ? const Color(0xFF101A29) : gold, size: 18), const SizedBox(height: 4),
+          Icon(icon, color: primary ? const Color(0xFF101A29) : blue, size: 18), const SizedBox(height: 4),
           FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))),
         ]),
       ),
@@ -3921,7 +3920,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           borderRadius: BorderRadius.circular(11),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160), height: 42,
-            decoration: BoxDecoration(color: selected ? gold : Colors.transparent, borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(color: selected ? blue : Colors.transparent, borderRadius: BorderRadius.circular(11)),
             alignment: Alignment.center,
             child: Text(value, style: TextStyle(color: selected ? const Color(0xFF101A29) : fg, fontSize: 10, fontWeight: FontWeight.w900)),
           ),
@@ -3972,7 +3971,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: gold.withValues(alpha: .42), width: 1.1),
+              border: Border.all(color: blue.withValues(alpha: .42), width: 1.1),
               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? .18 : .08), blurRadius: 18, offset: const Offset(0, 7))],
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -4002,7 +4001,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     child: Icon(
                       widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                       key: ValueKey<bool>(widget.isFavorite),
-                      color: widget.isFavorite ? gold : Colors.white.withValues(alpha: .75),
+                      color: widget.isFavorite ? blue : Colors.white.withValues(alpha: .75),
                       size: 25,
                     ),
                   ),
@@ -4013,7 +4012,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               const SizedBox(height: 5),
               Text(a.balance, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -.7)),
               const SizedBox(height: 13),
-              Container(height: 1, color: gold.withValues(alpha: .28)),
+              Container(height: 1, color: blue.withValues(alpha: .28)),
               const SizedBox(height: 10),
               Row(children: [
                 metric('EQUITY', a.equity, valueColor: Colors.white),
@@ -4075,7 +4074,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               enabled: _detailsLoading,
               child: panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Container(width: 34, height: 34, decoration: BoxDecoration(color: gold.withValues(alpha: .16), borderRadius: BorderRadius.circular(11)), child: Icon(LucideIcons.chartNoAxesCombined, color: gold, size: 18)),
+                Container(width: 34, height: 34, decoration: BoxDecoration(color: blue.withValues(alpha: .16), borderRadius: BorderRadius.circular(11)), child: Icon(LucideIcons.chartNoAxesCombined, color: blue, size: 18)),
                 const SizedBox(width: 9),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Account performance', style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w900)),
@@ -4134,14 +4133,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     constraints: const BoxConstraints(minHeight: 40),
                     decoration: BoxDecoration(
-                      color: selected ? gold.withValues(alpha: .18) : Colors.transparent,
+                      color: selected ? (dark ? const Color(0xFF1D3B68) : const Color(0xFFEAF1FF)) : Colors.transparent,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       value,
                       style: TextStyle(
-                        color: selected ? (dark ? const Color(0xFFFFD76A) : const Color(0xFF946200)) : muted,
+                        color: selected ? (dark ? const Color(0xFF9CC3FF) : const Color(0xFF2459C7)) : muted,
                         fontSize: 10,
                         fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                       ),

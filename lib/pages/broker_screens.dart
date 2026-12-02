@@ -425,7 +425,8 @@ class _PortfolioSummaryCard extends StatelessWidget {
 
   String _money(double value) {
     final prefix = currency.toUpperCase() == 'USD' ? '\$' : '$currency ';
-    return '$prefix${value.abs().toStringAsFixed(2)}';
+    final sign = value < 0 ? '-' : '';
+    return '$sign$prefix${value.abs().toStringAsFixed(2)}';
   }
 
   @override
@@ -508,9 +509,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
               Expanded(
                 child: _PortfolioMetric(
                   label: 'Total floating P&L',
-                  value: visible
-                      ? '${pnl >= 0 ? '+' : '-'}${_money(pnl)}'
-                      : '••••••',
+                  value: visible ? _money(pnl) : '••••••',
                   color: pnlColor,
                 ),
               ),

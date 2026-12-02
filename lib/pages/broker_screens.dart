@@ -509,7 +509,9 @@ class _PortfolioSummaryCard extends StatelessWidget {
               Expanded(
                 child: _PortfolioMetric(
                   label: 'Total floating P&L',
-                  value: visible ? _money(pnl) : '••••••',
+                  value: visible
+                      ? '${pnl >= 0 ? '+' : ''}${_money(pnl)}'
+                      : '••••••',
                   color: pnlColor,
                 ),
               ),

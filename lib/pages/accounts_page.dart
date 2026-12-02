@@ -3848,6 +3848,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final dark = theme.brightness == Brightness.dark;
     const navy = Color(0xFF071629);
     const panel = Color(0xFF101F34);
+    final isLive = a.type == 'Live MT5';
     final accent = isLive ? const Color(0xFF0875E8) : const Color(0xFF2563EB);
     const green = Color(0xFF08D879);
     const red = Color(0xFFFF6268);
@@ -3857,7 +3858,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final border = dark ? const Color(0xFF29415F) : const Color(0xFFDCE6F2);
     final fg = dark ? const Color(0xFFF5F7FC) : const Color(0xFF10213A);
     final muted = dark ? const Color(0xFFA9B9CE) : const Color(0xFF718096);
-    final isLive = a.type == 'Live MT5';
     final pnl = a.floatingPnl;
     final pnlColor = pnl == null ? muted : pnl >= 0 ? green : red;
     final history = a.equityHistory;
@@ -3866,7 +3866,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final changePct = chartHistory.length > 1 && chartHistory.first != 0 ? ((chartHistory.last - chartHistory.first) / chartHistory.first) * 100 : 0.0;
     final chartColor = changePct > 0 ? green : changePct < 0 ? red : neutralChartColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = screenWidth < 360 ? 12.0 : 16.0;
+    final horizontalPadding = screenWidth < 360 ? 12.0 : 14.0;
     final bottomNavPadding = 116.0 + MediaQuery.paddingOf(context).bottom;
     final actionWidth = (screenWidth - horizontalPadding * 2 - 8) / 2;
 
@@ -4001,7 +4001,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     child: Icon(
                       widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                       key: ValueKey<bool>(widget.isFavorite),
-                      color: widget.isFavorite ? const Color(0xFFFFD166) : Colors.white.withValues(alpha: .75),
+                      color: widget.isFavorite ? accent : Colors.white.withValues(alpha: .75),
                       size: 25,
                     ),
                   ),

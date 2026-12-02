@@ -675,7 +675,6 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       symbol: 'GBPUSD',
       name: 'British Pound vs USD',
       category: 'Forex',
-
     ),
     _MarketSearchItem(
       symbol: 'USOIL',
@@ -686,25 +685,21 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       symbol: 'ETHUSD',
       name: 'Ethereum vs US Dollar',
       category: 'Crypto',
-
     ),
     _MarketSearchItem(
       symbol: 'USDJPY',
       name: 'US Dollar vs Japanese Yen',
       category: 'Forex',
-
     ),
     _MarketSearchItem(
       symbol: 'US30',
       name: 'Wall Street 30 Index',
       category: 'Indices',
-
     ),
     _MarketSearchItem(
       symbol: 'XAGUSD',
       name: 'Silver vs US Dollar',
       category: 'Metals',
-
     ),
   ];
 

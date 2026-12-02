@@ -370,15 +370,10 @@ class _ReferenceAccountCard extends StatelessWidget {
     const red = Color(0xFFE45C68);
     final pnl = account.floatingPnl ?? 0;
     final pnlColor = pnl > 0 ? green : pnl < 0 ? red : theme.colorScheme.onSurface;
-    final neutralChartColor = accentColor;
-    final chartColor = pnl > 0 ? green : pnl < 0 ? red : neutralChartColor;
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final fav = effectiveFavorite;
     final border = fav ? gold.withValues(alpha: .9) : theme.dividerColor.withValues(alpha: dark ? .75 : .9);
-    final equity = account.equityHistory.isNotEmpty ? account.equityHistory : <double>[1, 1.1, 1.04, 1.2, 1.13, 1.3, 1.26, 1.4];
-
-
     return Padding(padding: const EdgeInsets.only(bottom: 11), child: Material(
       color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20),
       child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: Container(
@@ -394,7 +389,7 @@ class _ReferenceAccountCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Container(width: 43, height: 43, padding: const EdgeInsets.all(7), decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFF1B4E82), Color(0xFF102B4B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              gradient: LinearGradient(colors: statusLabel == 'Demo' ? const [Color(0xFF7C3AED), Color(0xFF4C1D95)] : const [Color(0xFF1B4E82), Color(0xFF102B4B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
               borderRadius: BorderRadius.circular(14)),
               child: Image.network('https://image.vtindex.com/Logo-img.png', fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) => Image.asset('assets/images/vtindex_logo_img.png', fit: BoxFit.contain, cacheWidth: 120, cacheHeight: 120,
@@ -414,32 +409,31 @@ class _ReferenceAccountCard extends StatelessWidget {
             ])),
             const SizedBox(width: 4),
             if (onToggleFavorite != null)
-              IconButton(
-                tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
-                onPressed: onToggleFavorite,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                padding: EdgeInsets.zero,
-                icon: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  switchInCurve: Curves.elasticOut,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) => RotationTransition(
-                    turns: Tween<double>(begin: -.12, end: 0).animate(animation),
-                    child: ScaleTransition(scale: animation, child: child),
-                  ),
-                  child: Icon(
-                    fav ? Icons.star_rounded : Icons.star_outline_rounded,
-                    key: ValueKey<bool>(fav),
-                    color: fav ? gold : muted,
-                    size: 21,
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
+                  onPressed: onToggleFavorite,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                  padding: EdgeInsets.zero,
+                  icon: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    child: Icon(
+                      fav ? Icons.star_rounded : Icons.star_outline_rounded,
+                      key: ValueKey<bool>(fav),
+                      color: fav ? gold : muted,
+                      size: 19,
+                    ),
                   ),
                 ),
-              )
+                Icon(LucideIcons.chevronRight, color: muted, size: 20),
+              ])
             else
               Padding(
                 padding: const EdgeInsets.all(8.0),
-                child: Icon(fav ? LucideIcons.star : LucideIcons.chevronRight, color: fav ? gold : muted, size: 19),
+                child: Icon(LucideIcons.chevronRight, color: muted, size: 20),
               ),
           ]),
           const SizedBox(height: 13),

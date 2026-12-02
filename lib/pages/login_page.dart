@@ -1220,9 +1220,12 @@ class _LoginPageState extends State<LoginPage> {
         // Login button (Royal blue gradient pill with gold rim & arrow)
         _buildRaisedButton(
           label: _loginBusy ? 'Connecting…' : 'Login',
-          onPressed: (_loginBusy || _biometricBusy) ? null : _submit,
+          // Keep the callback stable while authentication is in progress.
+          // The slider itself blocks gestures while busy, preserving its
+          // completed thumb position at the far-right edge.
+          onPressed: _submit,
           isDark: isDark,
-          busy: _loginBusy,
+          busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
         ),
         const SizedBox(height: 28),
@@ -3947,7 +3950,7 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
     setState(() {
       _progress = (_progress + delta / travel).clamp(0.0, 1.0).toDouble();
     });
-    if (_progress >= 0.82) {
+    if (_progress >= 0.95) {
       setState(() {
         _progress = 1;
         _submitted = true;

@@ -655,10 +655,6 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       symbol: 'XAUUSD',
       name: 'Gold vs US Dollar',
       category: 'Metals',
-      bid: '2,345.20',
-      ask: '2,345.80',
-
-
 
     ),
     _MarketSearchItem(
@@ -666,27 +662,17 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       name: 'Euro vs US Dollar',
       category: 'Forex',
 
-
-
-
     ),
     _MarketSearchItem(
       symbol: 'BTCUSD',
       name: 'Bitcoin vs US Dollar',
       category: 'Crypto',
-      bid: '67,420.0',
-      ask: '67,440.0',
-
-
 
     ),
     _MarketSearchItem(
       symbol: 'NAS100',
       name: 'US Tech 100 Index',
       category: 'Indices',
-      bid: '18,480.0',
-      ask: '18,485.0',
-
 
     ),
     _MarketSearchItem(
@@ -694,28 +680,17 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       name: 'British Pound vs USD',
       category: 'Forex',
 
-
-
-
     ),
     _MarketSearchItem(
       symbol: 'USOIL',
       name: 'Crude Oil Cash (WTI)',
       category: 'Metals',
 
-
-
-
-
     ),
     _MarketSearchItem(
       symbol: 'ETHUSD',
       name: 'Ethereum vs US Dollar',
       category: 'Crypto',
-      bid: '3,520.0',
-      ask: '3,524.5',
-
-
 
     ),
     _MarketSearchItem(
@@ -723,27 +698,17 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       name: 'US Dollar vs Japanese Yen',
       category: 'Forex',
 
-
-
-
     ),
     _MarketSearchItem(
       symbol: 'US30',
       name: 'Wall Street 30 Index',
       category: 'Indices',
-      bid: '39,820.0',
-      ask: '39,830.0',
-
 
     ),
     _MarketSearchItem(
       symbol: 'XAGUSD',
       name: 'Silver vs US Dollar',
       category: 'Metals',
-
-
-
-
 
     ),
   ];

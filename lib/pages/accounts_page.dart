@@ -4409,7 +4409,7 @@ Widget _performanceMetric(String label, String value, Color valueColor, Color mu
 Widget _detailInfoRow(BuildContext context, IconData icon, String label, String value, Color fg, Color muted, Color border) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 8),
   child: Column(children: [
-    Row(children: [Icon(icon, color: const Color(0xFF8FB5E0), size: 16), const SizedBox(width: 10), Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 10))), Text(value, style: TextStyle(color: fg, fontSize: 10, fontWeight: FontWeight.w700))]),
+    Row(children: [Icon(icon, color: const Color(0xFFD8A82E), size: 16), const SizedBox(width: 10), Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 10))), Text(value, style: TextStyle(color: fg, fontSize: 10, fontWeight: FontWeight.w700))]),
     const SizedBox(height: 8),
     Container(height: 1, color: border),
   ]),

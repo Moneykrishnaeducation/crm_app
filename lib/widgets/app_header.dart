@@ -978,7 +978,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                           children: [
                             if (visibleActions.isNotEmpty) ...[
                               Row(children: [
-                                Expanded(child: Text(q.isEmpty ? 'POPULAR ACTIONS' : 'APPLICATION', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .7))),
+                                Expanded(child: Text(q.isEmpty ? 'SUGGESTED DESTINATIONS' : 'APPLICATION', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .7))),
                                 Text(q.isEmpty ? 'Top ${visibleActions.length}' : '${filteredActions.length} results', style: TextStyle(color: muted, fontSize: 10)),
                               ]),
                               const SizedBox(height: 8),

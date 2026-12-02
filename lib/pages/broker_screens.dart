@@ -625,7 +625,7 @@ class _DashboardPositionSummary extends StatelessWidget {
                 Expanded(
                   child: _PositionStat(
                     label: 'Active trades',
-                    value: loading ? '3' : error != null ? '—' : '$count',
+                    value: loading ? '—' : error != null ? '—' : '$count',
                     icon: LucideIcons.layers,
                   ),
                 ),
@@ -633,7 +633,7 @@ class _DashboardPositionSummary extends StatelessWidget {
                   child: _PositionStat(
                     label: 'Open P&L',
                     value: loading
-                        ? r'+$142.50'
+                        ? '—'
                         : error != null
                         ? '—'
                         : '${pnl >= 0 ? '+' : '-'}$money',

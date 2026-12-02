@@ -655,25 +655,21 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       symbol: 'XAUUSD',
       name: 'Gold vs US Dollar',
       category: 'Metals',
-
     ),
     _MarketSearchItem(
       symbol: 'EURUSD',
       name: 'Euro vs US Dollar',
       category: 'Forex',
-
     ),
     _MarketSearchItem(
       symbol: 'BTCUSD',
       name: 'Bitcoin vs US Dollar',
       category: 'Crypto',
-
     ),
     _MarketSearchItem(
       symbol: 'NAS100',
       name: 'US Tech 100 Index',
       category: 'Indices',
-
     ),
     _MarketSearchItem(
       symbol: 'GBPUSD',
@@ -684,8 +680,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     _MarketSearchItem(
       symbol: 'USOIL',
       name: 'Crude Oil Cash (WTI)',
-      category: 'Metals',
-
+      category: 'Commodities',
     ),
     _MarketSearchItem(
       symbol: 'ETHUSD',
@@ -770,12 +765,15 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final visibleActions = q.isEmpty
         ? filteredActions.take(8).toList()
         : filteredActions;
-    final filtered = _allMarkets.where((item) {
-      final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
-      final matchesQuery = q.isEmpty || item.symbol.toLowerCase().contains(q) ||
-          item.name.toLowerCase().contains(q) || item.category.toLowerCase().contains(q);
-      return matchesCategory && matchesQuery;
-    }).toList();
+    final filtered = (q.isEmpty && _selectedCategory == 'All')
+        ? <_MarketSearchItem>[]
+        : _allMarkets.where((item) {
+            final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
+            final searchable = '${item.symbol} ${item.name} ${item.category}'.toLowerCase();
+            final matchesQuery = q.isEmpty || AppNavigationRegistry._normalizeSearchText(searchable)
+                .contains(AppNavigationRegistry._normalizeSearchText(q));
+            return matchesCategory && matchesQuery;
+          }).toList();
 
     return SafeArea(
       top: false,
@@ -925,12 +923,22 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                           ),
                         ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 2, 16, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'MARKET FILTERS · APPLICATION RESULTS STAY INCLUDED',
+                            style: TextStyle(color: muted, fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: .55),
+                          ),
+                        ),
+                      ),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                         child: Row(
                           children: [
-                            for (final cat in const ['All', 'Forex', 'Metals', 'Crypto', 'Indices'])
+                            for (final cat in const ['All', 'Forex', 'Metals', 'Commodities', 'Crypto', 'Indices'])
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: InkWell(

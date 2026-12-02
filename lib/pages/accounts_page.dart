@@ -216,7 +216,6 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                           selectedIcon: isDemoSelected
                               ? Icons.circle
                               : LucideIcons.flaskConical,
-                          selectedIconColor: const Color(0xFF10B981),
                           onTap: () =>
                               setState(() => _showDemoAccounts = !isDemoSelected),
                         )),
@@ -628,14 +627,12 @@ class _AccountSegmentButton extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.selectedIcon,
-    this.selectedIconColor,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final IconData? selectedIcon;
-  final Color? selectedIconColor;
 
   @override
   Widget build(BuildContext context) {

@@ -99,18 +99,38 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
               color: purple,
             ),
             const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity, height: 48,
-              child: FilledButton.icon(
-                onPressed: _showCreateSheet,
-                style: FilledButton.styleFrom(
-                  backgroundColor: purpleDark, foregroundColor: Colors.white, elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                ),
-                icon: const Icon(LucideIcons.plus, size: 19),
-                label: const Text('Create Demo Account', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            Row(children: [
+              Expanded(
+                child: SizedBox(height: 48, child: OutlinedButton.icon(
+                  onPressed: () {
+                    AppHaptics.selectionClick();
+                    widget.onOpenLiveAccounts();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: fg,
+                    backgroundColor: surface,
+                    side: BorderSide(color: border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                  icon: const Icon(LucideIcons.chartCandlestick, size: 17, color: Color(0xFF0875E8)),
+                  label: const Text('Live Accounts', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                )),
               ),
-            ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: SizedBox(height: 48, child: FilledButton.icon(
+                  onPressed: _showCreateSheet,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: purpleDark, foregroundColor: Colors.white, elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                  icon: const Icon(LucideIcons.plus, size: 17),
+                  label: const Text('Create Demo', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                )),
+              ),
+            ]),
             const SizedBox(height: 12),
             _AccountSegmentButton(label: 'Demo (${demoAccounts.length})', selected: true, color: purple, onTap: () {}),
             const SizedBox(height: 12),

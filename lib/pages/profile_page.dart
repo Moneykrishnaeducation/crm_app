@@ -161,7 +161,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   @override
   void initState() {
     super.initState();
-    _selectedTabIndex = widget.initialTabIndex.clamp(0, 3);
+    _selectedTabIndex = widget.initialTabIndex.clamp(0, 3).toInt();
     _loadProfileFromApi();
   }
 

@@ -153,6 +153,52 @@ void main() {
       expect(find.text('No Data'), findsOneWidget);
     });
 
+    testWidgets(
+      'active tab colors follow the light and dark theme palettes',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final brightness in Brightness.values) {
+          await tester.pumpWidget(
+            buildTestableWidget(accounts: const [], brightness: brightness),
+          );
+          await _pumpUi(tester);
+          await tester.tap(find.text('Closed'));
+          await _pumpUi(tester);
+
+          final scheme = ThemeData(
+            brightness: brightness,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF1658C9),
+              brightness: brightness,
+            ),
+          ).colorScheme;
+          final activeTabMaterial = find
+              .ancestor(
+                of: find.text('Closed'),
+                matching: find.byType(Material),
+              )
+              .first;
+
+          expect(
+            tester.widget<Material>(activeTabMaterial).color,
+            scheme.primaryContainer,
+          );
+          expect(
+            tester.widget<Text>(find.text('Closed')).style?.color,
+            scheme.onPrimaryContainer,
+          );
+          expect(
+            tester.widget<Icon>(find.byIcon(LucideIcons.history)).color,
+            scheme.onPrimaryContainer,
+          );
+        }
+      },
+    );
+
     testWidgets('toggles eye icon to obscure equity and balance', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;

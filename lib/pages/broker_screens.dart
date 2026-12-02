@@ -5778,9 +5778,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         '${tabs[index].$1} activity, ${tabs[index].$2} items',
                     child: Material(
                       color: _activeTab == index
-                          ? (theme.brightness == Brightness.dark
-                                ? const Color(0xFF1D3D70)
-                                : Colors.white)
+                          ? scheme.primaryContainer
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
@@ -5810,7 +5808,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: _activeTab == index
-                                  ? scheme.primary.withValues(alpha: 0.25)
+                                  ? scheme.primary.withValues(alpha: 0.35)
                                   : Colors.transparent,
                             ),
                           ),
@@ -5826,7 +5824,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                     tabs[index].$3,
                                     size: 13,
                                     color: _activeTab == index
-                                        ? scheme.primary
+                                        ? scheme.onPrimaryContainer
                                         : scheme.onSurfaceVariant,
                                   ),
                                   const SizedBox(width: 4),
@@ -5837,7 +5835,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: _activeTab == index
-                                            ? scheme.onSurface
+                                            ? scheme.onPrimaryContainer
                                             : scheme.onSurfaceVariant,
                                         fontSize: 10,
                                         fontWeight: _activeTab == index
@@ -5853,11 +5851,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                 '${tabs[index].$2}',
                                 style: TextStyle(
                                   color: _activeTab == index
-                                      ? scheme.primary
+                                      ? scheme.onPrimaryContainer
                                       : scheme.onSurfaceVariant.withValues(
                                           alpha: 0.78,
                                         ),
-                                  fontSize: 9,
+                                  fontSize: 10,
                                   height: 1,
                                   fontWeight: FontWeight.w800,
                                 ),

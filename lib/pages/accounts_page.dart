@@ -129,18 +129,8 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        IconButton(
-                          tooltip: 'Back to dashboard',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => widget.onSelectPage('Dashboard'),
-                          icon: Icon(
-                            LucideIcons.arrowLeft,
-                            color: fg,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,8 +141,8 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: fg,
-                                  fontSize: 20,
-                                  height: 1.15,
+                                  fontSize: 25,
+                                  height: 1.12,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -.4,
                                 ),
@@ -185,7 +175,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 20),
                     _AccountSummaryPanel(
                       icon: isDemoSelected
                           ? LucideIcons.flaskConical
@@ -351,108 +341,210 @@ void _showOpenLiveAccountSheet(
 }
 
 class _AccountSummaryPanel extends StatelessWidget {
-  const _AccountSummaryPanel({required this.icon, required this.title, required this.count, required this.metricTitle, required this.metricValue, required this.color});
+  const _AccountSummaryPanel({
+    required this.icon,
+    required this.title,
+    required this.count,
+    required this.metricTitle,
+    required this.metricValue,
+    required this.color,
+  });
+
   final IconData icon;
-  final String title, count, metricTitle, metricValue;
+  final String title;
+  final String count;
+  final String metricTitle;
+  final String metricValue;
   final Color color;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fg = theme.colorScheme.onSurface;
+    final surface = theme.colorScheme.surface;
+    final foreground = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
+    final radius = BorderRadius.circular(25);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            theme.colorScheme.surface,
-            Color.alphaBlend(color.withValues(alpha: .055), theme.colorScheme.surface),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: .2)),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: .035),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: color.withValues(alpha: .12),
+            blurRadius: 24,
+            offset: const Offset(0, 9),
           ),
         ],
       ),
-      child: Row(children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .09),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(icon, color: color, size: 23),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: .45,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                count,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  height: 1,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(width: 1, height: 52, color: theme.dividerColor),
-        const SizedBox(width: 13),
-        Expanded(
-          flex: 2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                metricTitle,
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: .45,
-                ),
-              ),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  metricValue,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      surface,
+                      Color.alphaBlend(color.withValues(alpha: .075), surface),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _AccountSummaryWavePainter(color: color),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(color: color.withValues(alpha: .34), width: 1.15),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 55,
+                    height: 55,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(icon, color: color, size: 29),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: muted,
+                            fontSize: 11,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          count,
+                          style: TextStyle(
+                            color: foreground,
+                            fontSize: 27,
+                            height: 1,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -.7,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 58,
+                    color: color.withValues(alpha: .28),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    flex: 7,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          metricTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: muted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            metricValue,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 25,
+                              height: 1,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -.65,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ]),
+      ),
     );
   }
+}
+
+class _AccountSummaryWavePainter extends CustomPainter {
+  const _AccountSummaryWavePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final first = Path()
+      ..moveTo(size.width * .62, size.height)
+      ..cubicTo(
+        size.width * .73, size.height * .78,
+        size.width * .78, size.height * .95,
+        size.width * .88, size.height * .62,
+      )
+      ..cubicTo(
+        size.width * .94, size.height * .42,
+        size.width * .97, size.height * .28,
+        size.width, size.height * .31,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+
+    final second = Path()
+      ..moveTo(size.width * .72, size.height)
+      ..cubicTo(
+        size.width * .82, size.height * .83,
+        size.width * .88, size.height * .91,
+        size.width, size.height * .57,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+
+    canvas.drawPath(
+      first,
+      Paint()..color = color.withValues(alpha: .075),
+    );
+    canvas.drawPath(
+      second,
+      Paint()..color = color.withValues(alpha: .12),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AccountSummaryWavePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _AccountStatusBadge extends StatelessWidget {

@@ -121,7 +121,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                       title: 'LIVE ACCOUNTS',
                       count: liveAccounts.length.toString(),
                       metricTitle: 'TOTAL EQUITY',
-                      metricValue: '\${totalEquity.toStringAsFixed(2)}',
+                      metricValue: '\$${totalEquity.toStringAsFixed(2)}',
                       color: blue,
                     ),
                     const SizedBox(height: 14),

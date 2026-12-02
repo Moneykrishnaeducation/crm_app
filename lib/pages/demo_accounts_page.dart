@@ -69,8 +69,8 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    const purple = Color(0xFF7C3AED);
-    const purpleDark = Color(0xFF5B21B6);
+    const demoBlue = Color(0xFF2563EB);
+    const demoBlueDark = Color(0xFF1D4ED8);
     final surface = theme.colorScheme.surface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final accounts = _effectiveAccounts;
@@ -80,7 +80,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
     final visibleAccounts = isLiveSelected ? liveAccounts : demoAccounts;
     final visibleColor = isLiveSelected
         ? const Color(0xFF0875E8)
-        : purple;
+        : demoBlue;
     final query = _query.trim().toLowerCase();
     final filtered = visibleAccounts.where((account) =>
       query.isEmpty ||
@@ -139,7 +139,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   label: isLiveSelected ? 'LIVE' : 'DEMO',
                   color: isLiveSelected
                       ? const Color(0xFF16A34A)
-                      : const Color(0xFF7C3AED),
+                      : const Color(0xFF2563EB),
                   icon: isLiveSelected ? null : LucideIcons.flaskConical,
                 ),
               ],
@@ -205,7 +205,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   _searchController.clear();
                   setState(() => _query = '');
                 },
-                color: purple,
+                color: demoBlue,
               )
             else if (filtered.isEmpty && isLiveSelected)
               _AccountEmptyState(
@@ -224,7 +224,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   border: Border.all(color: theme.dividerColor.withValues(alpha: dark ? .72 : .82)),
                 ),
                 child: Column(children: [
-                  Icon(LucideIcons.flaskConical, color: purple.withValues(alpha: .75), size: 25),
+                  Icon(LucideIcons.flaskConical, color: demoBlue.withValues(alpha: .75), size: 25),
                   const SizedBox(height: 8),
                   Text(
                     query.isNotEmpty
@@ -261,13 +261,13 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                       width: 102,
                       height: 55,
                       decoration: BoxDecoration(
-                        color: purple.withValues(alpha: .06),
-                        border: Border.all(color: purple.withValues(alpha: .45), width: 2),
+                        color: demoBlue.withValues(alpha: .06),
+                        border: Border.all(color: demoBlue.withValues(alpha: .45), width: 2),
                         borderRadius: BorderRadius.circular(9),
                       ),
                       child: Icon(
                         LucideIcons.chartNoAxesColumnIncreasing,
-                        color: purple.withValues(alpha: .75),
+                        color: demoBlue.withValues(alpha: .75),
                         size: 29,
                       ),
                     ),
@@ -278,12 +278,12 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(
-                          color: purple.withValues(alpha: .13),
+                          color: demoBlue.withValues(alpha: .13),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           LucideIcons.flaskConical,
-                          color: purple,
+                          color: demoBlue,
                           size: 19,
                         ),
                       ),
@@ -316,7 +316,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                 child: FilledButton.icon(
                   onPressed: _showCreateSheet,
                   style: FilledButton.styleFrom(
-                    backgroundColor: purpleDark,
+                    backgroundColor: demoBlueDark,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),

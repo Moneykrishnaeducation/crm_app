@@ -91,7 +91,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
     final liveAccounts = widget.accounts.where(_isStandardLiveAccount).toList();
     final demoAccounts = widget.accounts.where(_isDemoAccount).toList();
     final isDemoSelected = _showDemoAccounts;
-    final visibleColor = isDemoSelected ? const Color(0xFF7C3AED) : blue;
+    final visibleColor = isDemoSelected ? const Color(0xFF2563EB) : blue;
     final query = _query.trim().toLowerCase();
     final visibleAccounts = isDemoSelected ? demoAccounts : liveAccounts;
     final filtered = visibleAccounts.where((a) =>
@@ -167,7 +167,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         _AccountStatusBadge(
                           label: isDemoSelected ? 'DEMO' : 'LIVE',
                           color: isDemoSelected
-                              ? const Color(0xFF7C3AED)
+                              ? const Color(0xFF2563EB)
                               : const Color(0xFF16A34A),
                           icon: isDemoSelected
                               ? LucideIcons.flaskConical
@@ -292,7 +292,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         onToggleFavorite: () => widget.onToggleFavorite(account.login),
                         onTap: () => widget.onAccountSelected(account),
                         accentColor: _isDemoAccount(account)
-                            ? const Color(0xFF7C3AED)
+                            ? const Color(0xFF2563EB)
                             : blue,
                         statusLabel: _isDemoAccount(account) ? 'Demo' : 'Live',
                       ),
@@ -755,7 +755,7 @@ class _DemoEmptyState extends StatelessWidget {
         const SizedBox(height:17),
         SizedBox(width:double.infinity,height:47,child:FilledButton.icon(
           onPressed:searching?onClear:onCreate,
-          style:FilledButton.styleFrom(backgroundColor:const Color(0xFF5B21B6),foregroundColor:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
+          style:FilledButton.styleFrom(backgroundColor:const Color(0xFF1D4ED8),foregroundColor:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
           icon:Icon(searching?LucideIcons.x:LucideIcons.plus,size:18),
           label:Text(searching?'Clear Search':'Create Demo Account',style:const TextStyle(fontSize:12,fontWeight:FontWeight.w800)),
         )),
@@ -827,7 +827,7 @@ class _ReferenceAccountCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Container(width: 43, height: 43, padding: const EdgeInsets.all(7), decoration: BoxDecoration(
-              gradient: LinearGradient(colors: statusLabel == 'Demo' ? const [Color(0xFF7C3AED), Color(0xFF4C1D95)] : const [Color(0xFF1B4E82), Color(0xFF102B4B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              gradient: LinearGradient(colors: statusLabel == 'Demo' ? const [Color(0xFF2563EB), Color(0xFF1E40AF)] : const [Color(0xFF1B4E82), Color(0xFF102B4B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
               borderRadius: BorderRadius.circular(14)),
               child: Image.network('https://image.vtindex.com/Logo-img.png', fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) => Image.asset('assets/images/vtindex_logo_img.png', fit: BoxFit.contain, cacheWidth: 120, cacheHeight: 120,
@@ -838,7 +838,7 @@ class _ReferenceAccountCard extends StatelessWidget {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
                 const SizedBox(width: 7),
-                _AccountPill(label: statusLabel, color: statusLabel == 'Demo' ? const Color(0xFFF0E7FF) : const Color(0xFFE2F7E9), foreground: statusLabel == 'Demo' ? const Color(0xFF6D28D9) : const Color(0xFF15803D)),
+                _AccountPill(label: statusLabel, color: statusLabel == 'Demo' ? const Color(0xFFEAF3FF) : const Color(0xFFE2F7E9), foreground: statusLabel == 'Demo' ? const Color(0xFF1D4ED8) : const Color(0xFF15803D)),
               ]),
               const SizedBox(height: 3),
               Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 15, height: 1, fontWeight: FontWeight.w900, letterSpacing: .1)),

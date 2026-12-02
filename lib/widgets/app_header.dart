@@ -297,7 +297,8 @@ class CustomerSupportBottomSheet extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Padding(                    padding: const EdgeInsets.only(top: 10, bottom: 2),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 2),
                     child: Container(
                       width: 38,
                       height: 4,
@@ -596,7 +597,8 @@ class _SupportActionCard extends StatelessWidget {
               const SizedBox(width: 8),
               if (trailingWidget != null)
                 trailingWidget!
-              else                Icon(LucideIcons.chevronRight, size: 16, color: muted.withValues(alpha: 0.7)),
+              else
+                Icon(LucideIcons.chevronRight, size: 16, color: muted.withValues(alpha: 0.7)),
             ],
           ),
         ),
@@ -918,7 +920,8 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                     icon: Icon(LucideIcons.x, size: 16, color: muted),
                                     onPressed: () {
                                       _searchController.clear();
-                                      setState(() => _query = '');                                    },
+                                      setState(() => _query = '');
+                                    },
                                   )
                                 : null,
                             hintText: 'Search features, pages, actions or symbols…',
@@ -1217,7 +1220,8 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                         child: Container(
                           width: 38,
                           height: 4,
-                          decoration: BoxDecoration(                            color: muted.withValues(alpha: 0.45),
+                          decoration: BoxDecoration(
+                            color: muted.withValues(alpha: 0.45),
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
@@ -1516,7 +1520,8 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                                               shape: BoxShape.circle,
                                               color: badgeBg,
                                               border: Border.all(
-                                                color: badgeColor.withValues(alpha: 0.35),                                              ),
+                                                color: badgeColor.withValues(alpha: 0.35),
+                                              ),
                                             ),
                                             child: Icon(item.icon, color: badgeColor, size: 18),
                                           ),

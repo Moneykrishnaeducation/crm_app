@@ -283,7 +283,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   ),
                   const SizedBox(height: 18),
                   if (accounts.isEmpty)
-                    _DashboardNoAccountsState(onRetry: widget.onRefreshAccounts)
+                    _DashboardNoAccountsState(
+                      onRetry: widget.onRefreshAccounts,
+                      onOpenAccounts: () => widget.onSelectPage('Trading Accounts'),
+                    )
                   else if (isMixedCurrency) ...[
                     _MixedCurrencyPortfolioNotice(
                       accounts: accounts,
@@ -389,8 +392,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 }
 
 class _DashboardNoAccountsState extends StatelessWidget {
-  const _DashboardNoAccountsState({required this.onRetry});
+  const _DashboardNoAccountsState({
+    required this.onRetry,
+    required this.onOpenAccounts,
+  });
   final Future<void> Function() onRetry;
+  final VoidCallback onOpenAccounts;
 
   @override
   Widget build(BuildContext context) {
@@ -413,10 +420,22 @@ class _DashboardNoAccountsState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.35)),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh, size: 16),
-            label: const Text('Refresh accounts'),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Refresh'),
+              ),
+              FilledButton.icon(
+                onPressed: onOpenAccounts,
+                icon: const Icon(Icons.account_balance_outlined, size: 16),
+                label: const Text('Open accounts'),
+              ),
+            ],
           ),
         ],
       ),

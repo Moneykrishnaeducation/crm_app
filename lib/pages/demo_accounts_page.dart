@@ -108,7 +108,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
         backgroundColor: surface,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-          padding: EdgeInsets.fromLTRB(16, 18, 16, bottomNavPadding),
+          padding: EdgeInsets.fromLTRB(14, 12, 14, bottomNavPadding),
           children: [
             Row(
               children: [
@@ -120,7 +120,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                         isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 22, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.5),
+                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 19, height: 1.12, fontWeight: FontWeight.w800, letterSpacing: -.5),
                       ),
                       const SizedBox(height: 5),
                       Text(
@@ -129,7 +129,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                             : 'Your simulated MT5 trading accounts',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: muted, fontSize: 11, height: 1.35),
+                        style: TextStyle(color: muted, fontSize: 9, height: 1.25),
                       ),
                     ],
                   ),
@@ -144,7 +144,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             _AccountSummaryPanel(
               icon: isLiveSelected
                   ? LucideIcons.chartNoAxesColumnIncreasing
@@ -160,7 +160,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   : '\$${totalBalance.toStringAsFixed(2)}',
               color: visibleColor,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 9),
             _AccountSegmentControl(
               child: Row(children: [
                 Expanded(child: _AccountSegmentButton(
@@ -185,7 +185,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                 )),
               ]),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 9),
             _AccountSearchRow(
               controller: _searchController,
               query: _query,

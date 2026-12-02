@@ -62,7 +62,11 @@ void main() {
       ),
     ));
     await _pumpUi(tester);
-    expect(find.text('Live'), findsOneWidget);\n    expect(find.text('BALANCE'), findsOneWidget);\n    expect(find.text('EQUITY'), findsOneWidget);\n    expect(find.text('FLOATING P/L'), findsOneWidget);\n    expect(find.byKey(const ValueKey('account_list_performance_chart')), findsNothing);
+    expect(find.text('Live'), findsOneWidget);
+    expect(find.text('BALANCE'), findsOneWidget);
+    expect(find.text('EQUITY'), findsOneWidget);
+    expect(find.text('FLOATING P/L'), findsOneWidget);
+    expect(find.byKey(const ValueKey('account_list_performance_chart')), findsNothing);
 
     const detailAccount = BrokerAccount('Detail Trader', '1002', '1:100', '\$1,000.00', '\$1,020.00', 'Live MT5', equityHistory: [1000, 1012, 1008, 1020]);
     await tester.pumpWidget(MaterialApp(

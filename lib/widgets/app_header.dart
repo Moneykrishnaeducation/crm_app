@@ -740,6 +740,85 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     }
   }
 
+
+  void _openMarketItem(_MarketSearchItem item) {
+    AppHaptics.selectionClick();
+    final hostContext = Navigator.of(context, rootNavigator: true).context;
+    Navigator.of(context).pop();
+    showModalBottomSheet<void>(
+      context: hostContext,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (sheetContext) {
+        final colors = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.symbol,
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: Icon(LucideIcons.x, color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                  Text(item.name, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(
+                    item.category.toUpperCase(),
+                    style: TextStyle(color: colors.primary, fontSize: 10, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Live quotes and symbol-specific trade controls are not connected to this search yet.',
+                    style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.4),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        widget.onSelectPage?.call('Trading Accounts');
+                      },
+                      icon: const Icon(LucideIcons.arrowRight, size: 17),
+                      label: const Text('Open Trading Accounts'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1025,12 +1104,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                     color: dark ? const Color(0xFF17263D) : const Color(0xFFF7F9FC),
                                     borderRadius: BorderRadius.circular(13),
                                     child: InkWell(
-                                      onTap: () {
-                                        Navigator.pop(context);
-                                        showAppMessage(
-                                          'The ${item.symbol} symbol is listed, but live quotes and trade actions are not available in global search yet.',
-                                        );
-                                      },
+                                      onTap: () => _openMarketItem(item),
                                       borderRadius: BorderRadius.circular(13),
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),

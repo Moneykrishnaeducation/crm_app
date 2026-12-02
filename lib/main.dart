@@ -35,6 +35,7 @@ import 'services/auth_api.dart';
 import 'utils/financial_value_parser.dart';
 
 part 'widgets/app_header.dart';
+part 'generated/app_route_search_index.g.dart';
 part 'pages/dashboard_page.dart';
 part 'pages/broker_screens.dart';
 part 'pages/trade_report_page.dart';
@@ -61,8 +62,8 @@ const _gold = Color(0xFFD8A82E);
 /// search UI derives its results from this registry instead of owning a second
 /// independent catalogue.
 class AppNavigationRegistry {
-  static const List<AppSearchAction> destinations = [
-    AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
+  static const List<AppSearchAction> _curatedDestinations = [
+AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
     AppSearchAction(title: 'Transactions', subtitle: 'Funding activity, deposits and withdrawals', keywords: 'activity history transaction deposits withdrawal money', icon: Icons.receipt_long_outlined, page: 'Transactions'),
     AppSearchAction(title: 'Trading Accounts', subtitle: 'Manage your live MT5 accounts', keywords: 'live account mt5 login balance equity', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
     AppSearchAction(title: 'Demo Accounts', subtitle: 'Manage practice and simulated accounts', keywords: 'demo practice simulated paper account', icon: Icons.science_outlined, page: 'Demo Accounts'),
@@ -124,10 +125,48 @@ class AppNavigationRegistry {
     AppSearchAction(title: 'App Notifications', subtitle: 'View alerts, notices and updates', keywords: 'notification notifications alert alerts push message update', icon: Icons.notifications_outlined, action: 'notifications'),
     AppSearchAction(title: 'Support Center', subtitle: 'Find support options and submit requests', keywords: 'support help contact service desk ticket email assistance', icon: Icons.support_agent, action: 'support'),
   ];
+  ];
+
+  /// Search is assembled from curated feature actions plus page routes
+  /// generated from AppShell's secondary-route switch.
+  static final List<AppSearchAction> destinations = _buildDestinations();
+
+  static List<AppSearchAction> _buildDestinations() {
+    final registeredPages = _curatedDestinations
+        .where((item) => item.page != null)
+        .map((item) => item.page!)
+        .toSet();
+    final generated = generatedAppRouteNames
+        .where((page) => !registeredPages.contains(page))
+        .map((page) => AppSearchAction(
+              title: page,
+              subtitle: 'Open $page',
+              keywords: _routeKeywords(page),
+              icon: Icons.apps_outlined,
+              page: page,
+            ));
+    return List<AppSearchAction>.unmodifiable([
+      ..._curatedDestinations,
+      ...generated,
+    ]);
+  }
+
+  static String _routeKeywords(String page) {
+    final normalized = page.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    final terms = normalized.split(RegExp(r'\\s+')).toSet();
+    if (terms.contains('account')) terms.add('accounts');
+    if (terms.contains('accounts')) terms.add('account');
+    if (terms.contains('ticket')) terms.addAll(['tickets', 'support', 'help']);
+    if (terms.contains('trade')) terms.addAll(['trading', 'trades']);
+    if (terms.contains('pamm') || terms.contains('mam')) terms.addAll(['investment', 'managed']);
+    if (terms.contains('profile')) terms.addAll(['personal', 'details']);
+    return terms.join(' ');
+  }
 
   static final Set<String> pageNames = <String>{
     for (final destination in destinations)
       if (destination.page != null) destination.page!,
+    ...generatedAppRouteNames,
     'Dashboard', 'Transactions', 'Trading Accounts', 'Demo Accounts', 'More',
   };
 

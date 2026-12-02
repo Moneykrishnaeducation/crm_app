@@ -4371,8 +4371,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     '${date.isEmpty ? '' : date} • ${status.toUpperCase()}${description.isEmpty ? '' : ' • $description'}',
                     '${isCredit ? '+' : ''}${_money(amount)}',
                     isCredit ? green : fg,
-                      fg, muted, border,
-                    );
+                    fg, muted, border, accent,
+                  );
                   },
                 ),
                 if (_visibleTransactionCount < _transactions.length)

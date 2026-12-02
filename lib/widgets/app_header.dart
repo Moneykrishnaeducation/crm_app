@@ -793,6 +793,27 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     super.dispose();
   }
 
+  void _openAppAction(_AppSearchAction item) {
+    AppHaptics.selectionClick();
+    final hostContext = Navigator.of(context, rootNavigator: true).context;
+    Navigator.of(context).pop();
+    if (item.page != null) {
+      widget.onSelectPage?.call(item.page!);
+      return;
+    }
+    switch (item.action) {
+      case 'create_ticket':
+        showModalBottomSheet<void>(context: hostContext, isScrollControlled: true, useSafeArea: true, backgroundColor: Colors.transparent, builder: (_) => const _LiveTicketRequestSheet());
+        break;
+      case 'support':
+        showModalBottomSheet<void>(context: hostContext, isScrollControlled: true, useSafeArea: true, backgroundColor: Colors.transparent, builder: (_) => CustomerSupportBottomSheet(onSelectPage: widget.onSelectPage));
+        break;
+      case 'notifications':
+        showModalBottomSheet<void>(context: hostContext, isScrollControlled: true, useSafeArea: true, backgroundColor: Colors.transparent, builder: (_) => NotificationCenterBottomSheet(onSelectPage: widget.onSelectPage));
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -802,14 +823,18 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final muted = cs.onSurfaceVariant;
     final screen = MediaQuery.sizeOf(context);
 
+    final q = _query.trim().toLowerCase();
+    final filteredActions = _appActions.where((item) =>
+      q.isEmpty || item.title.toLowerCase().contains(q) ||
+      item.subtitle.toLowerCase().contains(q) || item.keywords.toLowerCase().contains(q)
+    ).toList();
+    final visibleActions = q.isEmpty
+        ? _appActions.where((item) => const ['Dashboard', 'Deposit', 'Withdraw', 'Internal Transfer', 'Trade Report', 'Support Tickets'].contains(item.title)).toList()
+        : filteredActions;
     final filtered = _allMarkets.where((item) {
-      final matchesCategory =
-          _selectedCategory == 'All' || item.category == _selectedCategory;
-      final q = _query.trim().toLowerCase();
-      final matchesQuery = q.isEmpty ||
-          item.symbol.toLowerCase().contains(q) ||
-          item.name.toLowerCase().contains(q) ||
-          item.category.toLowerCase().contains(q);
+      final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
+      final matchesQuery = q.isEmpty || item.symbol.toLowerCase().contains(q) ||
+          item.name.toLowerCase().contains(q) || item.category.toLowerCase().contains(q);
       return matchesCategory && matchesQuery;
     }).toList();
 
@@ -1027,190 +1052,94 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                       const SizedBox(height: 6),
                       Divider(height: 1, color: border.withValues(alpha: 0.6)),
                       Flexible(
-                        child: filtered.isEmpty
-                            ? Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(LucideIcons.searchX, size: 42, color: muted),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      'No matching markets found',
-                                      style: TextStyle(
-                                        color: cs.onSurface,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
+                        child: ListView(
+                          padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + MediaQuery.viewPaddingOf(context).bottom),
+                          children: [
+                            if (visibleActions.isNotEmpty) ...[
+                              Row(children: [
+                                Expanded(child: Text(q.isEmpty ? 'QUICK ACTIONS' : 'APPLICATION', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .7))),
+                                Text('${q.isEmpty ? visibleActions.length : filteredActions.length} results', style: TextStyle(color: muted, fontSize: 10)),
+                              ]),
+                              const SizedBox(height: 8),
+                              for (final action in visibleActions)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 7),
+                                  child: Material(
+                                    color: dark ? const Color(0xFF17263D) : const Color(0xFFF7F9FC),
+                                    borderRadius: BorderRadius.circular(13),
+                                    child: InkWell(
+                                      onTap: () => _openAppAction(action),
+                                      borderRadius: BorderRadius.circular(13),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), border: Border.all(color: border.withValues(alpha: .65))),
+                                        child: Row(children: [
+                                          Container(width: 36, height: 36, decoration: BoxDecoration(color: const Color(0xFF1658C9).withValues(alpha: .11), borderRadius: BorderRadius.circular(11)),
+                                            child: Icon(action.icon, size: 18, color: dark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9))),
+                                          const SizedBox(width: 11),
+                                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                            Text(action.title, style: TextStyle(color: cs.onSurface, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                                            const SizedBox(height: 3),
+                                            Text(action.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5)),
+                                          ])),
+                                          const SizedBox(width: 6),
+                                          Icon(LucideIcons.chevronRight, size: 16, color: muted),
+                                        ]),
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Try searching with a different ticker or category keyword.',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: muted, fontSize: 11),
-                                    ),
-                                    const SizedBox(height: 14),
-                                    OutlinedButton.icon(
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() {
-                                          _query = '';
-                                          _selectedCategory = 'All';
-                                        });
+                                  ),
+                                ),
+                            ],
+                            if (filtered.isNotEmpty) ...[
+                              Padding(padding: const EdgeInsets.only(top: 9, bottom: 8), child: Row(children: [
+                                Expanded(child: Text('MARKETS', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .7))),
+                                Text('${filtered.length} symbols', style: TextStyle(color: muted, fontSize: 10)),
+                              ])),
+                              for (final item in filtered)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 7),
+                                  child: Material(
+                                    color: dark ? const Color(0xFF17263D) : const Color(0xFFF7F9FC),
+                                    borderRadius: BorderRadius.circular(13),
+                                    child: InkWell(
+                                      onTap: () {
+                                        Navigator.pop(context);
+                                        showAppMessage('Indicative quote: ${item.symbol} — Bid: ${item.bid} · Ask: ${item.ask}');
                                       },
-                                      style: OutlinedButton.styleFrom(
-                                        side: BorderSide(color: border),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                      ),
-                                      icon: const Icon(LucideIcons.rotateCcw, size: 14),
-                                      label: const Text('Reset search', style: TextStyle(fontSize: 11)),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: EdgeInsets.fromLTRB(
-                                  16,
-                                  8,
-                                  16,
-                                  16 + MediaQuery.viewPaddingOf(context).bottom,
-                                ),
-                                itemCount: filtered.length,
-                                separatorBuilder: (context, index) => const SizedBox(height: 8),
-                                itemBuilder: (ctx, idx) {
-                                  final item = filtered[idx];
-                                  final badgeColor = item.isGold
-                                      ? (dark ? const Color(0xFFFFD566) : const Color(0xFFB3861B))
-                                      : (dark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9));
-                                  final badgeBg = item.isGold
-                                      ? _brokerGold.withValues(alpha: 0.14)
-                                      : const Color(0xFF1658C9).withValues(alpha: 0.12);
-
-                                  return InkWell(
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      showAppMessage(
-                                        'Indicative quote: ${item.symbol} — Bid: ${item.bid} · Ask: ${item.ask}',
-                                      );
-                                    },
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                                      decoration: BoxDecoration(
-                                        color: dark ? const Color(0xFF18263D) : const Color(0xFFF9FAFC),
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: dark ? const Color(0xFF2B4163) : const Color(0xFFE5ECF6),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 38,
-                                            height: 38,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: badgeBg,
-                                              border: Border.all(
-                                                color: badgeColor.withValues(alpha: 0.35),
-                                              ),
-                                            ),
-                                            child: Center(
-                                              child: Text(
-                                                item.symbol.substring(0, 1),
-                                                style: TextStyle(
-                                                  color: badgeColor,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Text(
-                                                      item.symbol,
-                                                      style: TextStyle(
-                                                        color: cs.onSurface,
-                                                        fontSize: 13.5,
-                                                        fontWeight: FontWeight.w800,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                                      decoration: BoxDecoration(
-                                                        color: badgeBg,
-                                                        borderRadius: BorderRadius.circular(5),
-                                                      ),
-                                                      child: Text(
-                                                        item.category,
-                                                        style: TextStyle(
-                                                          color: badgeColor,
-                                                          fontSize: 8.5,
-                                                          fontWeight: FontWeight.w800,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  item.name,
-                                                  style: TextStyle(color: muted, fontSize: 10.5),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Column(
-                                            crossAxisAlignment: CrossAxisAlignment.end,
-                                            children: [
-                                              Text(
-                                                item.bid,
-                                                style: TextStyle(
-                                                  color: cs.onSurface,
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                                decoration: BoxDecoration(
-                                                  color: item.isPositive
-                                                      ? const Color(0xFF1658C9).withValues(alpha: 0.12)
-                                                      : _brokerGold.withValues(alpha: 0.14),
-                                                  borderRadius: BorderRadius.circular(4),
-                                                ),
-                                                child: Text(
-                                                  item.change,
-                                                  style: TextStyle(
-                                                    color: item.isPositive
-                                                        ? (dark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9))
-                                                        : (dark ? const Color(0xFFFFD566) : const Color(0xFFB3861B)),
-                                                    fontSize: 9.5,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
+                                      borderRadius: BorderRadius.circular(13),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), border: Border.all(color: border.withValues(alpha: .65))),
+                                        child: Row(children: [
+                                          Container(width: 36, height: 36, decoration: BoxDecoration(color: _brokerGold.withValues(alpha: .13), borderRadius: BorderRadius.circular(11)),
+                                            child: Center(child: Text(item.symbol.substring(0, 1), style: TextStyle(color: dark ? const Color(0xFFFFD566) : const Color(0xFFB3861B), fontWeight: FontWeight.w900)))),
+                                          const SizedBox(width: 11),
+                                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                            Text(item.symbol, style: TextStyle(color: cs.onSurface, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                                            const SizedBox(height: 3),
+                                            Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5)),
+                                          ])),
+                                          Text(item.bid, style: TextStyle(color: cs.onSurface, fontSize: 12, fontWeight: FontWeight.w800)),
+                                        ]),
                                       ),
                                     ),
-                                  );
-                                },
+                                  ),
+                                ),
+                            ],
+                            if (visibleActions.isEmpty && filtered.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 35, horizontal: 10),
+                                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                  Icon(LucideIcons.searchX, size: 38, color: muted),
+                                  const SizedBox(height: 10),
+                                  Text('No matching results', style: TextStyle(color: cs.onSurface, fontSize: 15, fontWeight: FontWeight.w800)),
+                                  const SizedBox(height: 5),
+                                  Text('Search for an application feature, page, action, or market symbol.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
+                                ]),
                               ),
-                      ),
+                          ],
+                        ),
+                      )
                     ],
                   ),
                 ),

@@ -1095,6 +1095,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     required this.labelColor,
     required this.gridColor,
     required this.textDirection,
+    required this.currency,
   });
 
   final List<double> values;

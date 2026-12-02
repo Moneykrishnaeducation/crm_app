@@ -4047,8 +4047,18 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 ])),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                  decoration: BoxDecoration(color: green.withValues(alpha: .13), borderRadius: BorderRadius.circular(20)),
-                  child: const Text('LIVE', style: TextStyle(color: Color(0xFF08D879), fontSize: 10, fontWeight: FontWeight.w900)),
+                  decoration: BoxDecoration(
+                    color: (isLive ? green : blue).withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    isLive ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT',
+                    style: TextStyle(
+                      color: isLive ? green : blue,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
               ]),
               const SizedBox(height: 13),
@@ -4154,7 +4164,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   Row(children: [
                     Expanded(child: stat(LucideIcons.walletCards, 'Floating P/L', _money(openProfit), openProfit >= 0 ? green : red)),
                     const SizedBox(width: 9),
-                    Expanded(child: stat(LucideIcons.history, 'Closed-trade stats', 'Not available', muted)),
+                    Expanded(child: stat(LucideIcons.history, 'History records', _transactions.length.toString(), muted)),
                   ]),
                 ],
               ]);
@@ -4192,7 +4202,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 Row(children: [
                   Expanded(child: stat(LucideIcons.chartLine, 'Floating P/L', _money(openProfit), openProfit >= 0 ? green : red)),
                   const SizedBox(width: 9),
-                  Expanded(child: stat(LucideIcons.info, 'Closed-trade stats', 'Not available', muted)),
+                  Expanded(child: stat(LucideIcons.info, 'History records', _transactions.length.toString(), muted)),
                 ]),
               ]);
             }),

@@ -214,7 +214,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                           label: isDemoSelected ? 'Go Live' : 'Go Demo',
                           selected: false,
                           selectedIcon: isDemoSelected
-                              ? Icons.circle
+                              ? Icons.bar_chart
                               : LucideIcons.flaskConical,
                           onTap: () =>
                               setState(() => _showDemoAccounts = !isDemoSelected),
@@ -602,17 +602,17 @@ class _AccountSegmentControl extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF17243A) : const Color(0xFFF1F6FF),
-        borderRadius: BorderRadius.circular(19),
+        color: isDark ? const Color(0xFF17243A) : const Color(0xFFF5F9FF),
+        borderRadius: BorderRadius.circular(23),
         border: Border.all(
-          color: isDark ? const Color(0xFF314766) : const Color(0xFFBFD7FA),
-          width: 1,
+          color: isDark ? const Color(0xFF314766) : const Color(0xFF91BFFF),
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2563EB).withValues(alpha: isDark ? .08 : .10),
-            blurRadius: 13,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF2563EB).withValues(alpha: isDark ? .10 : .14),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -638,85 +638,71 @@ class _AccountSegmentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    const blue = Color(0xFF2563EB);
-    final textColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF10213D);
+    const blue = Color(0xFF1558D6);
+    final textColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF101828);
     final inactiveSurface = isDark ? const Color(0xFF202F45) : Colors.white;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(19),
         splashColor: blue.withValues(alpha: .12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: EdgeInsets.symmetric(
-            horizontal: selected ? 8 : 7,
-            vertical: 6,
-          ),
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(
-                    colors: [Color(0xFF3182F6), Color(0xFF0752D5)],
+                    colors: [Color(0xFF3182F6), Color(0xFF0752D5), Color(0xFF0649C5)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
                 : null,
             color: selected ? null : inactiveSurface,
-            borderRadius: BorderRadius.circular(14),
-            border: selected
-                ? Border.all(color: const Color(0xFF5B9BFF).withValues(alpha: .55))
-                : Border.all(
-                    color: isDark
-                        ? const Color(0xFF344A67)
-                        : const Color(0xFFE4ECF8),
-                  ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: blue.withValues(alpha: .25),
-                      blurRadius: 9,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : [
-                    BoxShadow(
-                      color: const Color(0xFF183B70).withValues(alpha: .06),
-                      blurRadius: 7,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(
+              color: selected
+                  ? const Color(0xFF5B9BFF).withValues(alpha: .65)
+                  : (isDark ? const Color(0xFF344A67) : const Color(0xFFE7EFFB)),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (selected ? blue : const Color(0xFF183B70))
+                    .withValues(alpha: selected ? .24 : .07),
+                blurRadius: selected ? 10 : 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
           child: Row(
-            mainAxisAlignment: selected
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.spaceEvenly,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (selected) ...[
                 Container(
-                  width: 25,
-                  height: 25,
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .96),
-                    borderRadius: BorderRadius.circular(8),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(11),
                   ),
                   alignment: Alignment.center,
                   child: Icon(
                     selectedIcon ?? LucideIcons.plus,
                     color: blue,
-                    size: 16,
+                    size: 22,
                   ),
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 8),
               ] else ...[
                 Icon(
                   selectedIcon ?? LucideIcons.arrowRight,
                   color: blue,
-                  size: 19,
+                  size: 23,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
               ],
               Flexible(
                 child: Text(
@@ -726,18 +712,18 @@ class _AccountSegmentButton extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: selected ? Colors.white : textColor,
-                    fontSize: selected ? 10.5 : 11,
+                    fontSize: selected ? 12 : 12,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: -.15,
+                    letterSpacing: -.2,
                   ),
                 ),
               ),
               if (!selected) ...[
-                const SizedBox(width: 3),
-                Icon(
+                const SizedBox(width: 5),
+                const Icon(
                   LucideIcons.arrowRight,
                   color: blue,
-                  size: 17,
+                  size: 21,
                 ),
               ],
             ],

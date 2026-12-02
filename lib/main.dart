@@ -153,7 +153,7 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
 
   static String _routeKeywords(String page) {
     final normalized = page.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
-    final terms = normalized.split(RegExp(r'\\s+')).toSet();
+    final terms = normalized.split(RegExp(r'\s+')).toSet();
     if (terms.contains('account')) terms.add('accounts');
     if (terms.contains('accounts')) terms.add('account');
     if (terms.contains('ticket')) terms.addAll(['tickets', 'support', 'help']);

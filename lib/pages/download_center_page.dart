@@ -732,34 +732,76 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
 
   Future<void> _clearActivity(
     BuildContext context,
-    List<Transfer> transfers,
-  ) async {
+    List<Transfer> transfers, {
+    bool individual = false,
+  }) async {
     if (_clearing) return;
     final terminal = transfers
         .where((transfer) => _isTerminalStatus(transfer.statusNotifier.value))
         .toList();
     if (terminal.isEmpty) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear download activity?'),
-        content: Text(
-          'Remove ${terminal.length} completed or inactive download '
-          'record${terminal.length == 1 ? '' : 's'} from this list? '
-          'Active downloads and downloaded files will not be affected.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Clear activity'),
-          ),
-        ],
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            22, 8, 22, 22 + MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(
+                LucideIcons.trash2,
+                size: 28,
+                color: scheme.error,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                individual ? 'Clear this download?' : 'Clear download activity?',
+                textAlign: TextAlign.center,
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                individual
+                    ? 'Remove “${terminal.first.task.filename}” from the activity list? The downloaded file will remain on your device.'
+                    : 'Remove ${terminal.length} completed or inactive download record${terminal.length == 1 ? '' : 's'} from the activity list? Active downloads and downloaded files will not be affected.',
+                textAlign: TextAlign.center,
+                style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              OutlinedButton(
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                ),
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+                child: Text(individual ? 'Clear download' : 'Clear activity'),
+              ),
+            ],
+          ),
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
 
@@ -772,7 +814,7 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
       }
       await FileDownloader().database.deleteRecordsWithIds(taskIds);
       if (mounted) {
-        showAppMessage('Download activity cleared.');
+        showAppMessage(individual ? 'Download activity item cleared.' : 'Download activity cleared.');
       }
     } catch (_) {
       if (mounted) {
@@ -785,7 +827,6 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
       if (mounted) setState(() => _clearing = false);
     }
   }
-
   String _activityStatus(TaskStatus status) => switch (status) {
     TaskStatus.enqueued => 'Queued',
     TaskStatus.running => 'Downloading',
@@ -1055,8 +1096,32 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 5),
-                              Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
+                              const SizedBox(width: 3),
+                              if (_isTerminalStatus(status))
+                                IconButton(
+                                  tooltip: 'Clear this activity',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 32,
+                                    height: 32,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: _clearing
+                                      ? null
+                                      : () => _clearActivity(
+                                            context, [transfer], individual: true),
+                                  icon: Icon(
+                                    LucideIcons.x,
+                                    size: 16,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 16,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                             ],
                           ),
                         ),

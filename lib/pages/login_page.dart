@@ -3945,12 +3945,20 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
     final thumbSize = 44.0;
     final travel = math.max(1.0, trackWidth - thumbSize - 12.0);
     setState(() {
-      _progress = (_progress + delta / travel).clamp(0.0, 1.0);
+      _progress = (_progress + delta / travel).clamp(0.0, 1.0).toDouble();
     });
     if (_progress >= 0.82) {
       _submitted = true;
       AppHaptics.mediumImpact();
       widget.onSubmit?.call();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.busy) {
+          setState(() {
+            _progress = 0;
+            _submitted = false;
+          });
+        }
+      });
     }
   }
 

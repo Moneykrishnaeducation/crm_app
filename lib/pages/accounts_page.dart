@@ -695,19 +695,10 @@ class _AccountSegmentButton extends StatelessWidget {
                 : MainAxisAlignment.spaceEvenly,
             children: [
               if (selected) ...[
-                Container(
-                  width: 25,
-                  height: 25,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .96),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    selectedIcon ?? LucideIcons.plus,
-                    color: blue,
-                    size: 16,
-                  ),
+                Icon(
+                  selectedIcon ?? LucideIcons.plus,
+                  color: Colors.white,
+                  size: 20,
                 ),
                 const SizedBox(width: 7),
               ] else ...[

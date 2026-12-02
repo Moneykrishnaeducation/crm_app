@@ -100,10 +100,12 @@ class BrokerProfilePage extends StatefulWidget {
     super.key,
     required this.onBack,
     required this.onSelectPage,
+    this.initialTabIndex = 0,
   });
 
   final VoidCallback onBack;
   final ValueChanged<String> onSelectPage;
+  final int initialTabIndex;
 
   @override
   State<BrokerProfilePage> createState() => _BrokerProfilePageState();
@@ -159,6 +161,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   @override
   void initState() {
     super.initState();
+    _selectedTabIndex = widget.initialTabIndex.clamp(0, 3);
     _loadProfileFromApi();
   }
 

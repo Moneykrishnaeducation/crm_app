@@ -60,144 +60,282 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    const gold = Color(0xFFFFC533);
-    const blue = Color(0xFF35A9F5);
-    const green = Color(0xFF0B9E68);
+    const blue = Color(0xFF0875E8);
+    const navy = Color(0xFF0A376F);
+    const green = Color(0xFF16A34A);
+    final surface = theme.colorScheme.surface;
+    final border = theme.dividerColor.withValues(alpha: dark ? .72 : .82);
+    final fg = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final liveAccounts = widget.accounts.where((a) {
       if (a.type != 'Live MT5') return false;
-      // List only accounts with account_type : Standard (not based on groupName)
       final accountType = a.accountType.trim().toLowerCase();
-      if (accountType.contains('standard')) {
-        return true;
-      }
-      if (accountType.contains('vip') ||
-          accountType.contains('ecn') ||
-          accountType.contains('pro') ||
-          accountType.contains('cent') ||
-          accountType.contains('pamm') ||
-          accountType.contains('mam')) {
-        return false;
-      }
+      if (accountType.contains('standard')) return true;
+      if (accountType.contains('vip') || accountType.contains('ecn') ||
+          accountType.contains('pro') || accountType.contains('cent') ||
+          accountType.contains('pamm') || accountType.contains('mam')) return false;
       return accountType.isEmpty || accountType == 'live' || accountType == 'standard mt5';
     }).toList();
     final query = _query.trim().toLowerCase();
-    final filtered = liveAccounts.where((a) => query.isEmpty || a.login.toLowerCase().contains(query) || a.name.toLowerCase().contains(query)).toList()
-      ..sort((a, b) => (widget.favoriteLogins.contains(b.login) ? 1 : 0).compareTo(widget.favoriteLogins.contains(a.login) ? 1 : 0));
-    final surface = theme.colorScheme.surface;
-    final border = theme.dividerColor.withValues(alpha: dark ? .72 : .8);
-    final fg = theme.colorScheme.onSurface;
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final filtered = liveAccounts.where((a) =>
+      query.isEmpty || a.login.toLowerCase().contains(query) || a.name.toLowerCase().contains(query)
+    ).toList()
+      ..sort((a, b) => (widget.favoriteLogins.contains(b.login) ? 1 : 0)
+        .compareTo(widget.favoriteLogins.contains(a.login) ? 1 : 0));
+    final totalEquity = liveAccounts.fold<double>(0, (sum, a) =>
+      sum + (double.tryParse(a.equity.replaceAll(RegExp(r'[^0-9.-]'), '')) ?? 0));
+    final demoCount = widget.accounts.where((a) =>
+      a.type.toLowerCase().contains('demo') || a.accountType.toLowerCase() == 'demo'
+    ).length;
     final bottomNavPadding = 116.0 + MediaQuery.paddingOf(context).bottom;
 
     return Container(
       color: theme.scaffoldBackgroundColor,
       child: RefreshIndicator(
         onRefresh: widget.onRefresh ?? () async {},
-        color: Theme.of(context).colorScheme.primary,
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        color: blue,
+        backgroundColor: surface,
         child: CustomScrollView(
-        controller: widget.scrollController,
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('MY PORTFOLIO', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
-                      const SizedBox(height: 6),
-                      Text('Trading accounts', style: TextStyle(color: fg, fontSize: 25, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -.7)),
-                      const SizedBox(height: 5),
-                      Text('Manage your MT5 accounts in one place', style: TextStyle(color: muted, fontSize: 11, height: 1.4)),
-                    ])),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                      decoration: BoxDecoration(color: green.withValues(alpha: dark ? .16 : .09), borderRadius: BorderRadius.circular(30), border: Border.all(color: green.withValues(alpha: .25))),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: green, shape: BoxShape.circle)),
-                        const SizedBox(width: 7),
-                        Text('${liveAccounts.length} LIVE', style: const TextStyle(color: green, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .5)),
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 18),
-                  const SizedBox(height: 14),
-                  Row(children: [
-                    Expanded(child: SizedBox(height: 48, child: FilledButton.icon(
-                      onPressed: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, isDismissible: true, useSafeArea: true, backgroundColor: Colors.transparent, barrierColor: Colors.black54,
-                        builder: (_) => _OpenLiveAccountSheet(onCreated: widget.onAccountCreated)),
-                      style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: const Color(0xFF17243A), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), elevation: 0),
-                      icon: const Icon(LucideIcons.plus, size: 17),
-                      label: const Text('Open live account', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                    ))),
-                    const SizedBox(width: 10),
-                    Expanded(child: SizedBox(height: 48, child: OutlinedButton.icon(
-                      onPressed: () => widget.onSelectPage('Demo Accounts'),
-                      style: OutlinedButton.styleFrom(foregroundColor: fg, backgroundColor: surface, side: BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
-                      icon: const Icon(LucideIcons.flaskConical, size: 17, color: blue),
-                      label: const Text('Demo accounts', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                    ))),
-                  ]),
-                  const SizedBox(height: 21),
-                  const SizedBox(height: 11),
-                  TextField(
-                    controller: _searchController,
-                    onChanged: (value) {
-                      _searchDebounce?.cancel();
-                      _searchDebounce = Timer(const Duration(milliseconds: 200), () {
-                        if (mounted) setState(() => _query = value);
-                      });
-                    },
-                    style: TextStyle(color: fg, fontSize: 12),
-                    decoration: InputDecoration(
-                      hintText: 'Search name or account number', hintStyle: TextStyle(color: muted, fontSize: 11),
-                      prefixIcon: Icon(LucideIcons.search, color: muted, size: 18),
-                      suffixIcon: _query.isEmpty ? null : IconButton(tooltip: 'Clear search', onPressed: () { _searchDebounce?.cancel(); _searchController.clear(); setState(() => _query = ''); }, icon: Icon(LucideIcons.x, color: muted, size: 16)),
-                      filled: true, fillColor: surface, isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: border)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: blue, width: 1.4)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (widget.loadError != null && widget.accounts.isEmpty)
-                    _AccountLoadError(message: widget.loadError!, onRetry: widget.onRetry)
-                  else if (filtered.isEmpty && !widget.isLoading)
-                    _AccountEmptyState(searching: _query.isNotEmpty, onClear: () { _searchDebounce?.cancel(); _searchController.clear(); setState(() => _query = ''); }),
-                ],
-              ),
-            ),
-          ),
-          if (widget.loadError == null && (filtered.isNotEmpty || (widget.isLoading && widget.accounts.isEmpty)))
+          controller: widget.scrollController,
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, bottomNavPadding),
-              sliver: SliverList.builder(
-                itemCount: widget.isLoading && widget.accounts.isEmpty
-                    ? _skeletonAccounts.length
-                    : filtered.length,
-                itemBuilder: (context, index) {
-                  final loadingSkeleton =
-                      widget.isLoading && widget.accounts.isEmpty;
-                  final account = loadingSkeleton
-                      ? _skeletonAccounts[index]
-                      : filtered[index];
-                  return AppSkeletonizer(
-                    enabled: loadingSkeleton,
-                    child: _ReferenceAccountCard(
-                      account: account,
-                      isFavorite: widget.favoriteLogins.contains(account.login),
-                      onToggleFavorite: () => widget.onToggleFavorite(account.login),
-                      onTap: () => widget.onAccountSelected(account),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('MY PORTFOLIO', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+                        const SizedBox(height: 5),
+                        Text('Trading Accounts', style: TextStyle(color: fg, fontSize: 25, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+                        const SizedBox(height: 5),
+                        Text('Manage your MT5 accounts in one place', style: TextStyle(color: muted, fontSize: 11, height: 1.35)),
+                      ])),
+                      _StatusPill(label: 'LIVE', color: green),
+                    ]),
+                    const SizedBox(height: 18),
+                    _AccountSummaryPanel(
+                      icon: LucideIcons.layers,
+                      title: 'LIVE ACCOUNTS',
+                      count: liveAccounts.length.toString(),
+                      metricTitle: 'TOTAL EQUITY',
+                      metricValue: '$' + totalEquity.toStringAsFixed(2),
+                      color: blue,
                     ),
-                  );
-                },
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity, height: 48,
+                      child: FilledButton.icon(
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context, isScrollControlled: true, isDismissible: true,
+                          useSafeArea: true, backgroundColor: Colors.transparent,
+                          barrierColor: Colors.black54,
+                          builder: (_) => _OpenLiveAccountSheet(onCreated: widget.onAccountCreated),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: navy, foregroundColor: Colors.white, elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        ),
+                        icon: const Icon(LucideIcons.plus, size: 19),
+                        label: const Text('Open Live Account', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _AccountSegmentButton(label: 'Live (${liveAccounts.length})', selected: true, color: blue, onTap: () {}),
+                    const SizedBox(height: 12),
+                    _AccountSearchRow(
+                      controller: _searchController,
+                      query: _query,
+                      onChanged: (value) {
+                        _searchDebounce?.cancel();
+                        _searchDebounce = Timer(const Duration(milliseconds: 200), () {
+                          if (mounted) setState(() => _query = value);
+                        });
+                      },
+                      onClear: () {
+                        _searchDebounce?.cancel();
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      color: blue,
+                    ),
+                    const SizedBox(height: 12),
+                    if (widget.loadError != null && widget.accounts.isEmpty)
+                      _AccountLoadError(message: widget.loadError!, onRetry: widget.onRetry)
+                    else if (filtered.isEmpty && !widget.isLoading)
+                      _AccountEmptyState(
+                        searching: _query.isNotEmpty,
+                        onClear: () {
+                          _searchDebounce?.cancel();
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
-        ],
+            if (widget.loadError == null && (filtered.isNotEmpty || (widget.isLoading && widget.accounts.isEmpty)))
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, bottomNavPadding),
+                sliver: SliverList.builder(
+                  itemCount: widget.isLoading && widget.accounts.isEmpty ? _skeletonAccounts.length : filtered.length,
+                  itemBuilder: (context, index) {
+                    final loadingSkeleton = widget.isLoading && widget.accounts.isEmpty;
+                    final account = loadingSkeleton ? _skeletonAccounts[index] : filtered[index];
+                    return AppSkeletonizer(
+                      enabled: loadingSkeleton,
+                      child: _ReferenceAccountCard(
+                        account: account,
+                        isFavorite: widget.favoriteLogins.contains(account.login),
+                        onToggleFavorite: () => widget.onToggleFavorite(account.login),
+                        onTap: () => widget.onAccountSelected(account),
+                        accentColor: blue,
+                        statusLabel: 'Live',
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.color, this.icon});
+  final String label;
+  final Color color;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    decoration: BoxDecoration(color: color.withValues(alpha: .09), borderRadius: BorderRadius.circular(30), border: Border.all(color: color.withValues(alpha: .25))),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      if (icon != null) Icon(icon, color: color, size: 13) else Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      const SizedBox(width: 6),
+      Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .4)),
+    ]),
+  );
+}
+
+class _AccountSummaryPanel extends StatelessWidget {
+  const _AccountSummaryPanel({required this.icon, required this.title, required this.count, required this.metricTitle, required this.metricValue, required this.color});
+  final IconData icon;
+  final String title, count, metricTitle, metricValue;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context);
+    final fg=theme.colorScheme.onSurface;
+    final muted=theme.colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+      decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: theme.dividerColor.withValues(alpha: .8)), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .025), blurRadius: 14, offset: const Offset(0,5))]),
+      child: Row(children: [
+        Container(width: 43,height:43,decoration:BoxDecoration(color:color.withValues(alpha:.09),shape:BoxShape.circle),child:Icon(icon,color:color,size:23)),
+        const SizedBox(width:10),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(title,style:TextStyle(color:muted,fontSize:9,fontWeight:FontWeight.w800,letterSpacing:.45)),
+          const SizedBox(height:4),
+          Text(count,style:TextStyle(color:fg,fontSize:23,fontWeight:FontWeight.w900,height:1)),
+        ])),
+        Container(width:1,height:42,color:theme.dividerColor),
+        const SizedBox(width:13),
+        Expanded(flex:2,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(metricTitle,style:TextStyle(color:muted,fontSize:9,fontWeight:FontWeight.w800,letterSpacing:.45)),
+          const SizedBox(height:4),
+          FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text(metricValue,style:TextStyle(color:fg,fontSize:19,fontWeight:FontWeight.w900))),
+        ])),
+      ]),
+    );
+  }
+}
+
+class _AccountSegmentButton extends StatelessWidget {
+  const _AccountSegmentButton({required this.label, required this.selected, required this.color, required this.onTap});
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final fg=Theme.of(context).colorScheme.onSurface;
+    return SizedBox(height:43,width:double.infinity,child:Material(
+      color:selected?color:Theme.of(context).colorScheme.surface,
+      borderRadius:BorderRadius.circular(24),
+      child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(24),child:Container(
+        alignment:Alignment.center,
+        decoration:BoxDecoration(borderRadius:BorderRadius.circular(24),border:Border.all(color:selected?color:Theme.of(context).dividerColor.withValues(alpha:.75))),
+        child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:selected?Colors.white:fg,fontSize:12,fontWeight:FontWeight.w800)),
+      )),
+    ));
+  }
+}
+
+class _AccountSearchRow extends StatelessWidget {
+  const _AccountSearchRow({required this.controller,required this.query,required this.onChanged,required this.onClear,required this.color});
+  final TextEditingController controller;
+  final String query;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context);
+    final muted=theme.colorScheme.onSurfaceVariant;
+    final surface=theme.colorScheme.surface;
+    final border=theme.dividerColor.withValues(alpha:.8);
+    return Row(children:[
+      Expanded(child:TextField(
+        controller:controller,onChanged:onChanged,style:TextStyle(color:theme.colorScheme.onSurface,fontSize:12),
+        decoration:InputDecoration(
+          hintText:'Search by name or account number',hintStyle:TextStyle(color:muted,fontSize:11),
+          prefixIcon:Icon(LucideIcons.search,color:muted,size:18),
+          suffixIcon:query.isEmpty?null:IconButton(onPressed:onClear,icon:Icon(LucideIcons.x,color:muted,size:16)),
+          filled:true,fillColor:surface,isDense:true,contentPadding:const EdgeInsets.symmetric(vertical:14),
+          enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(25),borderSide:BorderSide(color:border)),
+          focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(25),borderSide:BorderSide(color:color,width:1.3)),
+        ),
+      )),
+      const SizedBox(width:9),
+      Container(width:48,height:48,decoration:BoxDecoration(color:surface,border:Border.all(color:border),borderRadius:BorderRadius.circular(16)),child:Icon(LucideIcons.slidersHorizontal,color:theme.colorScheme.onSurface,size:20)),
+    ]);
+  }
+}
+
+class _DemoEmptyState extends StatelessWidget {
+  const _DemoEmptyState({required this.searching,required this.onCreate,required this.onClear,required this.color});
+  final bool searching;
+  final VoidCallback onCreate,onClear;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context);
+    final muted=theme.colorScheme.onSurfaceVariant;
+    return Container(
+      padding:const EdgeInsets.fromLTRB(18,34,18,28),
+      decoration:BoxDecoration(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(20),border:Border.all(color:theme.dividerColor.withValues(alpha:.8))),
+      child:Column(children:[
+        Container(width:66,height:66,decoration:BoxDecoration(color:color.withValues(alpha:.09),shape:BoxShape.circle),child:Icon(LucideIcons.flaskConical,color:color,size:29)),
+        const SizedBox(height:14),
+        Text(searching?'No matching demo accounts':'Demo Trading',style:TextStyle(color:theme.colorScheme.onSurface,fontSize:16,fontWeight:FontWeight.w800)),
+        const SizedBox(height:6),
+        Text(searching?'Try another account name or login ID.':'Practice and test your strategies with a demo account.',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11,height:1.5)),
+        const SizedBox(height:17),
+        SizedBox(width:double.infinity,height:47,child:FilledButton.icon(
+          onPressed:searching?onClear:onCreate,
+          style:FilledButton.styleFrom(backgroundColor:const Color(0xFF5B21B6),foregroundColor:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
+          icon:Icon(searching?LucideIcons.x:LucideIcons.plus,size:18),
+          label:Text(searching?'Clear Search':'Create Demo Account',style:const TextStyle(fontSize:12,fontWeight:FontWeight.w800)),
+        )),
+        const SizedBox(height:8),
+        Text('Demo trading only · No real-money transactions',style:TextStyle(color:muted,fontSize:9)),
+      ]),
     );
   }
 }
@@ -209,6 +347,8 @@ class _ReferenceAccountCard extends StatelessWidget {
     this.onToggleFavorite,
     required this.onTap,
     bool? selected,
+    this.accentColor = const Color(0xFF0875E8),
+    this.statusLabel = 'Live',
   }) : _legacySelected = selected;
 
   final BrokerAccount account;
@@ -216,6 +356,8 @@ class _ReferenceAccountCard extends StatelessWidget {
   final bool? _legacySelected;
   final VoidCallback? onToggleFavorite;
   final VoidCallback onTap;
+  final Color accentColor;
+  final String statusLabel;
 
   bool get effectiveFavorite => isFavorite || (_legacySelected ?? false);
 
@@ -228,22 +370,22 @@ class _ReferenceAccountCard extends StatelessWidget {
     const red = Color(0xFFE45C68);
     final pnl = account.floatingPnl ?? 0;
     final pnlColor = pnl > 0 ? green : pnl < 0 ? red : theme.colorScheme.onSurface;
-    final neutralChartColor = dark ? const Color(0xFF75A9FF) : const Color(0xFF2865D8);
+    final neutralChartColor = accentColor;
     final chartColor = pnl > 0 ? green : pnl < 0 ? red : neutralChartColor;
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final fav = effectiveFavorite;
     final border = fav ? gold.withValues(alpha: .9) : theme.dividerColor.withValues(alpha: dark ? .75 : .9);
     final equity = account.equityHistory.isNotEmpty ? account.equityHistory : <double>[1, 1.1, 1.04, 1.2, 1.13, 1.3, 1.26, 1.4];
-    final sparkWidth = MediaQuery.sizeOf(context).width < 380 ? 48.0 : 70.0;
+
 
     return Padding(padding: const EdgeInsets.only(bottom: 11), child: Material(
       color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20),
       child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: border, width: fav ? 1.6 : 1),
+          border: Border(left: BorderSide(color: accentColor, width: 3), top: BorderSide(color: border), right: BorderSide(color: border), bottom: BorderSide(color: border)),
           boxShadow: [
             BoxShadow(color: Colors.black.withValues(alpha: dark ? .10 : .035), blurRadius: 14, offset: const Offset(0, 5)),
             if (fav) BoxShadow(color: gold.withValues(alpha: dark ? .08 : .06), blurRadius: 14),
@@ -261,24 +403,16 @@ class _ReferenceAccountCard extends StatelessWidget {
             const SizedBox(width: 11),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                const _AccountPill(label: 'MT5', color: Color(0xFF315D86), foreground: Colors.white),
+                const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
+                const SizedBox(width: 7),
+                _AccountPill(label: statusLabel, color: statusLabel == 'Demo' ? const Color(0xFFF0E7FF) : const Color(0xFFE2F7E9), foreground: statusLabel == 'Demo' ? const Color(0xFF6D28D9) : const Color(0xFF15803D)),
                 const SizedBox(width: 7),
                 Flexible(child: Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .1))),
               ]),
               const SizedBox(height: 5),
               Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
             ])),
-            SizedBox(width: sparkWidth, height: 35, child: RepaintBoundary(
-              child: CustomPaint(
-                key: const ValueKey('account_list_performance_chart'),
-                painter: _PortfolioLinePainter(
-                  values: equity,
-                  lineColor: chartColor,
-                  fillColor: chartColor.withValues(alpha: .10),
-                ),
-              ),
-            )),
-            const SizedBox(width: 2),
+            const SizedBox(width: 4),
             if (onToggleFavorite != null)
               IconButton(
                 tooltip: fav ? 'Remove from favorites' : 'Add to favorites',

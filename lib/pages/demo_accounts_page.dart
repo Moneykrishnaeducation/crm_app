@@ -108,7 +108,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
         backgroundColor: surface,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-          padding: EdgeInsets.fromLTRB(16, 14, 16, bottomNavPadding),
+          padding: EdgeInsets.fromLTRB(16, 18, 16, bottomNavPadding),
           children: [
             Row(
               children: [
@@ -120,7 +120,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                         isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 20, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.4),
+                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 25, height: 1.12, fontWeight: FontWeight.w800, letterSpacing: -.5),
                       ),
                       const SizedBox(height: 5),
                       Text(
@@ -144,7 +144,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 17),
+            const SizedBox(height: 20),
             _AccountSummaryPanel(
               icon: isLiveSelected
                   ? LucideIcons.chartNoAxesColumnIncreasing

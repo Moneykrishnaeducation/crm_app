@@ -829,7 +829,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final screen = MediaQuery.sizeOf(context);
 
     final q = _query.trim().toLowerCase();
-    final queryTerms = q.split(RegExp(r'\\s+')).where((term) => term.isNotEmpty);
+    final queryTerms = q.split(RegExp(r'\s+')).where((term) => term.isNotEmpty);
     final filteredActions = _appActions.where((item) {
       final searchable = '${item.title} ${item.subtitle} ${item.keywords}'.toLowerCase();
       return q.isEmpty || queryTerms.every(searchable.contains);

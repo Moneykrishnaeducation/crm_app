@@ -1344,6 +1344,13 @@ class _LoginPageState extends State<LoginPage> {
               },
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                 isDense: true,
                 hintText: 'Full Name',
                 hintStyle: TextStyle(
@@ -1411,6 +1418,13 @@ class _LoginPageState extends State<LoginPage> {
                     },
                     decoration: InputDecoration(
                       border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                       isDense: true,
                       hintText: 'Email Address',
                       hintStyle: TextStyle(
@@ -1509,6 +1523,13 @@ class _LoginPageState extends State<LoginPage> {
               ),
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                 isDense: true,
                 hintText: 'IB Referral Code (Optional)',
                 hintStyle: TextStyle(
@@ -1573,6 +1594,13 @@ class _LoginPageState extends State<LoginPage> {
               },
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                filled: false,
+                fillColor: Colors.transparent,
                 isDense: true,
                 hintText: 'Password (min. 8 characters)',
                 hintStyle: TextStyle(

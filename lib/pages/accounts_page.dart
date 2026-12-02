@@ -143,7 +143,21 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _AccountSegmentButton(label: 'Live (${liveAccounts.length})', selected: true, color: blue, onTap: () {}),
+                    Row(children: [
+                      Expanded(child: _AccountSegmentButton(
+                        label: 'Live (${liveAccounts.length})',
+                        selected: true,
+                        color: blue,
+                        onTap: () {},
+                      )),
+                      const SizedBox(width: 9),
+                      Expanded(child: _AccountSegmentButton(
+                        label: 'Demo ($demoCount)',
+                        selected: false,
+                        color: const Color(0xFF7C3AED),
+                        onTap: () => widget.onSelectPage('Demo Accounts'),
+                      )),
+                    ]),
                     const SizedBox(height: 12),
                     _AccountSearchRow(
                       controller: _searchController,

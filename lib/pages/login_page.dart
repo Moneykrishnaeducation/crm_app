@@ -3948,17 +3948,12 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
       _progress = (_progress + delta / travel).clamp(0.0, 1.0).toDouble();
     });
     if (_progress >= 0.82) {
-      _submitted = true;
+      setState(() {
+        _progress = 1;
+        _submitted = true;
+      });
       AppHaptics.mediumImpact();
       widget.onSubmit?.call();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.busy) {
-          setState(() {
-            _progress = 0;
-            _submitted = false;
-          });
-        }
-      });
     }
   }
 
@@ -3970,10 +3965,6 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
   @override
   void didUpdateWidget(covariant _SlideToSubmitButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.busy && !widget.busy) {
-      _submitted = false;
-      _progress = 0;
-    }
     if (widget.onSubmit == null) {
       _progress = 0;
       _submitted = false;
@@ -3989,6 +3980,16 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
         final thumbSize = 44.0;
         final left = 6.0 + (width - thumbSize - 12.0) * _progress;
         return GestureDetector(
+          onHorizontalDragStart: enabled
+              ? (_) {
+                  if (_submitted) {
+                    setState(() {
+                      _progress = 0;
+                      _submitted = false;
+                    });
+                  }
+                }
+              : null,
           onHorizontalDragUpdate: enabled
               ? (details) => _updateDrag(details.delta.dx, width)
               : null,

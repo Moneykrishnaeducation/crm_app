@@ -520,9 +520,16 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                                   children: [
                                     Icon(LucideIcons.externalLink, size: 17),
                                     SizedBox(width: 9),
-                                    Text('Open VTIndex Platform', style: TextStyle(
-                                      fontSize: 12, fontWeight: FontWeight.w800,
-                                    )),
+                                    Flexible(
+                                      child: Text(
+                                        'Open VTIndex Platform',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),

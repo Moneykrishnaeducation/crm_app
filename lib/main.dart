@@ -47,10 +47,8 @@ part 'pages/settings_page.dart';
 part 'pages/support_legal_pages.dart';
 part 'pages/login_page.dart';
 
-const _background = Color(0xFFF5F7FB);
 const _sidebar = Color(0xFF10264B);
 const _panel = Colors.white;
-const _panelLight = Color(0xFFF3F6FB);
 const _border = Color(0xFFE2E8F1);
 const _muted = Color(0xFF71809A);
 const _blue = Color(0xFF174A8B);

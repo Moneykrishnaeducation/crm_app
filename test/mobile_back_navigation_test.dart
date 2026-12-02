@@ -156,10 +156,13 @@ void main() {
         // 2. Tap Settings in More menu
         await tester.tap(find.text('Settings').first);
         await _pumpUi(tester);
-        expect(find.text('Personalize your experience'), findsOneWidget);
+        expect(
+          find.text('Personalize your app experience, privacy, and preferences.'),
+          findsOneWidget,
+        );
 
-        // 3. Tap Theme Mode in Settings
-        await tester.tap(find.text('Theme Mode').first);
+        // 3. Tap Appearance in Settings
+        await tester.tap(find.text('Appearance').first);
         await _pumpUi(tester);
         expect(find.text('Theme Settings'), findsOneWidget);
         expect(find.text('Auto'), findsWidgets);
@@ -167,7 +170,10 @@ void main() {
         // 4. Press back once -> returns to Settings
         await tester.binding.handlePopRoute();
         await _pumpUi(tester);
-        expect(find.text('Personalize your experience'), findsOneWidget);
+        expect(
+          find.text('Personalize your app experience, privacy, and preferences.'),
+          findsOneWidget,
+        );
         expect(find.text('Theme Settings'), findsNothing);
 
         // 5. Press back second time -> returns to More

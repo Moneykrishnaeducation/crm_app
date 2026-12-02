@@ -134,11 +134,11 @@ void main() {
 
       // Verify Account Selector Chip inside Hero Equity & Balance Card
       expect(find.text('V Tamizharasan'), findsOneWidget);
-      expect(find.text('#52132132'), findsOneWidget);
+      expect(find.text('52132132'), findsOneWidget);
 
       // Verify Hero Equity & Balance Card
       expect(find.text('TOTAL EQUITY'), findsOneWidget);
-      expect(find.text('Trade Report'), findsOneWidget);
+      expect(find.text('Report'), findsOneWidget);
       expect(find.text('OPEN P&L'), findsOneWidget);
       expect(find.text('BALANCE'), findsOneWidget);
       expect(find.textContaining('USD'), findsWidgets);
@@ -239,7 +239,7 @@ void main() {
       await _pumpUi(tester);
 
       // Tap Trade Report
-      await tester.tap(find.text('Trade Report'));
+      await tester.tap(find.text('Report'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
@@ -258,7 +258,7 @@ void main() {
       await _pumpUi(tester);
 
       expect(find.byType(TradeReportPage), findsNothing);
-      expect(find.text('#52132132'), findsOneWidget);
+      expect(find.text('52132132'), findsOneWidget);
     });
 
     testWidgets('switching account updates selected account and zero balance for 3315', (tester) async {
@@ -289,7 +289,7 @@ void main() {
       await _pumpUi(tester);
 
       expect(changedLogin, equals('3315'));
-      expect(find.text('#3315'), findsOneWidget);
+      expect(find.text('3315'), findsOneWidget);
       expect(find.text('0.00 USD'), findsOneWidget);
       expect(find.text('0.00'), findsNWidgets(2)); // P&L and Balance
       expect(find.text('Open'), findsOneWidget);

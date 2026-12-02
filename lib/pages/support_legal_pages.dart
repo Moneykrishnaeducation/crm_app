@@ -53,7 +53,7 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
     final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
     final minute = date.minute.toString().padLeft(2, '0');
     final period = date.hour >= 12 ? 'PM' : 'AM';
-    return 'Updated $day ' + months[date.month - 1] + ' ${date.year} · $hour:$minute $period';
+    return 'Updated $day ${months[date.month - 1]} ${date.year} · $hour:$minute $period';
   }
   List<Map<String, dynamic>> get _visibleTickets {
     final rows = _filter == 'All'
@@ -595,7 +595,11 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(title: const Text('Ticket details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
         backgroundColor: theme.scaffoldBackgroundColor, surfaceTintColor: Colors.transparent,
-        actions: [IconButton(onPressed: () { AppHaptics.selectionClick(); _load(); }, icon: const Icon(LucideIcons.refreshCw, size: 18))]),
+        actions: [IconButton(
+          tooltip: 'Refresh ticket conversation',
+          onPressed: () { AppHaptics.selectionClick(); _load(); },
+          icon: const Icon(LucideIcons.refreshCw, size: 18),
+        )]),
       body: Column(children: [
         Expanded(child: _loading ? AppSkeletonizer(
           enabled: true,
@@ -698,18 +702,47 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   if (_file != null) Row(children: [
                     Expanded(child: Text(_file!.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.primary, fontSize: 9))),
-                    IconButton(onPressed: _sending ? null : () => setState(() => _file = null), icon: const Icon(Icons.close, size: 16)),
+                    IconButton(
+                      tooltip: _sending ? 'Sending reply' : 'Remove attachment ${_file!.name}',
+                      onPressed: _sending ? null : () => setState(() => _file = null),
+                      icon: const Icon(Icons.close, size: 16),
+                    ),
                   ]),
                   Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    IconButton(onPressed: _picking || _sending ? null : _pick, icon: _picking ? const SizedBox(width: 17,height: 17,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(LucideIcons.paperclip)),
+                    IconButton(
+                      tooltip: _picking ? 'Selecting attachment' : _sending ? 'Sending reply' : 'Attach a file',
+                      onPressed: _picking || _sending ? null : _pick,
+                      icon: _picking
+                          ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(LucideIcons.paperclip),
+                    ),
                     Expanded(child: TextField(controller: _reply, minLines: 1, maxLines: 4,
                       decoration: InputDecoration(hintText: 'Write a reply…', filled: true, fillColor: theme.scaffoldBackgroundColor,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide.none)))),
                     const SizedBox(width: 8),
-                    SizedBox(width: 44,height: 44,child: FilledButton(onPressed: _sending ? null : _send,
-                      style: FilledButton.styleFrom(padding: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      child: _sending ? const SizedBox(width: 16,height: 16,child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(LucideIcons.send, size: 16))),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Tooltip(
+                        message: _sending ? 'Sending reply' : 'Send reply',
+                        child: Semantics(
+                          button: true,
+                          enabled: !_sending,
+                          label: _sending ? 'Sending reply' : 'Send reply',
+                          child: FilledButton(
+                            onPressed: _sending ? null : _send,
+                            style: FilledButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: _sending
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(LucideIcons.send, size: 16),
+                          ),
+                        ),
+                      ),
+                    ),
                   ]),
                 ]),
           )),

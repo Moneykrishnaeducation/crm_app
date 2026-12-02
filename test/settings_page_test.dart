@@ -24,20 +24,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Personalize your experience'), findsOneWidget);
+    expect(
+      find.text('Personalize your app experience, privacy, and preferences.'),
+      findsOneWidget,
+    );
     expect(find.text('PREFERENCES'), findsOneWidget);
-    expect(find.text('ABOUT'), findsOneWidget);
-    expect(find.text('Theme Mode'), findsOneWidget);
+    expect(find.text('APPLICATION'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Smooth Display'), findsNothing);
-    expect(find.text('Version'), findsOneWidget);
-    expect(find.text('Sub-version'), findsOneWidget);
+    expect(find.text('App version'), findsOneWidget);
+    expect(find.text('Sub-version'), findsNothing);
 
     final chevrons = find.byIcon(LucideIcons.chevronRight);
     final themeChevronX = tester.getTopLeft(chevrons.at(0)).dx;
     final privacyChevronX = tester.getTopLeft(chevrons.at(1)).dx;
     expect(themeChevronX, privacyChevronX);
 
-    await tester.tap(find.text('Theme Mode'));
+    await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
     expect(selectedPages, ['Theme Mode']);
 

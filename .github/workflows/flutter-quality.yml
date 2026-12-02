@@ -1,10 +1,9 @@
 name: Flutter quality
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  # The Flutter CI workflow already runs analysis and the complete test suite
+  # on every push and pull request. Keep this workflow for intentional manual
+  # reruns without duplicating the same automatic jobs.
   workflow_dispatch:
 
 permissions:

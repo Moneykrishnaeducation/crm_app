@@ -908,22 +908,33 @@ class _MamAvailablePageState extends State<MamAvailablePage> {
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox(
-                height: 44,
-                child: ElevatedButton.icon(
-                  onPressed: () => _openInvestModal(pool),
-                  icon: const Icon(LucideIcons.plus, size: 15),
-                  label: const Text(
-                    'Invest in Pool',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _c.blue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    minimumSize: const Size(120, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              Tooltip(
+                message: 'Investing is unavailable until the live allocation service is connected.',
+                child: Semantics(
+                  button: true,
+                  enabled: false,
+                  label: 'Investment unavailable',
+                  hint: 'The live allocation service is not connected yet.',
+                  child: SizedBox(
+                    height: 44,
+                    child: ElevatedButton.icon(
+                      onPressed: null,
+                      icon: const Icon(LucideIcons.lockKeyhole, size: 15),
+                      label: const Text(
+                        'Unavailable',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _c.blue,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: _c.subCard,
+                        disabledForegroundColor: _c.muted,
+                        elevation: 0,
+                        minimumSize: const Size(120, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -995,17 +1006,14 @@ class _MamAvailablePageState extends State<MamAvailablePage> {
     showManagerPerformanceProfileModal(
       context,
       manager: data,
-      onInvestTap: () {
-        Navigator.pop(context);
-        _openInvestModal(pool);
-      },
+      onInvestTap: () => showAppMessage(
+        'Investment is unavailable until a live allocation endpoint is connected.',
+      ),
+      investmentUnavailableMessage:
+          'Investing is unavailable until the live allocation service is connected.',
     );
   }
 
-  void _openInvestModal(AvailableMamPool pool) {
-    AppHaptics.selectionClick();
-    showAppMessage('Investment is unavailable until a live allocation endpoint is connected.');
-  }
 }
 
 void showInvestInMamModal(

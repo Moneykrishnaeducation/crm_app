@@ -9,7 +9,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: BrokerDownloadCenterPage()),
+      const MaterialApp(home: Scaffold(body: BrokerDownloadCenterPage())),
     );
 
     expect(find.text('Download Center'), findsOneWidget);
@@ -26,21 +26,28 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: BrokerDownloadCenterPage()),
+      const MaterialApp(home: Scaffold(body: BrokerDownloadCenterPage())),
     );
 
+    await tester.ensureVisible(find.text('Download APK'));
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.widgetWithText(FilledButton, 'Download APK'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('Download Android APK?'), findsOneWidget);
-    expect(find.textContaining('not the Google Play Store'), findsOneWidget);
+    expect(find.text('Confirm download'), findsOneWidget);
+    expect(
+      find.textContaining('The file will download in VTIndex'),
+      findsOneWidget,
+    );
     expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('Download Android APK?'), findsNothing);
+    expect(find.text('Confirm download'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -53,7 +60,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const MaterialApp(home: BrokerDownloadCenterPage()),
+      const MaterialApp(home: Scaffold(body: BrokerDownloadCenterPage())),
     );
     await tester.pumpAndSettle();
 

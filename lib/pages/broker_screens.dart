@@ -1456,7 +1456,10 @@ class _QuickActionItem extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 72, minWidth: 48),
         child: InkWell(
-          onTap: onTap,
+          onTap: () {
+            AppHaptics.selectionClick();
+            onTap();
+          },
           borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),

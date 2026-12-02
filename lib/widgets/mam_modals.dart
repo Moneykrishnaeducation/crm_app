@@ -763,10 +763,12 @@ class ManagerPerformanceProfileModal extends StatelessWidget {
     super.key,
     required this.manager,
     required this.onInvestTap,
+    this.investmentUnavailableMessage,
   });
 
   final MamManagerProfileData manager;
   final VoidCallback onInvestTap;
+  final String? investmentUnavailableMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -1028,25 +1030,53 @@ class ManagerPerformanceProfileModal extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: FilledButton.icon(
-                          onPressed: onInvestTap,
-                          icon: const Icon(LucideIcons.plus, size: 16),
-                          label: Text(
-                            'INVEST WITH THIS MANAGER',
-                            style: GoogleFonts.inter(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: investmentUnavailableMessage == null
+                                  ? onInvestTap
+                                  : null,
+                              icon: Icon(
+                                investmentUnavailableMessage == null
+                                    ? LucideIcons.plus
+                                    : LucideIcons.lockKeyhole,
+                                size: 16,
+                              ),
+                              label: Text(
+                                investmentUnavailableMessage == null
+                                    ? 'INVEST WITH THIS MANAGER'
+                                    : 'INVESTMENT UNAVAILABLE',
+                                style: GoogleFonts.inter(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: c.blue,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: c.subCard,
+                                disabledForegroundColor: c.muted,
+                                minimumSize: const Size.fromHeight(46),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
                             ),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: c.blue,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(46),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
+                            if (investmentUnavailableMessage != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                investmentUnavailableMessage!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: c.muted,
+                                  fontSize: 10,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
@@ -2272,6 +2302,7 @@ void showManagerPerformanceProfileModal(
   BuildContext context, {
   required MamManagerProfileData manager,
   required VoidCallback onInvestTap,
+  String? investmentUnavailableMessage,
 }) {
   showModalBottomSheet(
     context: context,
@@ -2281,6 +2312,7 @@ void showManagerPerformanceProfileModal(
     builder: (ctx) => ManagerPerformanceProfileModal(
       manager: manager,
       onInvestTap: onInvestTap,
+      investmentUnavailableMessage: investmentUnavailableMessage,
     ),
   );
 }

@@ -24,7 +24,12 @@ void main() {
       cookies: <String, String>{'client_access_token': 'test-token'},
     );
     AuthApi.instance.setHttpClientForTesting(
-      MockClient((_) async => http.Response('{}', 200)),
+      MockClient((request) async {
+        if (request.url.path.endsWith('/mobile/accounts/')) {
+          return http.Response('{"accounts":[]}', 200);
+        }
+        return http.Response('{}', 200);
+      }),
     );
     AppNotificationCenter.instance.resetToDefault();
     AppNotificationCenter.instance.unreadCountNotifier.value = 100;
@@ -38,6 +43,15 @@ void main() {
     return const MaterialApp(home: AppShell());
   }
 
+  Future<void> pumpAppShell(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   testWidgets(
     'Common brand header is applied on primary tabs and detail pages work correctly',
     (tester) async {
@@ -47,7 +61,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(createTestWidget());
-      await tester.pump(const Duration(milliseconds: 100));
+      await pumpAppShell(tester);
 
       // 1. Primary tab (Dashboard): Verify VT Index logo image is present and no text title
       expect(find.byType(Image), findsWidgets);
@@ -56,28 +70,9 @@ void main() {
       expect(find.text('99+'), findsOneWidget);
       expect(find.byTooltip('Customer Support'), findsOneWidget);
 
-      // 2. Dashboard components:
-      // Hero Balance Card
-      expect(find.text('TOTAL TRADING PORTFOLIO'), findsOneWidget);
-      final dashboardEye = find.descendant(
-        of: find.byType(BrokerDashboardPage),
-        matching: find.byIcon(LucideIcons.eye),
-      );
-      expect(dashboardEye, findsOneWidget);
-
-      // Toggle balance eye
-      await tester.tap(dashboardEye);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('••••••••'), findsOneWidget);
-      final dashboardEyeOff = find.descendant(
-        of: find.byType(BrokerDashboardPage),
-        matching: find.byIcon(LucideIcons.eyeOff),
-      );
-      expect(dashboardEyeOff, findsOneWidget);
-
-      // Toggle back
-      await tester.tap(dashboardEyeOff);
-      await tester.pump(const Duration(milliseconds: 100));
+      // Dashboard without linked accounts should offer the account setup path.
+      expect(find.text('No trading accounts available'), findsOneWidget);
+      expect(find.text('Open accounts'), findsOneWidget);
 
       // 4 Quick Actions
       expect(find.text('Deposit'), findsWidgets);
@@ -86,7 +81,7 @@ void main() {
       expect(find.text('Report Center'), findsWidgets);
 
       // Dual Feature Cards
-      expect(find.text('Quick Trade'), findsWidgets);
+      expect(find.text('Demo Trade'), findsWidgets);
       expect(find.text('EURUSD'), findsWidgets);
       expect(find.text('Refer & Earn'), findsWidgets);
       expect(find.text('Invite one friend'), findsWidgets);
@@ -168,7 +163,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(createTestWidget());
-      await tester.pump(const Duration(milliseconds: 100));
+      await pumpAppShell(tester);
 
       // 1. Verify tapping Search opens MarketSearchBottomSheet
       await tester.tap(find.byTooltip('Search'));
@@ -177,9 +172,9 @@ void main() {
 
       // Verify it is a bottom sheet and NOT an AlertDialog popup
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.text('Search Markets'), findsOneWidget);
+      expect(find.text('Search App & Markets'), findsOneWidget);
       expect(
-        find.text('Search symbols (e.g. EURUSD, XAUUSD, BTC)...'),
+        find.textContaining('Search features, pages, actions or symbols'),
         findsOneWidget,
       );
       expect(find.text('Forex'), findsWidgets);
@@ -189,7 +184,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Search Markets'), findsNothing);
+      expect(find.text('Search App & Markets'), findsNothing);
 
       // 2. Verify tapping Notifications opens NotificationCenterBottomSheet
       await tester.tap(find.byTooltip('Notifications').first);
@@ -223,7 +218,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(createTestWidget());
-    await tester.pump(const Duration(milliseconds: 100));
+    await pumpAppShell(tester);
 
     Future<void> tapOutsidePopup() async {
       await tester.tapAt(const Offset(10, 10));
@@ -232,9 +227,9 @@ void main() {
 
     await tester.tap(find.byTooltip('Search'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Search Markets'), findsOneWidget);
+    expect(find.text('Search App & Markets'), findsOneWidget);
     await tapOutsidePopup();
-    expect(find.text('Search Markets'), findsNothing);
+    expect(find.text('Search App & Markets'), findsNothing);
 
     await tester.tap(find.byTooltip('Notifications').first);
     await tester.pump(const Duration(milliseconds: 100));

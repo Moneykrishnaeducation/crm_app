@@ -45,7 +45,7 @@ void main() {
     expect(find.text('ETHUSD'), findsOneWidget);
   });
 
-  testWidgets('Quick Trade accesses first symbol of selected market category and updates on selection', (tester) async {
+  testWidgets('Demo Trade accesses first symbol of selected market category and updates on selection', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -54,9 +54,9 @@ void main() {
     await tester.pumpWidget(buildTestDashboard());
     await tester.pumpAndSettle();
 
-    Finder quickTradeCard() => find.widgetWithText(InkWell, 'Quick Trade');
+    Finder quickTradeCard() => find.widgetWithText(InkWell, 'Demo Trade');
 
-    // 1. Initial All category -> Quick Trade accesses EURUSD
+    // 1. Initial All category -> Demo Trade accesses EURUSD
     expect(find.descendant(of: quickTradeCard(), matching: find.text('EURUSD')), findsOneWidget);
     expect(find.descendant(of: quickTradeCard(), matching: find.text('1.10090')), findsOneWidget);
 
@@ -96,7 +96,7 @@ void main() {
     expect(find.descendant(of: quickTradeCard(), matching: find.text('EURGBP')), findsOneWidget);
     expect(find.descendant(of: quickTradeCard(), matching: find.text('0.83420')), findsOneWidget);
 
-    // 7. Tap Quick Trade card -> opens Quick Trade sheet for EURGBP
+    // 7. Tap Demo Trade card -> opens the trade sheet for EURGBP
     await tester.ensureVisible(quickTradeCard());
     await tester.tap(quickTradeCard());
     await tester.pumpAndSettle();

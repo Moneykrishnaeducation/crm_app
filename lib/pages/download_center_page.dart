@@ -497,8 +497,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                         ),
                       ),
                     ],
-                  ),
-                ),
+                  ),                ),
 
                 const SizedBox(height: 22),
                 Text('METATRADER 5', style: TextStyle(
@@ -723,6 +722,69 @@ class _DownloadActivityPanel extends StatefulWidget {
 
 class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
   String _filter = 'All';
+  bool _clearing = false;
+
+  bool _isTerminalStatus(TaskStatus status) =>
+      status == TaskStatus.complete ||
+      status == TaskStatus.failed ||
+      status == TaskStatus.notFound ||
+      status == TaskStatus.canceled;
+
+  Future<void> _clearActivity(
+    BuildContext context,
+    List<Transfer> transfers,
+  ) async {
+    if (_clearing) return;
+    final terminal = transfers
+        .where((transfer) => _isTerminalStatus(transfer.statusNotifier.value))
+        .toList();
+    if (terminal.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear download activity?'),
+        content: Text(
+          'Remove ${terminal.length} completed or inactive download '
+          'record${terminal.length == 1 ? '' : 's'} from this list? '
+          'Active downloads and downloaded files will not be affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Clear activity'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _clearing = true);
+    try {
+      final manager = FileDownloader().transfers;
+      final taskIds = terminal.map((transfer) => transfer.task.taskId).toList();
+      for (final transfer in terminal) {
+        manager.remove(transfer.task.taskId);
+      }
+      await FileDownloader().database.deleteRecordsWithIds(taskIds);
+      if (mounted) {
+        showAppMessage('Download activity cleared.');
+      }
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          'Unable to clear download activity. Please try again.',
+          type: AppFeedbackType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+    }
+  }
 
   String _activityStatus(TaskStatus status) => switch (status) {
     TaskStatus.enqueued => 'Queued',
@@ -809,6 +871,25 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  if (transfers.any((transfer) =>
+                      _isTerminalStatus(transfer.statusNotifier.value)))
+                    TextButton.icon(
+                      onPressed: _clearing
+                          ? null
+                          : () => _clearActivity(context, transfers),
+                      icon: _clearing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(LucideIcons.trash2, size: 15),
+                      label: Text(_clearing ? 'Clearing...' : 'Clear'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -997,7 +1078,6 @@ class _DownloadTransferSheet extends StatefulWidget {
     required this.fileName,
     required this.platform,
   });
-
   final Transfer transfer;
   final String fileName;
   final String platform;
@@ -1497,8 +1577,7 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
                 ),
               ),
               child: _isOpening
-                  ? const SizedBox(
-                      width: 14,
+                  ? const SizedBox(                      width: 14,
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )

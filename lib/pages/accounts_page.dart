@@ -214,7 +214,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                           label: isDemoSelected ? 'Go Live' : 'Go Demo',
                           selected: false,
                           selectedIcon: isDemoSelected
-                              ? Icons.bar_chart
+                              ? Icons.circle
                               : LucideIcons.flaskConical,
                           onTap: () =>
                               setState(() => _showDemoAccounts = !isDemoSelected),
@@ -363,7 +363,7 @@ class _AccountSummaryPanel extends StatelessWidget {
     final surface = theme.colorScheme.surface;
     final foreground = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final radius = BorderRadius.circular(14);
+    final radius = BorderRadius.circular(16);
 
     return Container(
       decoration: BoxDecoration(
@@ -371,8 +371,8 @@ class _AccountSummaryPanel extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: color.withValues(alpha: .12),
-            blurRadius: 9,
-            offset: const Offset(0, 3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -400,7 +400,7 @@ class _AccountSummaryPanel extends StatelessWidget {
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
               decoration: BoxDecoration(
                 borderRadius: radius,
                 border: Border.all(color: color.withValues(alpha: .34), width: 1.15),
@@ -408,16 +408,16 @@ class _AccountSummaryPanel extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 29,
-                    height: 29,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(11),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(icon, color: color, size: 16),
+                    child: Icon(icon, color: color, size: 19),
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 7),
                   Expanded(
                     flex: 5,
                     child: Column(
@@ -440,7 +440,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                           count,
                           style: TextStyle(
                             color: foreground,
-                            fontSize: 14,
+                            fontSize: 18,
                             height: 1,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -.7,
@@ -451,7 +451,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                   ),
                   Container(
                     width: 1,
-                    height: 30,
+                    height: 36,
                     color: color.withValues(alpha: .28),
                   ),
                   const SizedBox(width: 7),
@@ -467,11 +467,11 @@ class _AccountSummaryPanel extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: muted,
-                            fontSize: 8,
+                            fontSize: 9,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
@@ -600,19 +600,19 @@ class _AccountSegmentControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF17243A) : const Color(0xFFF5F9FF),
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? const Color(0xFF17243A) : const Color(0xFFF1F6FF),
+        borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: isDark ? const Color(0xFF314766) : const Color(0xFF91BFFF),
-          width: 1.2,
+          color: isDark ? const Color(0xFF314766) : const Color(0xFFBFD7FA),
+          width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2563EB).withValues(alpha: isDark ? .10 : .14),
-            blurRadius: 11,
-            offset: const Offset(0, 3),
+            color: const Color(0xFF2563EB).withValues(alpha: isDark ? .08 : .10),
+            blurRadius: 13,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -636,176 +636,116 @@ class _AccountSegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    const blue = Color(0xFF1558D6);
-    final textColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF101828);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    const blue = Color(0xFF2563EB);
+    final textColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF10213D);
+    final inactiveSurface = isDark ? const Color(0xFF202F45) : Colors.white;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(19),
+        borderRadius: BorderRadius.circular(15),
         splashColor: blue.withValues(alpha: .12),
-        highlightColor: blue.withValues(alpha: .05),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          constraints: const BoxConstraints(minHeight: 46),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: EdgeInsets.symmetric(
+            horizontal: selected ? 8 : 7,
+            vertical: 6,
+          ),
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(
-                    colors: [
-                      Color(0xFF3182F6),
-                      Color(0xFF0752D5),
-                      Color(0xFF0649C5),
-                    ],
+                    colors: [Color(0xFF3182F6), Color(0xFF0752D5)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
-                : LinearGradient(
-                    colors: isDark
-                        ? const [Color(0xFF202F45), Color(0xFF17243A)]
-                        : const [Colors.white, Color(0xFFF5F9FF)],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+                : null,
+            color: selected ? null : inactiveSurface,
+            borderRadius: BorderRadius.circular(14),
+            border: selected
+                ? Border.all(color: const Color(0xFF5B9BFF).withValues(alpha: .55))
+                : Border.all(
+                    color: isDark
+                        ? const Color(0xFF344A67)
+                        : const Color(0xFFE4ECF8),
                   ),
-            borderRadius: BorderRadius.circular(19),
-            border: Border.all(
-              color: selected
-                  ? const Color(0xFF5B9BFF).withValues(alpha: .7)
-                  : (isDark
-                      ? const Color(0xFF344A67)
-                      : const Color(0xFFE2ECFA)),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (selected ? blue : const Color(0xFF183B70))
-                    .withValues(alpha: selected ? .23 : .09),
-                blurRadius: selected ? 10 : 9,
-                offset: const Offset(0, 3),
-              ),
-            ],
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: blue.withValues(alpha: .25),
+                      blurRadius: 9,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF183B70).withValues(alpha: .06),
+                      blurRadius: 7,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Stack(
-              children: [
-                if (selected)
-                  const Positioned.fill(
-                    child: CustomPaint(painter: _AccountActionWavePainter()),
+          child: Row(
+            mainAxisAlignment: selected
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceEvenly,
+            children: [
+              if (selected) ...[
+                Container(
+                  width: 25,
+                  height: 25,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .96),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: selected ? 7 : 5,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (selected) ...[
-                        Container(
-                          width: 27,
-                          height: 27,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            selectedIcon ?? LucideIcons.plus,
-                            color: blue,
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ] else ...[
-                        Icon(
-                          selectedIcon ?? LucideIcons.arrowRight,
-                          color: blue,
-                          size: 19,
-                        ),
-                        const SizedBox(width: 5),
-                      ],
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: selected ? Colors.white : textColor,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -.2,
-                          ),
-                        ),
-                      ),
-                      if (!selected) ...[
-                        const SizedBox(width: 4),
-                        const Icon(
-                          LucideIcons.arrowRight,
-                          color: blue,
-                          size: 18,
-                        ),
-                      ],
-                    ],
+                  alignment: Alignment.center,
+                  child: Icon(
+                    selectedIcon ?? LucideIcons.plus,
+                    color: blue,
+                    size: 16,
                   ),
                 ),
+                const SizedBox(width: 7),
+              ] else ...[
+                Icon(
+                  selectedIcon ?? LucideIcons.arrowRight,
+                  color: blue,
+                  size: 19,
+                ),
+                const SizedBox(width: 4),
               ],
-            ),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected ? Colors.white : textColor,
+                    fontSize: selected ? 10.5 : 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.15,
+                  ),
+                ),
+              ),
+              if (!selected) ...[
+                const SizedBox(width: 3),
+                Icon(
+                  LucideIcons.arrowRight,
+                  color: blue,
+                  size: 17,
+                ),
+              ],
+            ],
           ),
         ),
       ),
     );
   }
-}
-
-class _AccountActionWavePainter extends CustomPainter {
-  const _AccountActionWavePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final first = Paint()..color = const Color(0xFF54A2FF).withValues(alpha: .20);
-    final second = Paint()..color = const Color(0xFF38BDF8).withValues(alpha: .15);
-
-    final waveOne = Path()
-      ..moveTo(0, size.height * .72)
-      ..cubicTo(
-        size.width * .22, size.height * .96,
-        size.width * .42, size.height * .84,
-        size.width * .62, size.height * .91,
-      )
-      ..cubicTo(
-        size.width * .79, size.height * .98,
-        size.width * .91, size.height * .72,
-        size.width, size.height * .78,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    final waveTwo = Path()
-      ..moveTo(0, size.height * .86)
-      ..cubicTo(
-        size.width * .25, size.height * 1.02,
-        size.width * .45, size.height * .91,
-        size.width * .66, size.height * .97,
-      )
-      ..cubicTo(
-        size.width * .82, size.height * 1.01,
-        size.width * .92, size.height * .86,
-        size.width, size.height * .89,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    canvas.drawPath(waveOne, first);
-    canvas.drawPath(waveTwo, second);
-  }
-
-  @override
-  bool shouldRepaint(covariant _AccountActionWavePainter oldDelegate) => false;
 }
 
 class _AccountSearchRow extends StatelessWidget {

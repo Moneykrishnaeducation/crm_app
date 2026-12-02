@@ -179,7 +179,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   selected: false,
                   selectedIcon: isLiveSelected
                       ? LucideIcons.flaskConical
-                      : Icons.bar_chart,
+                      : Icons.circle,
                   onTap: () =>
                       setState(() => _showLiveAccounts = !isLiveSelected),
                 )),

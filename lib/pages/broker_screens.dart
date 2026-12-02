@@ -277,7 +277,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  if (isMixedCurrency)
+                  if (accounts.isEmpty)
+                    _DashboardNoAccountsState(onRetry: widget.onRefreshAccounts)
+                  else if (isMixedCurrency)
                     _MixedCurrencyPortfolioNotice(
                       accounts: accounts,
                       visible: widget.balanceVisible,
@@ -359,6 +361,42 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
+  }
+}
+
+class _DashboardNoAccountsState extends StatelessWidget {
+  const _DashboardNoAccountsState({required this.onRetry});
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.account_balance_wallet_outlined, size: 30, color: colors.onSurfaceVariant),
+          const SizedBox(height: 10),
+          Text('No trading accounts available',
+              style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text('Connect or refresh a trading account to view your portfolio.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.35)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Refresh accounts'),
+          ),
+        ],
+      ),
+    );
   }
 }
 

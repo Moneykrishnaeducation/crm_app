@@ -363,7 +363,7 @@ class _AccountSummaryPanel extends StatelessWidget {
     final surface = theme.colorScheme.surface;
     final foreground = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(14);
 
     return Container(
       decoration: BoxDecoration(
@@ -371,8 +371,8 @@ class _AccountSummaryPanel extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: color.withValues(alpha: .12),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            blurRadius: 9,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -400,7 +400,7 @@ class _AccountSummaryPanel extends StatelessWidget {
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
               decoration: BoxDecoration(
                 borderRadius: radius,
                 border: Border.all(color: color.withValues(alpha: .34), width: 1.15),
@@ -408,16 +408,16 @@ class _AccountSummaryPanel extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 34,
-                    height: 34,
+                    width: 29,
+                    height: 29,
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(9),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(icon, color: color, size: 19),
+                    child: Icon(icon, color: color, size: 16),
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 5),
                   Expanded(
                     flex: 5,
                     child: Column(
@@ -440,7 +440,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                           count,
                           style: TextStyle(
                             color: foreground,
-                            fontSize: 18,
+                            fontSize: 14,
                             height: 1,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -.7,
@@ -451,7 +451,7 @@ class _AccountSummaryPanel extends StatelessWidget {
                   ),
                   Container(
                     width: 1,
-                    height: 36,
+                    height: 30,
                     color: color.withValues(alpha: .28),
                   ),
                   const SizedBox(width: 7),
@@ -467,11 +467,11 @@ class _AccountSummaryPanel extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: muted,
-                            fontSize: 9,
+                            fontSize: 8,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
@@ -600,10 +600,10 @@ class _AccountSegmentControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF17243A) : const Color(0xFFF5F9FF),
-        borderRadius: BorderRadius.circular(23),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDark ? const Color(0xFF314766) : const Color(0xFF91BFFF),
           width: 1.2,
@@ -611,8 +611,8 @@ class _AccountSegmentControl extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF2563EB).withValues(alpha: isDark ? .10 : .14),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
+            blurRadius: 11,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -650,7 +650,7 @@ class _AccountSegmentButton extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          constraints: const BoxConstraints(minHeight: 58),
+          constraints: const BoxConstraints(minHeight: 46),
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(
@@ -696,35 +696,35 @@ class _AccountSegmentButton extends StatelessWidget {
                   ),
                 Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: selected ? 9 : 7,
-                    vertical: 7,
+                    horizontal: selected ? 7 : 5,
+                    vertical: 4,
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (selected) ...[
                         Container(
-                          width: 34,
-                          height: 34,
+                          width: 27,
+                          height: 27,
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(11),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                           alignment: Alignment.center,
                           child: Icon(
                             selectedIcon ?? LucideIcons.plus,
                             color: blue,
-                            size: 22,
+                            size: 18,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                       ] else ...[
                         Icon(
                           selectedIcon ?? LucideIcons.arrowRight,
                           color: blue,
-                          size: 23,
+                          size: 19,
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 5),
                       ],
                       Flexible(
                         child: Text(
@@ -734,18 +734,18 @@ class _AccountSegmentButton extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: selected ? Colors.white : textColor,
-                            fontSize: 12,
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -.2,
                           ),
                         ),
                       ),
                       if (!selected) ...[
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
                         const Icon(
                           LucideIcons.arrowRight,
                           color: blue,
-                          size: 21,
+                          size: 18,
                         ),
                       ],
                     ],

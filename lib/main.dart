@@ -972,9 +972,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           .toList(growable: false);
       if (!mounted) return;
       final selectedLogin = _selectedAccount?.login;
-      final refreshedSelectedAccount = selectedLogin == null
-          ? null
-          : mapped.where((account) => account.login == selectedLogin).firstOrNull;
+      BrokerAccount? refreshedSelectedAccount;
+      if (selectedLogin != null) {
+        for (final account in mapped) {
+          if (account.login == selectedLogin) {
+            refreshedSelectedAccount = account;
+            break;
+          }
+        }
+      }
       final selectedAccountWasRemoved =
           _selectedAccount != null && refreshedSelectedAccount == null;
       setState(() {

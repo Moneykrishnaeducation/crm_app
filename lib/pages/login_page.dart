@@ -1223,6 +1223,7 @@ class _LoginPageState extends State<LoginPage> {
           onPressed: (_loginBusy || _biometricBusy) ? null : _submit,
           isDark: isDark,
           busy: _loginBusy,
+          slideToSubmit: true,
         ),
         const SizedBox(height: 28),
 
@@ -1768,7 +1769,17 @@ class _LoginPageState extends State<LoginPage> {
     required VoidCallback? onPressed,
     required bool isDark,
     bool busy = false,
+    bool slideToSubmit = false,
   }) {
+    if (slideToSubmit) {
+      return _SlideToSubmitButton(
+        label: label,
+        onSubmit: onPressed,
+        isDark: isDark,
+        busy: busy,
+      );
+    }
+
     return FilledButton(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
@@ -1796,7 +1807,6 @@ class _LoginPageState extends State<LoginPage> {
             color: isDark ? const Color(0x44FFFFFF) : _loginGoldRim,
             width: 1.5,
           ),
-
         ),
         child: SizedBox(
           height: 58,
@@ -1827,19 +1837,21 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 )
               else
-                Positioned(
+                const Positioned(
                   right: 8,
-                  child: Container(
+                  child: SizedBox(
                     width: 42,
                     height: 42,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.22),
-                    ),
-                    child: const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: Colors.white,
-                      size: 20,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0x38FFFFFF),
+                      ),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ),
@@ -3907,6 +3919,174 @@ class _OtpResendCountdown extends StatelessWidget {
 }
 
 /// Standalone entry point for the account registration form.
+class _SlideToSubmitButton extends StatefulWidget {
+  const _SlideToSubmitButton({
+    required this.label,
+    required this.onSubmit,
+    required this.isDark,
+    required this.busy,
+  });
+
+  final String label;
+  final VoidCallback? onSubmit;
+  final bool isDark;
+  final bool busy;
+
+  @override
+  State<_SlideToSubmitButton> createState() => _SlideToSubmitButtonState();
+}
+
+class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
+  double _progress = 0;
+  bool _submitted = false;
+
+  void _updateDrag(double delta, double trackWidth) {
+    if (widget.onSubmit == null || widget.busy || _submitted) return;
+    final thumbSize = 44.0;
+    final travel = math.max(1.0, trackWidth - thumbSize - 12.0);
+    setState(() {
+      _progress = (_progress + delta / travel).clamp(0.0, 1.0);
+    });
+    if (_progress >= 0.82) {
+      _submitted = true;
+      AppHaptics.mediumImpact();
+      widget.onSubmit?.call();
+    }
+  }
+
+  void _reset() {
+    if (_submitted || widget.busy) return;
+    setState(() => _progress = 0);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlideToSubmitButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.busy && !widget.busy) {
+      _submitted = false;
+      _progress = 0;
+    }
+    if (widget.onSubmit == null) {
+      _progress = 0;
+      _submitted = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onSubmit != null && !widget.busy;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final thumbSize = 44.0;
+        final left = 6.0 + (width - thumbSize - 12.0) * _progress;
+        return GestureDetector(
+          onHorizontalDragUpdate: enabled
+              ? (details) => _updateDrag(details.delta.dx, width)
+              : null,
+          onHorizontalDragEnd: (_) => _reset(),
+          onHorizontalDragCancel: _reset,
+          child: Container(
+            height: 58,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              gradient: widget.isDark
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF353740), Color(0xFF24252C)],
+                    )
+                  : const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF267DFF), Color(0xFF0B52C7)],
+                    ),
+              border: Border.all(
+                color: widget.isDark ? const Color(0x44FFFFFF) : _loginGoldRim,
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: widget.isDark
+                      ? const Color(0x40000000)
+                      : const Color(0x261E70E8),
+                  offset: const Offset(0, 4),
+                  blurRadius: 9,
+                ),
+              ],
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: _progress,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Center(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 120),
+                    opacity: _progress > 0.12 ? 0.55 : 1,
+                    child: Text(
+                      widget.busy ? 'Signing in…' : widget.label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: left,
+                  child: Container(
+                    width: thumbSize,
+                    height: thumbSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.22),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.58),
+                        width: 1,
+                      ),
+                    ),
+                    child: widget.busy
+                        ? const Padding(
+                            padding: EdgeInsets.all(11),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class RegisterPage extends StatelessWidget {
   const RegisterPage({super.key});
 

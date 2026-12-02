@@ -64,6 +64,7 @@ const _gold = Color(0xFFD8A82E);
 class AppNavigationRegistry {
   static const List<AppSearchAction> _curatedDestinations = [
 AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
+    AppSearchAction(title: 'More', subtitle: 'Open additional application features and settings', keywords: 'menu more features tools services', icon: Icons.grid_view_outlined, page: 'More'),
     AppSearchAction(title: 'Transactions', subtitle: 'Funding activity, deposits and withdrawals', keywords: 'activity history transaction deposits withdrawal money', icon: Icons.receipt_long_outlined, page: 'Transactions'),
     AppSearchAction(title: 'Trading Accounts', subtitle: 'Manage your live MT5 accounts', keywords: 'live account mt5 login balance equity', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
     AppSearchAction(title: 'Demo Accounts', subtitle: 'Manage practice and simulated accounts', keywords: 'demo practice simulated paper account', icon: Icons.science_outlined, page: 'Demo Accounts'),
@@ -85,7 +86,7 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
     AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live trading account application', keywords: 'create open live account registration', icon: Icons.person_add_alt_1, page: 'Open Account'),
     AppSearchAction(title: 'Create Demo Account', subtitle: 'Open a new practice account', keywords: 'new demo account create practice', page: 'Create Demo Account', icon: Icons.add_circle_outline),
     AppSearchAction(title: 'Privacy Policy', subtitle: 'Read the application privacy policy', keywords: 'privacy data protection policy legal', icon: Icons.privacy_tip_outlined, page: 'Privacy Policy'),
-    AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket new request', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
+    AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket new request create raise open inquiry', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
     AppSearchAction(title: 'Customer Support', subtitle: 'Support tickets, email and help options', keywords: 'contact support email help desk', icon: LucideIcons.headset, action: 'support'),
     AppSearchAction(title: 'Notifications', subtitle: 'View app alerts and updates', keywords: 'alerts messages notification center', icon: LucideIcons.bell, action: 'notifications'),
     AppSearchAction(title: 'Personal Details', subtitle: 'Edit your personal and contact information', keywords: 'profile personal name email phone date of birth dob contact details', icon: Icons.person_outline, page: 'Profile Personal'),

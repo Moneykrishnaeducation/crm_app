@@ -616,8 +616,8 @@ class MarketSearchBottomSheet extends StatefulWidget {
   State<MarketSearchBottomSheet> createState() => _MarketSearchBottomSheetState();
 }
 
-class _AppSearchAction {
-  const _AppSearchAction({required this.title, required this.subtitle, required this.keywords, required this.icon, this.page, this.action});
+class AppSearchAction {
+  const AppSearchAction({required this.title, required this.subtitle, required this.keywords, required this.icon, this.page, this.action});
   final String title;
   final String subtitle;
   final String keywords;
@@ -658,7 +658,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
   // Search destinations mirror the pages and secondary views registered in
   // AppShell. Keep page identifiers identical to _selectPage/_buildSecondaryPage.
   // Search is driven by the app-level navigation registry in main.dart.
-  List<_AppSearchAction> get _appActions => AppNavigationRegistry.destinations;
+  List<AppSearchAction> get _appActions => AppNavigationRegistry.destinations;
 
   static const List<_MarketSearchItem> _allMarkets = [
     _MarketSearchItem(
@@ -774,7 +774,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     super.dispose();
   }
 
-  void _openAppAction(_AppSearchAction item) {
+  void _openAppAction(AppSearchAction item) {
     AppHaptics.selectionClick();
     final hostContext = Navigator.of(context, rootNavigator: true).context;
     Navigator.of(context).pop();

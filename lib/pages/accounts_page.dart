@@ -3920,7 +3920,26 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           borderRadius: BorderRadius.circular(11),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160), height: 42,
-            decoration: BoxDecoration(color: selected ? accent : Colors.transparent, borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(
+              gradient: selected
+                  ? const LinearGradient(
+                      colors: [Color(0xFF3182F6), Color(0xFF0752D5)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : null,
+              color: selected ? null : Colors.transparent,
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFF2563EB).withValues(alpha: .20),
+                        blurRadius: 7,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : const [],
+            ),
             alignment: Alignment.center,
             child: Text(value, style: TextStyle(color: selected ? Colors.white : fg, fontSize: 10, fontWeight: FontWeight.w900)),
           ),

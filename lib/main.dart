@@ -125,7 +125,7 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
     AppSearchAction(title: 'App Notifications', subtitle: 'View alerts, notices and updates', keywords: 'notification notifications alert alerts push message update', icon: Icons.notifications_outlined, action: 'notifications'),
     AppSearchAction(title: 'Support Center', subtitle: 'Find support options and submit requests', keywords: 'support help contact service desk ticket email assistance', icon: Icons.support_agent, action: 'support'),
   ];
-  ];
+  
 
   /// Search is assembled from curated feature actions plus page routes
   /// generated from AppShell's secondary-route switch.

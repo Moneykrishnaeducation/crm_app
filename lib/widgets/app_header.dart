@@ -631,21 +631,11 @@ class _MarketSearchItem {
     required this.symbol,
     required this.name,
     required this.category,
-    required this.bid,
-    required this.ask,
-    required this.change,
-    required this.isPositive,
-    this.isGold = false,
   });
 
   final String symbol;
   final String name;
   final String category;
-  final String bid;
-  final String ask;
-  final String change;
-  final bool isPositive;
-  final bool isGold;
 }
 
 class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
@@ -667,18 +657,18 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       category: 'Metals',
       bid: '2,345.20',
       ask: '2,345.80',
-      change: '+1.12%',
-      isPositive: true,
-      isGold: true,
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'EURUSD',
       name: 'Euro vs US Dollar',
       category: 'Forex',
-      bid: '1.08420',
-      ask: '1.08432',
-      change: '+0.35%',
-      isPositive: true,
+
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'BTCUSD',
@@ -686,9 +676,9 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       category: 'Crypto',
       bid: '67,420.0',
       ask: '67,440.0',
-      change: '+2.40%',
-      isPositive: true,
-      isGold: true,
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'NAS100',
@@ -696,27 +686,27 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       category: 'Indices',
       bid: '18,480.0',
       ask: '18,485.0',
-      change: '-0.28%',
-      isPositive: false,
+
+
     ),
     _MarketSearchItem(
       symbol: 'GBPUSD',
       name: 'British Pound vs USD',
       category: 'Forex',
-      bid: '1.29840',
-      ask: '1.29858',
-      change: '+0.18%',
-      isPositive: true,
+
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'USOIL',
       name: 'Crude Oil Cash (WTI)',
       category: 'Metals',
-      bid: '82.40',
-      ask: '82.46',
-      change: '+0.75%',
-      isPositive: true,
-      isGold: true,
+
+
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'ETHUSD',
@@ -724,18 +714,18 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       category: 'Crypto',
       bid: '3,520.0',
       ask: '3,524.5',
-      change: '+1.85%',
-      isPositive: true,
-      isGold: true,
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'USDJPY',
       name: 'US Dollar vs Japanese Yen',
       category: 'Forex',
-      bid: '155.62',
-      ask: '155.64',
-      change: '-0.14%',
-      isPositive: false,
+
+
+
+
     ),
     _MarketSearchItem(
       symbol: 'US30',
@@ -743,18 +733,18 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
       category: 'Indices',
       bid: '39,820.0',
       ask: '39,830.0',
-      change: '+0.42%',
-      isPositive: true,
+
+
     ),
     _MarketSearchItem(
       symbol: 'XAGUSD',
       name: 'Silver vs US Dollar',
       category: 'Metals',
-      bid: '29.40',
-      ask: '29.45',
-      change: '+0.85%',
-      isPositive: true,
-      isGold: true,
+
+
+
+
+
     ),
   ];
 
@@ -809,23 +799,12 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final muted = cs.onSurfaceVariant;
     final screen = MediaQuery.sizeOf(context);
 
-    final q = _query.trim().toLowerCase();
-    final queryTerms = q.split(RegExp(r'\s+')).where((term) => term.isNotEmpty);
-    final filteredActions = _appActions.where((item) {
-      final searchable = '${item.title} ${item.subtitle} ${item.keywords}'.toLowerCase();
-      return q.isEmpty || queryTerms.every(searchable.contains);
-    }).toList()
-      ..sort((a, b) {
-        final aExact = a.title.toLowerCase() == q ? 0 : 1;
-        final bExact = b.title.toLowerCase() == q ? 0 : 1;
-        if (aExact != bExact) return aExact.compareTo(bExact);
-        final aPrefix = a.title.toLowerCase().startsWith(q) ? 0 : 1;
-        final bPrefix = b.title.toLowerCase().startsWith(q) ? 0 : 1;
-        return aPrefix.compareTo(bPrefix);
-      });
-    // Show every searchable app feature on an empty query; quick links are
-    // ranked by exact/prefix/keyword matching when the user starts typing.
-    final visibleActions = filteredActions;
+    final q = _query.trim();
+    final filteredActions = AppNavigationRegistry.searchActions(q);
+    // Keep the initial sheet compact; typing reveals the complete ranked set.
+    final visibleActions = q.isEmpty
+        ? filteredActions.take(8).toList()
+        : filteredActions;
     final filtered = _allMarkets.where((item) {
       final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
       final matchesQuery = q.isEmpty || item.symbol.toLowerCase().contains(q) ||
@@ -1031,8 +1010,8 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                           children: [
                             if (visibleActions.isNotEmpty) ...[
                               Row(children: [
-                                Expanded(child: Text(q.isEmpty ? 'QUICK ACTIONS' : 'APPLICATION', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .7))),
-                                Text('${q.isEmpty ? visibleActions.length : filteredActions.length} results', style: TextStyle(color: muted, fontSize: 10)),
+                                Expanded(child: Text(q.isEmpty ? 'POPULAR ACTIONS' : 'APPLICATION', style: TextStyle(color: cs.onSurface, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .7))),
+                                Text(q.isEmpty ? 'Top ${visibleActions.length}' : '${filteredActions.length} results', style: TextStyle(color: muted, fontSize: 10)),
                               ]),
                               const SizedBox(height: 8),
                               for (final action in visibleActions)
@@ -1078,7 +1057,9 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                     child: InkWell(
                                       onTap: () {
                                         Navigator.pop(context);
-                                        showAppMessage('Indicative quote: ${item.symbol} — Bid: ${item.bid} · Ask: ${item.ask}');
+                                        showAppMessage(
+                                          '${item.symbol} found in the symbol directory. Live quotes and order actions are not connected to global search yet.',
+                                        );
                                       },
                                       borderRadius: BorderRadius.circular(13),
                                       child: Container(
@@ -1093,7 +1074,14 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                             const SizedBox(height: 3),
                                             Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5)),
                                           ])),
-                                          Text(item.bid, style: TextStyle(color: cs.onSurface, fontSize: 12, fontWeight: FontWeight.w800)),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: cs.surfaceContainerHighest.withValues(alpha: dark ? 0.45 : 0.7),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: Text(item.category, style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
+                                          ),
                                         ]),
                                       ),
                                     ),
@@ -1108,7 +1096,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                   const SizedBox(height: 10),
                                   Text('No matching results', style: TextStyle(color: cs.onSurface, fontSize: 15, fontWeight: FontWeight.w800)),
                                   const SizedBox(height: 5),
-                                  Text('Search for an application feature, page, action, or market symbol.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
+                                  Text('Try a feature name, synonym, page, action, or market symbol.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
                                 ]),
                               ),
                           ],

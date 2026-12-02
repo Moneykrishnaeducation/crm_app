@@ -120,7 +120,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                         isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 25, height: 1.12, fontWeight: FontWeight.w800, letterSpacing: -.5),
+                        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 22, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.5),
                       ),
                       const SizedBox(height: 5),
                       Text(

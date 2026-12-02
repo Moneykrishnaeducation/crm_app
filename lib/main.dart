@@ -915,6 +915,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
+  void _openTradingAccount(BrokerAccount account) {
+    final isDemo = account.type.toLowerCase().contains('demo') ||
+        account.accountType.toLowerCase() == 'demo';
+    if (isDemo) {
+      _openDemoAccount(account);
+    } else {
+      _openAccount(account);
+    }
+  }
+
   void _selectPage(String rawPage) {
     final page = rawPage == 'activity' ? 'Transactions' : rawPage;
     if (page == _selectedPage) {
@@ -1163,11 +1173,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             },
           ),
           'Demo Accounts' => BrokerDemoAccountsPage(
-            accounts: _demoAccounts,
+            accounts: [..._accounts, ..._demoAccounts],
             onAccountCreated: _addDemoAccount,
+            onLiveAccountCreated: _addAccount,
             onRefresh: () => _loadTradingAccounts(refresh: true),
             onOpenLiveAccounts: () => _selectPage('Trading Accounts'),
-            onAccountSelected: _openDemoAccount,
+            onAccountSelected: _openTradingAccount,
           ),
           'Account Details' when _selectedAccount != null =>
             BrokerAccountDetailsPage(
@@ -1367,9 +1378,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       activeIndex: primaryIndex,
                                       child: BrokerAccountsPage(
                                         onSelectPage: _selectPage,
-                                        accounts: _accounts,
+                                        accounts: [..._accounts, ..._demoAccounts],
                                         onAccountCreated: _addAccount,
-                                        onAccountSelected: _openAccount,
+                                        onDemoAccountCreated: _addDemoAccount,
+                                        onAccountSelected: _openTradingAccount,
                                         favoriteLogins: _favoriteAccountLogins,
                                         onToggleFavorite:
                                             _toggleFavoriteAccount,

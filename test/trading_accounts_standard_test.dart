@@ -84,11 +84,12 @@ void main() {
     expect(find.text('ECN Trader'), findsNothing);
     expect(find.text('3003'), findsNothing);
 
-    // Live account badge shows 2 LIVE (the two accounts with account_type: Standard)
-    expect(find.text('2 LIVE'), findsOneWidget);
+    // The summary shows the standard-account count without a status badge.
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('LIVE'), findsNothing);
 
-    // Standard account type badge is visible in the account list
-    expect(find.text('Standard'), findsWidgets);
+    // Eligible standard account cards retain their Live status labels.
+    expect(find.text('Live'), findsNWidgets(2));
   });
 
   testWidgets('Open live account sheet on trading account page loads only standard type', (tester) async {
@@ -111,7 +112,7 @@ void main() {
     ));
     await tester.pump();
 
-    await tester.tap(find.text('Open live account'));
+    await tester.tap(find.byTooltip('Open live account'));
     await tester.pump();
 
     // Trading group only has Standard, VIP and ECN are not loaded

@@ -63,9 +63,9 @@ void main() {
     ));
     await _pumpUi(tester);
     expect(find.text('Live'), findsOneWidget);
-    expect(find.text('BALANCE'), findsOneWidget);
-    expect(find.text('EQUITY'), findsOneWidget);
-    expect(find.text('FLOATING P/L'), findsOneWidget);
+    expect(find.text('Balance'), findsOneWidget);
+    expect(find.text('Equity'), findsOneWidget);
+    expect(find.text('Floating P/L'), findsOneWidget);
     expect(find.byKey(const ValueKey('account_list_performance_chart')), findsNothing);
 
     const detailAccount = BrokerAccount('Detail Trader', '1002', '1:100', '\$1,000.00', '\$1,020.00', 'Live MT5', equityHistory: [1000, 1012, 1008, 1020]);
@@ -86,6 +86,132 @@ void main() {
     expect(find.text('1D'), findsOneWidget);
   });
 
+  testWidgets('Demo tab includes demo accounts and selects them', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const liveAccount = BrokerAccount(
+      'Live Trader',
+      '1001',
+      '1:500',
+      '\$1,000.00',
+      '\$1,000.00',
+      'Live MT5',
+    );
+    const demoAccount = BrokerAccount(
+      'Demo Trader',
+      '2001',
+      '1:500',
+      '\$10,000.00',
+      '\$10,000.00',
+      'Demo MT5',
+      accountType: 'Demo',
+    );
+    BrokerAccount? selectedAccount;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrokerAccountsPage(
+            onSelectPage: (_) {},
+            accounts: const [liveAccount, demoAccount],
+            onAccountCreated: (_) {},
+            onDemoAccountCreated: (_) {},
+            onAccountSelected: (account) => selectedAccount = account,
+            favoriteLogins: const {},
+            onToggleFavorite: (_) {},
+          ),
+        ),
+      ),
+    );
+    await _pumpUi(tester);
+
+    expect(find.text('Live 1'), findsOneWidget);
+    expect(find.text('Demo 1'), findsOneWidget);
+    expect(find.text('2001'), findsNothing);
+
+    await tester.tap(find.text('Demo 1'));
+    await _pumpUi(tester);
+
+    expect(find.text('Demo Accounts'), findsWidgets);
+    expect(find.text('Virtual Balance'), findsOneWidget);
+    expect(find.byTooltip('Create demo account'), findsOneWidget);
+    expect(find.text('DEMO'), findsNothing);
+    expect(find.text('2001'), findsOneWidget);
+    expect(find.text('Demo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Create demo account'));
+    await _pumpUi(tester);
+    expect(find.text('Create Demo Account'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Create Demo Account'))).pop();
+    await _pumpUi(tester);
+    await tester.tap(find.text('2001'));
+    expect(selectedAccount, demoAccount);
+  });
+
+  testWidgets('Demo page Live tab includes live accounts and selects them', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const liveAccount = BrokerAccount(
+      'Live Trader',
+      '1001',
+      '1:500',
+      '\$1,000.00',
+      '\$1,020.00',
+      'Live MT5',
+    );
+    const demoAccount = BrokerAccount(
+      'Demo Trader',
+      '2001',
+      '1:500',
+      '\$10,000.00',
+      '\$10,000.00',
+      'Demo MT5',
+      accountType: 'Demo',
+    );
+    BrokerAccount? selectedAccount;
+    BrokerAccount? createdAccount;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrokerDemoAccountsPage(
+            accounts: const [liveAccount, demoAccount],
+            onAccountSelected: (account) => selectedAccount = account,
+            onLiveAccountCreated: (account) => createdAccount = account,
+          ),
+        ),
+      ),
+    );
+    await _pumpUi(tester);
+
+    expect(find.text('Demo 1'), findsOneWidget);
+    expect(find.text('Live 1'), findsOneWidget);
+    expect(find.text('1001'), findsNothing);
+    expect(find.text('\$10,000.00'), findsNWidgets(2));
+
+    await tester.tap(find.text('Live 1'));
+    await _pumpUi(tester);
+
+    expect(find.text('Live Accounts'), findsWidgets);
+    expect(find.text('Total Equity'), findsOneWidget);
+    expect(find.byTooltip('Open live account'), findsOneWidget);
+    expect(find.text('1001'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
+    await tester.tap(find.byTooltip('Open live account'));
+    await _pumpUi(tester);
+    expect(find.text('Open Live Account'), findsOneWidget);
+    expect(createdAccount, isNull);
+    Navigator.of(tester.element(find.text('Open Live Account'))).pop();
+    await _pumpUi(tester);
+    await tester.tap(find.text('1001'));
+    expect(selectedAccount, liveAccount);
+  });
+
   testWidgets('live account creation requires a server-confirmed account number', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
@@ -99,7 +225,8 @@ void main() {
       onToggleFavorite: (_) {},
     ))));
     await _pumpUi(tester);
-    await tester.tap(find.text('Open Live Account'));
+    expect(find.text('Open live account'), findsNothing);
+    await tester.tap(find.byTooltip('Open live account'));
     await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).last, 'Test Trader');
     await tester.tap(find.text('CREATE LIVE ACCOUNT'));
@@ -122,7 +249,7 @@ void main() {
       onAccountCreated: (account) => createdAccount = account,
     ))));
     await _pumpUi(tester);
-    await tester.tap(find.text('Create Demo'));
+    await tester.tap(find.byTooltip('Create demo account'));
     await _pumpUi(tester);
     await tester.enterText(find.byType(TextField).at(1), 'Practice Trader');
     await tester.tap(find.text('CREATE DEMO ACCOUNT'));
@@ -132,7 +259,7 @@ void main() {
     expect(find.text('Account number'), findsNothing);
     expect(find.text('Master password'), findsNothing);
     expect(find.text('Investor password'), findsNothing);
-    expect(find.text('Create Demo Account'), findsOneWidget);
+    expect(find.text('Create Demo Account'), findsNWidgets(2));
   });
 
   testWidgets('settings button opens change investor password bottom popup and flows through continue, confirm, and done in same sheet', (tester) async {

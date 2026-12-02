@@ -8,6 +8,7 @@ class BrokerDemoAccountsPage extends StatefulWidget {
     this.onAccountSelected = _noopAccount,
     this.accounts,
     this.onAccountCreated,
+    this.onLiveAccountCreated,
     this.onRefresh,
   })  : onOpenLiveAccounts = onOpenLiveAccounts ?? onOpenTradingAccounts ?? _noop;
 
@@ -17,6 +18,7 @@ class BrokerDemoAccountsPage extends StatefulWidget {
   final ValueChanged<BrokerAccount> onAccountSelected;
   final List<BrokerAccount>? accounts;
   final ValueChanged<BrokerAccount>? onAccountCreated;
+  final ValueChanged<BrokerAccount>? onLiveAccountCreated;
   final Future<void> Function()? onRefresh;
   @override
   State<BrokerDemoAccountsPage> createState() => _BrokerDemoAccountsPageState();
@@ -38,9 +40,24 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
     ),
   ];
   String _query = '';
+  bool _showLiveAccounts = false;
 
   List<BrokerAccount> get _effectiveAccounts =>
       widget.accounts ?? _localDemoAccounts;
+
+  bool _isDemoAccount(BrokerAccount account) =>
+      account.type.toLowerCase().contains('demo') ||
+      account.accountType.toLowerCase() == 'demo';
+
+  void _showLiveAccountCreateSheet() {
+    final onCreated = widget.onLiveAccountCreated;
+    if (onCreated == null) {
+      showAppMessage('Live account creation is unavailable.');
+      return;
+    }
+    AppHaptics.selectionClick();
+    _showOpenLiveAccountSheet(context, onCreated);
+  }
 
   @override
   void dispose() {
@@ -55,99 +72,187 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
     const purple = Color(0xFF7C3AED);
     const purpleDark = Color(0xFF5B21B6);
     final surface = theme.colorScheme.surface;
-    final border = theme.dividerColor.withValues(alpha: dark ? .72 : .82);
-    final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final demoAccounts = _effectiveAccounts.where((a) =>
-      a.type.toLowerCase().contains('demo') || a.accountType.toLowerCase() == 'demo'
+    final accounts = _effectiveAccounts;
+    final demoAccounts = accounts.where(_isDemoAccount).toList();
+    final liveAccounts = accounts.where(_isStandardLiveAccount).toList();
+    final isLiveSelected = _showLiveAccounts;
+    final visibleAccounts = isLiveSelected ? liveAccounts : demoAccounts;
+    final visibleColor = isLiveSelected
+        ? const Color(0xFF0875E8)
+        : purple;
+    final query = _query.trim().toLowerCase();
+    final filtered = visibleAccounts.where((account) =>
+      query.isEmpty ||
+      account.login.toLowerCase().contains(query) ||
+      account.name.toLowerCase().contains(query)
     ).toList();
-    final filtered = demoAccounts.where((a) {
-      final q = _query.trim().toLowerCase();
-      return q.isEmpty || a.login.toLowerCase().contains(q) || a.name.toLowerCase().contains(q);
-    }).toList();
-    final totalBalance = demoAccounts.fold<double>(0, (sum, a) =>
-      sum + (double.tryParse(a.balance.replaceAll(RegExp(r'[^0-9.-]'), '')) ?? 0));
+    final totalBalance = demoAccounts.fold<double>(0, (sum, account) =>
+      sum + (double.tryParse(account.balance.replaceAll(RegExp(r'[^0-9.-]'), '')) ?? 0));
+    final totalEquity = liveAccounts.fold<double>(
+      0,
+      (sum, account) =>
+          sum +
+          (double.tryParse(
+                account.equity.replaceAll(RegExp(r'[^0-9.-]'), ''),
+              ) ??
+              0),
+    );
     final bottomNavPadding = 110.0 + MediaQuery.paddingOf(context).bottom;
 
     return Container(
       color: theme.scaffoldBackgroundColor,
       child: RefreshIndicator(
         onRefresh: widget.onRefresh ?? () async {},
-        color: purple,
+        color: visibleColor,
         backgroundColor: surface,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-          padding: EdgeInsets.fromLTRB(16, 12, 16, bottomNavPadding),
+          padding: EdgeInsets.fromLTRB(16, 14, 16, bottomNavPadding),
           children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('ACCOUNTS', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-                const SizedBox(height: 5),
-                Text('Demo Accounts', style: TextStyle(color: fg, fontSize: 25, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -.6)),
-                const SizedBox(height: 5),
-                Text('Your simulated MT5 trading accounts', style: TextStyle(color: muted, fontSize: 11, height: 1.35)),
-              ])),
-              _StatusPill(label: 'DEMO', color: purple, icon: LucideIcons.flaskConical),
-            ]),
-            const SizedBox(height: 18),
-            _AccountSummaryPanel(
-              icon: LucideIcons.flaskConical,
-              title: 'DEMO ACCOUNTS',
-              count: demoAccounts.length.toString(),
-              metricTitle: 'VIRTUAL BALANCE',
-              metricValue: '\$${totalBalance.toStringAsFixed(2)}',
-              color: purple,
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 90),
+                  child: Column(children: [
+                    Text(
+                      isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 18, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.4),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      isLiveSelected
+                          ? 'Manage your live MT5 trading accounts'
+                          : 'Your simulated MT5 trading accounts',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted, fontSize: 11, height: 1.35),
+                    ),
+                  ]),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: isLiveSelected
+                            ? 'Open live account'
+                            : 'Create demo account',
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: visibleColor,
+                          foregroundColor: Colors.white,
+                          shape: const CircleBorder(),
+                        ),
+                        onPressed: isLiveSelected
+                            ? _showLiveAccountCreateSheet
+                            : _showCreateSheet,
+                        icon: const Icon(LucideIcons.plus, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
-            Row(children: [
-              Expanded(
-                child: SizedBox(height: 48, child: OutlinedButton.icon(
-                  onPressed: () {
-                    AppHaptics.selectionClick();
-                    widget.onOpenLiveAccounts();
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: fg,
-                    backgroundColor: surface,
-                    side: BorderSide(color: border),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                  ),
-                  icon: const Icon(LucideIcons.chartCandlestick, size: 17, color: Color(0xFF0875E8)),
-                  label: const Text('Live Accounts', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                )),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: SizedBox(height: 48, child: FilledButton.icon(
-                  onPressed: _showCreateSheet,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: purpleDark, foregroundColor: Colors.white, elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                  ),
-                  icon: const Icon(LucideIcons.plus, size: 17),
-                  label: const Text('Create Demo', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                )),
-              ),
-            ]),
+            const SizedBox(height: 17),
+            _AccountSummaryPanel(
+              icon: isLiveSelected
+                  ? LucideIcons.chartNoAxesColumnIncreasing
+                  : LucideIcons.flaskConical,
+              title: isLiveSelected ? 'Live Accounts' : 'Demo Accounts',
+              count: (isLiveSelected
+                      ? liveAccounts.length
+                      : demoAccounts.length)
+                  .toString(),
+              metricTitle: isLiveSelected ? 'Total Equity' : 'Virtual Balance',
+              metricValue: isLiveSelected
+                  ? '\$${totalEquity.toStringAsFixed(2)}'
+                  : '\$${totalBalance.toStringAsFixed(2)}',
+              color: visibleColor,
+            ),
             const SizedBox(height: 12),
-            _AccountSegmentButton(label: 'Demo (${demoAccounts.length})', selected: true, color: purple, onTap: () {}),
+            _AccountSegmentControl(
+              child: Row(children: [
+                Expanded(child: _AccountSegmentButton(
+                  label: 'Demo ${demoAccounts.length}',
+                  selected: !_showLiveAccounts,
+                  selectedIcon: LucideIcons.flaskConical,
+                  onTap: () => setState(() => _showLiveAccounts = false),
+                )),
+                Expanded(child: _AccountSegmentButton(
+                  label: 'Live ${liveAccounts.length}',
+                  selected: _showLiveAccounts,
+                  selectedIcon: Icons.circle,
+                  selectedIconColor: const Color(0xFF10B981),
+                  onTap: () => setState(() => _showLiveAccounts = true),
+                )),
+              ]),
+            ),
             const SizedBox(height: 12),
             _AccountSearchRow(
               controller: _searchController,
               query: _query,
               onChanged: (value) => setState(() => _query = value),
-              onClear: () { _searchController.clear(); setState(() => _query = ''); },
-              color: purple,
+              onClear: () {
+                _searchController.clear();
+                setState(() => _query = '');
+              },
+              color: visibleColor,
             ),
             const SizedBox(height: 12),
-            if (filtered.isEmpty)
+            if (filtered.isEmpty && query.isNotEmpty && !isLiveSelected)
               _DemoEmptyState(
-                searching: _query.isNotEmpty,
+                searching: true,
                 onCreate: _showCreateSheet,
-                onClear: () { _searchController.clear(); setState(() => _query = ''); },
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                },
                 color: purple,
+              )
+            else if (filtered.isEmpty && isLiveSelected)
+              _AccountEmptyState(
+                searching: query.isNotEmpty,
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                },
+              )
+            else if (filtered.isEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: theme.dividerColor.withValues(alpha: dark ? .72 : .82)),
+                ),
+                child: Column(children: [
+                  Icon(LucideIcons.flaskConical, color: purple.withValues(alpha: .75), size: 25),
+                  const SizedBox(height: 8),
+                  Text(
+                    query.isNotEmpty
+                        ? 'No matching accounts'
+                        : 'No demo accounts yet',
+                    style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    query.isNotEmpty ? 'Try another name or account number.' : 'Create a demo account to start practicing.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 10),
+                  ),
+                ]),
               )
             else
               ...filtered.map((account) => _ReferenceAccountCard(
@@ -156,14 +261,91 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   AppHaptics.selectionClick();
                   widget.onAccountSelected(account);
                 },
-                accentColor: purple,
-                statusLabel: 'Demo',
+                accentColor: visibleColor,
+                statusLabel: _isDemoAccount(account) ? 'Demo' : 'Live',
               )),
+            if (filtered.isNotEmpty && !isLiveSelected && query.isEmpty) ...[
+              const SizedBox(height: 22),
+              SizedBox(
+                height: 86,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 102,
+                      height: 55,
+                      decoration: BoxDecoration(
+                        color: purple.withValues(alpha: .06),
+                        border: Border.all(color: purple.withValues(alpha: .45), width: 2),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(
+                        LucideIcons.chartNoAxesColumnIncreasing,
+                        color: purple.withValues(alpha: .75),
+                        size: 29,
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 88,
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: purple.withValues(alpha: .13),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          LucideIcons.flaskConical,
+                          color: purple,
+                          size: 19,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Demo Trading',
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Practice and test your strategies with a demo account.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: muted, fontSize: 11, height: 1.4),
+              ),
+              const SizedBox(height: 17),
+            ],
+            if (!isLiveSelected) ...[
+              const SizedBox(height: 2),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton.icon(
+                  onPressed: _showCreateSheet,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: purpleDark,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                  icon: const Icon(LucideIcons.plus, size: 19),
+                  label: const Text('Create Demo Account', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+
   void _showCreateSheet() {
     AppHaptics.selectionClick();
     showModalBottomSheet<void>(

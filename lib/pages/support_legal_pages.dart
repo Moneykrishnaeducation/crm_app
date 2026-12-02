@@ -77,7 +77,6 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
     final statusColor = _ticketStatusColor(status);
     final ticketId = (ticket['id'] ?? '').toString();
     return _TicketPressFeedback(
-      onTap: () => _openTicketDetails(ticket),
       child: Material(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(16),
@@ -762,10 +761,9 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
 }
 
 class _TicketPressFeedback extends StatefulWidget {
-  const _TicketPressFeedback({required this.child, required this.onTap});
+  const _TicketPressFeedback({required this.child});
 
   final Widget child;
-  final VoidCallback onTap;
 
   @override
   State<_TicketPressFeedback> createState() => _TicketPressFeedbackState();

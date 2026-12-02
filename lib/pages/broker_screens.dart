@@ -31,7 +31,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   bool _loadingDetails = false;
   bool _loadingPerformance = false;
-  String? _detailsError;
+  String? _positionsError;
+  String? _performanceError;
   int _detailsRequestId = 0;
   int _openPositionCount = 0;
   double _openPositionPnl = 0;
@@ -52,10 +53,27 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   @override
   void didUpdateWidget(covariant BrokerDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.accounts != widget.accounts) {
+    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts)) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _loadDashboardDetails(),
       );
+    }
+  }
+
+  bool _sameAccountLogins(List<BrokerAccount> first, List<BrokerAccount> second) {
+    if (first.length != second.length) return false;
+    final firstLogins = first.map((account) => account.login).toSet();
+    return firstLogins.length == second.length &&
+        second.every((account) => firstLogins.contains(account.login));
+  }
+
+  Future<void> _refreshDashboard() async {
+    final requestBeforeRefresh = _detailsRequestId;
+    await widget.onRefreshAccounts();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (_detailsRequestId == requestBeforeRefresh) {
+      await _loadDashboardDetails();
     }
   }
 
@@ -71,7 +89,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           _realizedPerformanceDates = const [];
           _loadingDetails = false;
           _loadingPerformance = false;
-          _detailsError = null;
+          _positionsError = null;
+          _performanceError = null;
         });
       }
       return;
@@ -80,11 +99,13 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       setState(() {
         _loadingDetails = true;
         _loadingPerformance = true;
-        _detailsError = null;
+        _positionsError = null;
+        _performanceError = null;
       });
     }
 
-    String? firstError;
+    String? positionsError;
+    String? performanceError;
     String errorMessage(Object error) => error is AuthApiException
         ? error.message
         : 'Some account activity could not be refreshed.';
@@ -96,7 +117,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         accounts.map((account) => AuthApi.instance
             .getOpenPositions(account.login)
             .catchError((Object error) {
-              firstError ??= errorMessage(error);
+              positionsError ??= errorMessage(error);
               return <Map<String, dynamic>>[];
             })),
       );
@@ -104,7 +125,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         accounts.map((account) => AuthApi.instance
             .getClosedPositions(account.login, daysBack: 90)
             .catchError((Object error) {
-              firstError ??= errorMessage(error);
+              performanceError ??= errorMessage(error);
               return <Map<String, dynamic>>[];
             })),
       );
@@ -120,7 +141,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
         );
         _loadingDetails = false;
-        _detailsError = firstError;
+        _positionsError = positionsError;
       });
 
       final tradeResults = await tradesFuture;
@@ -174,14 +195,15 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         _realizedPerformance = chartPoints;
         _realizedPerformanceDates = chartDates;
         _loadingPerformance = false;
-        _detailsError = firstError;
+        _performanceError = performanceError;
       });
     } catch (_) {
       if (!mounted || requestId != _detailsRequestId) return;
       setState(() {
         _loadingDetails = false;
         _loadingPerformance = false;
-        _detailsError = 'Some account activity could not be refreshed.';
+        _positionsError = 'Some account activity could not be refreshed.';
+        _performanceError = 'Some account activity could not be refreshed.';
       });
     }
   }
@@ -216,9 +238,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       0,
       (sum, account) =>
           sum +
-          (account.freeMargin > 0
-              ? account.freeMargin
-              : (_number(account.equity) - account.margin)),
+          account.freeMargin,
     );
     final currencyCodes = accounts
         .map((account) => account.currency.trim().toUpperCase())
@@ -238,10 +258,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: RefreshIndicator(
-            onRefresh: () async {
-              await widget.onRefreshAccounts();
-              await _loadDashboardDetails();
-            },
+            onRefresh: _refreshDashboard,
             child: SingleChildScrollView(
               controller: widget.scrollController,
               physics: const AlwaysScrollableScrollPhysics(
@@ -307,7 +324,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       loading: _loadingDetails,
                       currency: currency,
                       mixedCurrency: true,
-                      error: _detailsError,
+                      error: _positionsError,
                       onRetry: _loadDashboardDetails,
                     ),
                   ]
@@ -331,7 +348,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       currency: currency,
                       error: isMixedCurrency
                           ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'
-                          : _detailsError,
+                          : _performanceError,
                       onRetry: _loadDashboardDetails,
                     ),
                     const SizedBox(height: 14),
@@ -341,7 +358,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       loading: _loadingDetails,
                       currency: currency,
                       mixedCurrency: isMixedCurrency,
-                      error: _detailsError,
+                      error: _positionsError,
                       onRetry: _loadDashboardDetails,
                     ),
                   ],

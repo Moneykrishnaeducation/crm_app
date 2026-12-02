@@ -95,7 +95,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
               title: 'DEMO ACCOUNTS',
               count: demoAccounts.length.toString(),
               metricTitle: 'VIRTUAL BALANCE',
-              metricValue: '\${totalBalance.toStringAsFixed(2)}',
+              metricValue: '\$${totalBalance.toStringAsFixed(2)}',
               color: purple,
             ),
             const SizedBox(height: 14),

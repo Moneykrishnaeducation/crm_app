@@ -750,28 +750,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     final screen = MediaQuery.sizeOf(context);
 
     final q = _query.trim();
-    final registeredActions = AppNavigationRegistry.searchActions(q);
-    // Expose the ticket-creation bottom sheet as a direct command, not only
-    // the Tickets page. Keep this command specific to explicit create intent.
-    final normalizedQuery = AppNavigationRegistry._normalizeSearchText(q);
-    final createTicketIntent = const <String>[
-      'create ticket',
-      'new ticket',
-      'submit ticket',
-      'raise ticket',
-      'open ticket',
-    ].any(normalizedQuery.contains);
-    final createTicketAction = AppSearchAction(
-      title: 'Create Support Ticket',
-      subtitle: 'Open the new ticket request form',
-      keywords: 'create new submit raise open support ticket inquiry request',
-      icon: Icons.confirmation_number_outlined,
-      action: 'create_ticket',
-    );
-    final filteredActions = <AppSearchAction>[
-      ...registeredActions,
-      if (q.isNotEmpty && createTicketIntent) createTicketAction,
-    ];
+    final filteredActions = AppNavigationRegistry.searchActions(q);
     // Keep the initial sheet compact; typing reveals the complete ranked set.
     final visibleActions = q.isEmpty
         ? filteredActions.take(8).toList()
@@ -1049,7 +1028,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                                       onTap: () {
                                         Navigator.pop(context);
                                         showAppMessage(
-                                          '${item.symbol} found in the symbol directory. Live quotes and order actions are not connected to global search yet.',
+                                          'The ${item.symbol} symbol is listed, but live quotes and trade actions are not available in global search yet.',
                                         );
                                       },
                                       borderRadius: BorderRadius.circular(13),

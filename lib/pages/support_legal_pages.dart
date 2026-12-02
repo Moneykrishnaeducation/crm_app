@@ -724,7 +724,9 @@ class _LiveTicketDetailsPageState extends State<_LiveTicketDetailsPage> {
                 color: scheme.primary.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(10),
                 child: InkWell(
-                  onTap: () => _openMessageAttachment(message),
+                  onTap: ((message['file'] ?? message['file_url'] ?? message['attachment_url'])?.toString().trim().isNotEmpty ?? false)
+                      ? () => _openMessageAttachment(message)
+                      : null,
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),

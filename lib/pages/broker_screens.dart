@@ -425,7 +425,8 @@ class _PortfolioSummaryCard extends StatelessWidget {
 
   String _money(double value) {
     final prefix = currency.toUpperCase() == 'USD' ? '\$' : '$currency ';
-    return '$prefix${value.abs().toStringAsFixed(2)}';
+    final sign = value < 0 ? '-' : '';
+    return '$sign$prefix${value.abs().toStringAsFixed(2)}';
   }
 
   @override
@@ -509,7 +510,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
                 child: _PortfolioMetric(
                   label: 'Total floating P&L',
                   value: visible
-                      ? '${pnl >= 0 ? '+' : '-'}${_money(pnl)}'
+                      ? '${pnl >= 0 ? '+' : ''}${_money(pnl)}'
                       : '••••••',
                   color: pnlColor,
                 ),
@@ -624,7 +625,7 @@ class _DashboardPositionSummary extends StatelessWidget {
                 Expanded(
                   child: _PositionStat(
                     label: 'Active trades',
-                    value: loading ? '3' : '$count',
+                    value: loading ? '3' : error != null ? '—' : '$count',
                     icon: LucideIcons.layers,
                   ),
                 ),
@@ -633,6 +634,8 @@ class _DashboardPositionSummary extends StatelessWidget {
                     label: 'Open P&L',
                     value: loading
                         ? r'+$142.50'
+                        : error != null
+                        ? '—'
                         : '${pnl >= 0 ? '+' : '-'}$money',
                     icon: LucideIcons.trendingUp,
                     positive: pnl >= 0,

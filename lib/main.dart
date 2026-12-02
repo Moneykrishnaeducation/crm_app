@@ -35,6 +35,7 @@ import 'services/auth_api.dart';
 import 'utils/financial_value_parser.dart';
 
 part 'widgets/app_header.dart';
+part 'generated/app_route_search_index.g.dart';
 part 'pages/dashboard_page.dart';
 part 'pages/broker_screens.dart';
 part 'pages/trade_report_page.dart';
@@ -61,8 +62,9 @@ const _gold = Color(0xFFD8A82E);
 /// search UI derives its results from this registry instead of owning a second
 /// independent catalogue.
 class AppNavigationRegistry {
-  static const List<AppSearchAction> destinations = [
-    AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
+  static const List<AppSearchAction> _curatedDestinations = [
+AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
+    AppSearchAction(title: 'More', subtitle: 'Open additional application features and settings', keywords: 'menu more features tools services', icon: Icons.grid_view_outlined, page: 'More'),
     AppSearchAction(title: 'Transactions', subtitle: 'Funding activity, deposits and withdrawals', keywords: 'activity history transaction deposits withdrawal money', icon: Icons.receipt_long_outlined, page: 'Transactions'),
     AppSearchAction(title: 'Trading Accounts', subtitle: 'Manage your live MT5 accounts', keywords: 'live account mt5 login balance equity', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
     AppSearchAction(title: 'Demo Accounts', subtitle: 'Manage practice and simulated accounts', keywords: 'demo practice simulated paper account', icon: Icons.science_outlined, page: 'Demo Accounts'),
@@ -73,7 +75,7 @@ class AppNavigationRegistry {
     AppSearchAction(title: 'Trade Pattern Analysis', subtitle: 'Review trading patterns and behaviour', keywords: 'analysis pattern trading behaviour analytics', icon: Icons.query_stats, page: 'Trade Pattern Analysis'),
     AppSearchAction(title: 'Support Tickets', subtitle: 'View and manage your support requests', keywords: 'help support ticket request replies contact', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
     AppSearchAction(title: 'Profile', subtitle: 'Personal information and client profile', keywords: 'user details personal information email client id', icon: Icons.person_outline, page: 'Profile'),
-    AppSearchAction(title: 'Verification Documents', subtitle: 'Identity verification and proof of residence documents', keywords: 'verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
+    AppSearchAction(title: 'Verification Documents', subtitle: 'Identity verification and proof of residence documents', keywords: 'profile account verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
     AppSearchAction(title: 'Security Center', subtitle: 'Password, biometrics and trusted devices', keywords: 'password biometric fingerprint trusted device security login', icon: Icons.security_outlined, page: 'Security Center'),
     AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings configuration', icon: Icons.settings_outlined, page: 'Settings'),
     AppSearchAction(title: 'Theme Mode', subtitle: 'Change light, dark or system appearance', keywords: 'dark light theme appearance mode', icon: Icons.palette_outlined, page: 'Theme Mode'),
@@ -84,7 +86,7 @@ class AppNavigationRegistry {
     AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live trading account application', keywords: 'create open live account registration', icon: Icons.person_add_alt_1, page: 'Open Account'),
     AppSearchAction(title: 'Create Demo Account', subtitle: 'Open a new practice account', keywords: 'new demo account create practice', page: 'Create Demo Account', icon: Icons.add_circle_outline),
     AppSearchAction(title: 'Privacy Policy', subtitle: 'Read the application privacy policy', keywords: 'privacy data protection policy legal', icon: Icons.privacy_tip_outlined, page: 'Privacy Policy'),
-    AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket new request', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
+    AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket new request create raise open inquiry', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
     AppSearchAction(title: 'Customer Support', subtitle: 'Support tickets, email and help options', keywords: 'contact support email help desk', icon: LucideIcons.headset, action: 'support'),
     AppSearchAction(title: 'Notifications', subtitle: 'View app alerts and updates', keywords: 'alerts messages notification center', icon: LucideIcons.bell, action: 'notifications'),
     AppSearchAction(title: 'Personal Details', subtitle: 'Edit your personal and contact information', keywords: 'profile personal name email phone date of birth dob contact details', icon: Icons.person_outline, page: 'Profile Personal'),
@@ -124,12 +126,127 @@ class AppNavigationRegistry {
     AppSearchAction(title: 'App Notifications', subtitle: 'View alerts, notices and updates', keywords: 'notification notifications alert alerts push message update', icon: Icons.notifications_outlined, action: 'notifications'),
     AppSearchAction(title: 'Support Center', subtitle: 'Find support options and submit requests', keywords: 'support help contact service desk ticket email assistance', icon: Icons.support_agent, action: 'support'),
   ];
+  
+
+  /// Search is assembled from curated feature actions plus page routes
+  /// generated from AppShell's secondary-route switch.
+  static final List<AppSearchAction> destinations = _buildDestinations();
+
+  static List<AppSearchAction> _buildDestinations() {
+    final registeredPages = _curatedDestinations
+        .where((item) => item.page != null)
+        .map((item) => item.page!)
+        .toSet();
+    final generated = generatedAppRouteNames
+        .where((page) => !registeredPages.contains(page))
+        .map((page) => AppSearchAction(
+              title: page,
+              subtitle: 'Open $page',
+              keywords: _routeKeywords(page),
+              icon: Icons.apps_outlined,
+              page: page,
+            ));
+    return List<AppSearchAction>.unmodifiable([
+      ..._curatedDestinations,
+      ...generated,
+    ]);
+  }
+
+  static String _routeKeywords(String page) {
+    final normalized = page.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    final terms = normalized.split(RegExp(r'\s+')).toSet();
+    if (terms.contains('account')) terms.add('accounts');
+    if (terms.contains('accounts')) terms.add('account');
+    if (terms.contains('ticket')) terms.addAll(['tickets', 'support', 'help']);
+    if (terms.contains('trade')) terms.addAll(['trading', 'trades']);
+    if (terms.contains('pamm') || terms.contains('mam')) terms.addAll(['investment', 'managed']);
+    if (terms.contains('profile')) terms.addAll(['personal', 'details']);
+    return terms.join(' ');
+  }
 
   static final Set<String> pageNames = <String>{
     for (final destination in destinations)
       if (destination.page != null) destination.page!,
+    ...generatedAppRouteNames,
     'Dashboard', 'Transactions', 'Trading Accounts', 'Demo Accounts', 'More',
   };
+
+  /// Search destinations by relevance. Every token must match, while
+  /// exact titles and title matches rank ahead of aliases and keywords.
+  static List<AppSearchAction> searchActions(String query) {
+    final normalizedQuery = _normalizeSearchText(query);
+    if (normalizedQuery.isEmpty) {
+      return List<AppSearchAction>.unmodifiable(destinations);
+    }
+
+    final queryTerms = normalizedQuery.split(' ').where((term) => term.isNotEmpty).toList();
+    final scored = <({AppSearchAction action, int score, int order})>[];
+    for (var i = 0; i < destinations.length; i++) {
+      final item = destinations[i];
+      final title = _normalizeSearchText(item.title);
+      final subtitle = _normalizeSearchText(item.subtitle);
+      final keywords = _normalizeSearchText(item.keywords);
+      final titleWords = title.split(' ').where((word) => word.isNotEmpty).toSet();
+      final subtitleWords = subtitle.split(' ').where((word) => word.isNotEmpty).toSet();
+      final keywordWords = keywords.split(' ').where((word) => word.isNotEmpty).toSet();
+      final allWords = {...titleWords, ...subtitleWords, ...keywordWords};
+
+      // Match whole tokens or token prefixes, never arbitrary substrings.
+      // This prevents short queries such as "pan" matching unrelated words.
+      if (!queryTerms.every((term) => allWords.any((word) =>
+          word == term || (term.length >= 2 && word.startsWith(term))))) {
+        continue;
+      }
+
+      var score = 0;
+      if (title == normalizedQuery) score += 1200;
+      if (title.startsWith(normalizedQuery)) score += 700;
+      final titlePhrase = titleWords.join(' ');
+      if (titlePhrase == normalizedQuery) score += 500;
+      for (final term in queryTerms) {
+        if (titleWords.contains(term)) {
+          score += 180;
+        } else if (titleWords.any((word) => word.startsWith(term))) {
+          score += 120;
+        } else if (keywordWords.contains(term)) {
+          score += 55;
+        } else if (keywordWords.any((word) => word.startsWith(term))) {
+          score += 35;
+        } else if (subtitleWords.contains(term)) {
+          score += 30;
+        } else if (subtitleWords.any((word) => word.startsWith(term))) {
+          score += 20;
+        }
+      }
+      scored.add((action: item, score: score, order: i));
+    }
+
+    scored.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      if (byScore != 0) return byScore;
+      final byTitle = a.action.title.compareTo(b.action.title);
+      return byTitle != 0 ? byTitle : a.order.compareTo(b.order);
+    });
+
+    // Multiple labels can describe the same destination. Keep the strongest
+    // matching label so search does not show several rows opening one page.
+    final seenDestinations = <String>{};
+    final unique = <AppSearchAction>[];
+    for (final result in scored) {
+      final action = result.action;
+      final destinationKey = action.page != null
+          ? 'page:${action.page}'
+          : 'action:${action.action ?? action.title}';
+      if (seenDestinations.add(destinationKey)) unique.add(action);
+    }
+    return List<AppSearchAction>.unmodifiable(unique);
+  }
+
+  static String _normalizeSearchText(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
 
   static bool containsPage(String page) => pageNames.contains(page);
 }

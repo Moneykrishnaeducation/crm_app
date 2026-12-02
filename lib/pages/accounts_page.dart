@@ -3848,10 +3848,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final dark = theme.brightness == Brightness.dark;
     const navy = Color(0xFF071629);
     const panel = Color(0xFF101F34);
-    const blue = Color(0xFF39B5FF);
+    const blue = Color(0xFF2563EB);
     const green = Color(0xFF08D879);
     const red = Color(0xFFFF6268);
-    final neutralChartColor = dark ? const Color(0xFF75A9FF) : const Color(0xFF2865D8);
+    final neutralChartColor = dark ? const Color(0xFF75A9FF) : const Color(0xFF2563EB);
     final bg = dark ? navy : theme.scaffoldBackgroundColor;
     final surface = dark ? panel : Colors.white;
     final border = dark ? const Color(0xFF29415F) : const Color(0xFFD9E2EE);

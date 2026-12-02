@@ -386,7 +386,7 @@ class CustomerSupportBottomSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         _SupportActionCard(
-                          icon: Icons.confirmation_number_outlinedPlus,
+                          icon: Icons.confirmation_number_outlined,
                           iconColor: gold,
                           iconBg: gold.withValues(alpha: 0.12),
                           title: 'Submit a Ticket',
@@ -406,7 +406,7 @@ class CustomerSupportBottomSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         _SupportActionCard(
-                          icon: LucideIcons.ticket,
+                          icon: Icons.confirmation_number_outlined,
                           iconColor: blue,
                           iconBg: blue.withValues(alpha: 0.12),
                           title: 'Support Tickets',
@@ -664,7 +664,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
     _AppSearchAction(title: 'Withdraw', subtitle: 'Request a withdrawal', keywords: 'cash out payout withdraw money', icon: Icons.north_east, page: 'Withdraw'),
     _AppSearchAction(title: 'Internal Transfer', subtitle: 'Move funds between your accounts', keywords: 'transfer move funds account to account', icon: Icons.swap_horiz, page: 'Internal Transfer'),
     _AppSearchAction(title: 'Trade Report', subtitle: 'Review trading history and performance', keywords: 'report statement profit loss trades', icon: Icons.analytics_outlined, page: 'Trade Report'),
-    _AppSearchAction(title: 'Support Tickets', subtitle: 'Track existing requests and replies', keywords: 'help support ticket request', icon: LucideIcons.ticket, page: 'Tickets'),
+    _AppSearchAction(title: 'Support Tickets', subtitle: 'Track existing requests and replies', keywords: 'help support ticket request', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
     _AppSearchAction(title: 'Profile', subtitle: 'Personal information and account profile', keywords: 'user details personal information', icon: Icons.person_outline, page: 'Profile'),
     _AppSearchAction(title: 'Security Center', subtitle: 'Password, devices and security controls', keywords: 'password biometric trusted device security', icon: Icons.security_outlined, page: 'Security Center'),
     _AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings', icon: Icons.settings_outlined, page: 'Settings'),

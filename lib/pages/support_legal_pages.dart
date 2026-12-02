@@ -199,12 +199,6 @@ class _BrokerTicketsPageState extends State<BrokerTicketsPage> {
               const SizedBox(height: 3),
               Text('View and filter your support history', style: TextStyle(color: muted, fontSize: 10)),
             ])),
-            IconButton(
-              tooltip: 'Refresh tickets',
-              onPressed: _loading ? null : _loadTickets,
-              icon: Icon(LucideIcons.refreshCw, color: muted, size: 17),
-              visualDensity: VisualDensity.compact,
-            ),
           ]),
           const SizedBox(height: 12),
           const SizedBox(height: 12),

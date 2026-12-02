@@ -38,6 +38,20 @@ String _downloadPlatformForFileName(String fileName) {
   return 'Unknown';
 }
 
+final Map<String, Future<int?>> _downloadFileSizeCache = <String, Future<int?>>{};
+
+Future<int?> _cachedDownloadFileSize(Transfer transfer) {
+  return _downloadFileSizeCache.putIfAbsent(transfer.task.taskId, () async {
+    try {
+      final file = await transfer.file;
+      if (!await file.exists()) return null;
+      return await file.length();
+    } catch (_) {
+      return null;
+    }
+  });
+}
+
 Future<void> _downloadNameQueue = Future<void>.value();
 final Set<String> _reservedDownloadFileNames = <String>{};
 
@@ -912,9 +926,13 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
     return ValueListenableBuilder<List<Transfer>>(
       valueListenable: FileDownloader().transfers.notifier,
       builder: (context, transfers, _) {
-        final visible = transfers.where((transfer) =>
+        final filtered = transfers.where((transfer) =>
             _matchesFilter(transfer.statusNotifier.value)).toList()
           ..sort((a, b) => b.task.creationTime.compareTo(a.task.creationTime));
+        // Keep the activity UI bounded even if the downloader database has
+        // accumulated a large history. All records remain available to Clear.
+        const activityDisplayLimit = 100;
+        final visible = filtered.take(activityDisplayLimit).toList();
 
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
@@ -943,7 +961,9 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
                     ),
                   ),
                   Text(
-                    '${visible.length} item${visible.length == 1 ? '' : 's'}',
+                    filtered.length > activityDisplayLimit
+                        ? 'Latest $activityDisplayLimit of ${filtered.length}'
+                        : '${visible.length} item${visible.length == 1 ? '' : 's'}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -1093,24 +1113,19 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
                                       ),
                                     ),
                                     if (complete)
-                                      FutureBuilder<io.File>(
-                                        future: transfer.file,
-                                        builder: (context, snapshot) {
-                                          if (!snapshot.hasData) return const SizedBox.shrink();
-                                          return FutureBuilder<int>(
-                                            future: snapshot.data!.length(),
-                                            builder: (context, sizeSnapshot) {
-                                              if (!sizeSnapshot.hasData) return const SizedBox.shrink();
-                                              return Padding(
-                                                padding: const EdgeInsets.only(top: 3),
-                                                child: Text(
-                                                  _formatBytes(sizeSnapshot.data!),
-                                                  style: theme.textTheme.labelSmall?.copyWith(
-                                                    color: scheme.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              );
-                                            },
+                                      FutureBuilder<int?>(
+                                        future: _cachedDownloadFileSize(transfer),
+                                        builder: (context, sizeSnapshot) {
+                                          final size = sizeSnapshot.data;
+                                          if (size == null) return const SizedBox.shrink();
+                                          return Padding(
+                                            padding: const EdgeInsets.only(top: 3),
+                                            child: Text(
+                                              _formatBytes(size),
+                                              style: theme.textTheme.labelSmall?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ),
                                           );
                                         },
                                       ),

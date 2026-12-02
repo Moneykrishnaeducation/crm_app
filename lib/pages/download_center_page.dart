@@ -43,7 +43,7 @@ final Set<String> _reservedDownloadFileNames = <String>{};
 
 Future<String> _reserveUniqueDownloadFileName(String requestedName) {
   final result = Completer<String>();
-  _downloadNameQueue = _downloadNameQueue.then((_) {
+  final operation = _downloadNameQueue.then<void>((_) {
     final existingNames = FileDownloader().transfers.notifier.value
         .map((transfer) => transfer.task.filename)
         .toSet()
@@ -62,10 +62,17 @@ Future<String> _reserveUniqueDownloadFileName(String requestedName) {
     }
     _reservedDownloadFileNames.add(candidate);
     result.complete(candidate);
-  }).catchError((Object error, StackTrace stackTrace) {
-    result.completeError(error, stackTrace);
+  });
+  // Keep the queue usable after a failed reservation, while returning the
+  // original error to the caller that requested it.
+  _downloadNameQueue = operation.catchError((Object error, StackTrace stackTrace) {
+    if (!result.isCompleted) result.completeError(error, stackTrace);
   });
   return result.future;
+}
+
+void _releaseReservedDownloadFileName(String fileName) {
+  _reservedDownloadFileNames.remove(fileName);
 }
 
 const _mt5WindowsUrl =
@@ -286,8 +293,10 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       return;
     }
 
+    String? reservedFileName;
     try {
       final transferFileName = await _reserveUniqueDownloadFileName(fileName);
+      reservedFileName = transferFileName;
       final task = DownloadTask(
         url: uri.toString(),
         filename: transferFileName,
@@ -301,6 +310,10 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         },
       );
       final transfer = await FileDownloader().transfers.start(task);
+      // The transfer manager now owns this filename, so the temporary
+      // reservation can be released without allowing a duplicate start.
+      _releaseReservedDownloadFileName(transferFileName);
+      reservedFileName = null;
       _DownloadLifecycleObserver.attach(transfer, transferFileName);
 
       if (!context.mounted) return;
@@ -320,8 +333,10 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         ),
       );
     } catch (_) {
+      if (reservedFileName != null) {
+        _releaseReservedDownloadFileName(reservedFileName);
+      }
       // Keep plugin/platform exception details out of the user-facing message.
-      // A failed start must not leave a misleading active Live Update behind.
       showAppMessage(
         'Unable to start this download. Check your connection and try again.',
         type: AppFeedbackType.error,
@@ -827,10 +842,13 @@ class _DownloadActivityPanelState extends State<_DownloadActivityPanel> {
     try {
       final manager = FileDownloader().transfers;
       final taskIds = terminal.map((transfer) => transfer.task.taskId).toList();
+      // Persist the deletion first. If the database operation fails, leave
+      // the in-memory records visible rather than hiding records that may
+      // reappear after the next app launch.
+      await FileDownloader().database.deleteRecordsWithIds(taskIds);
       for (final transfer in terminal) {
         manager.remove(transfer.task.taskId);
       }
-      await FileDownloader().database.deleteRecordsWithIds(taskIds);
       if (mounted) {
         showAppMessage(individual ? 'Download activity item cleared.' : 'Download activity cleared.');
       }
@@ -1221,6 +1239,8 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       );
       if (mounted && savedUri != null) {
         showAppMessage('File saved to the selected device location.');
+      } else if (mounted) {
+        showAppMessage('Save cancelled. The downloaded file remains in VTIndex.');
       }
     } catch (_) {
       if (mounted) {
@@ -1518,10 +1538,21 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () async {
-                          if (isPaused) {
-                            await transfer.resume();
-                          } else {
-                            await transfer.pause();
+                          try {
+                            if (isPaused) {
+                              await transfer.resume();
+                            } else {
+                              await transfer.pause();
+                            }
+                          } catch (_) {
+                            if (context.mounted) {
+                              showAppMessage(
+                                isPaused
+                                    ? 'Unable to resume this download. Please try again.'
+                                    : 'Unable to pause this download. Please try again.',
+                                type: AppFeedbackType.error,
+                              );
+                            }
                           }
                         },
                         icon: Icon(
@@ -1541,8 +1572,17 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
                     Expanded(
                       child: TextButton.icon(
                         onPressed: () async {
-                          await transfer.cancel();
-                          if (context.mounted) Navigator.of(context).pop();
+                          try {
+                            await transfer.cancel();
+                            if (context.mounted) Navigator.of(context).pop();
+                          } catch (_) {
+                            if (context.mounted) {
+                              showAppMessage(
+                                'Unable to cancel this download. Please try again.',
+                                type: AppFeedbackType.error,
+                              );
+                            }
+                          }
                         },
                         icon: const Icon(LucideIcons.x, size: 16),
                         label: const Text('Cancel download'),

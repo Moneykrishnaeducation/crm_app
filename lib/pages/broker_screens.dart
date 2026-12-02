@@ -279,11 +279,30 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   const SizedBox(height: 18),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(onRetry: widget.onRefreshAccounts)
-                  else if (isMixedCurrency)
+                  else if (isMixedCurrency) ...[
                     _MixedCurrencyPortfolioNotice(
                       accounts: accounts,
                       visible: widget.balanceVisible,
-                    )
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardPerformanceCard(
+                      values: const [],
+                      dates: const [],
+                      loading: false,
+                      currency: currency,
+                      error: 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.',
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardPositionSummary(
+                      count: _openPositionCount,
+                      pnl: _openPositionPnl,
+                      loading: _loadingDetails,
+                      currency: currency,
+                      mixedCurrency: true,
+                      error: _detailsError,
+                      onRetry: _loadDashboardDetails,
+                    ),
+                  ]
                   else ...[
                     _PortfolioSummaryCard(
                       balance: balance,

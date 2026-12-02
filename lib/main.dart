@@ -177,6 +177,7 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
     if (normalizedQuery.isEmpty) {
       return List<AppSearchAction>.unmodifiable(destinations);
     }
+
     final queryTerms = normalizedQuery.split(' ').where((term) => term.isNotEmpty).toList();
     final scored = <({AppSearchAction action, int score, int order})>[];
     for (var i = 0; i < destinations.length; i++) {
@@ -184,36 +185,60 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
       final title = _normalizeSearchText(item.title);
       final subtitle = _normalizeSearchText(item.subtitle);
       final keywords = _normalizeSearchText(item.keywords);
-      final allText = '$title $subtitle $keywords';
-      if (!queryTerms.every((term) => allText.contains(term))) continue;
+      final titleWords = title.split(' ').where((word) => word.isNotEmpty).toSet();
+      final subtitleWords = subtitle.split(' ').where((word) => word.isNotEmpty).toSet();
+      final keywordWords = keywords.split(' ').where((word) => word.isNotEmpty).toSet();
+      final allWords = {...titleWords, ...subtitleWords, ...keywordWords};
+
+      // Match whole tokens or token prefixes, never arbitrary substrings.
+      // This prevents short queries such as "pan" matching unrelated words.
+      if (!queryTerms.every((term) => allWords.any((word) =>
+          word == term || (term.length >= 2 && word.startsWith(term))))) {
+        continue;
+      }
 
       var score = 0;
-      if (title == normalizedQuery) score += 1000;
-      if (title.startsWith(normalizedQuery)) score += 600;
-      if (title.contains(normalizedQuery)) score += 350;
-      final titleWords = title.split(' ');
+      if (title == normalizedQuery) score += 1200;
+      if (title.startsWith(normalizedQuery)) score += 700;
+      final titlePhrase = titleWords.join(' ');
+      if (titlePhrase == normalizedQuery) score += 500;
       for (final term in queryTerms) {
-        if (titleWords.any((word) => word == term)) {
-          score += 160;
+        if (titleWords.contains(term)) {
+          score += 180;
         } else if (titleWords.any((word) => word.startsWith(term))) {
-          score += 110;
-        } else if (title.contains(term)) {
-          score += 75;
-        } else if (keywords.contains(term)) {
-          score += 45;
-        } else if (subtitle.contains(term)) {
-          score += 25;
+          score += 120;
+        } else if (keywordWords.contains(term)) {
+          score += 55;
+        } else if (keywordWords.any((word) => word.startsWith(term))) {
+          score += 35;
+        } else if (subtitleWords.contains(term)) {
+          score += 30;
+        } else if (subtitleWords.any((word) => word.startsWith(term))) {
+          score += 20;
         }
       }
       scored.add((action: item, score: score, order: i));
     }
+
     scored.sort((a, b) {
       final byScore = b.score.compareTo(a.score);
       if (byScore != 0) return byScore;
       final byTitle = a.action.title.compareTo(b.action.title);
       return byTitle != 0 ? byTitle : a.order.compareTo(b.order);
     });
-    return List<AppSearchAction>.unmodifiable(scored.map((item) => item.action));
+
+    // Multiple labels can describe the same destination. Keep the strongest
+    // matching label so search does not show several rows opening one page.
+    final seenDestinations = <String>{};
+    final unique = <AppSearchAction>[];
+    for (final result in scored) {
+      final action = result.action;
+      final destinationKey = action.page != null
+          ? 'page:${action.page}'
+          : 'action:${action.action ?? action.title}';
+      if (seenDestinations.add(destinationKey)) unique.add(action);
+    }
+    return List<AppSearchAction>.unmodifiable(unique);
   }
 
   static String _normalizeSearchText(String value) => value

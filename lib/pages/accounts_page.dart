@@ -3848,13 +3848,13 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final dark = theme.brightness == Brightness.dark;
     const navy = Color(0xFF071629);
     const panel = Color(0xFF101F34);
-    const blue = Color(0xFF2563EB);
+    final accent = isLive ? const Color(0xFF0875E8) : const Color(0xFF2563EB);
     const green = Color(0xFF08D879);
     const red = Color(0xFFFF6268);
-    final neutralChartColor = dark ? const Color(0xFF75A9FF) : const Color(0xFF2563EB);
+    final neutralChartColor = dark ? const Color(0xFF75A9FF) : accent;
     final bg = dark ? navy : theme.scaffoldBackgroundColor;
     final surface = dark ? panel : Colors.white;
-    final border = dark ? const Color(0xFF29415F) : const Color(0xFFD9E2EE);
+    final border = dark ? const Color(0xFF29415F) : const Color(0xFFDCE6F2);
     final fg = dark ? const Color(0xFFF5F7FC) : const Color(0xFF10213A);
     final muted = dark ? const Color(0xFFA9B9CE) : const Color(0xFF718096);
     final isLive = a.type == 'Live MT5';
@@ -3883,7 +3883,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
 
     Widget infoCell(IconData icon, String label, String value) => Expanded(
       child: Row(children: [
-        Icon(icon, color: blue, size: 17),
+        Icon(icon, color: accent, size: 17),
         const SizedBox(width: 7),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w600)),
@@ -3894,18 +3894,18 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     );
 
     Widget action(IconData icon, String label, bool primary, VoidCallback onTap, double width) => SizedBox(
-      width: width, height: 62,
+      width: width, height: 56,
       child: OutlinedButton(
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
-          backgroundColor: primary ? blue : surface,
-          foregroundColor: primary ? const Color(0xFF101A29) : fg,
-          side: BorderSide(color: primary ? blue : border, width: 1),
+          backgroundColor: primary ? accent : surface,
+          foregroundColor: primary ? Colors.white : fg,
+          side: BorderSide(color: primary ? accent : border, width: 1),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, color: primary ? const Color(0xFF101A29) : blue, size: 18), const SizedBox(height: 4),
+          Icon(icon, color: primary ? Colors.white : accent, size: 18), const SizedBox(height: 4),
           FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))),
         ]),
       ),
@@ -3920,9 +3920,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           borderRadius: BorderRadius.circular(11),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160), height: 42,
-            decoration: BoxDecoration(color: selected ? blue : Colors.transparent, borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(color: selected ? accent : Colors.transparent, borderRadius: BorderRadius.circular(11)),
             alignment: Alignment.center,
-            child: Text(value, style: TextStyle(color: selected ? const Color(0xFF101A29) : fg, fontSize: 10, fontWeight: FontWeight.w900)),
+            child: Text(value, style: TextStyle(color: selected ? Colors.white : fg, fontSize: 10, fontWeight: FontWeight.w900)),
           ),
         ),
       ));
@@ -3932,7 +3932,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(15), border: Border.all(color: border)),
       child: Row(children: [
-        Container(width: 32, height: 32, decoration: BoxDecoration(color: accent.withValues(alpha: .13), shape: BoxShape.circle), child: Icon(icon, color: accent, size: 16)),
+        Container(width: 32, height: 32, decoration: BoxDecoration(color: accent.withValues(alpha: .12), shape: BoxShape.circle), child: Icon(icon, color: accent, size: 16)),
         const SizedBox(width: 8),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 9, height: 1.2)),
@@ -3971,7 +3971,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: blue.withValues(alpha: .42), width: 1.1),
+              border: Border.all(color: accent.withValues(alpha: .42), width: 1.1),
               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? .18 : .08), blurRadius: 18, offset: const Offset(0, 7))],
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -4001,7 +4001,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     child: Icon(
                       widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                       key: ValueKey<bool>(widget.isFavorite),
-                      color: widget.isFavorite ? blue : Colors.white.withValues(alpha: .75),
+                      color: widget.isFavorite ? const Color(0xFFFFD166) : Colors.white.withValues(alpha: .75),
                       size: 25,
                     ),
                   ),
@@ -4012,7 +4012,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               const SizedBox(height: 5),
               Text(a.balance, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -.7)),
               const SizedBox(height: 13),
-              Container(height: 1, color: blue.withValues(alpha: .28)),
+              Container(height: 1, color: accent.withValues(alpha: .28)),
               const SizedBox(height: 10),
               Row(children: [
                 metric('EQUITY', a.equity, valueColor: Colors.white),
@@ -4074,7 +4074,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               enabled: _detailsLoading,
               child: panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Container(width: 34, height: 34, decoration: BoxDecoration(color: blue.withValues(alpha: .16), borderRadius: BorderRadius.circular(11)), child: Icon(LucideIcons.chartNoAxesCombined, color: blue, size: 18)),
+                Container(width: 34, height: 34, decoration: BoxDecoration(color: accent.withValues(alpha: .16), borderRadius: BorderRadius.circular(11)), child: Icon(LucideIcons.chartNoAxesCombined, color: accent, size: 18)),
                 const SizedBox(width: 9),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Account performance', style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w900)),
@@ -4083,13 +4083,13 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                   decoration: BoxDecoration(
-                    color: (isLive ? green : blue).withValues(alpha: .13),
+                    color: (isLive ? green : accent).withValues(alpha: .13),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     isLive ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT',
                     style: TextStyle(
-                      color: isLive ? green : blue,
+                      color: isLive ? green : accent,
                       fontSize: 9,
                       fontWeight: FontWeight.w900,
                     ),
@@ -4133,14 +4133,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     constraints: const BoxConstraints(minHeight: 40),
                     decoration: BoxDecoration(
-                      color: selected ? (dark ? const Color(0xFF1D3B68) : const Color(0xFFEAF1FF)) : Colors.transparent,
+                      color: selected ? accent.withValues(alpha: .12) : Colors.transparent,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       value,
                       style: TextStyle(
-                        color: selected ? (dark ? const Color(0xFF9CC3FF) : const Color(0xFF2459C7)) : muted,
+                        color: selected ? accent : muted,
                         fontSize: 10,
                         fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                       ),
@@ -4181,9 +4181,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   ])
                 else ...[
                   Row(children: [
-                    Expanded(child: stat(LucideIcons.activity, 'Open positions', _livePositions.length.toString(), blue)),
+                    Expanded(child: stat(LucideIcons.activity, 'Open positions', _livePositions.length.toString(), accent)),
                     const SizedBox(width: 9),
-                    Expanded(child: stat(LucideIcons.wallet, 'Open volume', '${openVolume.toStringAsFixed(2)} lots', blue)),
+                    Expanded(child: stat(LucideIcons.wallet, 'Open volume', '${openVolume.toStringAsFixed(2)} lots', accent)),
                   ]),
                   const SizedBox(height: 9),
                   Row(children: [
@@ -4204,16 +4204,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               sectionTitle('Account information'),
               const SizedBox(height: 9),
-              _detailInfoRow(context, LucideIcons.hash, 'Login ID', a.login, fg, muted, border),
-              _detailInfoRow(context, LucideIcons.gauge, 'Leverage', a.leverage, fg, muted, border),
-              _detailInfoRow(context, LucideIcons.coins, 'Currency', a.currency, fg, muted, border),
-              _detailInfoRow(context, LucideIcons.wallet, 'Used margin', _apiMoney(a.margin, a.currency), fg, muted, border),
-              _detailInfoRow(context, LucideIcons.wallet, 'Free margin', _apiMoney(a.freeMargin, a.currency), fg, muted, border),
-              _detailInfoRow(context, LucideIcons.gauge, 'Margin level', a.marginLevel > 0 ? '${a.marginLevel.toStringAsFixed(2)}%' : '—', fg, muted, border),
-              _detailInfoRow(context, LucideIcons.coins, 'Credit', _apiMoney(a.credit, a.currency), fg, muted, border),
-              _detailInfoRow(context, LucideIcons.shieldCheck, 'Account type', a.accountType.isEmpty ? 'Standard' : a.accountType, fg, muted, border),
-              _detailInfoRow(context, LucideIcons.settings, 'Algo trading', a.algoTradingEnabled ? 'Enabled' : 'Disabled', fg, muted, border),
-              _detailInfoRow(context, LucideIcons.shieldCheck, 'Account status', a.accountStatus, fg, muted, border),
+              _detailInfoRow(context, LucideIcons.hash, 'Login ID', a.login, fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.gauge, 'Leverage', a.leverage, fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.coins, 'Currency', a.currency, fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.wallet, 'Used margin', _apiMoney(a.margin, a.currency), fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.wallet, 'Free margin', _apiMoney(a.freeMargin, a.currency), fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.gauge, 'Margin level', a.marginLevel > 0 ? '${a.marginLevel.toStringAsFixed(2)}%' : '—', fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.coins, 'Credit', _apiMoney(a.credit, a.currency), fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.shieldCheck, 'Account type', a.accountType.isEmpty ? 'Standard' : a.accountType, fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.settings, 'Algo trading', a.algoTradingEnabled ? 'Enabled' : 'Disabled', fg, muted, border, accent),
+              _detailInfoRow(context, LucideIcons.shieldCheck, 'Account status', a.accountStatus, fg, muted, border, accent),
             ])),
           ] else if (_tab == 'Trading Stats') ...[
             Builder(builder: (context) {
@@ -4225,7 +4225,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               );
               return Column(children: [
                 Row(children: [
-                  Expanded(child: stat(LucideIcons.activity, 'Open positions', _livePositions.length.toString(), blue)),
+                  Expanded(child: stat(LucideIcons.activity, 'Open positions', _livePositions.length.toString(), accent)),
                   const SizedBox(width: 9),
                   Expanded(child: stat(LucideIcons.wallet, 'Open volume', '${openVolume.toStringAsFixed(2)} lots', fg)),
                 ]),
@@ -4405,20 +4405,20 @@ Widget _performanceMetric(String label, String value, Color valueColor, Color mu
   ]),
 );
 
-Widget _detailInfoRow(BuildContext context, IconData icon, String label, String value, Color fg, Color muted, Color border) => Padding(
+Widget _detailInfoRow(BuildContext context, IconData icon, String label, String value, Color fg, Color muted, Color border, Color accent) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 8),
   child: Column(children: [
-    Row(children: [Icon(icon, color: const Color(0xFFD8A82E), size: 16), const SizedBox(width: 10), Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 10))), Text(value, style: TextStyle(color: fg, fontSize: 10, fontWeight: FontWeight.w700))]),
+    Row(children: [Icon(icon, color: accent, size: 16), const SizedBox(width: 10), Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 10))), Text(value, style: TextStyle(color: fg, fontSize: 10, fontWeight: FontWeight.w700))]),
     const SizedBox(height: 8),
     Container(height: 1, color: border),
   ]),
 );
 
-Widget _detailTradeRow(BuildContext context, String symbol, String detail, String profit, Color profitColor, Color fg, Color muted, Color border) => Padding(
+Widget _detailTradeRow(BuildContext context, String symbol, String detail, String profit, Color profitColor, Color fg, Color muted, Color border, Color accent) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 9),
   child: Column(children: [
     Row(children: [
-      Container(width: 34, height: 34, decoration: BoxDecoration(color: const Color(0xFFD8A82E).withValues(alpha: .15), borderRadius: BorderRadius.circular(10)), child: const Icon(LucideIcons.activity, color: Color(0xFFD8A82E), size: 17)),
+      Container(width: 34, height: 34, decoration: BoxDecoration(color: accent.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)), child: Icon(LucideIcons.activity, color: accent, size: 17)),
       const SizedBox(width: 9),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(symbol, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w800)),

@@ -41,7 +41,12 @@ String _downloadPlatformForFileName(String fileName) {
 final Map<String, Future<int?>> _downloadFileSizeCache = <String, Future<int?>>{};
 
 Future<int?> _cachedDownloadFileSize(Transfer transfer) {
-  return _downloadFileSizeCache.putIfAbsent(transfer.task.taskId, () async {
+  final taskId = transfer.task.taskId;
+  if (!_downloadFileSizeCache.containsKey(taskId) &&
+      _downloadFileSizeCache.length >= 100) {
+    _downloadFileSizeCache.remove(_downloadFileSizeCache.keys.first);
+  }
+  return _downloadFileSizeCache.putIfAbsent(taskId, () async {
     try {
       final file = await transfer.file;
       if (!await file.exists()) return null;

@@ -74,7 +74,7 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
     AppSearchAction(title: 'Trade Pattern Analysis', subtitle: 'Review trading patterns and behaviour', keywords: 'analysis pattern trading behaviour analytics', icon: Icons.query_stats, page: 'Trade Pattern Analysis'),
     AppSearchAction(title: 'Support Tickets', subtitle: 'View and manage your support requests', keywords: 'help support ticket request replies contact', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
     AppSearchAction(title: 'Profile', subtitle: 'Personal information and client profile', keywords: 'user details personal information email client id', icon: Icons.person_outline, page: 'Profile'),
-    AppSearchAction(title: 'Verification Documents', subtitle: 'Identity verification and proof of residence documents', keywords: 'verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
+    AppSearchAction(title: 'Verification Documents', subtitle: 'Identity verification and proof of residence documents', keywords: 'profile account verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
     AppSearchAction(title: 'Security Center', subtitle: 'Password, biometrics and trusted devices', keywords: 'password biometric fingerprint trusted device security login', icon: Icons.security_outlined, page: 'Security Center'),
     AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings configuration', icon: Icons.settings_outlined, page: 'Settings'),
     AppSearchAction(title: 'Theme Mode', subtitle: 'Change light, dark or system appearance', keywords: 'dark light theme appearance mode', icon: Icons.palette_outlined, page: 'Theme Mode'),
@@ -169,6 +169,58 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
     ...generatedAppRouteNames,
     'Dashboard', 'Transactions', 'Trading Accounts', 'Demo Accounts', 'More',
   };
+
+  /// Search destinations by relevance. Every token must match, while
+  /// exact titles and title matches rank ahead of aliases and keywords.
+  static List<AppSearchAction> searchActions(String query) {
+    final normalizedQuery = _normalizeSearchText(query);
+    if (normalizedQuery.isEmpty) {
+      return List<AppSearchAction>.unmodifiable(destinations);
+    }
+    final queryTerms = normalizedQuery.split(' ').where((term) => term.isNotEmpty).toList();
+    final scored = <({AppSearchAction action, int score, int order})>[];
+    for (var i = 0; i < destinations.length; i++) {
+      final item = destinations[i];
+      final title = _normalizeSearchText(item.title);
+      final subtitle = _normalizeSearchText(item.subtitle);
+      final keywords = _normalizeSearchText(item.keywords);
+      final allText = '$title $subtitle $keywords';
+      if (!queryTerms.every((term) => allText.contains(term))) continue;
+
+      var score = 0;
+      if (title == normalizedQuery) score += 1000;
+      if (title.startsWith(normalizedQuery)) score += 600;
+      if (title.contains(normalizedQuery)) score += 350;
+      final titleWords = title.split(' ');
+      for (final term in queryTerms) {
+        if (titleWords.any((word) => word == term)) {
+          score += 160;
+        } else if (titleWords.any((word) => word.startsWith(term))) {
+          score += 110;
+        } else if (title.contains(term)) {
+          score += 75;
+        } else if (keywords.contains(term)) {
+          score += 45;
+        } else if (subtitle.contains(term)) {
+          score += 25;
+        }
+      }
+      scored.add((action: item, score: score, order: i));
+    }
+    scored.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      if (byScore != 0) return byScore;
+      final byTitle = a.action.title.compareTo(b.action.title);
+      return byTitle != 0 ? byTitle : a.order.compareTo(b.order);
+    });
+    return List<AppSearchAction>.unmodifiable(scored.map((item) => item.action));
+  }
+
+  static String _normalizeSearchText(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
 
   static bool containsPage(String page) => pageNames.contains(page);
 }

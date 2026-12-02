@@ -73,6 +73,7 @@ class AppNavigationRegistry {
     _AppSearchAction(title: 'Trade Pattern Analysis', subtitle: 'Review trading patterns and behaviour', keywords: 'analysis pattern trading behaviour analytics', icon: Icons.query_stats, page: 'Trade Pattern Analysis'),
     _AppSearchAction(title: 'Support Tickets', subtitle: 'View and manage your support requests', keywords: 'help support ticket request replies contact', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
     _AppSearchAction(title: 'Profile', subtitle: 'Personal information and client profile', keywords: 'user details personal information email client id', icon: Icons.person_outline, page: 'Profile'),
+    _AppSearchAction(title: 'Verification Documents', subtitle: 'Identity verification and proof of residence documents', keywords: 'verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
     _AppSearchAction(title: 'Security Center', subtitle: 'Password, biometrics and trusted devices', keywords: 'password biometric fingerprint trusted device security login', icon: Icons.security_outlined, page: 'Security Center'),
     _AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings configuration', icon: Icons.settings_outlined, page: 'Settings'),
     _AppSearchAction(title: 'Theme Mode', subtitle: 'Change light, dark or system appearance', keywords: 'dark light theme appearance mode', icon: Icons.palette_outlined, page: 'Theme Mode'),
@@ -1143,7 +1144,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               onToggleFavorite: () =>
                   _toggleFavoriteAccount(_selectedAccount!.login),
             ),
-          'Profile' => BrokerProfilePage(
+          'Profile' || 'Profile Verification' => BrokerProfilePage(
+            initialTabIndex: page == 'Profile Verification' ? 2 : 0,
             onBack: _handleBack,
             onSelectPage: _selectPage,
           ),

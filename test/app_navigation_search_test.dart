@@ -58,6 +58,21 @@ void main() {
       expect(results.single.page, 'Trade Report');
     });
 
+    test('finds the direct ticket creation action without duplicate rows', () {
+      final results = AppNavigationRegistry.searchActions('raise ticket');
+      final ticketActions = results.where((item) => item.action == 'create_ticket');
+
+      expect(ticketActions, hasLength(1));
+      expect(ticketActions.single.title, 'Create Support Ticket');
+    });
+
+    test('includes More as a searchable primary destination', () {
+      final results = AppNavigationRegistry.searchActions('more');
+
+      expect(results.any((item) => item.page == 'More'), isTrue);
+      expect(AppNavigationRegistry.containsPage('More'), isTrue);
+    });
+
     test('returns all registered labels for an empty query', () {
       expect(
         AppNavigationRegistry.searchActions(''),

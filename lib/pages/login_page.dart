@@ -1790,20 +1790,7 @@ class _LoginPageState extends State<LoginPage> {
             color: isDark ? const Color(0x44FFFFFF) : _loginGoldRim,
             width: 1.5,
           ),
-          boxShadow: [
-            if (isDark)
-              const BoxShadow(
-                color: Color(0x66000000),
-                offset: Offset(0, 8),
-                blurRadius: 18,
-              )
-            else
-              const BoxShadow(
-                color: Color(0x661E70E8),
-                offset: Offset(0, 8),
-                blurRadius: 18,
-              ),
-          ],
+
         ),
         child: SizedBox(
           height: 58,

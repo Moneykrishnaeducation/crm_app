@@ -296,10 +296,13 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     ),
                     const SizedBox(height: 14),
                     _DashboardPerformanceCard(
-                      values: _realizedPerformance,
-                      dates: _realizedPerformanceDates,
-                      loading: _loadingDetails,
-                      error: _detailsError,
+                      values: isMixedCurrency ? const [] : _realizedPerformance,
+                      dates: isMixedCurrency ? const [] : _realizedPerformanceDates,
+                      loading: _loadingDetails && !isMixedCurrency,
+                      currency: currency,
+                      error: isMixedCurrency
+                          ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'
+                          : _detailsError,
                       onRetry: _loadDashboardDetails,
                     ),
                     const SizedBox(height: 14),
@@ -308,6 +311,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       pnl: _openPositionPnl,
                       loading: _loadingDetails,
                       currency: currency,
+                      mixedCurrency: isMixedCurrency,
                       error: _detailsError,
                       onRetry: _loadDashboardDetails,
                     ),
@@ -654,6 +658,7 @@ class _DashboardPositionSummary extends StatelessWidget {
     required this.pnl,
     required this.loading,
     required this.currency,
+    this.mixedCurrency = false,
     required this.error,
     this.onRetry,
   });
@@ -661,6 +666,7 @@ class _DashboardPositionSummary extends StatelessWidget {
   final double pnl;
   final bool loading;
   final String currency;
+  final bool mixedCurrency;
   final String? error;
   final VoidCallback? onRetry;
   @override
@@ -700,8 +706,10 @@ class _DashboardPositionSummary extends StatelessWidget {
                 ),
                 Expanded(
                   child: _PositionStat(
-                    label: 'Open P&L',
-                    value: loading
+                    label: mixedCurrency ? 'Open P&L · by account currency' : 'Open P&L',
+                    value: mixedCurrency
+                        ? 'See account currencies above'
+                        : loading
                         ? '—'
                         : error != null
                         ? '—'

@@ -6375,7 +6375,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Flexible(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [

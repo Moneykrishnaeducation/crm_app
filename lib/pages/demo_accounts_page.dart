@@ -163,7 +163,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
             const SizedBox(height: 9),
             _AccountSegmentControl(
               child: Row(children: [
-                Expanded(child: _AccountSegmentButton(
+                Expanded(flex: 6, child: _AccountSegmentButton(
                   label: isLiveSelected
                       ? 'Create Live account'
                       : 'Create Demo account',
@@ -173,7 +173,8 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                       ? _showLiveAccountCreateSheet
                       : _showCreateSheet,
                 )),
-                Expanded(child: _AccountSegmentButton(
+                const SizedBox(width: 8),
+                        Expanded(flex: 4, child: _AccountSegmentButton(
                   label: isLiveSelected ? 'Go Demo' : 'Go Live',
                   selected: false,
                   selectedIcon: isLiveSelected

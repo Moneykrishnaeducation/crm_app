@@ -608,6 +608,48 @@ class _LogoAnimationSplashState extends State<_LogoAnimationSplash> {
   );
 }
 
+class _SectionPage extends StatelessWidget {
+  const _SectionPage({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          color: _panel,
+          border: Border.all(color: _border),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.construction_outlined, color: _gold, size: 30),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                color: _sidebar,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 7),
+            const Text(
+              'This section is ready to be connected to your account services.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _muted, fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ThemeMode? _currentThemeMode;
   ThemeMode get _effectiveThemeMode => _currentThemeMode ?? widget.themeMode;

@@ -4255,7 +4255,10 @@ class _SignupCaptchaBottomSheetState
           },
           onWebResourceError: (error) {
             if (!mounted || error.isForMainFrame == false) return;
-            _setError('Unable to load verification. Check your connection.');
+            _setError(
+              'CAPTCHA page failed to open (' + error.errorCode.toString() +
+              '). Please reload or check your connection.',
+            );
           },
         ),
       );
@@ -4333,7 +4336,8 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
     try {
       await _controller.loadHtmlString(
         html,
-        baseUrl: 'https://app.vtindex.com/',
+        // Use the actual production API origin, not a placeholder host.
+        baseUrl: 'https://client.hi5trader.com/',
       );
     } catch (_) {
       _setError('Unable to open verification. Please reload.');
@@ -4398,12 +4402,14 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return SafeArea(
       top: false,
+      bottom: false,
       child: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: EdgeInsets.fromLTRB(20, 10, 20, 18 + bottomInset),
+        // Avoid adding system-bottom and view-inset padding twice.
+        padding: EdgeInsets.fromLTRB(20, 10, 20, 12 + bottomInset),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

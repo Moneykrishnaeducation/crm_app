@@ -1421,9 +1421,12 @@ class AuthApi {
     required String email,
     required String otp,
   }) async {
+    // Password-reset OTP verification is handled by the backend's shared
+    // VerifyOtpView endpoint. It distinguishes login OTP from reset OTP based
+    // on the user's active login_otp state.
     final data = await _request(
       'POST',
-      'verify-reset-otp/',
+      'verify-otp/',
       body: {'email': email, 'otp': otp},
       includeSessionHeaders: false,
     );

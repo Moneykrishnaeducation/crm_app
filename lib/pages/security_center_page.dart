@@ -3404,12 +3404,14 @@ class _LoginPasswordVerificationSheetState
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
-                    child: _checking
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
-                        : Text(
-                            _verified ? 'Done' : 'Verify',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                          ),
+                    child: Text(
+                      _verified
+                          ? 'Done'
+                          : _checking
+                              ? 'Verifying…'
+                              : 'Verify',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),

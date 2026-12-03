@@ -3931,7 +3931,7 @@ class _SlideToSubmitButton extends StatefulWidget {
   });
 
   final String label;
-  final VoidCallback? onSubmit;
+  final Future<void> Function()? onSubmit;
   final bool isDark;
   final bool busy;
 
@@ -3956,7 +3956,14 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
         _submitted = true;
       });
       AppHaptics.mediumImpact();
-      widget.onSubmit?.call();
+      final attempt = widget.onSubmit?.call();
+      attempt?.whenComplete(() {
+        if (!mounted) return;
+        setState(() {
+          _progress = 0;
+          _submitted = false;
+        });
+      });
     }
   }
 

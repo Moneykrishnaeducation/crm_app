@@ -4233,7 +4233,9 @@ class _SignupCaptchaBottomSheetState
     extends State<_SignupCaptchaBottomSheet> {
   late final WebViewController _controller;
   bool _loading = true;
+  bool _ready = false;
   String? _error;
+  Timer? _loadTimeout;
 
   @override
   void initState() {
@@ -4248,14 +4250,12 @@ class _SignupCaptchaBottomSheetState
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
+            // Keep the native loader visible until GeeTest itself signals
+            // readiness; page load alone does not mean the challenge is ready.
           },
           onWebResourceError: (error) {
-            if (!mounted) return;
-            setState(() {
-              _loading = false;
-              _error = 'Could not load CAPTCHA. Check your connection and retry.';
-            });
+            if (!mounted || error.isForMainFrame == false) return;
+            _setError('Unable to load verification. Check your connection.');
           },
         ),
       );
@@ -4263,37 +4263,52 @@ class _SignupCaptchaBottomSheetState
   }
 
   Future<void> _loadCaptcha() async {
+    _loadTimeout?.cancel();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _ready = false;
+        _error = null;
+      });
+    }
+    _loadTimeout = Timer(const Duration(seconds: 25), () {
+      if (mounted && _loading) {
+        _setError('Verification is taking too long. Please reload.');
+      }
+    });
+
     final captchaIdJson = jsonEncode(widget.captchaId);
     final html = '''
 <!DOCTYPE html>
 <html>
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <style>
-html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#0D1B3E}
-body{min-height:160px;display:flex;align-items:center;justify-content:center}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#0D1B3E}
+body{min-height:180px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #captcha-root{width:100%;display:flex;justify-content:center}
-#status{font-size:13px;color:#5A718F;text-align:center;padding:12px}
+#status{font-size:13px;line-height:1.45;color:#60738E;text-align:center;padding:16px}
 </style>
 <script src="https://static.geetest.com/v4/gt4.js"></script>
 </head>
 <body>
 <div style="width:100%">
-<div id="status">Loading security verification…</div>
+<div id="status">Preparing secure verification…</div>
 <div id="captcha-root"></div>
 </div>
 <script>
 (function(){
   function message(data){ SignupCaptchaBridge.postMessage(JSON.stringify(data)); }
   if(typeof initGeetest4 !== 'function'){
-    message({type:'error',message:'CAPTCHA service failed to load.'}); return;
+    message({type:'error',message:'CAPTCHA service could not be reached.'}); return;
   }
   initGeetest4({
     captchaId:$captchaIdJson,
     product:'float',
     language:'eng',
     protocol:'https://',
-    timeout:15000
+    timeout:20000
   },function(captcha){
     captcha.onReady(function(){
       document.getElementById('status').style.display='none';
@@ -4303,10 +4318,10 @@ body{min-height:160px;display:flex;align-items:center;justify-content:center}
       if(result){
         message({type:'success',payload:result});
       }else{
-        message({type:'error',message:'Verification result was empty. Please try again.'});
+        message({type:'error',message:'Verification did not return a result. Please try again.'});
       }
     }).onError(function(){
-      message({type:'error',message:'CAPTCHA could not be completed. Please retry.'});
+      message({type:'error',message:'Verification failed to load. Please retry.'});
     });
     captcha.appendTo('#captcha-root');
   });
@@ -4315,20 +4330,41 @@ body{min-height:160px;display:flex;align-items:center;justify-content:center}
 </body>
 </html>
 ''';
-    await _controller.loadHtmlString(
-      html,
-      baseUrl: 'https://app.vtindex.com/',
-    );
+    try {
+      await _controller.loadHtmlString(
+        html,
+        baseUrl: 'https://app.vtindex.com/',
+      );
+    } catch (_) {
+      _setError('Unable to open verification. Please reload.');
+    }
+  }
+
+  void _setError(String message) {
+    _loadTimeout?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _ready = false;
+      _error = message;
+    });
   }
 
   void _onCaptchaMessage(JavaScriptMessage message) {
     try {
       final decoded = jsonDecode(message.message);
-      if (decoded is! Map) return;
+      if (decoded is! Map || !mounted) return;
       final type = decoded['type'];
-      if (type == 'success' && decoded['payload'] is Map) {
+      if (type == 'ready') {
+        _loadTimeout?.cancel();
+        setState(() {
+          _loading = false;
+          _ready = true;
+          _error = null;
+        });
+      } else if (type == 'success' && decoded['payload'] is Map) {
         final payload = Map<String, dynamic>.from(decoded['payload'] as Map);
-        final requiredKeys = const [
+        const requiredKeys = [
           'lot_number',
           'captcha_output',
           'pass_token',
@@ -4336,23 +4372,30 @@ body{min-height:160px;display:flex;align-items:center;justify-content:center}
         ];
         if (!requiredKeys.every((key) =>
             payload[key] != null && payload[key].toString().trim().isNotEmpty)) {
-          setState(() => _error = 'Verification data is incomplete. Please retry.');
+          _setError('Verification data was incomplete. Reload and try again.');
           return;
         }
+        _loadTimeout?.cancel();
         Navigator.of(context).pop(payload);
       } else if (type == 'error') {
-        setState(() {
-          _error = (decoded['message'] ?? 'CAPTCHA verification failed.')
-              .toString();
-        });
+        _setError(
+          (decoded['message'] ?? 'Verification failed. Please retry.').toString(),
+        );
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not read CAPTCHA result.');
+      _setError('Could not read the verification result. Please retry.');
     }
   }
 
   @override
+  void dispose() {
+    _loadTimeout?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return SafeArea(
       top: false,
       child: Container(
@@ -4360,91 +4403,192 @@ body{min-height:160px;display:flex;align-items:center;justify-content:center}
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: EdgeInsets.fromLTRB(
-          24,
-          12,
-          24,
-          24 + MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE7DDAF),
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            const SizedBox(height: 22),
-            const Icon(
-              LucideIcons.shieldCheck,
-              size: 38,
-              color: _loginGoldRim,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Security verification',
-              style: TextStyle(
-                color: _loginDarkBlueText,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Complete the CAPTCHA to create your account.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _loginMutedBlueText, fontSize: 13),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              height: 190,
-              child: Stack(
-                alignment: Alignment.center,
+        padding: EdgeInsets.fromLTRB(20, 10, 20, 18 + bottomInset),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
                 children: [
-                  WebViewWidget(controller: _controller),
-                  if (_loading)
-                    const CircularProgressIndicator(color: _loginRoyalBlue),
+                  const Spacer(),
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE7DDAF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 21),
+                    color: _loginMutedBlueText,
+                    tooltip: 'Close verification',
+                  ),
                 ],
               ),
-            ),
-            if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: _loginErrorColor, fontSize: 12),
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF9E8),
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(color: _loginGoldBorder),
+                ),
+                child: const Icon(
+                  LucideIcons.shieldCheck,
+                  size: 30,
+                  color: _loginGoldRim,
+                ),
               ),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _loading = true;
-                    _error = null;
-                  });
-                  unawaited(_loadCaptcha());
-                },
-                child: const Text('Reload CAPTCHA'),
+              const SizedBox(height: 14),
+              const Text(
+                'Verify you’re human',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _loginDarkBlueText,
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.35,
+                ),
+              ),
+              const SizedBox(height: 7),
+              const Text(
+                'Complete this quick security check to continue creating your account.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _loginMutedBlueText,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7F9FC),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFE4EAF2)),
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: _error != null
+                      ? Column(
+                          key: const ValueKey('captcha-error'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              LucideIcons.refreshCw,
+                              size: 28,
+                              color: _loginRoyalBlue,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: _loginErrorColor,
+                                fontSize: 12.5,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              onPressed: () => unawaited(_loadCaptcha()),
+                              icon: const Icon(LucideIcons.rotateCw, size: 16),
+                              label: const Text('Reload challenge'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: _loginRoyalBlue,
+                              ),
+                            ),
+                          ],
+                        )
+                      : SizedBox(
+                          key: const ValueKey('captcha-challenge'),
+                          height: 220,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              WebViewWidget(controller: _controller),
+                              if (_loading)
+                                Container(
+                                  color: const Color(0xFFF7F9FC),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const SizedBox(
+                                        width: 30,
+                                        height: 30,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 3,
+                                          color: _loginRoyalBlue,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Loading secure challenge…',
+                                        style: TextStyle(
+                                          color: _loginMutedBlueText,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    _ready ? LucideIcons.checkCircle2 : LucideIcons.lockKeyhole,
+                    size: 14,
+                    color: _ready ? const Color(0xFF248653) : _loginMutedBlueText,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _ready
+                        ? 'Secure verification ready'
+                        : 'Protected signup verification',
+                    style: TextStyle(
+                      color: _ready
+                          ? const Color(0xFF248653)
+                          : _loginMutedBlueText,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _loginDarkBlueText,
+                    side: const BorderSide(color: _loginGoldBorder),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
             ],
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _loginDarkBlueText,
-                  side: const BorderSide(color: _loginGoldBorder),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: const Text('Cancel'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

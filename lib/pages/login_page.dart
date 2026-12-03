@@ -1946,12 +1946,14 @@ class _LoginPageState extends State<LoginPage> {
     required bool isDark,
     required Color subtitleColor,
   }) {
-    final buttonBackground =
-        isDark ? const Color(0xFF202127) : Colors.white;
-    final buttonBorder =
-        isDark ? const Color(0x3AFFFFFF) : const Color(0xFFD8E2EF);
     final buttonText =
         isDark ? Colors.white : const Color(0xFF24364B);
+    final borderColor =
+        isDark ? const Color(0x36FFFFFF) : const Color(0xFFDCE6F2);
+    final surfaceTop =
+        isDark ? const Color(0xFF252730) : const Color(0xFFFFFFFF);
+    final surfaceBottom =
+        isDark ? const Color(0xFF1D1F26) : const Color(0xFFF7FAFE);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1961,59 +1963,99 @@ class _LoginPageState extends State<LoginPage> {
             Expanded(
               child: Divider(
                 color: isDark
-                    ? const Color(0x40FFFFFF)
-                    : const Color(0xFFD7E0EB),
+                    ? const Color(0x35FFFFFF)
+                    : const Color(0xFFD9E2ED),
                 thickness: 1,
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Text(
                 'OR CONTINUE WITH',
                 style: TextStyle(
                   color: subtitleColor,
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
+                  letterSpacing: 1.25,
                 ),
               ),
             ),
             Expanded(
               child: Divider(
                 color: isDark
-                    ? const Color(0x40FFFFFF)
-                    : const Color(0xFFD7E0EB),
+                    ? const Color(0x35FFFFFF)
+                    : const Color(0xFFD9E2ED),
                 thickness: 1,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 52,
+        const SizedBox(height: 15),
+        Container(
+          height: 56,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [surfaceTop, surfaceBottom],
+            ),
+            border: Border.all(color: borderColor, width: 1),
+            boxShadow: isDark
+                ? const []
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF174A82).withValues(alpha: 0.07),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFFFFC857).withValues(alpha: 0.08),
+                      blurRadius: 5,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+          ),
           child: OutlinedButton(
             onPressed: () => showAppMessage(
               'Google sign-in will be available soon.',
             ),
             style: OutlinedButton.styleFrom(
-              backgroundColor: buttonBackground,
+              backgroundColor: Colors.transparent,
               foregroundColor: buttonText,
-              side: BorderSide(color: buttonBorder, width: 1.1),
+              side: BorderSide.none,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(28),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              overlayColor: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : const Color(0xFF174A82).withValues(alpha: 0.04),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text(
-                  'G',
-                  style: TextStyle(
-                    color: Color(0xFF4285F4),
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'Arial',
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFE8EDF4),
+                      width: 0.8,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'G',
+                    style: TextStyle(
+                      color: Color(0xFF4285F4),
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Arial',
+                      height: 1,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -2022,7 +2064,8 @@ class _LoginPageState extends State<LoginPage> {
                   style: TextStyle(
                     color: buttonText,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.05,
                   ),
                 ),
               ],

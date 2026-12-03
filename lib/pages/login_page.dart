@@ -492,7 +492,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  void _submitSignUp() {
+  Future<void> _submitSignUp() async {
     if (_signUpBusy) return;
     FocusScope.of(context).unfocus();
     final name = _nameController.text.trim();
@@ -557,13 +557,46 @@ class _LoginPageState extends State<LoginPage> {
       _signUpBusy = true;
     });
 
-    unawaited(_createAccount(name, email, password));
+    setState(() => _signUpBusy = true);
+    try {
+      final rawConfig = await AuthApi.instance.getCaptchaConfig();
+      final captchaConfig = _flattenAuthResponse(rawConfig);
+      final captchaId = (captchaConfig['captcha_id'] ?? '').toString().trim();
+      final configured = captchaConfig['configured'] == true ||
+          captchaConfig['captcha_configured'] == true;
+      if (captchaId.isEmpty || !configured) {
+        showAppMessage(
+          'Signup security verification is temporarily unavailable. Please try again later.',
+        );
+        return;
+      }
+
+      final captcha = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.55),
+        builder: (sheetContext) =>
+            _SignupCaptchaBottomSheet(captchaId: captchaId),
+      );
+      if (!mounted || captcha == null) return;
+      await _createAccount(name, email, password, captcha);
+    } on AuthApiException catch (error) {
+      if (mounted) showAppMessage(error.message);
+    } catch (_) {
+      if (mounted) {
+        showAppMessage('Could not load the security verification. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _signUpBusy = false);
+    }
   }
 
   Future<void> _createAccount(
     String name,
     String email,
     String password,
+    Map<String, dynamic> captcha,
   ) async {
     if (!_signUpBusy) {
       setState(() => _signUpBusy = true);
@@ -576,6 +609,7 @@ class _LoginPageState extends State<LoginPage> {
         'email': email,
         'password': encryptedPassword,
         'referral_code': _referralController.text.trim(),
+        'captcha': captcha,
         ...await AuthApi.instance.getDeviceInfo(),
       });
       if (mounted) {
@@ -4179,4 +4213,240 @@ class RegisterPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const LoginPage(initialSignUp: true);
+}
+
+
+// GeeTest v4 is shown inside the signup bottom sheet. The WebView only
+// collects the public validation payload; the backend verifies it using the
+// private GeeTest key before creating the account.
+class _SignupCaptchaBottomSheet extends StatefulWidget {
+  const _SignupCaptchaBottomSheet({required this.captchaId});
+
+  final String captchaId;
+
+  @override
+  State<_SignupCaptchaBottomSheet> createState() =>
+      _SignupCaptchaBottomSheetState();
+}
+
+class _SignupCaptchaBottomSheetState
+    extends State<_SignupCaptchaBottomSheet> {
+  late final WebViewController _controller;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.transparent)
+      ..addJavaScriptChannel(
+        'SignupCaptchaBridge',
+        onMessageReceived: _onCaptchaMessage,
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            if (mounted) setState(() => _loading = false);
+          },
+          onWebResourceError: (error) {
+            if (!mounted) return;
+            setState(() {
+              _loading = false;
+              _error = 'Could not load CAPTCHA. Check your connection and retry.';
+            });
+          },
+        ),
+      );
+    unawaited(_loadCaptcha());
+  }
+
+  Future<void> _loadCaptcha() async {
+    final captchaIdJson = jsonEncode(widget.captchaId);
+    final html = '''
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<style>
+html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#0D1B3E}
+body{min-height:160px;display:flex;align-items:center;justify-content:center}
+#captcha-root{width:100%;display:flex;justify-content:center}
+#status{font-size:13px;color:#5A718F;text-align:center;padding:12px}
+</style>
+<script src="https://static.geetest.com/v4/gt4.js"></script>
+</head>
+<body>
+<div style="width:100%">
+<div id="status">Loading security verification…</div>
+<div id="captcha-root"></div>
+</div>
+<script>
+(function(){
+  function message(data){ SignupCaptchaBridge.postMessage(JSON.stringify(data)); }
+  if(typeof initGeetest4 !== 'function'){
+    message({type:'error',message:'CAPTCHA service failed to load.'}); return;
+  }
+  initGeetest4({
+    captchaId:$captchaIdJson,
+    product:'float',
+    language:'eng',
+    protocol:'https://',
+    timeout:15000
+  },function(captcha){
+    captcha.onReady(function(){
+      document.getElementById('status').style.display='none';
+      message({type:'ready'});
+    }).onSuccess(function(){
+      var result=captcha.getValidate();
+      if(result){
+        message({type:'success',payload:result});
+      }else{
+        message({type:'error',message:'Verification result was empty. Please try again.'});
+      }
+    }).onError(function(){
+      message({type:'error',message:'CAPTCHA could not be completed. Please retry.'});
+    });
+    captcha.appendTo('#captcha-root');
+  });
+})();
+</script>
+</body>
+</html>
+''';
+    await _controller.loadHtmlString(
+      html,
+      baseUrl: 'https://app.vtindex.com/',
+    );
+  }
+
+  void _onCaptchaMessage(JavaScriptMessage message) {
+    try {
+      final decoded = jsonDecode(message.message);
+      if (decoded is! Map) return;
+      final type = decoded['type'];
+      if (type == 'success' && decoded['payload'] is Map) {
+        final payload = Map<String, dynamic>.from(decoded['payload'] as Map);
+        final required = const [
+          'lot_number',
+          'captcha_output',
+          'pass_token',
+          'gen_time',
+        ];
+        if (!required.every((key) =>
+            payload[key] != null && payload[key].toString().trim().isNotEmpty)) {
+          setState(() => _error = 'Verification data is incomplete. Please retry.');
+          return;
+        }
+        Navigator.of(context).pop(payload);
+      } else if (type == 'error') {
+        setState(() {
+          _error = (decoded['message'] ?? 'CAPTCHA verification failed.')
+              .toString();
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not read CAPTCHA result.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          24,
+          12,
+          24,
+          24 + MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE7DDAF),
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Icon(
+              LucideIcons.shieldCheck,
+              size: 38,
+              color: _loginGoldRim,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Security verification',
+              style: TextStyle(
+                color: _loginDarkBlueText,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Complete the CAPTCHA to create your account.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _loginMutedBlueText, fontSize: 13),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 190,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  WebViewWidget(controller: _controller),
+                  if (_loading)
+                    const CircularProgressIndicator(color: _loginRoyalBlue),
+                ],
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _loginErrorColor, fontSize: 12),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _loading = true;
+                    _error = null;
+                  });
+                  unawaited(_loadCaptcha());
+                },
+                child: const Text('Reload CAPTCHA'),
+              ),
+            ],
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _loginDarkBlueText,
+                  side: const BorderSide(color: _loginGoldBorder),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: const Text('Cancel'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

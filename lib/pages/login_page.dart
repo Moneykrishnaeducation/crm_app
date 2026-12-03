@@ -4290,7 +4290,14 @@ class _SignupCaptchaBottomSheetState
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#0D1B3E}
 body{min-height:180px;display:flex;align-items:center;justify-content:center;overflow:hidden}
-#captcha-root{width:100%;display:flex;justify-content:center}
+#captcha-root{
+  width:100%;
+  display:flex;
+  justify-content:center;
+  transform:scale(1.22);
+  transform-origin:center top;
+}
+#captcha-root iframe{max-width:none!important}
 #status{font-size:13px;line-height:1.45;color:#60738E;text-align:center;padding:16px}
 </style>
 <script src="https://static.geetest.com/v4/gt4.js"></script>
@@ -4515,7 +4522,7 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
                         )
                       : SizedBox(
                           key: const ValueKey('captcha-challenge'),
-                          height: 220,
+                          height: 260,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [

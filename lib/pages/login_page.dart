@@ -3676,11 +3676,41 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
   String? _errorText;
   bool _resending = false;
   bool _submitted = false;
+  int _resendCountdown = 0;
+  Timer? _resendTimer;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _otpController.dispose();
     super.dispose();
+  }
+
+  void _startResendCooldown([int seconds = 60]) {
+    _resendTimer?.cancel();
+    setState(() => _resendCountdown = seconds.clamp(1, 3600));
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCountdown > 1) {
+        setState(() => _resendCountdown--);
+      } else {
+        timer.cancel();
+        setState(() => _resendCountdown = 0);
+      }
+    });
+  }
+
+  int _retryAfterSeconds(AuthApiException error) {
+    final root = error.data;
+    final nested = root?['data'];
+    final value = root?['retry_after'] ??
+        (nested is Map ? nested['retry_after'] : null);
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 60;
+    return 60;
   }
 
   void _submit() {
@@ -3701,15 +3731,21 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
   }
 
   Future<void> _resendCode() async {
-    if (_resending || _submitted) return;
+    if (_resending || _submitted || _resendCountdown > 0) return;
     setState(() => _resending = true);
     try {
       await AuthApi.instance.resendLoginOtp({'email': widget.email});
       if (mounted) {
-        showAppMessage('A new verification code was sent.');
+        _startResendCooldown();
+        showAppMessage('A new verification code was requested.');
       }
     } on AuthApiException catch (error) {
-      if (mounted) showAppMessage(error.message);
+      if (mounted) {
+        showAppMessage(error.message);
+        if (error.statusCode == 429) {
+          _startResendCooldown(_retryAfterSeconds(error));
+        }
+      }
     } catch (_) {
       if (mounted) {
         showAppMessage('Could not resend the verification code.');
@@ -3755,8 +3791,14 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _resending ? null : _resendCode,
-          child: Text(_resending ? 'Sending…' : 'Resend code'),
+          onPressed: _resending || _resendCountdown > 0 ? null : _resendCode,
+          child: Text(
+            _resending
+                ? 'Sending…'
+                : _resendCountdown > 0
+                    ? 'Resend in ${_resendCountdown}s'
+                    : 'Resend code',
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),

@@ -1738,37 +1738,15 @@ class AuthApi {
     required String currentPassword,
     required String newPassword,
     required String confirmPassword,
-  }) async {
-    final body = <String, dynamic>{
+  }) => _request(
+    'POST',
+    'profile/security/change-password/',
+    body: {
       'current_password': currentPassword,
       'new_password': newPassword,
       'confirm_password': confirmPassword,
-    };
-
-    try {
-      return await _request(
-        'POST',
-        'profile/security/change-password/',
-        body: body,
-        encryptProfileBody: true,
-      );
-    } on AuthApiException catch (error) {
-      // A missing one-time key means the encrypted payload was not parsed.
-      // Obtain a fresh key and retry once; never retry password validation
-      // errors or any other server response.
-      final message = error.message.toLowerCase();
-      final staleKey = error.statusCode == 400 &&
-          message.contains('request encryption key expired or already used');
-      if (!staleKey) rethrow;
-
-      return _request(
-        'POST',
-        'profile/security/change-password/',
-        body: body,
-        encryptProfileBody: true,
-      );
-    }
-  }
+    },
+  );
 
   Future<Map<String, dynamic>> getAccountClosureRequest() =>
       _request('GET', 'profile/security/account-closure/');

@@ -3338,16 +3338,11 @@ class _LoginPasswordVerificationSheetState
                   style: TextStyle(color: _muted, fontSize: 13.5, height: 1.4),
                 ),
                 if (_checking) ...[
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 28),
                   const Center(child: CircularProgressIndicator(color: _bluePrimary)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Waiting for verification…',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: _muted, fontSize: 12.5),
-                  ),
+                  const SizedBox(height: 28),
                 ],
-                if (!_verified && _showPassword) ...[
+                if (!_checking && !_verified && _showPassword) ...[
                   const SizedBox(height: 20),
                   Text(
                     'CURRENT PASSWORD',
@@ -3387,10 +3382,11 @@ class _LoginPasswordVerificationSheetState
                   const SizedBox(height: 8),
                   Text(_error!, style: const TextStyle(color: _redAccent, fontSize: 12.5)),
                 ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
+                if (!_checking) ...[
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 50,
+                    child: ElevatedButton(
                     onPressed: _checking
                         ? null
                         : _verified
@@ -3412,12 +3408,12 @@ class _LoginPasswordVerificationSheetState
                               : 'Verify',
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                     ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(LucideIcons.shieldCheck, color: _brokerGold, size: 15),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(LucideIcons.shieldCheck, color: _brokerGold, size: 15),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -3426,7 +3422,8 @@ class _LoginPasswordVerificationSheetState
                       ),
                     ),
                   ],
-                ),
+                  ),
+                ],
               ],
             ),
           ),

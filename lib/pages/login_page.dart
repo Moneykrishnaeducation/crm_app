@@ -3710,6 +3710,16 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
   Timer? _resendTimer;
 
   @override
+  void initState() {
+    super.initState();
+    // The login attempt has already triggered the initial OTP delivery.
+    // Prevent an immediate second request that commonly receives HTTP 429.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startResendCooldown();
+    });
+  }
+
+  @override
   void dispose() {
     _resendTimer?.cancel();
     _otpController.dispose();

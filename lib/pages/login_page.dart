@@ -2291,7 +2291,7 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
       _stepError = null;
     });
     try {
-      final result = await AuthApi.instance.verifyOtp(
+      final result = await AuthApi.instance.verifyResetOtp(
         email: _emailController.text.trim(),
         otp: otp,
       );

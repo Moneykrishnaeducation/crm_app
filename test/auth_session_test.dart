@@ -15,21 +15,24 @@ void main() {
   });
 
   group('AuthApi session & token tests', () {
-    test('hasToken returns true when token or session cookie is present', () async {
-      final auth = AuthApi.instance;
-      expect(auth.hasToken, isFalse);
+    test(
+      'hasToken returns true when token or session cookie is present',
+      () async {
+        final auth = AuthApi.instance;
+        expect(auth.hasToken, isFalse);
 
-      auth.setSessionForTesting(accessToken: 'jwt-token-123');
-      expect(auth.hasToken, isTrue);
+        auth.setSessionForTesting(accessToken: 'jwt-token-123');
+        expect(auth.hasToken, isTrue);
 
-      await auth.resetForTesting();
-      expect(auth.hasToken, isFalse);
+        await auth.resetForTesting();
+        expect(auth.hasToken, isFalse);
 
-      auth.setSessionForTesting(
-        cookies: <String, String>{'client_access_token': 'cookie-jwt-456'},
-      );
-      expect(auth.hasToken, isTrue);
-    });
+        auth.setSessionForTesting(
+          cookies: <String, String>{'client_access_token': 'cookie-jwt-456'},
+        );
+        expect(auth.hasToken, isTrue);
+      },
+    );
 
     test('legacy access token migrates to secure storage and is removed from preferences', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -41,7 +44,9 @@ void main() {
       final preferences = await SharedPreferences.getInstance();
       expect(preferences.getString('vtindex_client_access_token'), isNull);
       expect(
-        await const FlutterSecureStorage().read(key: 'vtindex_client_access_token_v1'),
+        await const FlutterSecureStorage().read(
+          key: 'vtindex_client_access_token_v1',
+        ),
         'legacy-jwt-token',
       );
       expect(AuthApi.instance.hasToken, isTrue);

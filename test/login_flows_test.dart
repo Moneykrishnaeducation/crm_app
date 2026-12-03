@@ -597,7 +597,7 @@ void main() {
             }
             return http.Response(jsonEncode({'success': true}), 200);
           }
-          if (path.endsWith('/verify-otp/')) {
+          if (path.endsWith('/verify-reset-otp/')) {
             verifyOtpCalls++;
             await verifyOtpCompleter.future;
             return http.Response(

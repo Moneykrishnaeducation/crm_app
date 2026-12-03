@@ -174,7 +174,9 @@ class AuthApi {
   static const _secureAccessTokenStorageKey = 'vtindex_client_access_token_v1';
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
     aOptions: AndroidOptions(resetOnError: true),
-    iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.unlocked_this_device,
+    ),
   );
   String? _pushToken;
   static const _pushTokenStorageKey = 'vtindex_client_push_token';
@@ -253,6 +255,7 @@ class AuthApi {
       'send-signup-otp/',
       'verify-signup-otp/',
       'send-reset-otp/',
+      'verify-reset-otp/',
       'reset-password/confirm/',
       'security/captcha/config/',
       'pub/rsa_key/',
@@ -311,13 +314,18 @@ class AuthApi {
     unawaited(_getOrCreateResponseEncryptionKeyPair());
     try {
       final preferences = await SharedPreferences.getInstance();
-      _accessToken ??= await _secureStorage.read(key: _secureAccessTokenStorageKey);
+      _accessToken ??= await _secureStorage.read(
+        key: _secureAccessTokenStorageKey,
+      );
       if (_accessToken == null || _accessToken!.isEmpty) {
         // One-time migration for existing installations. Remove the plaintext
         // preference immediately after writing the token to platform secure storage.
         final legacyToken = preferences.getString(_accessTokenStorageKey);
         if (legacyToken != null && legacyToken.isNotEmpty) {
-          await _secureStorage.write(key: _secureAccessTokenStorageKey, value: legacyToken);
+          await _secureStorage.write(
+            key: _secureAccessTokenStorageKey,
+            value: legacyToken,
+          );
           _accessToken = legacyToken;
         }
       }
@@ -1409,6 +1417,20 @@ class AuthApi {
     return data;
   }
 
+  Future<Map<String, dynamic>> verifyResetOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final data = await _request(
+      'POST',
+      'verify-reset-otp/',
+      body: {'email': email, 'otp': otp},
+      includeSessionHeaders: false,
+    );
+    _throwIfUnsuccessful(data);
+    return data;
+  }
+
   Future<Map<String, dynamic>> confirmPasswordReset(
     Map<String, dynamic> payload,
   ) async {
@@ -2117,9 +2139,7 @@ class AuthApi {
         timeout: const Duration(seconds: 5),
       );
       final rawRate = response['rate'];
-      if (rawRate is num &&
-          rawRate.toDouble().isFinite &&
-          rawRate > 0) {
+      if (rawRate is num && rawRate.toDouble().isFinite && rawRate > 0) {
         return rawRate.toDouble();
       }
       return null;
@@ -2138,9 +2158,7 @@ class AuthApi {
         timeout: const Duration(seconds: 5),
       );
       final rawRate = response['rate'];
-      if (rawRate is num &&
-          rawRate.toDouble().isFinite &&
-          rawRate > 0) {
+      if (rawRate is num && rawRate.toDouble().isFinite && rawRate > 0) {
         return rawRate.toDouble();
       }
     } catch (_) {}
@@ -2590,7 +2608,9 @@ class AuthApi {
     final challengeId = _findString(challenge, const ['challenge_id']);
     final message = _findString(challenge, const ['message']);
     if (challengeId == null || message == null) {
-      throw const AuthApiException('The server returned an invalid biometric challenge.');
+      throw const AuthApiException(
+        'The server returned an invalid biometric challenge.',
+      );
     }
 
     final signature = await signMessage(message);
@@ -2608,9 +2628,15 @@ class AuthApi {
     if (verified['success'] != true || verified['authenticated'] != true) {
       throw AuthApiException(_messageFrom(verified));
     }
-    final accessToken = _findString(verified, const ['access', 'access_token', 'token']);
+    final accessToken = _findString(verified, const [
+      'access',
+      'access_token',
+      'token',
+    ]);
     if (accessToken == null || accessToken.isEmpty || !hasToken) {
-      throw const AuthApiException('The server did not issue a new authenticated session.');
+      throw const AuthApiException(
+        'The server did not issue a new authenticated session.',
+      );
     }
     return verified;
   }
@@ -2635,7 +2661,9 @@ class AuthApi {
     final challengeId = _findString(challenge, const ['challenge_id']);
     final message = _findString(challenge, const ['message']);
     if (challengeId == null || message == null) {
-      throw const AuthApiException('The server returned an invalid biometric challenge.');
+      throw const AuthApiException(
+        'The server returned an invalid biometric challenge.',
+      );
     }
     final signature = await signMessage(message);
     final verified = await _request(
@@ -2649,7 +2677,9 @@ class AuthApi {
     );
     _throwIfUnsuccessful(verified);
     if (verified['verified'] != true) {
-      throw const AuthApiException('The server could not verify this device signature.');
+      throw const AuthApiException(
+        'The server could not verify this device signature.',
+      );
     }
   }
 
@@ -2848,7 +2878,8 @@ class AuthApi {
         endpoint,
         responseKeyPair.keyId,
         requestGeneration: requestGeneration,
-        invalidResponseMessage: 'The server returned an invalid upload response.',
+        invalidResponseMessage:
+            'The server returned an invalid upload response.',
       );
     } finally {
       _cleanupResponseKeyPair(responseKeyPair.keyId);

@@ -3464,9 +3464,20 @@ class _LoginPasswordVerificationSheetState
                       size: 42,
                     ),
                     IconButton(
-                      onPressed: _checking ? null : () => Navigator.of(context).pop(),
-                      icon: Icon(LucideIcons.x, color: _muted, size: 20),
-                      tooltip: 'Close',
+                      onPressed: _checking
+                          ? null
+                          : _confirming
+                              ? () => setState(() {
+                                    _confirming = false;
+                                    _error = null;
+                                  })
+                              : () => Navigator.of(context).pop(),
+                      icon: Icon(
+                        _confirming ? LucideIcons.arrowLeft : LucideIcons.x,
+                        color: _muted,
+                        size: 20,
+                      ),
+                      tooltip: _confirming ? 'Back' : 'Close',
                     ),
                   ],
                 ),

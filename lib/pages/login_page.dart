@@ -4294,10 +4294,9 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
   width:100%;
   display:flex;
   justify-content:center;
-  transform:scale(1.22);
-  transform-origin:center top;
 }
-#captcha-root iframe{max-width:none!important}
+/* Let GeeTest manage its own scaling so drag coordinates stay aligned. */
+#captcha-root iframe{max-width:100%!important}
 #status{font-size:13px;line-height:1.45;color:#60738E;text-align:center;padding:16px}
 </style>
 <script src="https://static.geetest.com/v4/gt4.js"></script>
@@ -4318,6 +4317,10 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
     product:'float',
     language:'eng',
     protocol:'https://',
+    // Use GeeTest's native scaling, not CSS transform, to preserve touch
+    // coordinates while dragging the puzzle.
+    rem:1.15,
+    nextWidth:'320px',
     timeout:20000
   },function(captcha){
     captcha.onReady(function(){

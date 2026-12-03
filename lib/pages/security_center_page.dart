@@ -3165,10 +3165,16 @@ class LoginPasswordVerificationSheet extends StatefulWidget {
 class _LoginPasswordVerificationSheetState
     extends State<LoginPasswordVerificationSheet> {
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _newPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController = TextEditingController();
   bool _checking = false;
   bool _verified = false;
+  bool _passwordChanged = false;
   bool _showPassword = false;
+  bool _showChangeForm = false;
   bool _obscurePassword = true;
+  bool _obscureNewPassword = true;
+  bool _obscureConfirmPassword = true;
   String? _error;
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
@@ -3189,6 +3195,8 @@ class _LoginPasswordVerificationSheetState
   @override
   void dispose() {
     _passwordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -3221,6 +3229,7 @@ class _LoginPasswordVerificationSheetState
       setState(() {
         _checking = false;
         _verified = authenticated;
+        _showChangeForm = authenticated;
         _showPassword = !authenticated;
         _error = authenticated
             ? null
@@ -3263,6 +3272,7 @@ class _LoginPasswordVerificationSheetState
       setState(() {
         _checking = false;
         _verified = true;
+        _showChangeForm = true;
         _error = null;
       });
       unawaited(AppHaptics.mediumImpact());
@@ -3278,6 +3288,157 @@ class _LoginPasswordVerificationSheetState
         _checking = false;
         _error = 'Could not verify the password. Please try again.';
       });
+    }
+  }
+
+  Widget _passwordInput({
+    required TextEditingController controller,
+    required String hint,
+    required bool obscure,
+    required VoidCallback toggleObscure,
+    ValueChanged<String>? onSubmitted,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: _field,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: _error != null ? _redAccent : _border,
+          width: 1.2,
+        ),
+      ),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        enabled: !_checking,
+        onSubmitted: onSubmitted,
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        style: TextStyle(color: _text, fontSize: 14),
+        decoration: InputDecoration(
+          prefixIcon: Icon(LucideIcons.lockKeyhole, color: _muted, size: 18),
+          hintText: hint,
+          hintStyle: TextStyle(
+            color: _muted.withValues(alpha: .7),
+            fontSize: 14,
+          ),
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          suffixIcon: IconButton(
+            onPressed: toggleObscure,
+            icon: Icon(
+              obscure ? LucideIcons.eye : LucideIcons.eyeOff,
+              color: _muted,
+              size: 18,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showResetConfirmation() async {
+    final newPassword = _newPasswordController.text;
+    final confirmPassword = _confirmPasswordController.text;
+    if (newPassword.isEmpty || confirmPassword.isEmpty) {
+      setState(() => _error = 'Enter and confirm your new password.');
+      return;
+    }
+    if (newPassword != confirmPassword) {
+      setState(() => _error = 'The new passwords do not match.');
+      return;
+    }
+    setState(() => _error = null);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        bool submitting = false;
+        String? dialogError;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Confirm password change'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Reset your current login password? You will need to sign in again with the new password.',
+                ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(color: _redAccent, fontSize: 12.5),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: submitting
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          submitting = true;
+                          dialogError = null;
+                        });
+                        try {
+                          await AuthApi.instance.resetCurrentPassword(
+                            newPassword: newPassword,
+                            confirmPassword: confirmPassword,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } on AuthApiException catch (error) {
+                          setDialogState(() {
+                            submitting = false;
+                            dialogError = error.message;
+                          });
+                        } catch (_) {
+                          setDialogState(() {
+                            submitting = false;
+                            dialogError =
+                                'Password reset failed. Please try again.';
+                          });
+                        }
+                      },
+                child: submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Confirm'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (confirmed == true && mounted) {
+      setState(() {
+        _passwordChanged = true;
+        _showChangeForm = false;
+        _error = null;
+      });
+      _newPasswordController.clear();
+      _confirmPasswordController.clear();
+      unawaited(AppHaptics.mediumImpact());
     }
   }
 
@@ -3327,14 +3488,20 @@ class _LoginPasswordVerificationSheetState
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  _verified ? 'Identity verified' : 'Verify your identity',
+                  _passwordChanged
+                      ? 'Password updated'
+                      : _verified
+                          ? 'Identity verified'
+                          : 'Verify your identity',
                   style: TextStyle(color: _text, fontSize: 21, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _verified
-                      ? 'Your identity has been verified successfully.'
-                      : 'Verify before proceeding with your login password.',
+                  _passwordChanged
+                      ? 'Your login password has been reset successfully.'
+                      : _verified
+                          ? 'Set a new password for your account.'
+                          : 'Verify before proceeding with your login password.',
                   style: TextStyle(color: _muted, fontSize: 13.5, height: 1.4),
                 ),
                 if (_checking) ...[
@@ -3346,35 +3513,61 @@ class _LoginPasswordVerificationSheetState
                   const SizedBox(height: 20),
                   Text(
                     'CURRENT PASSWORD',
-                    style: TextStyle(color: _text, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .9),
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .9,
+                    ),
                   ),
                   const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: _field,
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: _error != null ? _redAccent : _border, width: 1.2),
+                  _passwordInput(
+                    controller: _passwordController,
+                    hint: 'Enter your current password',
+                    obscure: _obscurePassword,
+                    toggleObscure: () => setState(
+                      () => _obscurePassword = !_obscurePassword,
                     ),
-                    child: TextField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      enabled: !_checking,
-                      onSubmitted: (_) => _verifyPassword(),
-                      onChanged: (_) {
-                        if (_error != null) setState(() => _error = null);
-                      },
-                      style: TextStyle(color: _text, fontSize: 14),
-                      decoration: InputDecoration(
-                        prefixIcon: Icon(LucideIcons.lockKeyhole, color: _muted, size: 18),
-                        hintText: 'Enter your current password',
-                        hintStyle: TextStyle(color: _muted.withValues(alpha: .7), fontSize: 14),
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, color: _muted, size: 18),
-                        ),
-                      ),
+                    onSubmitted: (_) => _verifyPassword(),
+                  ),
+                ],
+                if (!_checking && _verified && !_passwordChanged && _showChangeForm) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'NEW PASSWORD',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .9,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _passwordInput(
+                    controller: _newPasswordController,
+                    hint: 'Enter new password',
+                    obscure: _obscureNewPassword,
+                    toggleObscure: () => setState(
+                      () => _obscureNewPassword = !_obscureNewPassword,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'CONFIRM NEW PASSWORD',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .9,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _passwordInput(
+                    controller: _confirmPasswordController,
+                    hint: 'Re-enter new password',
+                    obscure: _obscureConfirmPassword,
+                    toggleObscure: () => setState(
+                      () => _obscureConfirmPassword = !_obscureConfirmPassword,
                     ),
                   ),
                 ],
@@ -3382,48 +3575,61 @@ class _LoginPasswordVerificationSheetState
                   const SizedBox(height: 8),
                   Text(_error!, style: const TextStyle(color: _redAccent, fontSize: 12.5)),
                 ],
-                if (!_checking) ...[
+                if (!_checking && (_verified || _showPassword)) ...[
                   const SizedBox(height: 20),
                   SizedBox(
                     height: 50,
                     child: ElevatedButton(
-                    onPressed: _checking
-                        ? null
-                        : _verified
-                            ? () => Navigator.of(context).pop()
-                            : _showPassword
-                                ? _verifyPassword
-                                : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _verified ? _greenAccent : _bluePrimary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    child: Text(
-                      _verified
-                          ? 'Done'
-                          : _checking
-                              ? 'Verifying…'
-                              : 'Verify',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                    ),
+                      onPressed: _passwordChanged
+                          ? () => Navigator.of(context).pop()
+                          : _verified
+                              ? _showResetConfirmation
+                              : _showPassword
+                                  ? _verifyPassword
+                                  : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                            _passwordChanged ? _greenAccent : _bluePrimary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        _passwordChanged
+                            ? 'Done'
+                            : _verified
+                                ? 'Continue'
+                                : 'Verify',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       Icon(LucideIcons.shieldCheck, color: _brokerGold, size: 15),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'This only verifies your identity. Your password will not be changed.',
-                        style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _passwordChanged
+                              ? 'Sign in again using your new login password.'
+                              : 'Your new password will be sent using RSA encryption.',
+                          style: TextStyle(
+                            color: _muted,
+                            fontSize: 11.5,
+                            height: 1.35,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
                   ),
                 ],
+
               ],
             ),
           ),

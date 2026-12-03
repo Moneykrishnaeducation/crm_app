@@ -1763,6 +1763,27 @@ class AuthApi {
         encryptProfileBody: true,
       );
 
+  /// Reset the authenticated client's current login password.
+  /// Both password fields are RSA-encrypted; plaintext is never sent.
+  Future<Map<String, dynamic>> resetCurrentPassword({
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    final encryptedNewPassword = await encryptPasswordForPasswordFlow(newPassword);
+    final encryptedConfirmPassword =
+        await encryptPasswordForPasswordFlow(confirmPassword);
+    final response = await _request(
+      'POST',
+      'reset-current-password/',
+      body: {
+        'new_password': encryptedNewPassword,
+        'confirm_password': encryptedConfirmPassword,
+      },
+    );
+    _throwIfUnsuccessful(response);
+    return response;
+  }
+
   /// Trading groups for account creation (type: 'real' or 'demo')
   Future<Map<String, dynamic>> getTradingGroups({String type = 'real'}) =>
       _request('GET', 'trading-groups/?type=$type');

@@ -1734,20 +1734,6 @@ class AuthApi {
     body: {'require_email_otp_at_login': enabled},
     encryptProfileBody: true,
   );
-  Future<Map<String, dynamic>> changeClientLoginPassword({
-    required String currentPassword,
-    required String newPassword,
-    required String confirmPassword,
-  }) => _request(
-    'POST',
-    'profile/security/change-password/',
-    body: {
-      'current_password': currentPassword,
-      'new_password': newPassword,
-      'confirm_password': confirmPassword,
-    },
-  );
-
   Future<Map<String, dynamic>> getAccountClosureRequest() =>
       _request('GET', 'profile/security/account-closure/');
 

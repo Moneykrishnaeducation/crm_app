@@ -3186,9 +3186,9 @@ class _SignUpEmailVerificationModalState
     super.dispose();
   }
 
-  void _startTimer() {
+  void _startTimer([int seconds = 60]) {
     _timer?.cancel();
-    setState(() => _countdown = 45);
+    setState(() => _countdown = seconds.clamp(1, 3600));
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_countdown > 1) {
@@ -3198,6 +3198,16 @@ class _SignUpEmailVerificationModalState
         setState(() => _countdown = 0);
       }
     });
+  }
+
+  int _retryAfterSeconds(AuthApiException error) {
+    final data = error.data;
+    final nested = data?['data'];
+    final value = data?['retry_after'] ??
+        (nested is Map ? nested['retry_after'] : null);
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 60;
+    return 60;
   }
 
   Future<void> _sendSignupOtp({bool fromInit = false}) async {
@@ -3214,7 +3224,12 @@ class _SignUpEmailVerificationModalState
       await AuthApi.instance.sendSignupOtp(widget.email);
       if (mounted) _startTimer();
     } on AuthApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() => _error = error.message);
+        if (error.statusCode == 429) {
+          _startTimer(_retryAfterSeconds(error));
+        }
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Could not send the verification code.');

@@ -1949,11 +1949,11 @@ class _LoginPageState extends State<LoginPage> {
     final buttonText =
         isDark ? Colors.white : const Color(0xFF24364B);
     final borderColor =
-        isDark ? const Color(0x36FFFFFF) : const Color(0xFFDCE6F2);
+        isDark ? const Color(0x55D6B65C) : const Color(0x99D7B64F);
     final surfaceTop =
-        isDark ? const Color(0xFF252730) : const Color(0xFFFFFFFF);
+        isDark ? const Color(0xFF1D2D45) : const Color(0xFFF4F8FF);
     final surfaceBottom =
-        isDark ? const Color(0xFF1D1F26) : const Color(0xFFF7FAFE);
+        isDark ? const Color(0xFF172338) : const Color(0xFFE5EEFC);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2005,13 +2005,13 @@ class _LoginPageState extends State<LoginPage> {
                 ? const []
                 : [
                     BoxShadow(
-                      color: const Color(0xFF174A82).withValues(alpha: 0.07),
-                      blurRadius: 14,
+                      color: const Color(0xFF174A82).withValues(alpha: 0.12),
+                      blurRadius: 16,
                       offset: const Offset(0, 5),
                     ),
                     BoxShadow(
-                      color: const Color(0xFFFFC857).withValues(alpha: 0.08),
-                      blurRadius: 5,
+                      color: const Color(0xFFFFC857).withValues(alpha: 0.16),
+                      blurRadius: 7,
                       offset: const Offset(0, 1),
                     ),
                   ],
@@ -2042,9 +2042,16 @@ class _LoginPageState extends State<LoginPage> {
                     color: Colors.white,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFFE8EDF4),
-                      width: 0.8,
+                      color: const Color(0xFFE0C66D),
+                      width: 1.1,
                     ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x180D3973),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
                   ),
                   alignment: Alignment.center,
                   child: const Text(

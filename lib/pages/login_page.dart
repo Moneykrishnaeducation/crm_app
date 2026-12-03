@@ -10,6 +10,16 @@ const _loginMutedBlueText = Color(0xFF5A718F);
 const _loginPlaceholderText = Color(0xFF7E92A8);
 const _loginErrorColor = Color(0xFFE53935);
 
+Future<void>? _googleSignInInitialization;
+
+Future<void> _ensureGoogleSignInInitialized() {
+  final serverClientId =
+      const String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID').trim();
+  return _googleSignInInitialization ??= GoogleSignIn.instance.initialize(
+    serverClientId: serverClientId.isEmpty ? null : serverClientId,
+  );
+}
+
 class LoginPage extends StatefulWidget {
   const LoginPage({
     super.key,
@@ -68,6 +78,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _biometricBusy = false;
   bool _loginBusy = false;
   bool _signUpBusy = false;
+  bool _googleBusy = false;
 
   Map<String, dynamic>? _captchaConfig;
   bool _captchaEnabled = false;
@@ -303,6 +314,107 @@ class _LoginPageState extends State<LoginPage> {
     _signUpEmailController.dispose();
     _signUpPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _startGoogleAuth() async {
+    if (_googleBusy || _loginBusy || _signUpBusy || _biometricBusy) return;
+    final isSigningUp = _isSignUp;
+    if (isSigningUp && !_acceptedTerms) {
+      setState(() => _signUpTermsError =
+          'Please accept the Terms & Conditions and Privacy Policy.');
+      showAppMessage(
+        'Please accept the Terms & Conditions and Privacy Policy to continue.',
+      );
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _googleBusy = true;
+      if (isSigningUp) {
+        _signUpBusy = true;
+      } else {
+        _loginBusy = true;
+      }
+    });
+
+    try {
+      if (kIsWeb) {
+        final authUrl = await AuthApi.instance.startGoogleOAuth(
+          isSigningUp ? 'signup' : 'login',
+        );
+        final uri = Uri.tryParse(authUrl);
+        if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+          throw const AuthApiException(
+            'The Google authorization URL is invalid.',
+          );
+        }
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+        return;
+      }
+
+      await _ensureGoogleSignInInitialized();
+      final google = GoogleSignIn.instance;
+      if (!google.supportsAuthenticate()) {
+        throw const AuthApiException(
+          'Google sign-in is not supported on this device. Use email and password instead.',
+        );
+      }
+
+      final account = await google.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const AuthApiException(
+          'Google did not provide an identity token. Check the Google OAuth client configuration.',
+        );
+      }
+
+      final response = await AuthApi.instance.googleOAuth(
+        idToken: idToken,
+        referralCode:
+            isSigningUp ? _referralController.text.trim() : null,
+      );
+      final maps = _responseMaps(response);
+      if (maps.any((map) =>
+          map['success'] == false || map['authenticated'] == false)) {
+        throw AuthApiException(_apiResponseMessage(response));
+      }
+      if (!AuthApi.instance.hasToken ||
+          !await AuthApi.instance.isAuthenticated()) {
+        throw const AuthApiException(
+          'Google sign-in completed, but the server did not confirm the app session.',
+        );
+      }
+
+      if (account.email.isNotEmpty) {
+        _emailController.text = account.email;
+        await _saveRememberedLogin();
+      }
+      if (!mounted) return;
+      AppHaptics.selectionClick();
+      widget.onLogin?.call();
+    } catch (error) {
+      final message = error.toString().toLowerCase();
+      final cancelled = message.contains('cancelled') ||
+          message.contains('canceled') ||
+          message.contains('sign_in_canceled') ||
+          message.contains('user_cancelled');
+      if (!cancelled && mounted) {
+        showAppMessage(
+          error is AuthApiException
+              ? error.message
+              : 'Google sign-in failed. Check your Google OAuth configuration and try again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _googleBusy = false;
+          _loginBusy = false;
+          _signUpBusy = false;
+        });
+      }
+    }
   }
 
   Future<void> _submit() async {
@@ -2017,9 +2129,7 @@ class _LoginPageState extends State<LoginPage> {
                   ],
           ),
           child: OutlinedButton(
-            onPressed: () => showAppMessage(
-              'Google sign-in will be available soon.',
-            ),
+            onPressed: _googleBusy ? null : _startGoogleAuth,
             style: OutlinedButton.styleFrom(
               backgroundColor: Colors.transparent,
               foregroundColor: buttonText,
@@ -2066,15 +2176,24 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  'Continue with Google',
-                  style: TextStyle(
-                    color: buttonText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.05,
-                  ),
-                ),
+                _googleBusy
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(buttonText),
+                        ),
+                      )
+                    : Text(
+                        'Continue with Google',
+                        style: TextStyle(
+                          color: buttonText,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.05,
+                        ),
+                      ),
               ],
             ),
           ),

@@ -1587,6 +1587,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           'Security Center' => SecurityCenterPage(
             onBack: _handleBack,
             onSelectPage: _selectPage,
+            onLogout: _logoutAndReturnToEntry,
           ),
           'Trade Report' => TradeReportPage(
             accounts: _accounts,

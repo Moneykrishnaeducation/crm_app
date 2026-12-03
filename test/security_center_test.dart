@@ -228,6 +228,7 @@ void main() {
           body: SecurityCenterPage(
             onBack: () {},
             onSelectPage: (_) {},
+            onLogout: () async {},
           ),
         ),
       ),
@@ -332,6 +333,7 @@ void main() {
           body: SecurityCenterPage(
             onBack: () {},
             onSelectPage: (_) {},
+            onLogout: () async {},
           ),
         ),
       ),
@@ -372,6 +374,7 @@ void main() {
           body: SecurityCenterPage(
             onBack: () {},
             onSelectPage: (_) {},
+            onLogout: () async {},
             biometricSignIn: fakeBio,
           ),
         ),

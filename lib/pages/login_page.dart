@@ -1224,6 +1224,7 @@ class _LoginPageState extends State<LoginPage> {
           // The slider itself blocks gestures while busy, preserving its
           // completed thumb position at the far-right edge.
           onPressed: _submit,
+          onSlideSubmit: _submit,
           isDark: isDark,
           busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
@@ -1773,15 +1774,12 @@ class _LoginPageState extends State<LoginPage> {
     required bool isDark,
     bool busy = false,
     bool slideToSubmit = false,
+    Future<void> Function()? onSlideSubmit,
   }) {
     if (slideToSubmit) {
       return _SlideToSubmitButton(
         label: label,
-        onSubmit: onPressed == null
-            ? null
-            : () async {
-                onPressed();
-              },
+        onSubmit: onSlideSubmit,
         isDark: isDark,
         busy: busy,
       );

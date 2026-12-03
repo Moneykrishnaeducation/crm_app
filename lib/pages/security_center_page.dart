@@ -3487,9 +3487,11 @@ class _LoginPasswordVerificationSheetState
                     ),
                   ),
                 ],
-                if (_checking) ...[
+                if (_checking && !_confirming) ...[
                   const SizedBox(height: 28),
-                  const Center(child: CircularProgressIndicator(color: _bluePrimary)),
+                  const Center(
+                    child: CircularProgressIndicator(color: _bluePrimary),
+                  ),
                   const SizedBox(height: 28),
                 ],
                 if (!_checking && !_verified && _showPassword) ...[
@@ -3581,6 +3583,30 @@ class _LoginPasswordVerificationSheetState
                       height: 1.45,
                     ),
                   ),
+                  if (_checking) ...[
+                    const SizedBox(height: 24),
+                    const Center(
+                      child: SizedBox(
+                        width: 30,
+                        height: 30,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: _bluePrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Updating password…',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _muted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 8),

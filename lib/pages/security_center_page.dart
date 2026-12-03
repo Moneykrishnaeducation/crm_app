@@ -416,8 +416,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                       ),
                       _securityActionRow(
                         title: 'Login password',
-                        subtitle: 'Reset your account login password',
-                        trailing: 'Reset',
+                        subtitle: 'Change your account login password',
+                        trailing: 'Change',
                         trailingColor: _brokerGold,
                         icon: LucideIcons.lockKeyhole,
                         onTap: null,

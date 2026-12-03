@@ -2192,9 +2192,10 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
     super.dispose();
   }
 
-  void _startTimer() {
+  void _startTimer({int seconds = 45}) {
     _countdownTimer?.cancel();
-    setState(() => _resendCountdown = 45);
+    final duration = seconds.clamp(1, 3600);
+    setState(() => _resendCountdown = duration);
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_resendCountdown > 1) {
@@ -2204,6 +2205,23 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
         setState(() => _resendCountdown = 0);
       }
     });
+  }
+
+  int? _retryAfterSeconds(AuthApiException error) {
+    final data = error.data;
+    final raw = data?['retry_after'];
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw);
+    return null;
+  }
+
+  String _formatCooldown(int seconds) {
+    final minutes = seconds ~/ 60;
+    final remainder = seconds % 60;
+    if (minutes > 0) {
+      return '${minutes}m ${remainder.toString().padLeft(2, '0')}s';
+    }
+    return '${seconds}s';
   }
 
   Future<void> _resendResetOtp() async {
@@ -2218,7 +2236,17 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
       await AuthApi.instance.sendResetOtp(_emailController.text.trim());
       if (mounted) _startTimer();
     } on AuthApiException catch (error) {
-      if (mounted) setState(() => _stepError = error.message);
+      if (mounted) {
+        final retryAfter = error.statusCode == 429
+            ? _retryAfterSeconds(error)
+            : null;
+        setState(() {
+          _stepError = retryAfter != null
+              ? 'Too many requests. Please wait ${_formatCooldown(retryAfter)} before requesting another code.'
+              : error.message;
+        });
+        if (retryAfter != null) _startTimer(seconds: retryAfter);
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _stepError = 'Could not resend the reset code.');
@@ -2260,7 +2288,17 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
         if (mounted) _otpFocusNode.requestFocus();
       });
     } on AuthApiException catch (error) {
-      if (mounted) setState(() => _stepError = error.message);
+      if (mounted) {
+        final retryAfter = error.statusCode == 429
+            ? _retryAfterSeconds(error)
+            : null;
+        setState(() {
+          _stepError = retryAfter != null
+              ? 'Too many requests. Please wait ${_formatCooldown(retryAfter)} before requesting another code.'
+              : error.message;
+        });
+        if (retryAfter != null) _startTimer(seconds: retryAfter);
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _stepError = 'Could not send the reset code.');
@@ -2578,8 +2616,14 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
         _buildStepErrorFeedback(),
         const SizedBox(height: 24),
         _buildActionButton(
-          label: _submitting ? 'Sending OTP…' : 'Send OTP',
-          onPressed: _submitting ? null : _submitStep1,
+          label: _submitting
+              ? 'Sending OTP…'
+              : _resendCountdown > 0
+                  ? 'Wait ${_formatCooldown(_resendCountdown)}'
+                  : 'Send OTP',
+          onPressed: (_submitting || _resendCountdown > 0)
+              ? null
+              : _submitStep1,
           busy: _submitting,
         ),
       ],

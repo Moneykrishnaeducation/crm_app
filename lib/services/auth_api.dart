@@ -1781,6 +1781,15 @@ class AuthApi {
       },
     );
     _throwIfUnsuccessful(response);
+    // The server revokes active device tokens after a password reset.
+    // Clear this app's local session as well so the user is prompted to
+    // authenticate with the newly chosen password.
+    try {
+      await logout();
+    } catch (_) {
+      // logout() clears local credentials in its finally block even if the
+      // server no longer accepts the revoked token.
+    }
     return response;
   }
 

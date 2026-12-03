@@ -559,28 +559,47 @@ class _LoginPageState extends State<LoginPage> {
 
     setState(() => _signUpBusy = true);
     try {
-      final rawConfig = await AuthApi.instance.getCaptchaConfig();
-      final captchaConfig = _flattenAuthResponse(rawConfig);
-      final captchaId = (captchaConfig['captcha_id'] ?? '').toString().trim();
-      final configured = captchaConfig['configured'] == true ||
-          captchaConfig['captcha_configured'] == true;
-      if (captchaId.isEmpty || !configured) {
-        showAppMessage(
-          'Signup security verification is temporarily unavailable. Please try again later.',
-        );
-        return;
-      }
+      final deviceInfo = await AuthApi.instance.getDeviceInfo();
+      final isNativeMobileApp = deviceInfo['client_type'] == 'app' &&
+          deviceInfo['device_type'] == 'mobile';
 
-      final captcha = await showModalBottomSheet<Map<String, dynamic>>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.55),
-        builder: (sheetContext) =>
-            _SignupCaptchaBottomSheet(captchaId: captchaId),
+      // CAPTCHA remains required for web and desktop clients. The native
+      // Android/iOS app uses the explicit mobile-app signup marker instead.
+      Map<String, dynamic> captcha = const {};
+      if (!isNativeMobileApp) {
+        final rawConfig = await AuthApi.instance.getCaptchaConfig();
+        final captchaConfig = _flattenAuthResponse(rawConfig);
+        final captchaId =
+            (captchaConfig['captcha_id'] ?? '').toString().trim();
+        final configured = captchaConfig['configured'] == true ||
+            captchaConfig['captcha_configured'] == true;
+        if (captchaId.isEmpty || !configured) {
+          showAppMessage(
+            'Signup security verification is temporarily unavailable. Please try again later.',
+          );
+          return;
+        }
+
+        final captchaResult =
+            await showModalBottomSheet<Map<String, dynamic>>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          barrierColor: Colors.black.withValues(alpha: 0.55),
+          builder: (sheetContext) =>
+              _SignupCaptchaBottomSheet(captchaId: captchaId),
+        );
+        if (!mounted || captchaResult == null) return;
+        captcha = captchaResult;
+      }
+      if (!mounted) return;
+      await _createAccount(
+        name,
+        email,
+        password,
+        captcha,
+        isNativeMobileApp: isNativeMobileApp,
       );
-      if (!mounted || captcha == null) return;
-      await _createAccount(name, email, password, captcha);
     } on AuthApiException catch (error) {
       if (mounted) showAppMessage(error.message);
     } catch (_) {
@@ -596,22 +615,26 @@ class _LoginPageState extends State<LoginPage> {
     String name,
     String email,
     String password,
-    Map<String, dynamic> captcha,
-  ) async {
+    Map<String, dynamic> captcha, {
+    required bool isNativeMobileApp,
+  }) async {
     if (!_signUpBusy) {
       setState(() => _signUpBusy = true);
     }
     try {
       final encryptedPassword = await AuthApi.instance
           .encryptPasswordForPasswordFlow(password);
-      await AuthApi.instance.signup({
+      final deviceInfo = await AuthApi.instance.getDeviceInfo();
+      final signupPayload = <String, dynamic>{
         'name': name,
         'email': email,
         'password': encryptedPassword,
         'referral_code': _referralController.text.trim(),
-        'captcha': captcha,
-        ...await AuthApi.instance.getDeviceInfo(),
-      });
+        ...deviceInfo,
+        if (isNativeMobileApp) 'mobile_app_signup': true,
+        if (captcha.isNotEmpty) 'captcha': captcha,
+      };
+      await AuthApi.instance.signup(signupPayload);
 
       // Signup sets the authenticated access/refresh cookies. Confirm that
       // the newly issued session can access the protected profile endpoint

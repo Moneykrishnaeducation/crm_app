@@ -612,15 +612,26 @@ class _LoginPageState extends State<LoginPage> {
         'captcha': captcha,
         ...await AuthApi.instance.getDeviceInfo(),
       });
-      if (mounted) {
-        showAppMessage('Your account request was submitted successfully.');
-      }
+
+      // Signup sets the authenticated access/refresh cookies. Confirm that
+      // the newly issued session can access the protected profile endpoint
+      // before replacing the signup/login screen with the dashboard.
+      await AuthApi.instance.getProfile();
+      if (!mounted) return;
+      AppHaptics.selectionClick();
+      widget.onLogin?.call();
     } on AuthApiException catch (error) {
-      if (mounted) showAppMessage(error.message);
+      if (mounted) {
+        showAppMessage(
+          error.message.contains('profile') || error.statusCode == 401
+              ? 'Account created, but automatic sign-in could not be confirmed. Please sign in with your new credentials.'
+              : error.message,
+        );
+      }
     } catch (_) {
       if (mounted) {
         showAppMessage(
-          'Could not connect to the signup server. Please try again.',
+          'Account creation or automatic sign-in could not be completed. Please try signing in.',
         );
       }
     } finally {

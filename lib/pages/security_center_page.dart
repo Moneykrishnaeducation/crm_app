@@ -3353,79 +3353,162 @@ class _LoginPasswordVerificationSheetState
       return;
     }
     setState(() => _error = null);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       barrierDismissible: false,
-      builder: (dialogContext) {
+      enableDrag: false,
+      builder: (sheetContext) {
         bool submitting = false;
-        String? dialogError;
+        String? sheetError;
         return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Confirm password change'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Reset your current login password? You will need to sign in again with the new password.',
-                ),
-                if (dialogError != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    dialogError!,
-                    style: const TextStyle(color: _redAccent, fontSize: 12.5),
-                  ),
-                ],
-              ],
+          builder: (context, setSheetState) => Container(
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+              border: Border.all(color: _border),
             ),
-            actions: [
-              TextButton(
-                onPressed: submitting
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: submitting
-                    ? null
-                    : () async {
-                        setDialogState(() {
-                          submitting = true;
-                          dialogError = null;
-                        });
-                        try {
-                          await AuthApi.instance.resetCurrentPassword(
-                            newPassword: newPassword,
-                            confirmPassword: confirmPassword,
-                          );
-                          if (dialogContext.mounted) {
-                            Navigator.of(dialogContext).pop(true);
-                          }
-                        } on AuthApiException catch (error) {
-                          setDialogState(() {
-                            submitting = false;
-                            dialogError = error.message;
-                          });
-                        } catch (_) {
-                          setDialogState(() {
-                            submitting = false;
-                            dialogError =
-                                'Password reset failed. Please try again.';
-                          });
-                        }
-                      },
-                child: submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  12,
+                  24,
+                  24 + MediaQuery.of(context).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: _isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFCBD5E1),
+                          borderRadius: BorderRadius.circular(2),
                         ),
-                      )
-                    : const Text('Confirm'),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Icon(
+                      LucideIcons.shieldCheck,
+                      color: _brokerGold,
+                      size: 42,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Confirm password change',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _text,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Reset your current login password? You will need to sign in again with the new password.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _muted,
+                        fontSize: 13.5,
+                        height: 1.45,
+                      ),
+                    ),
+                    if (sheetError != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        sheetError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: _redAccent,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: submitting
+                                ? null
+                                : () => Navigator.of(sheetContext).pop(false),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _text,
+                              side: BorderSide(color: _border),
+                              minimumSize: const Size.fromHeight(50),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    setSheetState(() {
+                                      submitting = true;
+                                      sheetError = null;
+                                    });
+                                    try {
+                                      await AuthApi.instance.resetCurrentPassword(
+                                        newPassword: newPassword,
+                                        confirmPassword: confirmPassword,
+                                      );
+                                      if (sheetContext.mounted) {
+                                        Navigator.of(sheetContext).pop(true);
+                                      }
+                                    } on AuthApiException catch (error) {
+                                      setSheetState(() {
+                                        submitting = false;
+                                        sheetError = error.message;
+                                      });
+                                    } catch (_) {
+                                      setSheetState(() {
+                                        submitting = false;
+                                        sheetError =
+                                            'Password reset failed. Please try again.';
+                                      });
+                                    }
+                                  },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _bluePrimary,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(50),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: submitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Confirm'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         );
       },

@@ -3428,13 +3428,16 @@ class _LoginPasswordVerificationSheetState
                   ),
                 ),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: _confirming
+                      ? MainAxisAlignment.end
+                      : MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(
-                      _verified ? LucideIcons.shieldCheck : LucideIcons.shield,
-                      color: _verified ? _greenAccent : _blueRoyal,
-                      size: 42,
-                    ),
+                    if (!_confirming)
+                      Icon(
+                        _verified ? LucideIcons.shieldCheck : LucideIcons.shield,
+                        color: _verified ? _greenAccent : _blueRoyal,
+                        size: 42,
+                      ),
                     IconButton(
                       onPressed: _checking
                           ? null
@@ -3453,24 +3456,34 @@ class _LoginPasswordVerificationSheetState
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  _passwordChanged
-                      ? 'Password updated'
-                      : _verified
-                          ? 'Identity verified'
-                          : 'Verify your identity',
-                  style: TextStyle(color: _text, fontSize: 21, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _passwordChanged
-                      ? 'Your login password has been reset successfully.'
-                      : _verified
-                          ? 'Set a new password for your account.'
-                          : 'Verify before proceeding with your login password.',
-                  style: TextStyle(color: _muted, fontSize: 13.5, height: 1.4),
-                ),
+                if (!_confirming) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _passwordChanged
+                        ? 'Password updated'
+                        : _verified
+                            ? 'Identity verified'
+                            : 'Verify your identity',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _passwordChanged
+                        ? 'Your login password has been reset successfully.'
+                        : _verified
+                            ? 'Set a new password for your account.'
+                            : 'Verify before proceeding with your login password.',
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
                 if (_checking) ...[
                   const SizedBox(height: 28),
                   const Center(child: CircularProgressIndicator(color: _bluePrimary)),

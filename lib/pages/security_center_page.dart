@@ -105,7 +105,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   bool _emailLoading = true;
   List<Map<String, dynamic>> _trustedDevices = [];
   bool _devicesLoading = false;
-  bool _changingPassword = false;
   String? _devicesError;
   final ValueNotifier<int> _devicePageRevision = ValueNotifier<int>(0);
 
@@ -414,14 +413,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                             : 'Unavailable',
                         icon: LucideIcons.mail,
                         onTap: null,
-                      ),
-                      _securityActionRow(
-                        title: 'Login password',
-                        subtitle: 'Update your password regularly',
-                        trailing: _changingPassword ? 'Updating…' : 'Change',
-                        trailingColor: _brokerGold,
-                        icon: LucideIcons.lockKeyhole,
-                        onTap: _changingPassword ? null : _showChangeLoginPassword,
                       ),
                       AppSkeletonizer(
                         enabled: _securitySettingsLoading,
@@ -1467,75 +1458,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     );
   }
 
-  Future<void> _showChangeLoginPassword() async {
-    final biometricSignIn = widget.biometricSignIn ?? BiometricSignIn.instance;
-    final draft = await showModalBottomSheet<_PasswordDraft>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => _NewPasswordFormSheet(
-        biometricSignIn: biometricSignIn,
-        emailAddress: _emailAddress,
-      ),
-    );
-    if (!mounted || draft == null) return;
-
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => const _PasswordChangeConfirmSheet(),
-    );
-    if (!mounted || confirmed != true || _changingPassword) return;
-
-    setState(() => _changingPassword = true);
-    try {
-      await AuthApi.instance.changeClientLoginPassword(
-        currentPassword: draft.currentPassword,
-        newPassword: draft.newPassword,
-        confirmPassword: draft.newPassword,
-      );
-      final identifier = (draft.identifier ?? _emailAddress).trim();
-      if (await biometricSignIn.isEnabled() && identifier.isNotEmpty) {
-        try {
-          await biometricSignIn.rememberSessionCredentials(
-            identifier: identifier,
-            password: draft.newPassword,
-          );
-        } catch (_) {
-          if (mounted) {
-            showAppMessage(
-              'Password updated, but biometric sign-in credentials could not be refreshed.',
-            );
-          }
-        }
-      }
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isDismissible: false,
-        enableDrag: false,
-        useSafeArea: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => const _PasswordChangeSuccessSheet(),
-      );
-    } catch (error) {
-      if (mounted) {
-        showAppMessage(
-          error is AuthApiException
-              ? error.message
-              : 'Unable to update your password. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _changingPassword = false);
-      }
-    }
-  }
 
 }
 

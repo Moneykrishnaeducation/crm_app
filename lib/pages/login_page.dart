@@ -339,7 +339,9 @@ class _LoginPageState extends State<LoginPage> {
     try {
       // Ensure security configuration is available before deciding whether
       // this login requires a GeeTest challenge.
-      if (_captchaConfig == null && !_captchaConfigUnavailable) {
+      if (_captchaConfig == null) {
+        // Retry a previous configuration fetch failure on the next user
+        // attempt instead of permanently locking login until app restart.
         await _loadCaptchaConfig();
       }
       if (_captchaConfigUnavailable) {
@@ -3728,7 +3730,7 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
 
   void _startResendCooldown([int seconds = 60]) {
     _resendTimer?.cancel();
-    setState(() => _resendCountdown = seconds.clamp(1, 3600));
+    setState(() => _resendCountdown = seconds.clamp(1, 3600).toInt());
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();

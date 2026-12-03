@@ -560,7 +560,8 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _signUpBusy = true);
     try {
       final deviceInfo = await AuthApi.instance.getDeviceInfo();
-      final isNativeMobileApp = deviceInfo['client_type'] == 'app' &&
+      final isNativeMobileApp = !kIsWeb &&
+          deviceInfo['client_type'] == 'app' &&
           deviceInfo['device_type'] == 'mobile';
 
       // CAPTCHA remains required for web and desktop clients. The native

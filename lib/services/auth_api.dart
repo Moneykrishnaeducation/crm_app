@@ -2986,18 +2986,43 @@ class AuthApi {
 
   Future<String> encryptPasswordForPasswordFlow(String password) async {
     final response = await requestPasswordKey();
-    final kid = _findString(response, const ['kid']);
-    final publicKey = _findString(response, const ['public_key', 'publicKey']);
-    final nonce = _findString(response, const ['nonce']);
+    final kid = _findString(response, const [
+      'kid',
+      'key_id',
+      'keyId',
+      'challenge_id',
+      'challengeId',
+      'id',
+    ]);
+    final publicKey = _findString(response, const [
+      'public_key',
+      'publicKey',
+      'rsa_public_key',
+      'key',
+    ]);
+    final nonce = _findString(response, const [
+      'nonce',
+      'challenge_nonce',
+      'challengeNonce',
+    ]);
     if (kid == null || publicKey == null || nonce == null) {
-      throw const AuthApiException(
-        'The server did not provide a password encryption key.',
+      final missing = <String>[
+        if (kid == null) 'key identifier',
+        if (publicKey == null) 'public key',
+        if (nonce == null) 'nonce',
+      ].join(', ');
+      throw AuthApiException(
+        'The server response is missing the password encryption $missing.',
       );
     }
+
+    // Backend decrypt_rsa_password() expects RSA-OAEP-SHA256 plaintext to be
+    // JSON containing both the one-time nonce and the password. The nonce is
+    // validated after decryption; it is not the OAEP label.
+    final payload = jsonEncode({'nonce': nonce, 'password': password});
     final ciphertext = _rsaOaepSha256Encrypt(
-      Uint8List.fromList(utf8.encode(password)),
+      Uint8List.fromList(utf8.encode(payload)),
       publicKey,
-      encodingParams: Uint8List.fromList(utf8.encode(nonce)),
     );
     final encoded = base64Url.encode(ciphertext).replaceAll('=', '');
     return 'rsa:v1:$kid:$encoded';

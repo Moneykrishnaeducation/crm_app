@@ -13,8 +13,7 @@ const _loginErrorColor = Color(0xFFE53935);
 Future<void>? _googleSignInInitialization;
 
 Future<void> _ensureGoogleSignInInitialized() {
-  final serverClientId =
-      const String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID').trim();
+  final serverClientId = '760127199296-k3e75oafhgbtf39c1ucakdsnme9boju9.apps.googleusercontent.com';
   return _googleSignInInitialization ??= GoogleSignIn.instance.initialize(
     serverClientId: serverClientId.isEmpty ? null : serverClientId,
   );

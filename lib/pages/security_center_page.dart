@@ -2254,34 +2254,6 @@ class _NewPasswordFormSheetState extends State<_NewPasswordFormSheet> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _continue(),
                 ),
-                if (_verified && !_passwordChanged && _confirming) ...[
-                  const SizedBox(height: 22),
-                  Icon(
-                    LucideIcons.shieldCheck,
-                    color: _brokerGold,
-                    size: 42,
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Confirm password change',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _text,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Reset your current login password? You will need to sign in again with the new password.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _muted,
-                      fontSize: 13.5,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   AnimatedSwitcher(
@@ -3563,6 +3535,34 @@ class _LoginPasswordVerificationSheetState
                     obscure: _obscureConfirmPassword,
                     toggleObscure: () => setState(
                       () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                    ),
+                  ),
+                ],
+                if (_verified && !_passwordChanged && _confirming) ...[
+                  const SizedBox(height: 22),
+                  Icon(
+                    LucideIcons.shieldCheck,
+                    color: _brokerGold,
+                    size: 42,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Confirm password change',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Reset your current login password? You will need to sign in again with the new password.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 13.5,
+                      height: 1.45,
                     ),
                   ),
                 ],

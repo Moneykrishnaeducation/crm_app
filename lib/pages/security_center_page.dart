@@ -420,7 +420,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                         trailing: 'Change',
                         trailingColor: _brokerGold,
                         icon: LucideIcons.lockKeyhole,
-                        onTap: null,
+                        onTap: _showLoginPasswordVerification,
                       ),
                       AppSkeletonizer(
                         enabled: _securitySettingsLoading,
@@ -839,6 +839,21 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       size: 18,
     ),
   );
+
+  Future<void> _showLoginPasswordVerification() async {
+    final bio = widget.biometricSignIn ?? BiometricSignIn.instance;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      builder: (sheetContext) => LoginPasswordVerificationSheet(
+        biometricSignIn: bio,
+        biometricEnabled: _biometricEnabled,
+      ),
+    );
+  }
 
   Future<void> _openSecuritySubPage(String page) async {
     if (page == 'Device Management') {
@@ -3126,6 +3141,295 @@ class _AccountStatusBadgeState extends State<_AccountStatusBadge> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Verification-only sheet for the Login password action.
+/// It deliberately does not change or reset the password.
+class LoginPasswordVerificationSheet extends StatefulWidget {
+  const LoginPasswordVerificationSheet({
+    super.key,
+    required this.biometricSignIn,
+    required this.biometricEnabled,
+  });
+
+  final BiometricSignIn biometricSignIn;
+  final bool biometricEnabled;
+
+  @override
+  State<LoginPasswordVerificationSheet> createState() =>
+      _LoginPasswordVerificationSheetState();
+}
+
+class _LoginPasswordVerificationSheetState
+    extends State<LoginPasswordVerificationSheet> {
+  final TextEditingController _passwordController = TextEditingController();
+  bool _checking = false;
+  bool _verified = false;
+  bool _showPassword = false;
+  bool _obscurePassword = true;
+  String? _error;
+
+  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
+  Color get _surface => _isDark ? const Color(0xFF101D31) : Colors.white;
+  Color get _text => _isDark ? const Color(0xFFF2F5FA) : const Color(0xFF10264A);
+  Color get _muted => _isDark ? const Color(0xFF94A3B8) : const Color(0xFF62738E);
+  Color get _border => _isDark ? const Color(0xFF23354E) : const Color(0xFFE2E8F0);
+  Color get _field => _isDark ? const Color(0xFF16253D) : _bgLight;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _beginVerification();
+    });
+  }
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _beginVerification() async {
+    if (!widget.biometricEnabled) {
+      if (mounted) setState(() => _showPassword = true);
+      return;
+    }
+
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      final enabled = await widget.biometricSignIn.isEnabled();
+      final available = await widget.biometricSignIn.isAvailable();
+      if (!enabled || !available) {
+        if (mounted) {
+          setState(() {
+            _checking = false;
+            _showPassword = true;
+          });
+        }
+        return;
+      }
+      final authenticated = await widget.biometricSignIn.authenticate(
+        localizedReason: 'Verify your identity before changing your login password',
+      );
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _verified = authenticated;
+        _showPassword = !authenticated;
+        _error = authenticated
+            ? null
+            : 'Biometric verification was not completed. Verify with your current password.';
+      });
+      if (authenticated) unawaited(AppHaptics.mediumImpact());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _showPassword = true;
+        _error = 'Biometric verification unavailable. Enter your current password.';
+      });
+    }
+  }
+
+  Future<void> _verifyPassword() async {
+    if (_checking) return;
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() => _error = 'Enter your current login password.');
+      return;
+    }
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      final response = await AuthApi.instance.verifyProfilePassword(password);
+      if (!mounted) return;
+      final verified = response['verified'] == true;
+      if (!verified) {
+        final message = (response['error'] ?? response['message'] ?? '').toString().trim();
+        setState(() {
+          _checking = false;
+          _error = message.isNotEmpty ? message : 'Password verification failed.';
+        });
+        return;
+      }
+      setState(() {
+        _checking = false;
+        _verified = true;
+        _error = null;
+      });
+      unawaited(AppHaptics.mediumImpact());
+    } on AuthApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _error = error.message.isNotEmpty ? error.message : 'Password verification failed.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _error = 'Could not verify the password. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border.all(color: _border),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: _isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Icon(
+                      _verified ? LucideIcons.shieldCheck : LucideIcons.shield,
+                      color: _verified ? _greenAccent : _blueRoyal,
+                      size: 42,
+                    ),
+                    IconButton(
+                      onPressed: _checking ? null : () => Navigator.of(context).pop(),
+                      icon: Icon(LucideIcons.x, color: _muted, size: 20),
+                      tooltip: 'Close',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _verified ? 'Identity verified' : 'Verify your identity',
+                  style: TextStyle(color: _text, fontSize: 21, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _verified
+                      ? 'Your identity has been verified successfully.'
+                      : 'Verify before proceeding with your login password.',
+                  style: TextStyle(color: _muted, fontSize: 13.5, height: 1.4),
+                ),
+                if (_checking) ...[
+                  const SizedBox(height: 24),
+                  const Center(child: CircularProgressIndicator(color: _bluePrimary)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Waiting for verification…',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: _muted, fontSize: 12.5),
+                  ),
+                ],
+                if (!_verified && _showPassword) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'CURRENT PASSWORD',
+                    style: TextStyle(color: _text, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .9),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _field,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: _error != null ? _redAccent : _border, width: 1.2),
+                    ),
+                    child: TextField(
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      enabled: !_checking,
+                      onSubmitted: (_) => _verifyPassword(),
+                      onChanged: (_) {
+                        if (_error != null) setState(() => _error = null);
+                      },
+                      style: TextStyle(color: _text, fontSize: 14),
+                      decoration: InputDecoration(
+                        prefixIcon: Icon(LucideIcons.lockKeyhole, color: _muted, size: 18),
+                        hintText: 'Enter your current password',
+                        hintStyle: TextStyle(color: _muted.withValues(alpha: .7), fontSize: 14),
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          icon: Icon(_obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff, color: _muted, size: 18),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!, style: const TextStyle(color: _redAccent, fontSize: 12.5)),
+                ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: _checking
+                        ? null
+                        : _verified
+                            ? () => Navigator.of(context).pop()
+                            : _showPassword
+                                ? _verifyPassword
+                                : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _verified ? _greenAccent : _bluePrimary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: _checking
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+                        : Text(
+                            _verified ? 'Done' : 'Verify',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(LucideIcons.shieldCheck, color: _brokerGold, size: 15),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'This only verifies your identity. Your password will not be changed.',
+                        style: TextStyle(color: _muted, fontSize: 11.5, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

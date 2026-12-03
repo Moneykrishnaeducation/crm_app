@@ -2254,6 +2254,34 @@ class _NewPasswordFormSheetState extends State<_NewPasswordFormSheet> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _continue(),
                 ),
+                if (_verified && !_passwordChanged && _confirming) ...[
+                  const SizedBox(height: 22),
+                  Icon(
+                    LucideIcons.shieldCheck,
+                    color: _brokerGold,
+                    size: 42,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Confirm password change',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Reset your current login password? You will need to sign in again with the new password.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 13.5,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   AnimatedSwitcher(
@@ -3170,6 +3198,7 @@ class _LoginPasswordVerificationSheetState
   bool _checking = false;
   bool _verified = false;
   bool _passwordChanged = false;
+  bool _confirming = false;
   bool _showPassword = false;
   bool _showChangeForm = false;
   bool _obscurePassword = true;
@@ -3341,7 +3370,7 @@ class _LoginPasswordVerificationSheetState
     );
   }
 
-  Future<void> _showResetConfirmation() async {
+  void _showResetConfirmation() {
     final newPassword = _newPasswordController.text;
     final confirmPassword = _confirmPasswordController.text;
     if (newPassword.isEmpty || confirmPassword.isEmpty) {
@@ -3352,176 +3381,48 @@ class _LoginPasswordVerificationSheetState
       setState(() => _error = 'The new passwords do not match.');
       return;
     }
-    setState(() => _error = null);
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (sheetContext) {
-        bool submitting = false;
-        String? sheetError;
-        return StatefulBuilder(
-          builder: (context, setSheetState) => Container(
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              border: Border.all(color: _border),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  12,
-                  24,
-                  24 + MediaQuery.of(context).viewInsets.bottom,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: _isDark
-                              ? const Color(0xFF334155)
-                              : const Color(0xFFCBD5E1),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    Icon(
-                      LucideIcons.shieldCheck,
-                      color: _brokerGold,
-                      size: 42,
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Confirm password change',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _text,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Reset your current login password? You will need to sign in again with the new password.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _muted,
-                        fontSize: 13.5,
-                        height: 1.45,
-                      ),
-                    ),
-                    if (sheetError != null) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        sheetError!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: _redAccent,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: submitting
-                                ? null
-                                : () => Navigator.of(sheetContext).pop(false),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _text,
-                              side: BorderSide(color: _border),
-                              minimumSize: const Size.fromHeight(50),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: submitting
-                                ? null
-                                : () async {
-                                    setSheetState(() {
-                                      submitting = true;
-                                      sheetError = null;
-                                    });
-                                    try {
-                                      await AuthApi.instance.resetCurrentPassword(
-                                        newPassword: newPassword,
-                                        confirmPassword: confirmPassword,
-                                      );
-                                      if (sheetContext.mounted) {
-                                        Navigator.of(sheetContext).pop(true);
-                                      }
-                                    } on AuthApiException catch (error) {
-                                      setSheetState(() {
-                                        submitting = false;
-                                        sheetError = error.message;
-                                      });
-                                    } catch (_) {
-                                      setSheetState(() {
-                                        submitting = false;
-                                        sheetError =
-                                            'Password reset failed. Please try again.';
-                                      });
-                                    }
-                                  },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: _bluePrimary,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(50),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: submitting
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Confirm'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    if (confirmed == true && mounted) {
+    setState(() {
+      _error = null;
+      _confirming = true;
+    });
+  }
+
+  Future<void> _confirmPasswordReset() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      await AuthApi.instance.resetCurrentPassword(
+        newPassword: _newPasswordController.text,
+        confirmPassword: _confirmPasswordController.text,
+      );
+      if (!mounted) return;
       setState(() {
+        _checking = false;
         _passwordChanged = true;
         _showChangeForm = false;
+        _confirming = false;
         _error = null;
       });
       _newPasswordController.clear();
       _confirmPasswordController.clear();
       unawaited(AppHaptics.mediumImpact());
+    } on AuthApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _error = error.message.isNotEmpty
+            ? error.message
+            : 'Password reset failed. Please try again.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _error = 'Password reset failed. Please try again.';
+      });
     }
   }
 
@@ -3614,7 +3515,7 @@ class _LoginPasswordVerificationSheetState
                     onSubmitted: (_) => _verifyPassword(),
                   ),
                 ],
-                if (!_checking && _verified && !_passwordChanged && _showChangeForm) ...[
+                if (!_checking && _verified && !_passwordChanged && _showChangeForm && !_confirming) ...[
                   const SizedBox(height: 20),
                   Text(
                     'NEW PASSWORD',
@@ -3666,7 +3567,9 @@ class _LoginPasswordVerificationSheetState
                       onPressed: _passwordChanged
                           ? () => Navigator.of(context).pop()
                           : _verified
-                              ? _showResetConfirmation
+                              ? _confirming
+                                  ? _confirmPasswordReset
+                                  : _showResetConfirmation
                               : _showPassword
                                   ? _verifyPassword
                                   : null,
@@ -3683,7 +3586,9 @@ class _LoginPasswordVerificationSheetState
                         _passwordChanged
                             ? 'Done'
                             : _verified
-                                ? 'Continue'
+                                ? _confirming
+                                    ? 'Confirm'
+                                    : 'Continue'
                                 : 'Verify',
                         style: const TextStyle(
                           fontSize: 15,
@@ -3701,7 +3606,9 @@ class _LoginPasswordVerificationSheetState
                         child: Text(
                           _passwordChanged
                               ? 'Sign in again using your new login password.'
-                              : 'Your new password will be sent using RSA encryption.',
+                              : _confirming
+                                  ? 'Confirm to securely update your login password.'
+                                  : 'Your new password will be sent using RSA encryption.',
                           style: TextStyle(
                             color: _muted,
                             fontSize: 11.5,

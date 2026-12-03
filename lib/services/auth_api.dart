@@ -1447,6 +1447,45 @@ class AuthApi {
     return data;
   }
 
+  /// Exchange a Google ID token with the existing backend OAuth endpoint.
+  Future<Map<String, dynamic>> googleOAuth({
+    required String idToken,
+    String? referralCode,
+  }) async {
+    final body = <String, dynamic>{
+      'id_token': idToken,
+      'profile': <String, dynamic>{},
+      if (referralCode != null && referralCode.trim().isNotEmpty)
+        'referral_code': referralCode.trim(),
+    };
+    final data = await _request(
+      'POST',
+      'oauth/google/',
+      body: body,
+      includeSessionHeaders: false,
+    );
+    _throwIfUnsuccessful(data);
+    return data;
+  }
+
+  /// Starts the backend's existing browser-based Google OAuth flow (web).
+  Future<String> startGoogleOAuth(String action) async {
+    final data = await _request(
+      'GET',
+      'oauth/google/?action=${Uri.encodeQueryComponent(action)}&json=1',
+      includeSessionHeaders: false,
+    );
+    final nested = data['data'];
+    final url = data['auth_url'] ??
+        (nested is Map ? nested['auth_url'] : null);
+    if (url is! String || url.trim().isEmpty) {
+      throw const AuthApiException(
+        'The server did not return a Google authorization URL.',
+      );
+    }
+    return url;
+  }
+
   Future<Map<String, dynamic>> signup(Map<String, dynamic> payload) async {
     final data = await _request(
       'POST',

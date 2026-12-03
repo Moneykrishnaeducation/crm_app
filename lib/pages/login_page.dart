@@ -10,6 +10,16 @@ const _loginMutedBlueText = Color(0xFF5A718F);
 const _loginPlaceholderText = Color(0xFF7E92A8);
 const _loginErrorColor = Color(0xFFE53935);
 
+Future<void>? _googleSignInInitialization;
+
+Future<void> _ensureGoogleSignInInitialized() {
+  final serverClientId =
+      const String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID').trim();
+  return _googleSignInInitialization ??= GoogleSignIn.instance.initialize(
+    serverClientId: serverClientId.isEmpty ? null : serverClientId,
+  );
+}
+
 class LoginPage extends StatefulWidget {
   const LoginPage({
     super.key,
@@ -68,6 +78,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _biometricBusy = false;
   bool _loginBusy = false;
   bool _signUpBusy = false;
+  bool _googleBusy = false;
 
   Map<String, dynamic>? _captchaConfig;
   bool _captchaEnabled = false;
@@ -133,6 +144,12 @@ class _LoginPageState extends State<LoginPage> {
       // screen. The platform still requires explicit user biometric
       // authentication; this removes the extra in-app fingerprint-button tap.
       await _signInWithBiometrics();
+      if (!mounted) return;
+      // A cancelled or unavailable biometric prompt should not prevent
+      // restoring an already-valid cookie session.
+      if (await AuthApi.instance.tryCookieAutoLogin()) {
+        if (mounted) widget.onLogin?.call();
+      }
       return;
     }
 
@@ -299,6 +316,107 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  Future<void> _startGoogleAuth() async {
+    if (_googleBusy || _loginBusy || _signUpBusy || _biometricBusy) return;
+    final isSigningUp = _isSignUp;
+    if (isSigningUp && !_acceptedTerms) {
+      setState(() => _signUpTermsError =
+          'Please accept the Terms & Conditions and Privacy Policy.');
+      showAppMessage(
+        'Please accept the Terms & Conditions and Privacy Policy to continue.',
+      );
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _googleBusy = true;
+      if (isSigningUp) {
+        _signUpBusy = true;
+      } else {
+        _loginBusy = true;
+      }
+    });
+
+    try {
+      if (kIsWeb) {
+        final authUrl = await AuthApi.instance.startGoogleOAuth(
+          isSigningUp ? 'signup' : 'login',
+        );
+        final uri = Uri.tryParse(authUrl);
+        if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+          throw const AuthApiException(
+            'The Google authorization URL is invalid.',
+          );
+        }
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+        return;
+      }
+
+      await _ensureGoogleSignInInitialized();
+      final google = GoogleSignIn.instance;
+      if (!google.supportsAuthenticate()) {
+        throw const AuthApiException(
+          'Google sign-in is not supported on this device. Use email and password instead.',
+        );
+      }
+
+      final account = await google.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const AuthApiException(
+          'Google did not provide an identity token. Check the Google OAuth client configuration.',
+        );
+      }
+
+      final response = await AuthApi.instance.googleOAuth(
+        idToken: idToken,
+        referralCode:
+            isSigningUp ? _referralController.text.trim() : null,
+      );
+      final maps = _responseMaps(response);
+      if (maps.any((map) =>
+          map['success'] == false || map['authenticated'] == false)) {
+        throw AuthApiException(_apiResponseMessage(response));
+      }
+      if (!AuthApi.instance.hasToken ||
+          !await AuthApi.instance.isAuthenticated()) {
+        throw const AuthApiException(
+          'Google sign-in completed, but the server did not confirm the app session.',
+        );
+      }
+
+      if (account.email.isNotEmpty) {
+        _emailController.text = account.email;
+        await _saveRememberedLogin();
+      }
+      if (!mounted) return;
+      AppHaptics.selectionClick();
+      widget.onLogin?.call();
+    } catch (error) {
+      final message = error.toString().toLowerCase();
+      final cancelled = message.contains('cancelled') ||
+          message.contains('canceled') ||
+          message.contains('sign_in_canceled') ||
+          message.contains('user_cancelled');
+      if (!cancelled && mounted) {
+        showAppMessage(
+          error is AuthApiException
+              ? error.message
+              : 'Google sign-in failed. Check your Google OAuth configuration and try again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _googleBusy = false;
+          _loginBusy = false;
+          _signUpBusy = false;
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (_loginBusy || _biometricBusy) return;
     FocusScope.of(context).unfocus();
@@ -331,7 +449,54 @@ class _LoginPageState extends State<LoginPage> {
     unawaited(_saveRememberedLogin());
     setState(() => _loginBusy = true);
     try {
-      await _authenticateWithCredentials(identifier: email, password: password);
+      // Ensure security configuration is available before deciding whether
+      // this login requires a GeeTest challenge.
+      if (_captchaConfig == null) {
+        // Retry a previous configuration fetch failure on the next user
+        // attempt instead of permanently locking login until app restart.
+        await _loadCaptchaConfig();
+      }
+      if (_captchaConfigUnavailable) {
+        showAppMessage(
+          'Could not load login security settings. Check your connection and try again.',
+        );
+        return;
+      }
+
+      Map<String, dynamic>? captcha;
+      if (_captchaEnabled) {
+        final config = _captchaConfig ?? const <String, dynamic>{};
+        final captchaId = (config['captcha_id'] ?? '').toString().trim();
+        final configured = config['configured'] == true ||
+            config['captcha_configured'] == true;
+        if (captchaId.isEmpty || !configured) {
+          showAppMessage(
+            'Login security verification is unavailable. Please try again later.',
+          );
+          return;
+        }
+        if (widget.credentialLogin != null) {
+          showAppMessage(
+            'This login method does not support the required security challenge.',
+          );
+          return;
+        }
+        final result = await showModalBottomSheet<Map<String, dynamic>>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          barrierColor: Colors.black.withValues(alpha: 0.55),
+          builder: (sheetContext) =>
+              _SignupCaptchaBottomSheet(captchaId: captchaId),
+        );
+        if (!mounted || result == null) return;
+        captcha = result;
+      }
+      await _authenticateWithCredentials(
+        identifier: email,
+        password: password,
+        captcha: captcha,
+      );
     } finally {
       if (mounted) setState(() => _loginBusy = false);
     }
@@ -379,6 +544,7 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _authenticateWithCredentials({
     required String identifier,
     required String password,
+    Map<String, dynamic>? captcha,
   }) async {
     try {
       var response = widget.credentialLogin != null
@@ -391,7 +557,38 @@ class _LoginPageState extends State<LoginPage> {
               identifier: identifier,
               password: password,
               rememberMe: _rememberMe,
+              captcha: captcha,
             );
+      if (_responseMaps(response).any((m) => m['captcha_required'] == true) &&
+          captcha == null &&
+          widget.credentialLogin == null) {
+        // Some server configurations may require CAPTCHA even when the
+        // public config response does not advertise it. Recover by prompting
+        // once and retrying with the validated challenge.
+        final rawConfig = await AuthApi.instance.getCaptchaConfig();
+        final config = _flattenAuthResponse(rawConfig);
+        final captchaId = (config['captcha_id'] ?? '').toString().trim();
+        final configured = config['configured'] == true ||
+            config['captcha_configured'] == true;
+        if (captchaId.isEmpty || !configured) {
+          throw AuthApiException(_captchaRequiredMessage(response));
+        }
+        final result = await showModalBottomSheet<Map<String, dynamic>>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          barrierColor: Colors.black.withValues(alpha: 0.55),
+          builder: (sheetContext) =>
+              _SignupCaptchaBottomSheet(captchaId: captchaId),
+        );
+        if (result == null || !mounted) return;
+        response = await AuthApi.instance.login(
+          identifier: identifier,
+          password: password,
+          rememberMe: _rememberMe,
+          captcha: result,
+        );
+      }
       if (_requiresLoginOtp(response)) {
         final otp = await _requestLoginOtp(identifier);
         if (otp == null || !mounted) return;
@@ -557,7 +754,6 @@ class _LoginPageState extends State<LoginPage> {
       _signUpBusy = true;
     });
 
-    setState(() => _signUpBusy = true);
     try {
       final deviceInfo = await AuthApi.instance.getDeviceInfo();
       final isNativeMobileApp = !kIsWeb &&
@@ -646,16 +842,27 @@ class _LoginPageState extends State<LoginPage> {
       widget.onLogin?.call();
     } on AuthApiException catch (error) {
       if (mounted) {
+        // The signup endpoint may have created the account even if profile
+        // confirmation failed. Move to login with the email prefilled to
+        // prevent a duplicate signup attempt.
+        setState(() {
+          _isSignUp = false;
+          _emailController.text = email;
+        });
         showAppMessage(
-          error.message.contains('profile') || error.statusCode == 401
-              ? 'Account created, but automatic sign-in could not be confirmed. Please sign in with your new credentials.'
-              : error.message,
+          error.statusCode == 401
+              ? 'Your account was created. Sign in with your new password to continue.'
+              : 'Your account was created, but automatic sign-in could not be confirmed. Please sign in.',
         );
       }
     } catch (_) {
       if (mounted) {
+        setState(() {
+          _isSignUp = false;
+          _emailController.text = email;
+        });
         showAppMessage(
-          'Account creation or automatic sign-in could not be completed. Please try signing in.',
+          'Your account may have been created. Sign in with your new credentials to continue.',
         );
       }
     } finally {
@@ -1298,7 +1505,12 @@ class _LoginPageState extends State<LoginPage> {
           busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
+        _buildGoogleContinueSection(
+          isDark: isDark,
+          subtitleColor: subtitleColor,
+        ),
+        const SizedBox(height: 18),
 
         // Sign up link
         Center(
@@ -1799,7 +2011,12 @@ class _LoginPageState extends State<LoginPage> {
           isDark: isDark,
           busy: _signUpBusy,
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
+        _buildGoogleContinueSection(
+          isDark: isDark,
+          subtitleColor: subtitleColor,
+        ),
+        const SizedBox(height: 16),
 
         Center(
           child: InkWell(
@@ -1830,6 +2047,154 @@ class _LoginPageState extends State<LoginPage> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGoogleContinueSection({
+    required bool isDark,
+    required Color subtitleColor,
+  }) {
+    final buttonText =
+        isDark ? Colors.white : const Color(0xFF24364B);
+    final borderColor =
+        isDark ? const Color(0x55D6B65C) : const Color(0x99D7B64F);
+    final surfaceTop =
+        isDark ? const Color(0xFF1D2D45) : const Color(0xFFF4F8FF);
+    final surfaceBottom =
+        isDark ? const Color(0xFF172338) : const Color(0xFFE5EEFC);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Divider(
+                color: isDark
+                    ? const Color(0x35FFFFFF)
+                    : const Color(0xFFD9E2ED),
+                thickness: 1,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text(
+                'OR CONTINUE WITH',
+                style: TextStyle(
+                  color: subtitleColor,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.25,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Divider(
+                color: isDark
+                    ? const Color(0x35FFFFFF)
+                    : const Color(0xFFD9E2ED),
+                thickness: 1,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 15),
+        Container(
+          height: 56,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [surfaceTop, surfaceBottom],
+            ),
+            border: Border.all(color: borderColor, width: 1),
+            boxShadow: isDark
+                ? const []
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF174A82).withValues(alpha: 0.12),
+                      blurRadius: 16,
+                      offset: const Offset(0, 5),
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFFFFC857).withValues(alpha: 0.16),
+                      blurRadius: 7,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+          ),
+          child: OutlinedButton(
+            onPressed: _googleBusy ? null : _startGoogleAuth,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: buttonText,
+              side: BorderSide.none,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              overlayColor: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : const Color(0xFF174A82).withValues(alpha: 0.04),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFE0C66D),
+                      width: 1.1,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x180D3973),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'G',
+                    style: TextStyle(
+                      color: Color(0xFF4285F4),
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Arial',
+                      height: 1,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _googleBusy
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(buttonText),
+                        ),
+                      )
+                    : Text(
+                        'Continue with Google',
+                        style: TextStyle(
+                          color: buttonText,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.05,
+                        ),
+                      ),
+              ],
             ),
           ),
         ),
@@ -3613,11 +3978,51 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
   String? _errorText;
   bool _resending = false;
   bool _submitted = false;
+  int _resendCountdown = 0;
+  Timer? _resendTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // The login attempt has already triggered the initial OTP delivery.
+    // Prevent an immediate second request that commonly receives HTTP 429.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startResendCooldown();
+    });
+  }
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _otpController.dispose();
     super.dispose();
+  }
+
+  void _startResendCooldown([int seconds = 60]) {
+    _resendTimer?.cancel();
+    setState(() => _resendCountdown = seconds.clamp(1, 3600).toInt());
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCountdown > 1) {
+        setState(() => _resendCountdown--);
+      } else {
+        timer.cancel();
+        setState(() => _resendCountdown = 0);
+      }
+    });
+  }
+
+  int _retryAfterSeconds(AuthApiException error) {
+    final root = error.data;
+    final nested = root?['data'];
+    final value = root?['retry_after'] ??
+        (nested is Map ? nested['retry_after'] : null);
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 60;
+    return 60;
   }
 
   void _submit() {
@@ -3638,15 +4043,21 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
   }
 
   Future<void> _resendCode() async {
-    if (_resending || _submitted) return;
+    if (_resending || _submitted || _resendCountdown > 0) return;
     setState(() => _resending = true);
     try {
       await AuthApi.instance.resendLoginOtp({'email': widget.email});
       if (mounted) {
-        showAppMessage('A new verification code was sent.');
+        _startResendCooldown();
+        showAppMessage('A new verification code was requested.');
       }
     } on AuthApiException catch (error) {
-      if (mounted) showAppMessage(error.message);
+      if (mounted) {
+        showAppMessage(error.message);
+        if (error.statusCode == 429) {
+          _startResendCooldown(_retryAfterSeconds(error));
+        }
+      }
     } catch (_) {
       if (mounted) {
         showAppMessage('Could not resend the verification code.');
@@ -3692,8 +4103,14 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _resending ? null : _resendCode,
-          child: Text(_resending ? 'Sending…' : 'Resend code'),
+          onPressed: _resending || _resendCountdown > 0 ? null : _resendCode,
+          child: Text(
+            _resending
+                ? 'Sending…'
+                : _resendCountdown > 0
+                    ? 'Resend in ${_resendCountdown}s'
+                    : 'Resend code',
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),

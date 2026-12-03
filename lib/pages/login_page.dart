@@ -4328,13 +4328,13 @@ body{min-height:160px;display:flex;align-items:center;justify-content:center}
       final type = decoded['type'];
       if (type == 'success' && decoded['payload'] is Map) {
         final payload = Map<String, dynamic>.from(decoded['payload'] as Map);
-        final required = const [
+        final requiredKeys = const [
           'lot_number',
           'captcha_output',
           'pass_token',
           'gen_time',
         ];
-        if (!required.every((key) =>
+        if (!requiredKeys.every((key) =>
             payload[key] != null && payload[key].toString().trim().isNotEmpty)) {
           setState(() => _error = 'Verification data is incomplete. Please retry.');
           return;

@@ -3032,9 +3032,28 @@ class AuthApi {
     for (final key in keys) {
       final value = map[key];
       if (value is String && value.isNotEmpty) return value;
+    }
+
+    // API responses commonly wrap the useful fields in {data: {...}}.
+    // Traverse all nested maps instead of only maps stored under a searched
+    // field name.
+    for (final value in map.values) {
       if (value is Map) {
-        final nested = _findString(value.cast<String, dynamic>(), keys);
+        final nested = _findString(
+          value.map((key, item) => MapEntry(key.toString(), item)),
+          keys,
+        );
         if (nested != null) return nested;
+      } else if (value is List) {
+        for (final item in value) {
+          if (item is Map) {
+            final nested = _findString(
+              item.map((key, entry) => MapEntry(key.toString(), entry)),
+              keys,
+            );
+            if (nested != null) return nested;
+          }
+        }
       }
     }
     return null;

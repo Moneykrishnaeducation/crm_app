@@ -3357,7 +3357,7 @@ class _LoginPasswordVerificationSheetState
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierDismissible: false,
+      isDismissible: false,
       enableDrag: false,
       builder: (sheetContext) {
         bool submitting = false;

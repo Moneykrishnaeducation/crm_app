@@ -3427,35 +3427,38 @@ class _LoginPasswordVerificationSheetState
                     ),
                   ),
                 ),
-                Row(
-                  mainAxisAlignment: _confirming
-                      ? MainAxisAlignment.end
-                      : MainAxisAlignment.spaceBetween,
-                  children: [
-                    if (!_confirming)
+                if (_confirming)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      onPressed: _checking
+                          ? null
+                          : () => setState(() {
+                                _confirming = false;
+                                _error = null;
+                              }),
+                      icon: Icon(LucideIcons.arrowLeft, color: _muted, size: 20),
+                      tooltip: 'Back',
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       Icon(
                         _verified ? LucideIcons.shieldCheck : LucideIcons.shield,
                         color: _verified ? _greenAccent : _blueRoyal,
                         size: 42,
                       ),
-                    IconButton(
-                      onPressed: _checking
-                          ? null
-                          : _confirming
-                              ? () => setState(() {
-                                    _confirming = false;
-                                    _error = null;
-                                  })
-                              : () => Navigator.of(context).pop(),
-                      icon: Icon(
-                        _confirming ? LucideIcons.arrowLeft : LucideIcons.x,
-                        color: _muted,
-                        size: 20,
+                      IconButton(
+                        onPressed: _checking
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        icon: Icon(LucideIcons.x, color: _muted, size: 20),
+                        tooltip: 'Close',
                       ),
-                      tooltip: _confirming ? 'Back' : 'Close',
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 if (!_confirming) ...[
                   const SizedBox(height: 12),
                   Text(

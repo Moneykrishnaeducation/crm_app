@@ -82,11 +82,13 @@ class SecurityCenterPage extends StatefulWidget {
     super.key,
     required this.onBack,
     required this.onSelectPage,
+    required this.onLogout,
     this.biometricSignIn,
   });
 
   final VoidCallback onBack;
   final ValueChanged<String> onSelectPage;
+  final Future<void> Function() onLogout;
   final BiometricSignIn? biometricSignIn;
 
   @override
@@ -851,6 +853,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       builder: (sheetContext) => LoginPasswordVerificationSheet(
         biometricSignIn: bio,
         biometricEnabled: _biometricEnabled,
+        onLogout: widget.onLogout,
       ),
     );
   }
@@ -3152,10 +3155,12 @@ class LoginPasswordVerificationSheet extends StatefulWidget {
     super.key,
     required this.biometricSignIn,
     required this.biometricEnabled,
+    required this.onLogout,
   });
 
   final BiometricSignIn biometricSignIn;
   final bool biometricEnabled;
+  final Future<void> Function() onLogout;
 
   @override
   State<LoginPasswordVerificationSheet> createState() =>
@@ -3618,7 +3623,10 @@ class _LoginPasswordVerificationSheetState
                     height: 50,
                     child: ElevatedButton(
                       onPressed: _passwordChanged
-                          ? () => Navigator.of(context).pop()
+                          ? () async {
+                              Navigator.of(context).pop();
+                              await widget.onLogout();
+                            }
                           : _verified
                               ? _confirming
                                   ? _confirmPasswordReset

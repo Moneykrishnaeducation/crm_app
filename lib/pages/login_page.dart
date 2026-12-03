@@ -133,6 +133,12 @@ class _LoginPageState extends State<LoginPage> {
       // screen. The platform still requires explicit user biometric
       // authentication; this removes the extra in-app fingerprint-button tap.
       await _signInWithBiometrics();
+      if (!mounted) return;
+      // A cancelled or unavailable biometric prompt should not prevent
+      // restoring an already-valid cookie session.
+      if (await AuthApi.instance.tryCookieAutoLogin()) {
+        if (mounted) widget.onLogin?.call();
+      }
       return;
     }
 
@@ -331,7 +337,52 @@ class _LoginPageState extends State<LoginPage> {
     unawaited(_saveRememberedLogin());
     setState(() => _loginBusy = true);
     try {
-      await _authenticateWithCredentials(identifier: email, password: password);
+      // Ensure security configuration is available before deciding whether
+      // this login requires a GeeTest challenge.
+      if (_captchaConfig == null && !_captchaConfigUnavailable) {
+        await _loadCaptchaConfig();
+      }
+      if (_captchaConfigUnavailable) {
+        showAppMessage(
+          'Could not load login security settings. Check your connection and try again.',
+        );
+        return;
+      }
+
+      Map<String, dynamic>? captcha;
+      if (_captchaEnabled) {
+        final config = _captchaConfig ?? const <String, dynamic>{};
+        final captchaId = (config['captcha_id'] ?? '').toString().trim();
+        final configured = config['configured'] == true ||
+            config['captcha_configured'] == true;
+        if (captchaId.isEmpty || !configured) {
+          showAppMessage(
+            'Login security verification is unavailable. Please try again later.',
+          );
+          return;
+        }
+        if (widget.credentialLogin != null) {
+          showAppMessage(
+            'This login method does not support the required security challenge.',
+          );
+          return;
+        }
+        final result = await showModalBottomSheet<Map<String, dynamic>>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          barrierColor: Colors.black.withValues(alpha: 0.55),
+          builder: (sheetContext) =>
+              _SignupCaptchaBottomSheet(captchaId: captchaId),
+        );
+        if (!mounted || result == null) return;
+        captcha = result;
+      }
+      await _authenticateWithCredentials(
+        identifier: email,
+        password: password,
+        captcha: captcha,
+      );
     } finally {
       if (mounted) setState(() => _loginBusy = false);
     }
@@ -379,6 +430,7 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _authenticateWithCredentials({
     required String identifier,
     required String password,
+    Map<String, dynamic>? captcha,
   }) async {
     try {
       var response = widget.credentialLogin != null
@@ -391,6 +443,7 @@ class _LoginPageState extends State<LoginPage> {
               identifier: identifier,
               password: password,
               rememberMe: _rememberMe,
+              captcha: captcha,
             );
       if (_requiresLoginOtp(response)) {
         final otp = await _requestLoginOtp(identifier);
@@ -557,7 +610,6 @@ class _LoginPageState extends State<LoginPage> {
       _signUpBusy = true;
     });
 
-    setState(() => _signUpBusy = true);
     try {
       final deviceInfo = await AuthApi.instance.getDeviceInfo();
       final isNativeMobileApp = !kIsWeb &&
@@ -646,16 +698,27 @@ class _LoginPageState extends State<LoginPage> {
       widget.onLogin?.call();
     } on AuthApiException catch (error) {
       if (mounted) {
+        // The signup endpoint may have created the account even if profile
+        // confirmation failed. Move to login with the email prefilled to
+        // prevent a duplicate signup attempt.
+        setState(() {
+          _isSignUp = false;
+          _emailController.text = email;
+        });
         showAppMessage(
-          error.message.contains('profile') || error.statusCode == 401
-              ? 'Account created, but automatic sign-in could not be confirmed. Please sign in with your new credentials.'
-              : error.message,
+          error.statusCode == 401
+              ? 'Your account was created. Sign in with your new password to continue.'
+              : 'Your account was created, but automatic sign-in could not be confirmed. Please sign in.',
         );
       }
     } catch (_) {
       if (mounted) {
+        setState(() {
+          _isSignUp = false;
+          _emailController.text = email;
+        });
         showAppMessage(
-          'Account creation or automatic sign-in could not be completed. Please try signing in.',
+          'Your account may have been created. Sign in with your new credentials to continue.',
         );
       }
     } finally {

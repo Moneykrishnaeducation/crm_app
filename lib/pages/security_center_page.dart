@@ -414,6 +414,14 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                         icon: LucideIcons.mail,
                         onTap: null,
                       ),
+                      _securityActionRow(
+                        title: 'Login password',
+                        subtitle: 'Reset your account login password',
+                        trailing: 'Reset',
+                        trailingColor: _brokerGold,
+                        icon: LucideIcons.lockKeyhole,
+                        onTap: null,
+                      ),
                       AppSkeletonizer(
                         enabled: _securitySettingsLoading,
                         child: Column(

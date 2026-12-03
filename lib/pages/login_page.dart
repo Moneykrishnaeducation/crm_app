@@ -445,6 +445,36 @@ class _LoginPageState extends State<LoginPage> {
               rememberMe: _rememberMe,
               captcha: captcha,
             );
+      if (_responseMaps(response).any((m) => m['captcha_required'] == true) &&
+          captcha == null &&
+          widget.credentialLogin == null) {
+        // Some server configurations may require CAPTCHA even when the
+        // public config response does not advertise it. Recover by prompting
+        // once and retrying with the validated challenge.
+        final rawConfig = await AuthApi.instance.getCaptchaConfig();
+        final config = _flattenAuthResponse(rawConfig);
+        final captchaId = (config['captcha_id'] ?? '').toString().trim();
+        final configured = config['configured'] == true ||
+            config['captcha_configured'] == true;
+        if (captchaId.isEmpty || !configured) {
+          throw AuthApiException(_captchaRequiredMessage(response));
+        }
+        final result = await showModalBottomSheet<Map<String, dynamic>>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          barrierColor: Colors.black.withValues(alpha: 0.55),
+          builder: (sheetContext) =>
+              _SignupCaptchaBottomSheet(captchaId: captchaId),
+        );
+        if (result == null || !mounted) return;
+        response = await AuthApi.instance.login(
+          identifier: identifier,
+          password: password,
+          rememberMe: _rememberMe,
+          captcha: result,
+        );
+      }
       if (_requiresLoginOtp(response)) {
         final otp = await _requestLoginOtp(identifier);
         if (otp == null || !mounted) return;

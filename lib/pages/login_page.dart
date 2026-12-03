@@ -1393,7 +1393,12 @@ class _LoginPageState extends State<LoginPage> {
           busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
+        _buildGoogleContinueSection(
+          isDark: isDark,
+          subtitleColor: subtitleColor,
+        ),
+        const SizedBox(height: 18),
 
         // Sign up link
         Center(
@@ -1894,7 +1899,12 @@ class _LoginPageState extends State<LoginPage> {
           isDark: isDark,
           busy: _signUpBusy,
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
+        _buildGoogleContinueSection(
+          isDark: isDark,
+          subtitleColor: subtitleColor,
+        ),
+        const SizedBox(height: 16),
 
         Center(
           child: InkWell(
@@ -1925,6 +1935,97 @@ class _LoginPageState extends State<LoginPage> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGoogleContinueSection({
+    required bool isDark,
+    required Color subtitleColor,
+  }) {
+    final buttonBackground =
+        isDark ? const Color(0xFF202127) : Colors.white;
+    final buttonBorder =
+        isDark ? const Color(0x3AFFFFFF) : const Color(0xFFD8E2EF);
+    final buttonText =
+        isDark ? Colors.white : const Color(0xFF24364B);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Divider(
+                color: isDark
+                    ? const Color(0x40FFFFFF)
+                    : const Color(0xFFD7E0EB),
+                thickness: 1,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'OR CONTINUE WITH',
+                style: TextStyle(
+                  color: subtitleColor,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Divider(
+                color: isDark
+                    ? const Color(0x40FFFFFF)
+                    : const Color(0xFFD7E0EB),
+                thickness: 1,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 52,
+          child: OutlinedButton(
+            onPressed: () => showAppMessage(
+              'Google sign-in will be available soon.',
+            ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: buttonBackground,
+              foregroundColor: buttonText,
+              side: BorderSide(color: buttonBorder, width: 1.1),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'G',
+                  style: TextStyle(
+                    color: Color(0xFF4285F4),
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'Arial',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'Continue with Google',
+                  style: TextStyle(
+                    color: buttonText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

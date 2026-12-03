@@ -1777,7 +1777,11 @@ class _LoginPageState extends State<LoginPage> {
     if (slideToSubmit) {
       return _SlideToSubmitButton(
         label: label,
-        onSubmit: onPressed,
+        onSubmit: onPressed == null
+            ? null
+            : () async {
+                onPressed();
+              },
         isDark: isDark,
         busy: busy,
       );

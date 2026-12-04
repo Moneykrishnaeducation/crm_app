@@ -1353,6 +1353,7 @@ class AuthApi {
     );
     final nested = result['data'];
     if (nested is Map) result.addAll(nested.cast<String, dynamic>());
+    if (hasToken) unawaited(connectFlutterWebSocket());
     return result;
   }
 
@@ -1363,7 +1364,9 @@ class AuthApi {
       if (result['success'] == false || result['authenticated'] == false) {
         return false;
       }
-      return await isAuthenticated();
+      final authenticated = await isAuthenticated();
+      if (authenticated) unawaited(connectFlutterWebSocket());
+      return authenticated;
     } catch (_) {
       return false;
     }

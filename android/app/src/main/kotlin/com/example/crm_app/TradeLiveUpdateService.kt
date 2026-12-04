@@ -59,6 +59,7 @@ class TradeLiveUpdateService : Service() {
     @Volatile private var accessToken: String? = null
     private var reconnectAttempt = 0
     private var reconnectTask: Runnable? = null
+    private var appPingTask: Runnable? = null
     private var manuallyStopped = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -138,6 +139,7 @@ class TradeLiveUpdateService : Service() {
                     return
                 }
                 reconnectAttempt = 0
+                startApplicationPing(ws)
                 val accountRows = try { JSONArray(prefs.getString("accountsJson", "[]")) } catch (_: Exception) { JSONArray() }
                 val ids = JSONArray()
                 for (i in 0 until accountRows.length()) {
@@ -331,9 +333,28 @@ class TradeLiveUpdateService : Service() {
         handler.postDelayed(reconnectTask!!, delay)
     }
 
+    private fun startApplicationPing(ws: WebSocket) {
+        appPingTask?.let { handler.removeCallbacks(it) }
+        appPingTask = object : Runnable {
+            override fun run() {
+                if (socket !== ws || manuallyStopped) return
+                val sent = ws.send(JSONObject().put("type", "ping").toString())
+                if (sent) {
+                    handler.postDelayed(this, 25_000L)
+                } else {
+                    closeSocket()
+                    scheduleReconnect()
+                }
+            }
+        }
+        handler.postDelayed(appPingTask!!, 25_000L)
+    }
+
     private fun closeSocket() {
         reconnectTask?.let { handler.removeCallbacks(it) }
         reconnectTask = null
+        appPingTask?.let { handler.removeCallbacks(it) }
+        appPingTask = null
         val current = socket
         socket = null
         current?.close(1000, "Service stopping")

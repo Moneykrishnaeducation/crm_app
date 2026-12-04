@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'auth_api.dart';
@@ -76,31 +77,32 @@ class FlutterAppWebSocketService {
 
     WebSocketChannel? candidate;
     try {
-      candidate = WebSocketChannel.connect(
+      final socket = IOWebSocketChannel.connect(
         wsUri,
         protocols: const <String>[],
         headers: <String, dynamic>{
           'Authorization': 'Bearer $token',
         },
       );
+      candidate = socket;
 
-      await candidate.ready.timeout(_connectTimeout);
+      await socket.ready.timeout(_connectTimeout);
       if (_manualDisconnect || generation != _connectionGeneration) {
-        await candidate.sink.close();
+        await socket.sink.close();
         return false;
       }
 
-      _channel = candidate;
+      _channel = socket;
       _setConnected(true);
-      _subscription = candidate.stream.listen(
+      _subscription = socket.stream.listen(
         _handleFrame,
         onError: (Object error, StackTrace stackTrace) {
           debugPrint('[FlutterWS] Stream error: $error');
-          _finishConnection(candidate);
+          _finishConnection(socket);
         },
         onDone: () {
           debugPrint('[FlutterWS] Server closed the connection.');
-          _finishConnection(candidate);
+          _finishConnection(socket);
         },
         cancelOnError: true,
       );

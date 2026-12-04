@@ -1625,6 +1625,7 @@ class AuthApi {
   }
 
   Future<Map<String, dynamic>> _performLogout() async {
+    await disconnectFlutterWebSocket();
     _isLoggingOut = true;
     final logoutGeneration = ++_sessionGeneration;
     try {

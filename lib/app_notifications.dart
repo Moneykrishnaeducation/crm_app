@@ -415,8 +415,6 @@ class AppNotificationCenter {
     if (!AuthApi.instance.hasToken) return false;
     final revision = ++_portfolioMonitorRevision;
     try {
-      // Clean up a legacy background poller before starting the WS monitor.
-      await _stopLegacyNativePositionService();
       final config = await AuthApi.instance.getNativePortfolioMonitorConfig();
       if (revision != _portfolioMonitorRevision) return false;
       if (config == null) {
@@ -435,6 +433,10 @@ class AppNotificationCenter {
       _portfolioMonitorEnabled = true;
       _monitorSubscriptionSent = false;
       _ensureFlutterMonitorSocket();
+      // On foreground return, refresh the native service's account list and JWT.
+      if (_hasActiveLiveUpdateNotification && defaultTargetPlatform == TargetPlatform.android) {
+        await _startNativePortfolioService();
+      }
       // No per-account HTTP polling here. /ws/flutter/ delivers server-pushed snapshots.
       return true;
     } catch (error) {
@@ -545,7 +547,7 @@ class AppNotificationCenter {
         _hasActiveLiveUpdateNotification = false;
         await stopLiveUpdate(7777);
       }
-      if (defaultTargetPlatform == TargetPlatform.android && _portfolioNativeServiceActive) {
+      if (defaultTargetPlatform == TargetPlatform.android) {
         _portfolioNativeServiceActive = false;
         try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
       }
@@ -599,9 +601,11 @@ class AppNotificationCenter {
     _hasActiveLiveUpdateNotification = true;
     _hasBuiltInitialLiveUpdate = true;
 
-    // Open positions are monitored exclusively by the authenticated Flutter WebSocket.
-    // The legacy Android service performs independent REST polling and must not start.
-    _portfolioNativeServiceActive = false;
+    // Keep a native foreground WebSocket listener alive after Android backgrounds
+    // the Flutter Activity. It receives the same server-pushed snapshots; no REST polling.
+    if (defaultTargetPlatform == TargetPlatform.android && !_portfolioNativeServiceActive) {
+      await _startNativePortfolioService();
+    }
   }
 
   Future<void> _stopLegacyNativePositionService() async {
@@ -615,9 +619,40 @@ class AppNotificationCenter {
   }
 
   Future<void> _restoreNativePositionState() async {
-    // Stop services persisted by older versions. They keep polling REST even
-    // after the Flutter WebSocket subscription has been reset.
-    await _stopLegacyNativePositionService();
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final state = await _nativeChannel.invokeMethod<Map<dynamic, dynamic>>(
+        'getPositionServiceState',
+      );
+      _portfolioNativeServiceActive = state != null &&
+          (state['accountsJson'] ?? '').toString().isNotEmpty;
+    } catch (error) {
+      debugPrint('AppNotificationCenter: native portfolio service state warning: $error');
+    }
+  }
+
+  Future<void> _startNativePortfolioService() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final config = _portfolioMonitorConfig;
+    if (config == null || config['wsUrl'].isNullOrEmpty || config['accessToken'].isNullOrEmpty) {
+      return;
+    }
+    try {
+      final started = await _nativeChannel.invokeMethod<bool>(
+        'startPositionService',
+        <String, dynamic>{
+          ...config,
+          'startedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+      ) ?? false;
+      _portfolioNativeServiceActive = started;
+      if (started) {
+        debugPrint('[PortfolioMonitor] Native background WebSocket service started.');
+      }
+    } catch (error) {
+      _portfolioNativeServiceActive = false;
+      debugPrint('AppNotificationCenter: native background monitor start failed: $error');
+    }
   }
 
   Future<void> pausePositionMonitoring() async {

@@ -304,6 +304,21 @@ class AuthApi {
       _cookies.containsKey('access_token') ||
       _cookies.containsKey('jwt_token');
 
+  /// Returns the in-memory/securely-restored client access token for
+  /// authenticated transports such as the Flutter WebSocket service.
+  /// The token is never placed in a URL or persisted by this accessor.
+  Future<String?> getClientAccessToken() async {
+    await restoreSession();
+    if (_isLoggingOut) return null;
+    final token = _accessToken;
+    if (token != null && token.isNotEmpty) return token;
+    final cookieToken = _cookies['client_access_token'] ??
+        _cookies['access_token'] ??
+        _cookies['jwt_token'];
+    return (cookieToken != null && cookieToken.isNotEmpty) ? cookieToken : null;
+  }
+
+
   Future<void> restoreSession() {
     return _restoreFuture ??= _restoreStoredSession();
   }

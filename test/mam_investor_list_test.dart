@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:crm_app/pages/mam_page.dart';
+import 'package:crm_app/pages/mam/mam_page.dart';
 
 void main() {
   testWidgets('master dashboard displays exact AUM currency values', (

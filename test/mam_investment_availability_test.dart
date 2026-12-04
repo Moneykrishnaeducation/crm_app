@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:crm_app/widgets/mam_modals.dart';
+import 'package:crm_app/pages/mam/widgets/mam_modals.dart';
 
 void main() {
   testWidgets('manager profile does not enable an unavailable investment', (
@@ -30,6 +30,7 @@ void main() {
       find.widgetWithText(FilledButton, 'INVESTMENT UNAVAILABLE'),
     );
     expect(investmentButton.onPressed, isNull);
+    expect(find.text('Manager'), findsOneWidget);
     expect(find.text(unavailableMessage), findsOneWidget);
 
     await tester.tap(find.text('INVESTMENT UNAVAILABLE'));

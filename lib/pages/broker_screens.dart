@@ -9089,7 +9089,7 @@ class _BrokerNavItem extends StatelessWidget {
 
 // -----------------------------------------------------------------------------
 // MAM / SOCIAL TRADING PAGE
-// Note: MamPage is in 'lib/pages/mam_page.dart'.
+// Note: MamPage is in 'lib/pages/mam/mam_page.dart'.
 // BrokerMamManagerPage is retained as a compatibility wrapper.
 // -----------------------------------------------------------------------------
 class BrokerMamManagerPage extends StatelessWidget {

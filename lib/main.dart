@@ -27,7 +27,7 @@ import 'package:video_player/video_player.dart';
 
 import 'pages/funds_action_dialog.dart';
 export 'pages/funds_action_dialog.dart';
-import 'pages/mam_page.dart';
+import 'pages/mam/mam_page.dart';
 import 'pages/pamm_page.dart';
 import 'pages/partnership_page.dart';
 import 'pages/privacy_policy_page.dart';

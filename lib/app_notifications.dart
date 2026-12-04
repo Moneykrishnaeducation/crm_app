@@ -1098,6 +1098,13 @@ class AppNotificationCenter {
   }
 
   @visibleForTesting
+  void setPortfolioAccountsForTesting(List<Map<String, dynamic>> accounts) {
+    _portfolioAccounts = accounts;
+    _portfolioMonitorEnabled = true;
+    _portfolioMonitorRevision++;
+  }
+
+  @visibleForTesting
   void handleMonitorFrameForTesting(Map<String, dynamic> frame) {
     _handleFlutterWsMessage(frame);
   }

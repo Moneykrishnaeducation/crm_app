@@ -608,12 +608,12 @@ class AppNotificationCenter {
     }
   }
 
-  Future<void> _stopLegacyNativePositionService() async {
+  Future<void> _stopNativePortfolioService() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _nativeChannel.invokeMethod('stopPositionService');
     } catch (error) {
-      debugPrint('AppNotificationCenter: legacy native position service stop warning: $error');
+      debugPrint('AppNotificationCenter: native portfolio service stop warning: $error');
     }
     _portfolioNativeServiceActive = false;
   }
@@ -1173,7 +1173,7 @@ class AppNotificationCenter {
   }
 
   void resetToDefault() {
-    unawaited(_stopLegacyNativePositionService());
+    unawaited(_stopNativePortfolioService());
     FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
       'type': 'monitor_unsubscribe',
     });

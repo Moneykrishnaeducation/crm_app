@@ -149,6 +149,7 @@ class AppNotificationCenter {
   StreamSubscription<Map<String, dynamic>>? _flutterWsMessagesSubscription;
   bool _flutterWsConnectionListenerAttached = false;
   bool _monitorSubscriptionSent = false;
+  bool _positionMonitoringPaused = false;
   final ValueNotifier<List<Map<String, dynamic>>> portfolioPositionsNotifier =
       ValueNotifier<List<Map<String, dynamic>>>(<Map<String, dynamic>>[]);
   bool hasPortfolioSnapshot = false;
@@ -606,6 +607,7 @@ class AppNotificationCenter {
   }
 
   Future<void> pausePositionMonitoring() async {
+    _positionMonitoringPaused = true;
     _portfolioMonitorEnabled = false;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
@@ -616,9 +618,19 @@ class AppNotificationCenter {
   }
 
   Future<void> resumePositionMonitoring() async {
-    // Refresh the owned-account list on every foreground return so newly
-    // created demo/live accounts are added to the background monitor.
+    final wasPaused = _positionMonitoringPaused;
+    _positionMonitoringPaused = false;
+    // Refresh the owned-account list on foreground return so newly created
+    // accounts are included in the subscription.
     await startPortfolioMonitoring();
+    if (wasPaused && _portfolioMonitorEnabled) {
+      // Always replace the transport after background suspension. A socket can
+      // still appear connected locally even when Android/network dropped it.
+      final reconnected = await FlutterAppWebSocketService.instance.reconnect();
+      if (!reconnected) {
+        debugPrint('[PortfolioMonitor] Resume reconnect failed; retry is scheduled.');
+      }
+    }
   }
 
   Future<void> stopPortfolioMonitoring() async {

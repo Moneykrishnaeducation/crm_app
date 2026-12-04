@@ -625,26 +625,34 @@ class AppNotificationCenter {
     _portfolioMonitorEnabled = false;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
-    FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
-      'type': 'monitor_unsubscribe',
-    });
+    final socket = FlutterAppWebSocketService.instance;
+    socket.sendJson(<String, dynamic>{'type': 'monitor_unsubscribe'});
     _monitorSubscriptionSent = false;
+
+    // Do not let the service's automatic reconnect loop perform DNS/network
+    // work while Android has suspended the activity. reconnect() on resume
+    will create a fresh transport and reset the manual-disconnect flag.
+    await socket.disconnect();
   }
 
   Future<void> resumePositionMonitoring() async {
     final wasPaused = _positionMonitoringPaused;
     _positionMonitoringPaused = false;
-    // Refresh the owned-account list on foreground return so newly created
-    // accounts are included in the subscription.
-    await startPortfolioMonitoring();
-    if (wasPaused && _portfolioMonitorEnabled) {
-      // Always replace the transport after background suspension. A socket can
-      // still appear connected locally even when Android/network dropped it.
-      final reconnected = await FlutterAppWebSocketService.instance.reconnect();
+
+    if (wasPaused) {
+      // Re-establish the transport first. Starting the monitor before this
+      // would initiate one connection and then immediately replace it,
+      // creating avoidable connection/subscription churn.
+      final reconnected =
+          await FlutterAppWebSocketService.instance.reconnect();
       if (!reconnected) {
         debugPrint('[PortfolioMonitor] Resume reconnect failed; retry is scheduled.');
       }
     }
+
+    // Refresh the owned-account list on foreground return so newly created
+    // accounts are included. The monitor subscribes on the connected socket.
+    await startPortfolioMonitoring();
   }
 
   Future<void> stopPortfolioMonitoring() async {

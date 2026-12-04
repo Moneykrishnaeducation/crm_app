@@ -67,7 +67,7 @@ class TradeLiveUpdateService : Service() {
         // REST. The current app uses the authenticated Flutter WebSocket.
         // If Android restores an old service after an upgrade, terminate it.
         Log.i("VTTradeLive", "Legacy position polling service disabled")
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForeground(true)
         stopSelf(startId)
         return START_NOT_STICKY
     }

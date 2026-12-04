@@ -3617,7 +3617,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       _loadAccountData();
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
-      _applyLiveAccountPnl();
     }
   }
 

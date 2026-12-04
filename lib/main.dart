@@ -1105,6 +1105,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       groupName: group,
       accountType: accountType,
       isMt5Connected: item['is_mt5_connected'] == true || item['mt5_connected'] == true,
+      isPrimary: item['is_primary'] == true,
     );
   }
 

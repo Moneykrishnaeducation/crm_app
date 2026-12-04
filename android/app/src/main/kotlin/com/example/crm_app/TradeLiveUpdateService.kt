@@ -12,6 +12,14 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -74,14 +82,14 @@ class TradeLiveUpdateService : Service() {
             accessToken = token
             prefs.edit()
                 .putString("wsUrl", url)
-                .putString("accessToken", token)
                 .putString("accountsJson", accountsJson)
                 .putLong("startedAt", prefs.getLong("startedAt", System.currentTimeMillis()))
                 .apply()
+            storeEncryptedToken(token)
             shouldConnect = socket == null || url != previousUrl || token != previousToken || accountsJson != previousAccounts
         } else if (intent == null) {
             wsUrl = prefs.getString("wsUrl", null)
-            accessToken = prefs.getString("accessToken", null)
+            accessToken = readEncryptedToken()
             shouldConnect = socket == null
         }
 
@@ -254,6 +262,53 @@ class TradeLiveUpdateService : Service() {
 
     private fun money(value: Double): String {
         return (if (value >= 0) "+" else "-") + "$" + DecimalFormat("0.00").format(abs(value))
+    }
+
+    private fun tokenKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias("vtindex_portfolio_ws_token")) {
+            return keyStore.getKey("vtindex_portfolio_ws_token", null) as SecretKey
+        }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                "vtindex_portfolio_ws_token",
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun storeEncryptedToken(token: String) {
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, tokenKey())
+            val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+            prefs.edit()
+                .putString("tokenCiphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .putString("tokenIv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .apply()
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not persist encrypted background session token", error)
+        }
+    }
+
+    private fun readEncryptedToken(): String? {
+        return try {
+            val encoded = prefs.getString("tokenCiphertext", null) ?: return null
+            val iv = Base64.decode(prefs.getString("tokenIv", null), Base64.NO_WRAP)
+            val ciphertext = Base64.decode(encoded, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, tokenKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not restore encrypted background session token", error)
+            null
+        }
     }
 
     private fun scheduleReconnect() {

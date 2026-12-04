@@ -938,7 +938,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
       unawaited(AppNotificationCenter.instance.refreshFromBackend());
       unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.paused) {
+      // `inactive` is transient (system UI, permission prompts, notification
+      // shade). Keep the WebSocket alive until the app is actually backgrounded.
       _notificationRefreshTimer?.cancel();
       _notificationRefreshTimer = null;
       unawaited(AppNotificationCenter.instance.pausePositionMonitoring());

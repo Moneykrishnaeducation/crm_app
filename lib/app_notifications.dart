@@ -1129,6 +1129,8 @@ class AppNotificationCenter {
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
+    portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
+    hasPortfolioSnapshot = false;
     _hasBuiltInitialLiveUpdate = false;
     _hasActiveLiveUpdateNotification = false;
   }

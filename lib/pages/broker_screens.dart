@@ -147,6 +147,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       }
       if (!mounted || requestId != _symbolsRequestId) return;
       setState(() {
+        _symbolsGroupName = (response['group'] ?? account.groupName).toString();
         _marketItems = items;
         _symbolsLoading = false;
         _symbolsError = items.isEmpty

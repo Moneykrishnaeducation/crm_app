@@ -63,50 +63,12 @@ class TradeLiveUpdateService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.let { incoming ->
-            accessToken = incoming.getStringExtra("accessToken")
-            prefs.edit()
-                .putString("url", incoming.getStringExtra("url"))
-                .putString("host", incoming.getStringExtra("host"))
-                .putString("accountsJson", incoming.getStringExtra("accountsJson"))
-                .putLong("startedAt", incoming.getLongExtra("startedAt", System.currentTimeMillis()))
-                .apply()
-        }
-
-        val accountsJson = prefs.getString("accountsJson", null)
-        if (accountsJson.isNullOrBlank()) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        try {
-            val initial = buildNotification(
-                "VT Index · Portfolio Live",
-                "Connecting to demo and live account positions…",
-                "D+0 L+0",
-                prefs.getLong("startedAt", System.currentTimeMillis()),
-                false
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceCompat.startForeground(
-                    this,
-                    notificationId,
-                    initial,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(notificationId, initial)
-            }
-        } catch (error: Exception) {
-            Log.e("VTTradeLive", "Unable to start portfolio foreground notification", error)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        if (executor == null || executor?.isShutdown == true || executor?.isTerminated == true) {
-            executor = Executors.newSingleThreadScheduledExecutor()
-            executor?.scheduleWithFixedDelay({ refreshPortfolio() }, 0, TICK_INTERVAL_SECONDS, TimeUnit.SECONDS)
-        }
+        // This service was used by old releases to poll open positions over
+        // REST. The current app uses the authenticated Flutter WebSocket.
+        // If Android restores an old service after an upgrade, terminate it.
+        Log.i("VTTradeLive", "Legacy position polling service disabled")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
         return START_NOT_STICKY
     }
 

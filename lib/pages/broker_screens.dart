@@ -38,6 +38,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
   List<String> _realizedPerformanceDates = const [];
+  List<_DashboardMarketItem> _marketItems = const [];
+  bool _symbolsLoading = true;
+  String? _symbolsError;
+  String _symbolsAccountLogin = '';
+  String _symbolsGroupName = '';
+  int _symbolsRequestId = 0;
   final AppNotificationCenter _portfolioCenter = AppNotificationCenter.instance;
 
   double _number(dynamic value) =>
@@ -48,6 +54,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     super.initState();
     _portfolioCenter.portfolioPositionsNotifier.addListener(_applyPortfolioSnapshot);
     _applyPortfolioSnapshot();
+    unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _loadDashboardDetails(),
     );
@@ -57,7 +64,102 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   void dispose() {
     _portfolioCenter.portfolioPositionsNotifier.removeListener(_applyPortfolioSnapshot);
     _detailsRequestId++;
+    _symbolsRequestId++;
     super.dispose();
+  }
+
+  BrokerAccount? _primaryLiveAccount() {
+    final live = widget.accounts.where((account) =>
+        account.type.toLowerCase().contains('live') &&
+        !account.type.toLowerCase().contains('demo') &&
+        account.accountType.toLowerCase() != 'demo');
+    if (live.isEmpty) return null;
+    for (final account in live) {
+      if (account.isPrimary) return account;
+    }
+    return live.first;
+  }
+
+  Future<void> _loadDashboardSymbols({bool force = false}) async {
+    final account = _primaryLiveAccount();
+    if (account == null) {
+      _symbolsRequestId++;
+      if (!mounted) return;
+      setState(() {
+        _marketItems = const [];
+        _symbolsAccountLogin = '';
+        _symbolsGroupName = '';
+        _symbolsLoading = false;
+        _symbolsError = 'Add a live MT5 account to load its market symbols.';
+      });
+      return;
+    }
+    if (!force &&
+        account.login == _symbolsAccountLogin &&
+        account.groupName == _symbolsGroupName &&
+        _marketItems.isNotEmpty) return;
+
+    final requestId = ++_symbolsRequestId;
+    if (mounted) {
+      setState(() {
+        _symbolsLoading = true;
+        _symbolsError = null;
+        _symbolsAccountLogin = account.login;
+        _symbolsGroupName = account.groupName;
+      });
+    }
+    try {
+      final response = await AuthApi.instance.getDashboardSymbols(account.login);
+      final rawSymbols = response['symbols'];
+      final items = <_DashboardMarketItem>[];
+      if (rawSymbols is List) {
+        for (final raw in rawSymbols.whereType<Map>()) {
+          final row = raw.cast<String, dynamic>();
+          final symbol = (row['symbol'] ?? '').toString().trim();
+          if (symbol.isEmpty) continue;
+          final category = (row['category'] ?? 'other').toString().toLowerCase();
+          final symbolPath = (row['path'] ?? '').toString().toLowerCase();
+          final tab = switch (category) {
+            'forex' => 'FX Minors',
+            'indices' => 'Index',
+            'crypto' => 'Cryptos',
+            'commodities' when symbolPath.contains('oil') || symbolPath.contains('energy') => 'Energy',
+            'commodities' => 'Metals',
+            'cfd' => 'Index',
+            _ => 'Other',
+          };
+          items.add(_DashboardMarketItem(
+            badge: _DashboardSymbolBadge(symbol: symbol, category: category),
+            symbol: symbol,
+            change: '—',
+            isChangePositive: true,
+            time: 'MT5',
+            sell: '—',
+            buy: '—',
+            sellPrice: 0,
+            buyPrice: 0,
+            categories: [tab],
+          ));
+        }
+      }
+      if (!mounted || requestId != _symbolsRequestId) return;
+      setState(() {
+        _marketItems = items;
+        _symbolsLoading = false;
+        _symbolsError = items.isEmpty
+            ? 'No tradable symbols were returned for this account group.'
+            : null;
+      });
+    } catch (error) {
+      if (!mounted || requestId != _symbolsRequestId) return;
+      setState(() {
+        _marketItems = const [];
+        _symbolsLoading = false;
+        _symbolsError = error is AuthApiException
+            ? error.message
+            : 'Unable to load MT5 symbols for the primary account group.';
+      });
+    }
   }
 
   void _applyPortfolioSnapshot() {
@@ -84,6 +186,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     super.didUpdateWidget(oldWidget);
     if (!_sameAccountLogins(oldWidget.accounts, widget.accounts)) {
       _applyPortfolioSnapshot();
+      unawaited(_loadDashboardSymbols());
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _loadDashboardDetails(),
       );
@@ -105,6 +208,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     await widget.onRefreshAccounts();
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
+    await _loadDashboardSymbols(force: true);
     if (_detailsRequestId == requestBeforeRefresh) {
       await _loadDashboardDetails();
     }
@@ -221,10 +325,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex);
-    final quickTradeItem = marketItems.isNotEmpty
-        ? marketItems.first
-        : _allDashboardMarketItems.first;
+    final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex, _marketItems);
+    final quickTradeItem = _marketItems.isNotEmpty ? _marketItems.first : null;
     final accounts = widget.accounts;
     final balance = accounts.fold<double>(
       0,
@@ -408,6 +510,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   const _MarketInsightsBanner(),
                   const SizedBox(height: 24),
                   _MarketsSection(
+                    items: _marketItems,
+                    loading: _symbolsLoading,
+                    error: _symbolsError,
+                    accountLogin: _symbolsAccountLogin,
+                    accountGroup: _symbolsGroupName,
                     onSelectPage: widget.onSelectPage,
                     selectedTabIndex: _selectedMarketTabIndex,
                     onTabSelected: (index) =>
@@ -1537,14 +1644,25 @@ class _DualFeatureCards extends StatelessWidget {
         : const Color(0xFFE5EBF5);
     final shadowColor = Colors.black.withValues(alpha: isDark ? 0.2 : 0.035);
     final compact = MediaQuery.sizeOf(context).width < 360;
-    final item = quickTradeItem ?? _allDashboardMarketItems.first;
+    final item = quickTradeItem ?? _DashboardMarketItem(
+      badge: Icon(LucideIcons.chartCandlestick, size: 16, color: Theme.of(context).colorScheme.primary),
+      symbol: 'No MT5 symbols',
+      change: '—',
+      isChangePositive: true,
+      time: 'MT5',
+      sell: '—',
+      buy: '—',
+      sellPrice: 0,
+      buyPrice: 0,
+      categories: const [],
+    );
 
     return Row(
       children: [
         // Quick Trade Card
         Expanded(
           child: InkWell(
-            onTap: () => _showQuickTradeDialog(
+            onTap: quickTradeItem == null ? null : () => _showQuickTradeDialog(
               context,
               symbol: item.symbol,
               sellPrice: item.sellPrice,
@@ -1593,7 +1711,7 @@ class _DualFeatureCards extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Demo Trade',
+                        'MT5 Market',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -1926,205 +2044,75 @@ class _DashboardMarketItem {
   final List<String> categories;
 }
 
-const List<_DashboardMarketItem> _allDashboardMarketItems = [
-  _DashboardMarketItem(
-    badge: _EUFlagBadge(),
-    symbol: 'EURUSD',
-    change: '↘ 0.10%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '1.10090',
-    buy: '1.10103',
-    sellPrice: 1.10090,
-    buyPrice: 1.10103,
-    buyColor: Color(0xFFDC2626),
-    categories: ['Favorites'],
-  ),
-  _DashboardMarketItem(
-    badge: _UKFlagBadge(),
-    symbol: 'GBPUSD',
-    change: '↘ 0.10%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '1.31966',
-    buy: '1.31979',
-    sellPrice: 1.31966,
-    buyPrice: 1.31979,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Favorites'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'XAUUSD',
-    change: '↗ 0.35%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '2,654.12',
-    buy: '2,654.48',
-    sellPrice: 2654.12,
-    buyPrice: 2654.48,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Metals'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'XAGUSD',
-    change: '↘ 0.22%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '31.420',
-    buy: '31.450',
-    sellPrice: 31.42,
-    buyPrice: 31.45,
-    buyColor: Color(0xFFDC2626),
-    categories: ['Metals'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'USOIL',
-    change: '↗ 0.82%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '70.24',
-    buy: '70.28',
-    sellPrice: 70.24,
-    buyPrice: 70.28,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Energy'],
-  ),
-  _DashboardMarketItem(
-    badge: _UKFlagBadge(),
-    symbol: 'UKOIL',
-    change: '↗ 0.74%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '74.15',
-    buy: '74.19',
-    sellPrice: 74.15,
-    buyPrice: 74.19,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Energy'],
-  ),
-  _DashboardMarketItem(
-    badge: _HKFlagBadge(),
-    symbol: 'HK50c',
-    change: '↗ 0.41%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '23,815.24',
-    buy: '23,828.94',
-    sellPrice: 23815.24,
-    buyPrice: 23828.94,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Favorites', 'Index'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'USTECHc',
-    change: '↘ 0.98%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '27,535.38',
-    buy: '27,538.16',
-    sellPrice: 27535.38,
-    buyPrice: 27538.16,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Favorites', 'Index'],
-  ),
-  _DashboardMarketItem(
-    badge: _EUFlagBadge(),
-    symbol: 'EURGBP',
-    change: '↘ 0.08%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '0.83420',
-    buy: '0.83435',
-    sellPrice: 0.83420,
-    buyPrice: 0.83435,
-    buyColor: Color(0xFFDC2626),
-    categories: ['FX Minors'],
-  ),
-  _DashboardMarketItem(
-    badge: _EUFlagBadge(),
-    symbol: 'EURJPY',
-    change: '↗ 0.15%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '162.450',
-    buy: '162.470',
-    sellPrice: 162.450,
-    buyPrice: 162.470,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['FX Minors'],
-  ),
-  _DashboardMarketItem(
-    badge: _CryptoBadge(symbol: '₿', color: Color(0xFFF7931A)),
-    symbol: 'BTCUSD',
-    change: '↗ 2.40%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '67,420.00',
-    buy: '67,440.00',
-    sellPrice: 67420.00,
-    buyPrice: 67440.00,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Cryptos'],
-  ),
-  _DashboardMarketItem(
-    badge: _CryptoBadge(symbol: 'Ξ', color: Color(0xFF627EEA)),
-    symbol: 'ETHUSD',
-    change: '↗ 1.85%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '3,485.20',
-    buy: '3,487.50',
-    sellPrice: 3485.20,
-    buyPrice: 3487.50,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Cryptos'],
-  ),
-];
-
-List<_DashboardMarketItem> _getDashboardMarketItemsForTab(int tabIndex) {
-  if (tabIndex < 0 || tabIndex >= _MarketsSection._tabs.length) {
-    return _allDashboardMarketItems;
-  }
+List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
+  int tabIndex,
+  List<_DashboardMarketItem> source,
+) {
+  if (tabIndex < 0 || tabIndex >= _MarketsSection._tabs.length) return source;
   final tabName = _MarketsSection._tabs[tabIndex];
-  if (tabName == 'All') {
-    return _allDashboardMarketItems;
+  if (tabName == 'All') return source;
+  return source.where((item) => item.categories.contains(tabName)).toList();
+}
+
+class _DashboardSymbolBadge extends StatelessWidget {
+  const _DashboardSymbolBadge({required this.symbol, required this.category});
+  final String symbol;
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = category == 'crypto'
+        ? const Color(0xFF7C5CE7)
+        : category == 'commodities'
+        ? const Color(0xFFD8A82E)
+        : const Color(0xFF174A8B);
+    return Container(
+      width: 25,
+      height: 25,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        symbol.length > 3 ? symbol.substring(0, 3) : symbol,
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w900),
+      ),
+    );
   }
-  return _allDashboardMarketItems
-      .where((item) => item.categories.contains(tabName))
-      .toList();
 }
 
 class _MarketsSection extends StatefulWidget {
   const _MarketsSection({
+    required this.items,
+    required this.loading,
+    required this.error,
+    required this.accountLogin,
+    required this.accountGroup,
     required this.onSelectPage,
     this.selectedTabIndex,
     this.onTabSelected,
   });
+  final List<_DashboardMarketItem> items;
+  final bool loading;
+  final String? error;
+  final String accountLogin;
+  final String accountGroup;
   final ValueChanged<String> onSelectPage;
   final int? selectedTabIndex;
   final ValueChanged<int>? onTabSelected;
 
   static const List<String> _tabs = [
     'All',
-    'Favorites',
     'Metals',
     'Energy',
     'FX Minors',
     'Index',
     'Cryptos',
+    'Other',
   ];
 
   @override
@@ -2142,7 +2130,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
     final compactLayout = MediaQuery.sizeOf(context).width < 380;
     final quoteColumnWidth = compactLayout ? 64.0 : 72.0;
     final quoteColumnGap = compactLayout ? 6.0 : 10.0;
-    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex);
+    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items);
     final hasQuotes = items.isNotEmpty;
 
     return Column(
@@ -2166,7 +2154,9 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Static sample prices — not live market data',
+                    widget.accountGroup.isEmpty
+                          ? 'Symbols from your primary live MT5 account'
+                          : 'MT5 group · ${widget.accountGroup}',
                     style: TextStyle(
                       fontSize: 11,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -2184,7 +2174,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                'SAMPLE QUOTES',
+                'MT5 GROUP',
                 style: TextStyle(
                   color: isDark
                       ? const Color(0xFFFFD98A)
@@ -2297,7 +2287,12 @@ class _MarketsSectionState extends State<_MarketsSection> {
           ),
         if (hasQuotes) const SizedBox(height: 8),
         if (hasQuotes) const Divider(height: 1, thickness: 0.8, color: _border),
-        if (hasQuotes)
+        if (widget.loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 18),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (hasQuotes)
           ...items.map(
             (item) => _MarketQuoteRow(
               badge: item.badge,
@@ -2309,14 +2304,16 @@ class _MarketsSectionState extends State<_MarketsSection> {
               buy: item.buy,
               sellColor: item.sellColor,
               buyColor: item.buyColor,
-              onTap: () => _showQuickTradeDialog(
-                context,
-                symbol: item.symbol,
-                sellPrice: item.sellPrice,
-                buyPrice: item.buyPrice,
-                sellDisplay: item.sell,
-                buyDisplay: item.buy,
-              ),
+              onTap: item.sellPrice > 0 && item.buyPrice > 0
+                  ? () => _showQuickTradeDialog(
+                      context,
+                      symbol: item.symbol,
+                      sellPrice: item.sellPrice,
+                      buyPrice: item.buyPrice,
+                      sellDisplay: item.sell,
+                      buyDisplay: item.buy,
+                    )
+                  : null,
             ),
           )
         else
@@ -2356,7 +2353,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 11),
                   Text(
-                    'No ${_MarketsSection._tabs[_effectiveTabIndex]} instruments yet',
+                    widget.error ?? 'No ${_MarketsSection._tabs[_effectiveTabIndex]} instruments for this MT5 group',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
@@ -2368,7 +2365,9 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 280),
                     child: Text(
-                      'This category will populate when its market feed is available.',
+                      widget.accountLogin.isEmpty
+                          ? 'Choose or create a live MT5 account to view its available instruments.'
+                          : 'The MT5 server returned no instruments available to this account group.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -2390,7 +2389,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'AWAITING MARKET FEED',
+                      'MT5 SYMBOLS',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 8,
@@ -2405,7 +2404,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
           ),
         const SizedBox(height: 12),
         Text(
-          'Indicative sample prices only. Quotes are not connected to a live market feed.',
+          'Instrument availability is loaded from the primary account’s MT5 group. Quotes will appear when the live price feed is connected.',
           style: TextStyle(
             fontSize: 10,
             height: 1.35,

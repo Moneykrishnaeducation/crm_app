@@ -26,6 +26,7 @@ class FlutterAppWebSocketService {
   Future<bool>? _connecting;
   bool _manualDisconnect = false;
   bool _connected = false;
+  int _connectionGeneration = 0;
 
   final ValueNotifier<bool> connectionState = ValueNotifier<bool>(false);
   final StreamController<Map<String, dynamic>> _messages =
@@ -45,14 +46,15 @@ class FlutterAppWebSocketService {
     if (ongoing != null) return ongoing;
 
     _manualDisconnect = false;
-    final future = _connectInternal();
+    final generation = ++_connectionGeneration;
+    final future = _connectInternal(generation);
     _connecting = future;
     return future.whenComplete(() {
       if (identical(_connecting, future)) _connecting = null;
     });
   }
 
-  Future<bool> _connectInternal() async {
+  Future<bool> _connectInternal(int generation) async {
     await AuthApi.instance.restoreSession();
     final token = await AuthApi.instance.getClientAccessToken();
     if (token == null || token.isEmpty) {
@@ -81,7 +83,7 @@ class FlutterAppWebSocketService {
       );
 
       await candidate.ready.timeout(_connectTimeout);
-      if (_manualDisconnect) {
+      if (_manualDisconnect || generation != _connectionGeneration) {
         await candidate.sink.close();
         return false;
       }
@@ -109,7 +111,7 @@ class FlutterAppWebSocketService {
           await candidate.sink.close();
         } catch (_) {}
       }
-      _setConnected(false);
+      if (generation == _connectionGeneration) _setConnected(false);
       return false;
     }
   }
@@ -166,6 +168,7 @@ class FlutterAppWebSocketService {
   /// Close the active socket. Calling connect() later will create a new one.
   Future<void> disconnect() async {
     _manualDisconnect = true;
+    _connectionGeneration++;
     _pingTimer?.cancel();
     _pingTimer = null;
 

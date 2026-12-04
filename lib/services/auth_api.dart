@@ -949,9 +949,16 @@ class AuthApi {
     }
     if (accounts.isEmpty) return null;
     final host = _headers['Host'];
+    final socketUri = _baseUri.replace(
+      scheme: _baseUri.scheme == 'https' ? 'wss' : 'ws',
+      path: '/ws/flutter/',
+      query: null,
+      fragment: null,
+    );
     return <String, String>{
       'accountsJson': jsonEncode(accounts),
       'accessToken': token,
+      'wsUrl': socketUri.toString(),
       if (host != null && host.isNotEmpty) 'host': host,
     };
   }

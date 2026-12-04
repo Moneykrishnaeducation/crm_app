@@ -611,6 +611,10 @@ class AppNotificationCenter {
   Future<void> pausePositionMonitoring() async {
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
+    FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
+      'type': 'monitor_unsubscribe',
+    });
+    _monitorSubscriptionSent = false;
   }
 
   Future<void> resumePositionMonitoring() async {
@@ -620,12 +624,17 @@ class AppNotificationCenter {
   }
 
   Future<void> stopPortfolioMonitoring() async {
+    FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
+      'type': 'monitor_unsubscribe',
+    });
+    _monitorSubscriptionSent = false;
     _portfolioMonitorRevision++;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
     _portfolioMonitorEnabled = false;
     _portfolioNativeServiceActive = false;
     _portfolioAccounts = <Map<String, dynamic>>[];
+    _portfolioMonitorConfig = null;
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
@@ -1225,7 +1234,16 @@ class AppNotificationCenter {
     }
   }
 
+  @visibleForTesting
+  void handleMonitorFrameForTesting(Map<String, dynamic> frame) {
+    _handleFlutterWsMessage(frame);
+  }
+
   void resetToDefault() {
+    FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
+      'type': 'monitor_unsubscribe',
+    });
+    _monitorSubscriptionSent = false;
     _portfolioMonitorRevision++;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;

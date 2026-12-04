@@ -634,7 +634,8 @@ class AppNotificationCenter {
   Future<void> _startNativePortfolioService() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     final config = _portfolioMonitorConfig;
-    if (config == null || config['wsUrl'].isNullOrEmpty || config['accessToken'].isNullOrEmpty) {
+    if (config == null || config['wsUrl'] == null || config['wsUrl']!.isEmpty ||
+        config['accessToken'] == null || config['accessToken']!.isEmpty) {
       return;
     }
     try {

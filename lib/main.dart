@@ -1134,7 +1134,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           statusCode: 401,
         );
       }
-      final records = await AuthApi.instance.getMobileAccounts(refresh: refresh);
+      final accountResponse = await AuthApi.instance.getUserTradingAccounts(fresh: refresh);
+      final rawAccounts = accountResponse['accounts'];
+      final records = rawAccounts is List
+          ? rawAccounts.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList(growable: false)
+          : const <Map<String, dynamic>>[];
       final mapped = records.map(_mapApiAccount)
           .where((account) => account.login.isNotEmpty)
           .toList(growable: false);

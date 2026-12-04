@@ -69,8 +69,12 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    const demoBlue = Color(0xFF2563EB);
-    const demoBlueDark = Color(0xFF1D4ED8);
+    final demoBlue = dark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF0C2B68);
+    final demoBlueDark = dark
+        ? const Color(0xFF1D4ED8)
+        : const Color(0xFF071941);
     final surface = theme.colorScheme.surface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final accounts = _effectiveAccounts;
@@ -78,9 +82,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
     final liveAccounts = accounts.where(_isStandardLiveAccount).toList();
     final isLiveSelected = _showLiveAccounts;
     final visibleAccounts = isLiveSelected ? liveAccounts : demoAccounts;
-    final visibleColor = isLiveSelected
-        ? const Color(0xFF0875E8)
-        : demoBlue;
+    final visibleColor = demoBlue;
     final query = _query.trim().toLowerCase();
     final filtered = visibleAccounts.where((account) =>
       query.isEmpty ||
@@ -139,7 +141,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   label: isLiveSelected ? 'LIVE' : 'DEMO',
                   color: isLiveSelected
                       ? const Color(0xFF16A34A)
-                      : const Color(0xFF2563EB),
+                      : demoBlue,
                   icon: isLiveSelected ? null : LucideIcons.flaskConical,
                 ),
               ],
@@ -281,7 +283,7 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                           color: demoBlue.withValues(alpha: .13),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           LucideIcons.flaskConical,
                           color: demoBlue,
                           size: 19,

@@ -84,14 +84,15 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const blue = Color(0xFF0875E8);
+    final dark = theme.brightness == Brightness.dark;
+    final blue = dark ? const Color(0xFF60A5FA) : const Color(0xFF0C2B68);
     final surface = theme.colorScheme.surface;
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     final liveAccounts = widget.accounts.where(_isStandardLiveAccount).toList();
     final demoAccounts = widget.accounts.where(_isDemoAccount).toList();
     final isDemoSelected = _showDemoAccounts;
-    final visibleColor = isDemoSelected ? const Color(0xFF2563EB) : blue;
+    final visibleColor = blue;
     final query = _query.trim().toLowerCase();
     final visibleAccounts = isDemoSelected ? demoAccounts : liveAccounts;
     final filtered = visibleAccounts.where((a) =>
@@ -167,7 +168,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         _AccountStatusBadge(
                           label: isDemoSelected ? 'DEMO' : 'LIVE',
                           color: isDemoSelected
-                              ? const Color(0xFF2563EB)
+                              ? blue
                               : const Color(0xFF16A34A),
                           icon: isDemoSelected
                               ? LucideIcons.flaskConical
@@ -291,9 +292,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         isFavorite: widget.favoriteLogins.contains(account.login),
                         onToggleFavorite: () => widget.onToggleFavorite(account.login),
                         onTap: () => widget.onAccountSelected(account),
-                        accentColor: _isDemoAccount(account)
-                            ? const Color(0xFF2563EB)
-                            : blue,
+                        accentColor: blue,
                         statusLabel: _isDemoAccount(account) ? 'Demo' : 'Live',
                       ),
                     );
@@ -599,6 +598,9 @@ class _AccountSegmentControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF0C2B68);
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -610,7 +612,7 @@ class _AccountSegmentControl extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2563EB).withValues(alpha: isDark ? .08 : .10),
+            color: accent.withValues(alpha: isDark ? .08 : .10),
             blurRadius: 13,
             offset: const Offset(0, 4),
           ),
@@ -638,7 +640,9 @@ class _AccountSegmentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    const blue = Color(0xFF2563EB);
+    final blue = isDark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF0C2B68);
     final textColor = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF10213D);
     final inactiveSurface = isDark ? const Color(0xFF202F45) : Colors.white;
 
@@ -658,8 +662,10 @@ class _AccountSegmentButton extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             gradient: selected
-                ? const LinearGradient(
-                    colors: [Color(0xFF3182F6), Color(0xFF0752D5)],
+                ? LinearGradient(
+                    colors: isDark
+                        ? const [Color(0xFF3182F6), Color(0xFF0752D5)]
+                        : const [Color(0xFF173A60), Color(0xFF0C2B68)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
@@ -667,7 +673,12 @@ class _AccountSegmentButton extends StatelessWidget {
             color: selected ? null : inactiveSurface,
             borderRadius: BorderRadius.circular(14),
             border: selected
-                ? Border.all(color: const Color(0xFF5B9BFF).withValues(alpha: .55))
+                ? Border.all(
+                    color: (isDark
+                            ? const Color(0xFF5B9BFF)
+                            : const Color(0xFF0C2B68))
+                        .withValues(alpha: .55),
+                  )
                 : Border.all(
                     color: isDark
                         ? const Color(0xFF344A67)

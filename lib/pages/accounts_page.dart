@@ -3595,13 +3595,13 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   @override
   void initState() {
     super.initState();
-    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLiveAccountPnl);
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLiveAccountSnapshot);
     _loadAccountData();
   }
 
   @override
   void dispose() {
-    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLiveAccountPnl);
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLiveAccountSnapshot);
     super.dispose();
   }
 
@@ -3620,13 +3620,17 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     }
   }
 
-  void _applyLiveAccountPnl() {
+  void _applyLiveAccountSnapshot() {
     final center = AppNotificationCenter.instance;
     if (!center.hasPortfolioSnapshot || !mounted) return;
     final login = _account.login;
-    final pnl = center.portfolioPositionsNotifier.value
+    final rows = center.portfolioPositionsNotifier.value
         .where((row) => (row['_accountId'] ?? '').toString() == login)
-        .fold<double>(0, (sum, row) => sum + _apiNumber(row['profit'] ?? row['pnl'] ?? row['floating_pnl']));
+        .toList(growable: false);
+    final pnl = rows.fold<double>(
+      0,
+      (sum, row) => sum + _apiNumber(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+    );
     final balance = _detailMoneyNumber(_account.balance);
     final equity = balance + _account.credit + pnl;
     setState(() {
@@ -3635,6 +3639,12 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         equity: _apiMoney(equity, _account.currency),
         freeMargin: equity - _account.margin,
       );
+      // Replace the REST position list with the account-scoped live snapshot.
+      // An empty list is a valid snapshot when the account has no open trades.
+      _livePositions = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+      _positionsLoading = false;
+      _positionsError = null;
+      _visiblePositionCount = _detailListPageSize;
     });
   }
 
@@ -3695,7 +3705,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         );
         _detailsLoading = false;
       });
-      _applyLiveAccountPnl();
+      _applyLiveAccountSnapshot();
     } on AuthApiException catch (error) {
       if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() { _detailsLoading = false; _detailsError = error.message; });

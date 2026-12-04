@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
@@ -32,7 +30,6 @@ class _MamInvestorLivePositionsPageState
   List<PoolOpenPosition> positions = [];
   bool loading = true;
   String? error;
-  Timer? poller;
   bool fetching = false;
   DateTime? lastUpdated;
 
@@ -47,15 +44,6 @@ class _MamInvestorLivePositionsPageState
   void initState() {
     super.initState();
     loadPositions();
-    poller = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!loading) loadPositions(silent: true);
-    });
-  }
-
-  @override
-  void dispose() {
-    poller?.cancel();
-    super.dispose();
   }
 
   double number(Object? value) {

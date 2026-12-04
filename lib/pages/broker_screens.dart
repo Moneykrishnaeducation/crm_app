@@ -44,6 +44,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   String _symbolsAccountLogin = '';
   String _symbolsGroupName = '';
   int _symbolsRequestId = 0;
+  bool _symbolsRequestSent = false;
   final AppNotificationCenter _portfolioCenter = AppNotificationCenter.instance;
   StreamSubscription<Map<String, dynamic>>? _symbolWsSubscription;
   final FlutterAppWebSocketService _flutterWs = FlutterAppWebSocketService.instance;
@@ -113,7 +114,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       return;
     }
 
-    final requestId = ++_symbolsRequestId;
+    _symbolsRequestId++;
+    _symbolsRequestSent = false;
     if (mounted) {
       setState(() {
         _marketItems = const [];
@@ -130,7 +132,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   }
 
   void _requestDashboardSymbols() {
-    if (!_flutterWs.isConnected) return;
+    if (!_flutterWs.isConnected) {
+      _symbolsRequestSent = false;
+      return;
+    }
+    if (_symbolsRequestSent) return;
     final account = _primaryLiveAccount();
     if (account == null) return;
     final requestId = _symbolsRequestId;
@@ -139,10 +145,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       'account_id': account.login,
       'request_id': requestId,
     });
-    if (!sent) {
-      debugPrint('[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.');
-    } else {
+    if (sent) {
+      _symbolsRequestSent = true;
       debugPrint('[DashboardSymbols] Requested symbol list for account ${account.login} (request=$requestId).');
+    } else {
+      debugPrint('[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.');
     }
   }
 

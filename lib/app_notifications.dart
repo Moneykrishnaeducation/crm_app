@@ -631,7 +631,7 @@ class AppNotificationCenter {
 
     // Do not let the service's automatic reconnect loop perform DNS/network
     // work while Android has suspended the activity. reconnect() on resume
-    will create a fresh transport and reset the manual-disconnect flag.
+    // It creates a fresh transport and resets the manual-disconnect flag.
     await socket.disconnect();
   }
 

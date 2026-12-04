@@ -619,16 +619,9 @@ class AppNotificationCenter {
   }
 
   Future<void> _restoreNativePositionState() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
-    try {
-      final state = await _nativeChannel.invokeMethod<Map<dynamic, dynamic>>(
-        'getPositionServiceState',
-      );
-      _portfolioNativeServiceActive = state != null &&
-          (state['accountsJson'] ?? '').toString().isNotEmpty;
-    } catch (error) {
-      debugPrint('AppNotificationCenter: native portfolio service state warning: $error');
-    }
+    // Re-issue the current authenticated config after the first foreground
+    // snapshot. This also restarts a sticky service if Android killed it.
+    _portfolioNativeServiceActive = false;
   }
 
   Future<void> _startNativePortfolioService() async {

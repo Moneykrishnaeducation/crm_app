@@ -3720,6 +3720,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   Future<void> _loadOpenPositions(String accountId) async {
     if (!AuthApi.instance.hasToken) return;
+    if (AppNotificationCenter.instance.hasPortfolioSnapshot) {
+      _applyLivePositionSnapshot();
+      return;
+    }
     final requestId = ++_positionRequestId;
     if (accountId.isEmpty) {
       if (!mounted) return;

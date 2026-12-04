@@ -62,6 +62,7 @@ class TradeLiveUpdateService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         manuallyStopped = false
+        var shouldConnect = false
         val url = intent?.getStringExtra("wsUrl")
         val token = intent?.getStringExtra("accessToken")
         val accountsJson = intent?.getStringExtra("accountsJson")
@@ -77,9 +78,11 @@ class TradeLiveUpdateService : Service() {
                 .putString("accountsJson", accountsJson)
                 .putLong("startedAt", prefs.getLong("startedAt", System.currentTimeMillis()))
                 .apply()
+            shouldConnect = socket == null || url != previousUrl || token != previousToken || accountsJson != previousAccounts
         } else if (intent == null) {
             wsUrl = prefs.getString("wsUrl", null)
             accessToken = prefs.getString("accessToken", null)
+            shouldConnect = socket == null
         }
 
         val notification = buildNotification("Connecting to live portfolio…", "LIVE", 0xFF1658C9.toInt())
@@ -93,7 +96,7 @@ class TradeLiveUpdateService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (socket == null || url != previousUrl || token != previousToken || accountsJson != previousAccounts) {
+        if (shouldConnect) {
             closeSocket()
             connectSocket()
         }

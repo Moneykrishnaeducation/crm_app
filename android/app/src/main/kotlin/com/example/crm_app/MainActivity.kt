@@ -134,34 +134,15 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(true)
                 }
                 "startPositionService" -> {
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val permissionCheck = ContextCompat.checkSelfPermission(
-                                this,
-                                android.Manifest.permission.POST_NOTIFICATIONS
-                            )
-                            if (permissionCheck != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                result.success(false)
-                                return@setMethodCallHandler
-                            }
-                        }
-                        val serviceIntent = Intent(this, TradeLiveUpdateService::class.java).apply {
-                            putExtra("url", call.argument<String>("url"))
-                            putExtra("host", call.argument<String>("host"))
-                            putExtra("accountId", call.argument<String>("accountId"))
-                            putExtra("positionId", call.argument<String>("positionId"))
-                            putExtra("accountsJson", call.argument<String>("accountsJson"))
-                            putExtra("accessToken", call.argument<String>("accessToken"))
-                            putExtra("symbol", call.argument<String>("symbol"))
-                            putExtra("side", call.argument<String>("side"))
-                            putExtra("lots", call.argument<String>("lots"))
-                            putExtra("startedAt", call.argument<Long>("startedAt") ?: System.currentTimeMillis())
-                        }
-                        ContextCompat.startForegroundService(this, serviceIntent)
-                        result.success(true)
-                    } catch (error: Exception) {
-                        result.error("POSITION_SERVICE_START_FAILED", error.message, null)
-                    }
+                    // Portfolio positions are delivered by /ws/flutter/.
+                    // Reject the legacy native REST poller and clean up any
+                    // service instance left by an older app version.
+                    stopService(Intent(this, TradeLiveUpdateService::class.java))
+                    getSharedPreferences("vt_trade_live_service", Context.MODE_PRIVATE)
+                        .edit()
+                        .clear()
+                        .apply()
+                    result.success(false)
                 }
                 "stopPositionService" -> {
                     stopService(Intent(this, TradeLiveUpdateService::class.java))

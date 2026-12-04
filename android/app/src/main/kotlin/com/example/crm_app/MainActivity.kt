@@ -134,15 +134,25 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(true)
                 }
                 "startPositionService" -> {
-                    // Portfolio positions are delivered by /ws/flutter/.
-                    // Reject the legacy native REST poller and clean up any
-                    // service instance left by an older app version.
-                    stopService(Intent(this, TradeLiveUpdateService::class.java))
-                    getSharedPreferences("vt_trade_live_service", Context.MODE_PRIVATE)
-                        .edit()
-                        .clear()
-                        .apply()
-                    result.success(false)
+                    val wsUrl = call.argument<String>("wsUrl")
+                    val accessToken = call.argument<String>("accessToken")
+                    val accountsJson = call.argument<String>("accountsJson")
+                    if (wsUrl.isNullOrBlank() || accessToken.isNullOrBlank() || accountsJson.isNullOrBlank()) {
+                        result.error("INVALID_MONITOR_CONFIG", "WebSocket URL, session token and account list are required.", null)
+                    } else {
+                        try {
+                            val serviceIntent = Intent(this, TradeLiveUpdateService::class.java).apply {
+                                putExtra("wsUrl", wsUrl)
+                                putExtra("accessToken", accessToken)
+                                putExtra("accountsJson", accountsJson)
+                                putExtra("startedAt", call.argument<Long>("startedAt") ?: System.currentTimeMillis())
+                            }
+                            ContextCompat.startForegroundService(this, serviceIntent)
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error("POSITION_SERVICE_START_FAILED", error.message, null)
+                        }
+                    }
                 }
                 "stopPositionService" -> {
                     stopService(Intent(this, TradeLiveUpdateService::class.java))

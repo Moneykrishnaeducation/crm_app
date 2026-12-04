@@ -38,6 +38,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
   List<String> _realizedPerformanceDates = const [];
+  final AppNotificationCenter _portfolioCenter = AppNotificationCenter.instance;
 
   double _number(dynamic value) =>
       parseFinancialNumber(value) ?? 0;
@@ -45,15 +46,44 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   @override
   void initState() {
     super.initState();
+    _portfolioCenter.portfolioPositionsNotifier.addListener(_applyPortfolioSnapshot);
+    _applyPortfolioSnapshot();
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _loadDashboardDetails(),
     );
   }
 
   @override
+  void dispose() {
+    _portfolioCenter.portfolioPositionsNotifier.removeListener(_applyPortfolioSnapshot);
+    _detailsRequestId++;
+    super.dispose();
+  }
+
+  void _applyPortfolioSnapshot() {
+    if (!mounted) return;
+    final accountIds = widget.accounts.map((account) => account.login).toSet();
+    final rows = _portfolioCenter.portfolioPositionsNotifier.value
+        .where((row) => accountIds.contains((row['_accountId'] ?? '').toString()))
+        .toList(growable: false);
+    setState(() {
+      _openPositionCount = rows.length;
+      _openPositionPnl = rows.fold<double>(
+        0,
+        (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+      );
+      _loadingDetails = !_portfolioCenter.hasPortfolioSnapshot;
+      _positionsError = _portfolioCenter.hasPortfolioSnapshot
+          ? null
+          : 'Waiting for the live position feed.';
+    });
+  }
+
+  @override
   void didUpdateWidget(covariant BrokerDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_sameAccountLogins(oldWidget.accounts, widget.accounts)) {
+      _applyPortfolioSnapshot();
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _loadDashboardDetails(),
       );
@@ -107,45 +137,21 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       });
     }
 
-    String? positionsError;
     String? performanceError;
-    String errorMessage(Object error) => error is AuthApiException
-        ? error.message
-        : 'Some account activity could not be refreshed.';
 
     try {
-      // Start both request groups together, but publish positions as soon as
-      // they are ready instead of waiting for the 90-day history endpoint.
-      final positionsFuture = Future.wait(
-        accounts.map((account) => AuthApi.instance
-            .getOpenPositions(account.login)
-            .catchError((Object error) {
-              positionsError ??= errorMessage(error);
-              return <Map<String, dynamic>>[];
-            })),
-      );
+      // Open positions are sourced from the authenticated Flutter WebSocket.
+      // Avoid issuing one REST request per account from the dashboard.
       final tradesFuture = Future.wait(
         accounts.map((account) => AuthApi.instance
             .getClosedPositions(account.login, daysBack: 90)
             .catchError((Object error) {
-              performanceError ??= errorMessage(error);
+              performanceError ??= error is AuthApiException
+                  ? error.message
+                  : 'Some account activity could not be refreshed.';
               return <Map<String, dynamic>>[];
             })),
       );
-
-      final positionResults = await positionsFuture;
-      if (!mounted || requestId != _detailsRequestId) return;
-      final allPositions = positionResults.expand((rows) => rows).toList();
-      setState(() {
-        _openPositionCount = allPositions.length;
-        _openPositionPnl = allPositions.fold<double>(
-          0,
-          (sum, row) =>
-              sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
-        );
-        _loadingDetails = false;
-        _positionsError = positionsError;
-      });
 
       final tradeResults = await tradesFuture;
       if (!mounted || requestId != _detailsRequestId) return;

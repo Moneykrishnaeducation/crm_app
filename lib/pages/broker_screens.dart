@@ -56,7 +56,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     super.initState();
     _portfolioCenter.portfolioPositionsNotifier.addListener(_applyPortfolioSnapshot);
     _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
-    _flutterWs.connectionState.addListener(_sendDashboardSymbolSubscription);
+    _flutterWs.connectionState.addListener(_requestDashboardSymbols);
     _applyPortfolioSnapshot();
     unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(
@@ -67,7 +67,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   @override
   void dispose() {
     _portfolioCenter.portfolioPositionsNotifier.removeListener(_applyPortfolioSnapshot);
-    _flutterWs.connectionState.removeListener(_sendDashboardSymbolSubscription);
+    _flutterWs.connectionState.removeListener(_requestDashboardSymbols);
     _symbolWsSubscription?.cancel();
     _flutterWs.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     _detailsRequestId++;
@@ -104,75 +104,103 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       });
       return;
     }
+
     if (!force &&
         account.login == _symbolsAccountLogin &&
         account.groupName == _symbolsGroupName &&
-        _marketItems.isNotEmpty) return;
+        _marketItems.isNotEmpty) {
+      _sendDashboardSymbolSubscription();
+      return;
+    }
 
     final requestId = ++_symbolsRequestId;
     if (mounted) {
       setState(() {
+        _marketItems = const [];
         _symbolsLoading = true;
         _symbolsError = null;
         _symbolsAccountLogin = account.login;
         _symbolsGroupName = account.groupName;
       });
     }
-    try {
-      final response = await AuthApi.instance.getDashboardSymbols(account.login);
-      final rawSymbols = response['symbols'];
-      final items = <_DashboardMarketItem>[];
-      if (rawSymbols is List) {
-        for (final raw in rawSymbols.whereType<Map>()) {
-          final row = raw.cast<String, dynamic>();
-          final symbol = (row['symbol'] ?? '').toString().trim();
-          if (symbol.isEmpty) continue;
-          final category = (row['category'] ?? 'other').toString().toLowerCase();
-          final symbolPath = (row['path'] ?? '').toString().toLowerCase();
-          final tab = switch (category) {
-            'forex' => 'Forex',
-            'indices' => 'Index',
-            'crypto' => 'Cryptos',
-            'commodities' when symbolPath.contains('oil') || symbolPath.contains('energy') => 'Energy',
-            'commodities' => 'Metals',
-            'cfd' => 'Other',
-            _ => 'Other',
-          };
-          items.add(_DashboardMarketItem(
-            badge: _DashboardSymbolBadge(symbol: symbol, category: category),
-            symbol: symbol,
-            change: '—',
-            isChangePositive: true,
-            time: 'MT5',
-            sell: '—',
-            buy: '—',
-            sellPrice: 0,
-            buyPrice: 0,
-            categories: [tab],
-            digits: (row['digits'] as num?)?.toInt() ?? 5,
-          ));
-        }
-      }
-      if (!mounted || requestId != _symbolsRequestId) return;
-      setState(() {
-        _symbolsGroupName = (response['group'] ?? account.groupName).toString();
-        _marketItems = items;
-        _symbolsLoading = false;
-        _symbolsError = items.isEmpty
-            ? 'No tradable symbols were returned for this account group.'
-            : null;
-      });
-      _sendDashboardSymbolSubscription();
-    } catch (error) {
-      if (!mounted || requestId != _symbolsRequestId) return;
-      setState(() {
-        _marketItems = const [];
-        _symbolsLoading = false;
-        _symbolsError = error is AuthApiException
-            ? error.message
-            : 'Unable to load MT5 symbols for the primary account group.';
-      });
+
+    // Symbol metadata is requested over the authenticated Flutter WebSocket.
+    // If the socket is reconnecting, its connection listener retries this request.
+    _requestDashboardSymbols();
+  }
+
+  void _requestDashboardSymbols() {
+    if (!_flutterWs.isConnected) return;
+    final account = _primaryLiveAccount();
+    if (account == null) return;
+    final requestId = _symbolsRequestId;
+    final sent = _flutterWs.sendJson(<String, dynamic>{
+      'type': 'symbols_list_request',
+      'account_id': account.login,
+      'request_id': requestId,
+    });
+    if (!sent) {
+      debugPrint('[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.');
+    } else {
+      debugPrint('[DashboardSymbols] Requested symbol list for account ${account.login} (request=$requestId).');
     }
+  }
+
+  void _applyDashboardSymbolList(Map<String, dynamic> message) {
+    final responseId = (message['request_id'] as num?)?.toInt();
+    if (responseId != null && responseId != _symbolsRequestId) return;
+    final account = _primaryLiveAccount();
+    final responseAccount = (message['account_id'] ?? '').toString();
+    if (account == null || responseAccount != account.login) return;
+
+    final rawSymbols = message['symbols'];
+    final items = <_DashboardMarketItem>[];
+    if (rawSymbols is List) {
+      for (final raw in rawSymbols.whereType<Map>()) {
+        final row = raw.cast<String, dynamic>();
+        final symbol = (row['symbol'] ?? '').toString().trim();
+        if (symbol.isEmpty) continue;
+        final category = (row['category'] ?? 'other').toString().toLowerCase();
+        final symbolPath = (row['path'] ?? '').toString().toLowerCase();
+        final tab = switch (category) {
+          'forex' => 'Forex',
+          'indices' => 'Index',
+          'crypto' => 'Cryptos',
+          'commodities' when symbolPath.contains('oil') || symbolPath.contains('energy') => 'Energy',
+          'commodities' => 'Metals',
+          'cfd' => 'Other',
+          _ => 'Other',
+        };
+        items.add(_DashboardMarketItem(
+          badge: _DashboardSymbolBadge(symbol: symbol, category: category),
+          symbol: symbol,
+          change: '—',
+          isChangePositive: true,
+          time: 'MT5',
+          sell: '—',
+          buy: '—',
+          sellPrice: 0,
+          buyPrice: 0,
+          categories: [tab],
+          digits: (row['digits'] as num?)?.toInt() ?? 5,
+        ));
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _symbolsGroupName = (message['group'] ?? account.groupName).toString();
+      _marketItems = items;
+      _symbolsLoading = false;
+      _symbolsError = items.isEmpty
+          ? 'No tradable symbols were returned for this account group.'
+          : null;
+    });
+    debugPrint(
+      '[DashboardSymbols] group=$_symbolsGroupName total=${message['symbol_total']} '
+      'scanned=${message['symbols_scanned']} returned=${message['symbols_returned']}',
+    );
+    _sendDashboardSymbolSubscription();
   }
 
 
@@ -189,6 +217,27 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   void _handleDashboardSymbolQuote(Map<String, dynamic> message) {
     final type = (message['type'] ?? '').toString();
+    if (type == 'symbols_list') {
+      _applyDashboardSymbolList(message);
+      return;
+    }
+    if (type == 'symbols_list_error') {
+      final responseId = (message['request_id'] as num?)?.toInt();
+      if (responseId != null && responseId != _symbolsRequestId) return;
+      if (!mounted) return;
+      setState(() {
+        _symbolsLoading = false;
+        _marketItems = const [];
+        _symbolsError = (message['message'] ?? 'Unable to load MT5 symbols.')
+            .toString();
+      });
+      debugPrint(
+        '[DashboardSymbols] list error: ${message['message']} '
+        '(total=${message['symbol_total']}, scanned=${message['symbols_scanned']}, '
+        'groupRejected=${message['symbols_rejected_by_group']})',
+      );
+      return;
+    }
     if (type == 'symbols_error') {
       debugPrint('[DashboardQuotes] Quote subscription error received.');
       return;

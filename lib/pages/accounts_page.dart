@@ -3725,6 +3725,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     try {
       final positions = await AuthApi.instance.getOpenPositions(targetLogin);
       if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
+      if (AppNotificationCenter.instance.hasPortfolioSnapshot) {
+        _applyLiveAccountSnapshot();
+        return;
+      }
       setState(() {
         _livePositions = positions;
         _visiblePositionCount = _detailListPageSize;

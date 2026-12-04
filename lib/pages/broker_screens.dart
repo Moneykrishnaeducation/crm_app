@@ -123,12 +123,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           final category = (row['category'] ?? 'other').toString().toLowerCase();
           final symbolPath = (row['path'] ?? '').toString().toLowerCase();
           final tab = switch (category) {
-            'forex' => 'FX Minors',
+            'forex' => 'Forex',
             'indices' => 'Index',
             'crypto' => 'Cryptos',
             'commodities' when symbolPath.contains('oil') || symbolPath.contains('energy') => 'Energy',
             'commodities' => 'Metals',
-            'cfd' => 'Index',
+            'cfd' => 'Other',
             _ => 'Other',
           };
           items.add(_DashboardMarketItem(
@@ -1653,7 +1653,7 @@ class _DualFeatureCards extends StatelessWidget {
     final shadowColor = Colors.black.withValues(alpha: isDark ? 0.2 : 0.035);
     final compact = MediaQuery.sizeOf(context).width < 360;
     final item = quickTradeItem ?? _DashboardMarketItem(
-      badge: Icon(LucideIcons.chartCandlestick, size: 16, color: Theme.of(context).colorScheme.primary),
+      badge: Icon(LucideIcons.barChart2, size: 16, color: Theme.of(context).colorScheme.primary),
       symbol: 'No MT5 symbols',
       change: '—',
       isChangePositive: true,
@@ -2117,7 +2117,7 @@ class _MarketsSection extends StatefulWidget {
     'All',
     'Metals',
     'Energy',
-    'FX Minors',
+    'Forex',
     'Index',
     'Cryptos',
     'Other',

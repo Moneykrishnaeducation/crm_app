@@ -387,6 +387,20 @@ class AppNotificationCenter {
   Future<bool> startPortfolioMonitoring() {
     final activeStart = _portfolioStartFuture;
     if (activeStart != null) return activeStart;
+
+    // Multiple app/page lifecycle entry points can request monitoring.
+    // Keep an already-active monitor idempotent instead of resetting its
+    // subscription flag and sending duplicate monitor_subscribe frames.
+    if (_portfolioMonitorEnabled && _portfolioAccounts.isNotEmpty) {
+      final socket = FlutterAppWebSocketService.instance;
+      if (socket.isConnected) {
+        _sendPortfolioMonitorSubscription();
+      } else {
+        _ensureFlutterMonitorSocket();
+      }
+      return Future<bool>.value(true);
+    }
+
     final future = _startPortfolioMonitoring();
     _portfolioStartFuture = future;
     return future.whenComplete(() {

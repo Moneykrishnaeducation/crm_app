@@ -629,9 +629,9 @@ class AppNotificationCenter {
     socket.sendJson(<String, dynamic>{'type': 'monitor_unsubscribe'});
     _monitorSubscriptionSent = false;
 
-    // Do not let the service's automatic reconnect loop perform DNS/network
-    // work while Android has suspended the activity. reconnect() on resume
-    // It creates a fresh transport and resets the manual-disconnect flag.
+    // Stop automatic reconnects while Android has suspended the activity.
+    // reconnect() on resume creates a fresh transport and resets the
+    // manual-disconnect flag.
     await socket.disconnect();
   }
 

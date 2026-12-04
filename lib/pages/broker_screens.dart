@@ -3239,10 +3239,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   List<BrokerAccount> get _allAccounts {
-    // Prefer shell accounts, whose P/L is maintained from live WebSocket snapshots.
-    if (widget.accounts != null && widget.accounts!.isNotEmpty) return widget.accounts!;
-    if (_remoteAccounts != null) return _remoteAccounts!;
-    return const [];
+    final shellAccounts = widget.accounts ?? const <BrokerAccount>[];
+    final remoteAccounts = _remoteAccounts;
+    if (remoteAccounts == null || remoteAccounts.isEmpty) return shellAccounts;
+    final shellByLogin = <String, BrokerAccount>{
+      for (final account in shellAccounts) account.login: account,
+    };
+    final merged = remoteAccounts
+        .map((account) => shellByLogin[account.login] ?? account)
+        .toList(growable: true);
+    final existingLogins = merged.map((account) => account.login).toSet();
+    merged.addAll(shellAccounts.where((account) => !existingLogins.contains(account.login)));
+    return merged;
   }
 
   BrokerAccount get _currentAccount {

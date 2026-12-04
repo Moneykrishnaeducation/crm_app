@@ -1173,7 +1173,7 @@ class BrokerAccount {
   const BrokerAccount(this.name, this.login, this.leverage, this.balance, this.equity, this.type, {
     this.server, this.currency = 'USD', this.floatingPnl,
     this.margin = 0, this.freeMargin = 0, this.marginLevel = 0, this.credit = 0,
-    this.groupName = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false,
+    this.groupName = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false, this.isPrimary = false,
     this.algoTradingEnabled = false, this.isCentAccount = false,
     this.equityHistory = const [], this.openPositions = const [], this.recentTrades = const [],
   });
@@ -1181,7 +1181,7 @@ class BrokerAccount {
   final String? server;
   final String currency, groupName, accountType, accountStatus;
   final double? floatingPnl;
-  final bool isMt5Connected;
+  final bool isMt5Connected, isPrimary;
   final double margin, freeMargin, marginLevel, credit;
   final bool algoTradingEnabled, isCentAccount;
   final List<double> equityHistory;
@@ -1206,6 +1206,7 @@ class BrokerAccount {
     String? accountType,
     String? accountStatus,
     bool? isMt5Connected,
+    bool? isPrimary,
     bool? algoTradingEnabled,
     bool? isCentAccount,
     List<double>? equityHistory,
@@ -1230,6 +1231,7 @@ class BrokerAccount {
       accountType: accountType ?? this.accountType,
       accountStatus: accountStatus ?? this.accountStatus,
       isMt5Connected: isMt5Connected ?? this.isMt5Connected,
+      isPrimary: isPrimary ?? this.isPrimary,
       algoTradingEnabled: algoTradingEnabled ?? this.algoTradingEnabled,
       isCentAccount: isCentAccount ?? this.isCentAccount,
       equityHistory: equityHistory ?? this.equityHistory,

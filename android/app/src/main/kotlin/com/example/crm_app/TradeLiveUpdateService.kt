@@ -96,7 +96,14 @@ class TradeLiveUpdateService : Service() {
         if (shouldConnect || socket == null) {
             val notification = buildNotification("Connecting to live portfolio…", "LIVE", 0xFF1658C9.toInt())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                // Use specialUse on Android 14+ for this user-requested,
+                // continuous portfolio monitor (avoids dataSync's 6-hour cap).
+                val foregroundType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                }
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundType)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }

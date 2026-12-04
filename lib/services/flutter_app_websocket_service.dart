@@ -40,6 +40,21 @@ class FlutterAppWebSocketService {
 
   bool get isConnected => _connected;
 
+  /// Sends a JSON application frame over the authenticated Flutter socket.
+  /// Returns false when the socket is not currently connected.
+  bool sendJson(Map<String, dynamic> payload) {
+    final channel = _channel;
+    if (!_connected || channel == null) return false;
+    try {
+      channel.sink.add(jsonEncode(payload));
+      return true;
+    } catch (error) {
+      debugPrint('[FlutterWS] Failed to send application frame: $error');
+      _finishConnection(channel);
+      return false;
+    }
+  }
+
   /// Establish the dedicated /ws/flutter/ connection using the existing
   /// client access JWT in the Authorization header (never a query parameter).
   Future<bool> connect() {

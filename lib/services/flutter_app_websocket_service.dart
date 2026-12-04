@@ -204,6 +204,18 @@ class FlutterAppWebSocketService {
     if (connectionState.value != value) connectionState.value = value;
   }
 
+  /// Force a fresh socket after the app returns from the background.
+  /// Background suspension can leave a socket marked connected locally even
+  /// though the OS/network has already dropped its transport.
+  Future<bool> reconnect() async {
+    if (_disposed) return false;
+    await disconnect();
+    // Invalidate any in-flight connect attempt. Its generation is already
+    // obsolete, so it will close its candidate socket when it completes.
+    _connecting = null;
+    return connect();
+  }
+
   /// Close the active socket. Calling connect() later will create a new one.
   Future<void> disconnect() async {
     _manualDisconnect = true;

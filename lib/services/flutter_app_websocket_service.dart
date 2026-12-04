@@ -188,8 +188,9 @@ class FlutterAppWebSocketService {
 
   void _scheduleReconnect() {
     if (_manualDisconnect || _disposed || _reconnectTimer != null) return;
-    final seconds = (2 << _reconnectAttempt.clamp(0, 5)).clamp(2, 60);
-    _reconnectAttempt = (_reconnectAttempt + 1).clamp(0, 6);
+    var seconds = 2 << _reconnectAttempt.clamp(0, 5).toInt();
+    if (seconds > 60) seconds = 60;
+    _reconnectAttempt = (_reconnectAttempt + 1).clamp(0, 6).toInt();
     _reconnectTimer = Timer(Duration(seconds: seconds), () {
       _reconnectTimer = null;
       if (!_manualDisconnect && !_disposed) {

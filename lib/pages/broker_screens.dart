@@ -3184,13 +3184,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   @override
   void initState() {
     super.initState();
-    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePositionSnapshot);
-    _applyLivePositionSnapshot();
     _selectedLogin =
         widget.selectedAccountLogin ??
         (widget.accounts != null && widget.accounts!.isNotEmpty
             ? widget.accounts!.first.login
             : '');
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePositionSnapshot);
+    _applyLivePositionSnapshot();
   }
 
   void _invalidateActivityRequests() {

@@ -3860,7 +3860,9 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     const navy = Color(0xFF071629);
     const panel = Color(0xFF101F34);
     final isLive = a.type == 'Live MT5';
-    final accent = isLive ? const Color(0xFF0875E8) : const Color(0xFF2563EB);
+    final accent = dark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF0C2B68);
     const green = Color(0xFF08D879);
     const red = Color(0xFFFF6268);
     final neutralChartColor = dark ? const Color(0xFF75A9FF) : accent;
@@ -3933,8 +3935,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             duration: const Duration(milliseconds: 160), height: 42,
             decoration: BoxDecoration(
               gradient: selected
-                  ? const LinearGradient(
-                      colors: [Color(0xFF3182F6), Color(0xFF0752D5)],
+                  ? LinearGradient(
+                      colors: dark
+                          ? const [Color(0xFF3182F6), Color(0xFF0752D5)]
+                          : const [Color(0xFF173A60), Color(0xFF0C2B68)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     )
@@ -3944,7 +3948,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
               boxShadow: selected
                   ? [
                       BoxShadow(
-                        color: const Color(0xFF2563EB).withValues(alpha: .20),
+                        color: accent.withValues(alpha: .20),
                         blurRadius: 7,
                         offset: const Offset(0, 2),
                       ),
@@ -3987,7 +3991,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       color: bg,
       child: RefreshIndicator(
         onRefresh: _loadAccountData,
-        color: Theme.of(context).colorScheme.primary,
+        color: accent,
         backgroundColor: Theme.of(context).colorScheme.surface,
         child: ListView(
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),

@@ -222,12 +222,12 @@ class TradeLiveUpdateService : Service() {
         val body = buildString {
             if (demoCount > 0) {
                 append("DEMO · ${demoIds.size} accounts · $demoCount positions · P/L ${money(demoPnl)}")
-                demoLines.forEach { append("\\n").append(it) }
+                demoLines.forEach { append("\n").append(it) }
             }
             if (liveCount > 0) {
-                if (isNotEmpty()) append("\\n\\n")
+                if (isNotEmpty()) append("\n\n")
                 append("LIVE · ${liveIds.size} accounts · $liveCount positions · P/L ${money(livePnl)}")
-                liveLines.forEach { append("\\n").append(it) }
+                liveLines.forEach { append("\n").append(it) }
             }
         }
         val total = demoPnl + livePnl

@@ -7,11 +7,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'auth_api.dart';
 
-/// Authenticated connection-only WebSocket client for the Flutter application.
+/// Authenticated WebSocket client for the Flutter application.
 ///
-/// This service deliberately exposes no business-event API in this phase.
-/// The server sends a connection_established frame after successful auth;
-/// this client sends lightweight ping frames to keep the connection healthy.
+/// Carries lifecycle frames and portfolio-monitor subscribe/update events.
+/// Authentication uses the client access JWT in the Authorization header.
 class FlutterAppWebSocketService {
   FlutterAppWebSocketService._();
 
@@ -24,6 +23,8 @@ class FlutterAppWebSocketService {
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
   Timer? _pingTimer;
+  Timer? _reconnectTimer;
+  int _reconnectAttempt = 0;
   Future<bool>? _connecting;
   bool _manualDisconnect = false;
   bool _connected = false;
@@ -34,8 +35,7 @@ class FlutterAppWebSocketService {
   final StreamController<Map<String, dynamic>> _messages =
       StreamController<Map<String, dynamic>>.broadcast();
 
-  /// Stream of server frames. Currently only connection lifecycle frames
-  /// (connection_established, pong, heartbeat_ack, error) are expected.
+  /// Stream of JSON server frames including lifecycle and portfolio updates.
   Stream<Map<String, dynamic>> get messages => _messages.stream;
 
   bool get isConnected => _connected;
@@ -108,6 +108,9 @@ class FlutterAppWebSocketService {
       }
 
       _channel = socket;
+      _reconnectAttempt = 0;
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
       _setConnected(true);
       _subscription = socket.stream.listen(
         _handleFrame,
@@ -130,7 +133,10 @@ class FlutterAppWebSocketService {
           await candidate.sink.close();
         } catch (_) {}
       }
-      if (generation == _connectionGeneration) _setConnected(false);
+      if (generation == _connectionGeneration) {
+        _setConnected(false);
+        _scheduleReconnect();
+      }
       return false;
     }
   }
@@ -177,6 +183,19 @@ class FlutterAppWebSocketService {
     _subscription = null;
     _channel = null;
     _setConnected(false);
+    _scheduleReconnect();
+  }
+
+  void _scheduleReconnect() {
+    if (_manualDisconnect || _disposed || _reconnectTimer != null) return;
+    final seconds = (2 << _reconnectAttempt.clamp(0, 5)).clamp(2, 60);
+    _reconnectAttempt = (_reconnectAttempt + 1).clamp(0, 6);
+    _reconnectTimer = Timer(Duration(seconds: seconds), () {
+      _reconnectTimer = null;
+      if (!_manualDisconnect && !_disposed) {
+        unawaited(connect());
+      }
+    });
   }
 
   void _setConnected(bool value) {
@@ -188,6 +207,8 @@ class FlutterAppWebSocketService {
   Future<void> disconnect() async {
     _manualDisconnect = true;
     _connectionGeneration++;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     _pingTimer?.cancel();
     _pingTimer = null;
 

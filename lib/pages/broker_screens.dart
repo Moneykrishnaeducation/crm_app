@@ -68,8 +68,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     super.dispose();
   }
 
-  BrokerAccount? _primaryLiveAccount() {
-    final live = widget.accounts.where((account) =>
+  BrokerAccount? _primaryLiveAccount() =>
+      _selectPrimaryLiveAccount(widget.accounts);
+
+  BrokerAccount? _selectPrimaryLiveAccount(List<BrokerAccount> accounts) {
+    final live = accounts.where((account) =>
         account.type.toLowerCase().contains('live') &&
         !account.type.toLowerCase().contains('demo') &&
         account.accountType.toLowerCase() != 'demo');
@@ -184,7 +187,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   @override
   void didUpdateWidget(covariant BrokerDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts)) {
+    final oldPrimary = _selectPrimaryLiveAccount(oldWidget.accounts);
+    final newPrimary = _primaryLiveAccount();
+    final primaryChanged = oldPrimary?.login != newPrimary?.login ||
+        oldPrimary?.groupName != newPrimary?.groupName;
+    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts) || primaryChanged) {
       _applyPortfolioSnapshot();
       unawaited(_loadDashboardSymbols());
       WidgetsBinding.instance.addPostFrameCallback(
@@ -2439,7 +2446,7 @@ class _MarketQuoteRow extends StatelessWidget {
   final String buy;
   final Color? sellColor;
   final Color? buyColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

@@ -815,6 +815,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _handleUnauthorizedSession,
     );
     _currentThemeMode = widget.themeMode;
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePortfolioPnl);
     unawaited(PushMessagingService.instance.initializeAndRegister());
     _loadFavoriteAccounts();
     unawaited(_loadTradingAccounts());
@@ -908,6 +909,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLivePortfolioPnl);
     _unauthorizedSubscription?.cancel();
     _notificationRefreshTimer?.cancel();
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
@@ -1015,6 +1017,48 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value.replaceAll(',', '').trim()) ?? 0;
     return 0;
+  }
+
+  void _applyLivePortfolioPnl() {
+    final center = AppNotificationCenter.instance;
+    if (!center.hasPortfolioSnapshot || !mounted) return;
+
+    final pnlByAccount = <String, double>{};
+    for (final row in center.portfolioPositionsNotifier.value) {
+      final login = (row['_accountId'] ?? '').toString();
+      if (login.isEmpty) continue;
+      pnlByAccount[login] = (pnlByAccount[login] ?? 0) +
+          _accountNumber(row['profit'] ?? row['pnl'] ?? row['floating_pnl']);
+    }
+
+    BrokerAccount updateAccount(BrokerAccount account) {
+      final pnl = pnlByAccount[account.login] ?? 0.0;
+      final balance = _accountNumber(account.balance);
+      final equity = balance + account.credit + pnl;
+      return account.copyWith(
+        floatingPnl: pnl,
+        equity: _accountMoney(equity, account.currency),
+        freeMargin: equity - account.margin,
+      );
+    }
+
+    setState(() {
+      for (var i = 0; i < _accounts.length; i++) {
+        _accounts[i] = updateAccount(_accounts[i]);
+      }
+      for (var i = 0; i < _demoAccounts.length; i++) {
+        _demoAccounts[i] = updateAccount(_demoAccounts[i]);
+      }
+      final selectedLogin = _selectedAccount?.login;
+      if (selectedLogin != null) {
+        for (final account in <BrokerAccount>[..._accounts, ..._demoAccounts]) {
+          if (account.login == selectedLogin) {
+            _selectedAccount = account;
+            break;
+          }
+        }
+      }
+    });
   }
 
   String _accountMoney(dynamic value, String currency) {
@@ -1131,6 +1175,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
         _accountsLoading = false;
       });
+      _applyLivePortfolioPnl();
     } on AuthApiException catch (error) {
       if (!mounted) return;
       setState(() {

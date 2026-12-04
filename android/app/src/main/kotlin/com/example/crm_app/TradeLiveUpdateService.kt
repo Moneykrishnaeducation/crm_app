@@ -66,6 +66,9 @@ class TradeLiveUpdateService : Service() {
         val token = intent?.getStringExtra("accessToken")
         val accountsJson = intent?.getStringExtra("accountsJson")
         if (!url.isNullOrBlank() && !token.isNullOrBlank() && !accountsJson.isNullOrBlank()) {
+            val previousUrl = wsUrl
+            val previousToken = accessToken
+            val previousAccounts = prefs.getString("accountsJson", null)
             wsUrl = url
             accessToken = token
             prefs.edit()
@@ -90,7 +93,10 @@ class TradeLiveUpdateService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (socket == null) connectSocket()
+        if (socket == null || url != previousUrl || token != previousToken || accountsJson != previousAccounts) {
+            closeSocket()
+            connectSocket()
+        }
         return START_STICKY
     }
 

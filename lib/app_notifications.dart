@@ -149,6 +149,9 @@ class AppNotificationCenter {
   StreamSubscription<Map<String, dynamic>>? _flutterWsMessagesSubscription;
   bool _flutterWsConnectionListenerAttached = false;
   bool _monitorSubscriptionSent = false;
+  final ValueNotifier<List<Map<String, dynamic>>> portfolioPositionsNotifier =
+      ValueNotifier<List<Map<String, dynamic>>>(<Map<String, dynamic>>[]);
+  bool hasPortfolioSnapshot = false;
 
   /// Adaptive polling intervals:
   /// - 15s fast poll for accounts with active open positions
@@ -497,6 +500,17 @@ class AppNotificationCenter {
       _accountOpenPositionCounts[accountId] =
           (_accountOpenPositionCounts[accountId] ?? 0) + 1;
     }
+    portfolioPositionsNotifier.value = rawPositions.whereType<Map>().map((raw) {
+      final row = Map<String, dynamic>.from(raw);
+      final accountId = (row['_accountId'] ?? '').toString();
+      final account = _portfolioAccounts.firstWhere(
+        (item) => (item['accountId'] ?? '').toString() == accountId,
+        orElse: () => <String, dynamic>{},
+      );
+      row['_isDemo'] = account['isDemo'] == true;
+      return row;
+    }).toList(growable: false);
+    hasPortfolioSnapshot = true;
     unawaited(_renderPortfolioSnapshot(revision));
   }
 
@@ -622,6 +636,8 @@ class AppNotificationCenter {
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
+    portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
+    hasPortfolioSnapshot = false;
     _hasBuiltInitialLiveUpdate = false;
     _hasActiveLiveUpdateNotification = false;
     if (defaultTargetPlatform == TargetPlatform.android) {

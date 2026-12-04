@@ -230,17 +230,23 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       0,
       (sum, account) => sum + _number(account.balance),
     );
-    final equity = accounts.fold<double>(
+    final credit = accounts.fold<double>(
       0,
-      (sum, account) => sum + _number(account.equity),
+      (sum, account) => sum + account.credit,
     );
     final liveCenter = AppNotificationCenter.instance;
+    final accountLogins = accounts.map((account) => account.login).toSet();
     final livePortfolioPnl = liveCenter.hasPortfolioSnapshot
-        ? liveCenter.portfolioPositionsNotifier.value.fold<double>(
-            0,
-            (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
-          )
+        ? liveCenter.portfolioPositionsNotifier.value
+            .where((row) => accountLogins.contains((row['_accountId'] ?? '').toString()))
+            .fold<double>(
+              0,
+              (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+            )
         : null;
+    final equity = livePortfolioPnl == null
+        ? accounts.fold<double>(0, (sum, account) => sum + _number(account.equity))
+        : balance + credit + livePortfolioPnl;
     final pnl = livePortfolioPnl ?? accounts.fold<double>(
       0,
       (sum, account) => sum + (account.floatingPnl ??

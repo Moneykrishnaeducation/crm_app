@@ -1761,6 +1761,12 @@ class AuthApi {
   Future<Map<String, dynamic>> getUserTradingAccounts({bool fresh = false}) =>
       _request('GET', 'user-trading-accounts/${fresh ? '?fresh=true' : ''}');
 
+  Future<Map<String, dynamic>> getDashboardSymbols(String accountId) =>
+      _request(
+        'GET',
+        'dashboard-symbols/?account_id=${Uri.encodeComponent(accountId)}',
+      );
+
   Future<Map<String, dynamic>> getTradingPositions(String accountId) =>
       _request(
         'GET',

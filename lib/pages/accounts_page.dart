@@ -3595,7 +3595,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   @override
   void initState() {
     super.initState();
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLiveAccountPnl);
     _loadAccountData();
+  }
+
+  @override
+  void dispose() {
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLiveAccountPnl);
+    super.dispose();
   }
 
   @override
@@ -3610,7 +3617,31 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       _loadAccountData();
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
+      _applyLiveAccountPnl();
     }
+  }
+
+  void _applyLiveAccountPnl() {
+    final center = AppNotificationCenter.instance;
+    if (!center.hasPortfolioSnapshot || !mounted) return;
+    final login = _account.login;
+    final pnl = center.portfolioPositionsNotifier.value
+        .where((row) => (row['_accountId'] ?? '').toString() == login)
+        .fold<double>(0, (sum, row) => sum + _apiNumber(row['profit'] ?? row['pnl'] ?? row['floating_pnl']));
+    final balance = _detailMoneyNumber(_account.balance);
+    final equity = balance + _account.credit + pnl;
+    setState(() {
+      _account = _account.copyWith(
+        floatingPnl: pnl,
+        equity: _apiMoney(equity, _account.currency),
+        freeMargin: equity - _account.margin,
+      );
+    });
+  }
+
+  double _detailMoneyNumber(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().replaceAll(RegExp(r'[^0-9.\\-]'), '') ?? '') ?? 0;
   }
 
   double _apiNumber(dynamic value) {
@@ -3665,6 +3696,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         );
         _detailsLoading = false;
       });
+      _applyLiveAccountPnl();
     } on AuthApiException catch (error) {
       if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() { _detailsLoading = false; _detailsError = error.message; });

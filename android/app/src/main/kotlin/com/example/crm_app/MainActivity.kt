@@ -145,7 +145,7 @@ class MainActivity : FlutterFragmentActivity() {
                                 putExtra("wsUrl", wsUrl)
                                 putExtra("accessToken", accessToken)
                                 putExtra("accountsJson", accountsJson)
-                                putExtra("startedAt", call.argument<Long>("startedAt") ?: System.currentTimeMillis())
+                                putExtra("startedAt", call.argument<Number>("startedAt")?.toLong() ?: System.currentTimeMillis())
                             }
                             ContextCompat.startForegroundService(this, serviceIntent)
                             result.success(true)

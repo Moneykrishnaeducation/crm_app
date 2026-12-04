@@ -609,6 +609,7 @@ class AppNotificationCenter {
   }
 
   Future<void> pausePositionMonitoring() async {
+    _portfolioMonitorEnabled = false;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
     FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{

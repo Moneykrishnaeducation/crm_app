@@ -1726,7 +1726,7 @@ class _DualFeatureCards extends StatelessWidget {
         // Quick Trade Card
         Expanded(
           child: InkWell(
-            onTap: quickTradeItem == null || quickTradeItem.sellPrice <= 0 || quickTradeItem.buyPrice <= 0 ? null : () => _showQuickTradeDialog(
+            onTap: item.sellPrice <= 0 || item.buyPrice <= 0 ? null : () => _showQuickTradeDialog(
               context,
               symbol: item.symbol,
               sellPrice: item.sellPrice,

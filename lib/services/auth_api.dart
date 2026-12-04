@@ -15,6 +15,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../biometric_sign_in.dart';
 import 'auth_http_client.dart';
 import 'flutter_app_websocket_service.dart';
+import 'flutter_app_websocket_service.dart';
 
 typedef _RawKeyPairData = ({
   String publicKey,
@@ -348,8 +349,6 @@ class AuthApi {
   }
 
   Future<dynamic> _loadFlutterWebSocketService() async {
-    // Kept as a lazy import so auth/session primitives remain usable in
-    // unit tests and flows that do not open the application socket.
     return FlutterAppWebSocketService.instance;
   }
 

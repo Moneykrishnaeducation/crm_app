@@ -14,6 +14,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../biometric_sign_in.dart';
 import 'auth_http_client.dart';
+import 'flutter_app_websocket_service.dart';
 
 typedef _RawKeyPairData = ({
   String publicKey,
@@ -321,6 +322,35 @@ class AuthApi {
 
   Future<void> restoreSession() {
     return _restoreFuture ??= _restoreStoredSession();
+  }
+
+  /// Establish the authenticated Flutter WebSocket after an interactive
+  /// login succeeds, so authentication remains owned by the session layer.
+  Future<bool> connectFlutterWebSocket() async {
+    await restoreSession();
+    if (_isLoggingOut || !hasToken) return false;
+    try {
+      final service = await _loadFlutterWebSocketService();
+      return await service.connect();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Disconnect the app socket when the user explicitly logs out.
+  Future<void> disconnectFlutterWebSocket() async {
+    try {
+      final service = await _loadFlutterWebSocketService();
+      await service.disconnect();
+    } catch (_) {
+      // WebSocket shutdown must never block or prevent logout.
+    }
+  }
+
+  Future<dynamic> _loadFlutterWebSocketService() async {
+    // Kept as a lazy import so auth/session primitives remain usable in
+    // unit tests and flows that do not open the application socket.
+    return FlutterAppWebSocketService.instance;
   }
 
   Future<void> _restoreStoredSession() async {

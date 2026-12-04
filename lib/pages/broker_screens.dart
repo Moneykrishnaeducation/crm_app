@@ -130,9 +130,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     }
     if (mounted) {
       setState(() {
-        _loadingDetails = true;
+        _loadingDetails = false;
         _loadingPerformance = true;
-        _positionsError = null;
+        _positionsError = _portfolioCenter.hasPortfolioSnapshot
+            ? null
+            : 'Waiting for the live position feed.';
         _performanceError = null;
       });
     }

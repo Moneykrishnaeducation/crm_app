@@ -27,6 +27,7 @@ class FlutterAppWebSocketService {
   bool _manualDisconnect = false;
   bool _connected = false;
   int _connectionGeneration = 0;
+  bool _disposed = false;
 
   final ValueNotifier<bool> connectionState = ValueNotifier<bool>(false);
   final StreamController<Map<String, dynamic>> _messages =
@@ -41,6 +42,7 @@ class FlutterAppWebSocketService {
   /// Establish the dedicated /ws/flutter/ connection using the existing
   /// client access JWT in the Authorization header (never a query parameter).
   Future<bool> connect() {
+    if (_disposed) return Future<bool>.value(false);
     if (_connected) return Future<bool>.value(true);
     final ongoing = _connecting;
     if (ongoing != null) return ongoing;
@@ -192,6 +194,8 @@ class FlutterAppWebSocketService {
 
   /// Release resources when the app-level service is permanently disposed.
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     await disconnect();
     await _messages.close();
     connectionState.dispose();

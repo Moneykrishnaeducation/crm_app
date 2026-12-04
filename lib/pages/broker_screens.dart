@@ -234,12 +234,17 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       0,
       (sum, account) => sum + _number(account.equity),
     );
-    final pnl = accounts.fold<double>(
+    final liveCenter = AppNotificationCenter.instance;
+    final livePortfolioPnl = liveCenter.hasPortfolioSnapshot
+        ? liveCenter.portfolioPositionsNotifier.value.fold<double>(
+            0,
+            (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+          )
+        : null;
+    final pnl = livePortfolioPnl ?? accounts.fold<double>(
       0,
-      (sum, account) =>
-          sum +
-          (account.floatingPnl ??
-              (_number(account.equity) - _number(account.balance))),
+      (sum, account) => sum + (account.floatingPnl ??
+          (_number(account.equity) - _number(account.balance))),
     );
     final margin = accounts.fold<double>(
       0,
@@ -3179,6 +3184,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   @override
   void initState() {
     super.initState();
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePositionSnapshot);
+    _applyLivePositionSnapshot();
     _selectedLogin =
         widget.selectedAccountLogin ??
         (widget.accounts != null && widget.accounts!.isNotEmpty
@@ -3197,6 +3204,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   @override
   void dispose() {
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLivePositionSnapshot);
     _invalidateActivityRequests();
     super.dispose();
   }
@@ -3225,10 +3233,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   List<BrokerAccount> get _allAccounts {
+    // Prefer shell accounts, whose P/L is maintained from live WebSocket snapshots.
+    if (widget.accounts != null && widget.accounts!.isNotEmpty) return widget.accounts!;
     if (_remoteAccounts != null) return _remoteAccounts!;
-    if (widget.accounts != null && widget.accounts!.isNotEmpty) {
-      return widget.accounts!;
-    }
     return const [];
   }
 
@@ -3248,6 +3255,34 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       (a) => a.login == _selectedLogin,
       orElse: () => accounts.first,
     );
+  }
+
+  void _applyLivePositionSnapshot() {
+    final center = AppNotificationCenter.instance;
+    if (!center.hasPortfolioSnapshot || !mounted || _selectedLogin.isEmpty) return;
+    final rows = center.portfolioPositionsNotifier.value.where((row) =>
+        (row['_accountId'] ?? '').toString() == _selectedLogin).toList();
+    final positions = rows.map((item) {
+      final type = '${item['type'] ?? item['side'] ?? ''}'.toLowerCase();
+      return ActivityOpenPosition(
+        id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
+        symbol: '${item['symbol'] ?? ''}',
+        isBuy: type.contains('buy'),
+        lots: _asDouble(item['volume'] ?? item['lots']),
+        openPrice: _asDouble(item['price_open'] ?? item['priceOpen'] ?? item['open_price'] ?? item['openPrice']),
+        currentPrice: _asDouble(item['price_current'] ?? item['current_price'] ?? item['priceCurrent'] ?? item['currentPrice']),
+        profit: _asDouble(item['profit'] ?? item['pnl'] ?? item['floating_pnl']),
+        sl: _asDouble(item['sl']),
+        tp: _asDouble(item['tp']),
+        openTime: _formatActivityTime(item['open_time'] ?? item['openTime'] ?? item['time_open'] ?? item['time']),
+        rawData: Map<String, dynamic>.from(item),
+      );
+    }).toList(growable: false);
+    setState(() {
+      _remoteOpenPositions = positions;
+      _positionsLoading = false;
+      _positionsError = null;
+    });
   }
 
   List<ActivityOpenPosition> get _currentOpenPositions =>

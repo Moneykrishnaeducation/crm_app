@@ -45,6 +45,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   String _symbolsGroupName = '';
   int _symbolsRequestId = 0;
   final AppNotificationCenter _portfolioCenter = AppNotificationCenter.instance;
+  StreamSubscription<Map<String, dynamic>>? _symbolWsSubscription;
+  final FlutterAppWebSocketService _flutterWs = FlutterAppWebSocketService.instance;
 
   double _number(dynamic value) =>
       parseFinancialNumber(value) ?? 0;
@@ -53,6 +55,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   void initState() {
     super.initState();
     _portfolioCenter.portfolioPositionsNotifier.addListener(_applyPortfolioSnapshot);
+    _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
+    _flutterWs.connectionState.addListener(_sendDashboardSymbolSubscription);
     _applyPortfolioSnapshot();
     unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(
@@ -63,6 +67,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   @override
   void dispose() {
     _portfolioCenter.portfolioPositionsNotifier.removeListener(_applyPortfolioSnapshot);
+    _flutterWs.connectionState.removeListener(_sendDashboardSymbolSubscription);
+    _symbolWsSubscription?.cancel();
+    _flutterWs.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     _detailsRequestId++;
     _symbolsRequestId++;
     super.dispose();
@@ -142,6 +149,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
             sellPrice: 0,
             buyPrice: 0,
             categories: [tab],
+            digits: (row['digits'] as num?)?.toInt() ?? 5,
           ));
         }
       }
@@ -154,6 +162,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
             ? 'No tradable symbols were returned for this account group.'
             : null;
       });
+      _sendDashboardSymbolSubscription();
     } catch (error) {
       if (!mounted || requestId != _symbolsRequestId) return;
       setState(() {
@@ -164,6 +173,53 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
             : 'Unable to load MT5 symbols for the primary account group.';
       });
     }
+  }
+
+
+  void _sendDashboardSymbolSubscription() {
+    if (!_flutterWs.isConnected || _marketItems.isEmpty) return;
+    final account = _primaryLiveAccount();
+    if (account == null) return;
+    _flutterWs.sendJson(<String, dynamic>{
+      'type': 'symbols_subscribe',
+      'account_id': account.login,
+      'symbols': _marketItems.map((item) => item.symbol).toList(growable: false),
+    });
+  }
+
+  void _handleDashboardSymbolQuote(Map<String, dynamic> message) {
+    final type = (message['type'] ?? '').toString();
+    if (type == 'symbols_error') {
+      debugPrint('[DashboardQuotes] Quote subscription error received.');
+      return;
+    }
+    if (type != 'symbol_quote') return;
+    final symbol = (message['symbol'] ?? '').toString();
+    final bid = (message['bid'] as num?)?.toDouble() ?? 0;
+    final ask = (message['ask'] as num?)?.toDouble() ?? 0;
+    if (symbol.isEmpty || bid <= 0 || ask <= 0 || !mounted) return;
+    var changed = false;
+    final updated = _marketItems.map((item) {
+      if (item.symbol != symbol) return item;
+      changed = true;
+      final digits = item.digits.clamp(0, 10);
+      return _DashboardMarketItem(
+        badge: item.badge,
+        symbol: item.symbol,
+        change: 'LIVE',
+        isChangePositive: true,
+        time: 'LIVE',
+        sell: bid.toStringAsFixed(digits),
+        buy: ask.toStringAsFixed(digits),
+        sellPrice: bid,
+        buyPrice: ask,
+        sellColor: item.sellColor,
+        buyColor: item.buyColor,
+        categories: item.categories,
+        digits: item.digits,
+      );
+    }).toList(growable: false);
+    if (changed) setState(() => _marketItems = updated);
   }
 
   void _applyPortfolioSnapshot() {
@@ -2036,6 +2092,7 @@ class _DashboardMarketItem {
     this.sellColor,
     this.buyColor,
     required this.categories,
+    this.digits = 5,
   });
 
   final Widget badge;
@@ -2050,6 +2107,7 @@ class _DashboardMarketItem {
   final Color? sellColor;
   final Color? buyColor;
   final List<String> categories;
+  final int digits;
 }
 
 List<_DashboardMarketItem> _getDashboardMarketItemsForTab(

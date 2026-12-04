@@ -72,7 +72,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         0,
         (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
       );
-      _loadingDetails = !_portfolioCenter.hasPortfolioSnapshot;
+      _loadingDetails = false;
       _positionsError = _portfolioCenter.hasPortfolioSnapshot
           ? null
           : 'Waiting for the live position feed.';

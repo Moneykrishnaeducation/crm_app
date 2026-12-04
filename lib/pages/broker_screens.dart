@@ -202,7 +202,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     final updated = _marketItems.map((item) {
       if (item.symbol != symbol) return item;
       changed = true;
-      final digits = item.digits.clamp(0, 10);
+      final digits = item.digits.clamp(0, 10).toInt();
       return _DashboardMarketItem(
         badge: item.badge,
         symbol: item.symbol,

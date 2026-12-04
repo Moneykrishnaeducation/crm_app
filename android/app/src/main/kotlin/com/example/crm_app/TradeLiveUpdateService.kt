@@ -146,9 +146,16 @@ class TradeLiveUpdateService : Service() {
                     val id = accountRows.optJSONObject(i)?.optString("accountId").orEmpty()
                     if (id.isNotBlank()) ids.put(id)
                 }
-                if (ws.send(JSONObject().put("type", "monitor_subscribe").put("account_ids", ids).toString()) {
-                    Log.i(TAG, "Background WebSocket authenticated; subscribed to ${ids.length()} accounts")
+                val subscribeSent = ws.send(
+                    JSONObject()
+                        .put("type", "monitor_subscribe")
+                        .put("account_ids", ids)
+                        .toString()
+                )
+                if (subscribeSent) {
+                    Log.i(TAG, "Background WebSocket authenticated; subscribe message sent for ${ids.length()} accounts")
                 } else {
+                    Log.w(TAG, "Could not send portfolio subscribe message")
                     scheduleReconnect()
                 }
             }

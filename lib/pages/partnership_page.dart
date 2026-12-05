@@ -357,7 +357,6 @@ class _BrokerPartnershipPageState extends State<BrokerPartnershipPage> {
     if (!_isIbApproved && !_demoPreviewMode) {
       return PartnershipApplicationView(
         ibStatus: _ibStatus,
-        onBack: widget.onBack,
         onRefresh: _loadAllData,
         onEnterDemoMode: _enterDemoPreviewMode,
         onApplicationSubmitted: () {

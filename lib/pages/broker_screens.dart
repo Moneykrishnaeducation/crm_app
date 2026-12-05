@@ -157,8 +157,15 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     final responseId = (message['request_id'] as num?)?.toInt();
     if (responseId != null && responseId != _symbolsRequestId) return;
     final account = _primaryLiveAccount();
-    final responseAccount = (message['account_id'] ?? '').toString();
-    if (account == null || responseAccount != account.login) return;
+    final responseAccount = (message['account_id'] ?? '').toString().trim();
+    // The request was sent with this account login. Some server responses may
+    // omit account_id, so bind to the request account when it is absent. If
+    // the response explicitly names another account, reject it.
+    if (account == null ||
+        (responseAccount.isNotEmpty && responseAccount != account.login)) {
+      return;
+    }
+    final symbolsAccountLogin = account.login;
 
     final rawSymbols = message['symbols'];
     final items = <_DashboardMarketItem>[];
@@ -180,7 +187,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         };
         items.add(_DashboardMarketItem(
           badge: _DashboardSymbolBadge(symbol: symbol, category: category),
-          accountLogin: responseAccount,
+          accountLogin: symbolsAccountLogin,
           symbol: symbol,
           change: '—',
           isChangePositive: true,
@@ -197,6 +204,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
     if (!mounted) return;
     setState(() {
+      _symbolsAccountLogin = symbolsAccountLogin;
       _symbolsGroupName = (message['group'] ?? account.groupName).toString();
       _marketItems = items;
       _symbolsLoading = false;

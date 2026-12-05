@@ -14,7 +14,10 @@ class AppErrorMessage {
   static bool isInfrastructureError(String? value) =>
       value != null && _infrastructureError.hasMatch(value);
 
-  static String sanitize(String? value, {String fallback = temporarilyUnavailable}) {
+  static String sanitize(
+    String? value, {
+    String fallback = temporarilyUnavailable,
+  }) {
     final message = value?.trim() ?? '';
     if (message.isEmpty || isInfrastructureError(message)) return fallback;
     return message;

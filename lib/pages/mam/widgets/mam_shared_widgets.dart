@@ -1,4 +1,5 @@
 import 'package:crm_app/app_haptics.dart';
+import 'package:crm_app/widgets/app_error_state.dart';
 import 'package:crm_app/pages/mam/models/mam_models.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -722,46 +723,14 @@ class MamErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MamColors.of(context);
-    final safeMessage = RegExp(
-      r'cloudflare|origin web server|invalid or incomplete response|'
-      r'web server is down|error\s*52[0-9]|attention required|'
-      r'cf-ray|<html|<!doctype',
-      caseSensitive: false,
-    ).hasMatch(message)
-        ? 'Temporarily unavailable. Please try again.'
-        : message;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.border),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: c.red, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            safeMessage,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: c.text, fontSize: 12),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: loading
-                ? null
-                : () {
-                    AppHaptics.lightImpact();
-                    onRetry();
-                  },
-            icon: const Icon(LucideIcons.refreshCw, size: 15),
-            label: const Text('Retry'),
-          ),
-        ],
-      ),
+    return AppErrorState(
+      message: message,
+      onRetry: loading
+          ? null
+          : () {
+              AppHaptics.lightImpact();
+              onRetry();
+            },
     );
   }
 }

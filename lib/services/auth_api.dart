@@ -1254,6 +1254,25 @@ class AuthApi {
     return _request('GET', 'trading-account/$id/report-data/?$query');
   }
 
+  Future<Map<String, dynamic>> placeMarketOrder({
+    required String accountId,
+    required String symbol,
+    required String side,
+    required double volume,
+  }) {
+    final id = Uri.encodeComponent(accountId);
+    return _request(
+      'POST',
+      'place-market-order/$id/',
+      body: <String, dynamic>{
+        'account_id': accountId,
+        'symbol': symbol,
+        'side': side.toLowerCase(),
+        'volume': volume,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> closePosition({
     required String accountId,
     required String ticket,

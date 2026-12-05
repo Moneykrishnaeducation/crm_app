@@ -1015,14 +1015,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   String? _accountsError;
 
   double _accountNumber(dynamic value) {
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value.replaceAll(',', '').trim()) ?? 0;
-    return 0;
+    return parseFinancialNumber(value) ?? 0;
   }
 
   void _applyLivePortfolioPnl() {
     final center = AppNotificationCenter.instance;
     if (!center.hasPortfolioSnapshot || !mounted) return;
+    final monitoredAccountIds = center.monitoredPortfolioAccountIds;
+    if (monitoredAccountIds.isEmpty) return;
 
     final pnlByAccount = <String, double>{};
     for (final row in center.portfolioPositionsNotifier.value) {
@@ -1033,6 +1033,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
 
     BrokerAccount updateAccount(BrokerAccount account) {
+      if (!monitoredAccountIds.contains(account.login)) return account;
       final pnl = pnlByAccount[account.login] ?? 0.0;
       final balance = _accountNumber(account.balance);
       final equity = balance + account.credit + pnl;
@@ -1077,8 +1078,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         group.toLowerCase().contains('demo');
     final currency = (item['currency'] ?? 'USD').toString();
     final balance = _accountNumber(item['balance']);
-    final equity = _accountNumber(item['equity'] ?? item['balance']);
-    final profit = item['profit'] ?? item['floating_pnl'] ?? item['floatingPnl'];
+    final credit = _accountNumber(item['credit']);
+    final profitRaw = item['profit'] ??
+        item['floating_pnl'] ??
+        item['floatingPnl'] ??
+        item['floating_profit'] ??
+        item['unrealized_pnl'] ??
+        item['pnl'];
+    final profit = parseFinancialNumber(profitRaw);
+    final suppliedEquity = parseFinancialNumber(item['equity']);
+    final calculatedEquity = balance + credit + (profit ?? 0);
+    // Some account-list responses include equity=0 while balance is valid.
+    // In that case show the account's balance + credit + floating P/L instead
+    // of presenting a stale zero as the live equity.
+    final equity = suppliedEquity == null ||
+            (suppliedEquity == 0 && calculatedEquity != 0)
+        ? calculatedEquity
+        : suppliedEquity;
     final server = item['server'] ?? item['server_name'] ?? item['serverName'];
     final leverage = (item['leverage'] ?? 100).toString();
     return BrokerAccount(
@@ -1092,7 +1108,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       currency: currency,
       floatingPnl: item['is_active'] == false || item['is_enabled'] == false
           ? null
-          : profit == null ? equity - balance : _accountNumber(profit),
+          : profit ?? (equity - balance - credit),
       margin: _accountNumber(item['margin'] ?? item['used_margin'] ?? item['usedMargin']),
       freeMargin: item['free_margin'] != null
           ? _accountNumber(item['free_margin'])
@@ -1102,7 +1118,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
                 ),
       marginLevel: _accountNumber(item['margin_level'] ?? item['marginLevel']),
-      credit: _accountNumber(item['credit']),
+      credit: credit,
       groupName: group,
       accountType: accountType,
       isMt5Connected: item['is_mt5_connected'] == true || item['mt5_connected'] == true,

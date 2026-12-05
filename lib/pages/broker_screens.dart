@@ -268,6 +268,20 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       if (item.symbol != symbol) return item;
       changed = true;
       final digits = item.digits.clamp(0, 10).toInt();
+      final sellColor = item.sellPrice <= 0
+          ? null
+          : bid > item.sellPrice
+              ? const Color(0xFF16A34A)
+              : bid < item.sellPrice
+                  ? const Color(0xFFDC2626)
+                  : item.sellColor;
+      final buyColor = item.buyPrice <= 0
+          ? null
+          : ask > item.buyPrice
+              ? const Color(0xFF16A34A)
+              : ask < item.buyPrice
+                  ? const Color(0xFFDC2626)
+                  : item.buyColor;
       return _DashboardMarketItem(
         badge: item.badge,
         symbol: item.symbol,
@@ -278,8 +292,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         buy: ask.toStringAsFixed(digits),
         sellPrice: bid,
         buyPrice: ask,
-        sellColor: item.sellColor,
-        buyColor: item.buyColor,
+        sellColor: sellColor,
+        buyColor: buyColor,
         categories: item.categories,
         digits: item.digits,
         accountLogin: item.accountLogin,
@@ -391,7 +405,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
       final tradeResults = await tradesFuture;
       if (!mounted || requestId != _detailsRequestId) return;
-      final daily = <String, double>{};
+      final weekly = <String, double>{};
       for (final trades in tradeResults) {
         for (final row in trades) {
           final rawDate =
@@ -408,22 +422,28 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           );
           final parsedDate =
               normalizedDate == null ? null : DateTime.tryParse(normalizedDate);
-          final date = parsedDate?.toUtc().toIso8601String().substring(0, 10);
-          if (date == null) continue;
+          if (parsedDate == null) continue;
+          final utcDate = parsedDate.toUtc();
+          final weekStart = DateTime.utc(
+            utcDate.year,
+            utcDate.month,
+            utcDate.day - (utcDate.weekday - 1),
+          );
+          final date = weekStart.toIso8601String().substring(0, 10);
           final value = _number(
             row['profit'] ??
                 row['net_profit'] ??
                 row['pnl'] ??
                 row['closed_profit'],
           );
-          daily[date] = (daily[date] ?? 0) + value;
+          weekly[date] = (weekly[date] ?? 0) + value;
         }
       }
       var cumulative = 0.0;
-      final series = daily.keys.toList()..sort();
+      final series = weekly.keys.toList()..sort();
       final points = <double>[];
       for (final key in series) {
-        cumulative += daily[key]!;
+        cumulative += weekly[key]!;
         points.add(cumulative);
       }
       var chartPoints = points.length > 40
@@ -1358,7 +1378,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 Icon(Icons.circle, size: 7, color: pnlColor),
                 const SizedBox(width: 6),
                 Text(
-                  '$uniqueDateCount ${uniqueDateCount == 1 ? 'trading day' : 'trading days'} plotted',
+                  '$uniqueDateCount ${uniqueDateCount == 1 ? 'week' : 'weeks'} plotted',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 9,
@@ -1366,7 +1386,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  'Daily totals',
+                  'Weekly totals',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 9,
@@ -1414,11 +1434,12 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     Offset offset, {
     double maxWidth = 52,
     TextAlign textAlign = TextAlign.left,
+    double fontSize = 9,
   }) {
     final textPainter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: labelColor, fontSize: 9),
+        style: TextStyle(color: labelColor, fontSize: fontSize),
       ),
       textDirection: textDirection,
       maxLines: 1,
@@ -1431,21 +1452,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
   String _formatDate(String value) {
     final date = DateTime.tryParse(value);
     if (date == null) return value;
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[date.month - 1]} ${date.day}';
+    return '${date.day}/${date.month}';
   }
 
   String _formatTick(double value) {
@@ -1541,34 +1548,27 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     canvas.drawCircle(points.last, 3.5, Paint()..color = lineColor);
 
     if (dates.isNotEmpty) {
-      final startDate = _formatDate(dates.first);
-      final endDate = _formatDate(dates.last);
-      if (startDate == endDate) {
-        final labelWidth = _measureLabel(startDate);
+      for (var i = 0; i < dates.length; i++) {
+        final x = dates.length == 1
+            ? plot.center.dx
+            : plot.left + plot.width * i / (dates.length - 1);
+        final label = _formatDate(dates[i]);
+        final labelWidth = _measureLabel(label, fontSize: 8);
         _drawLabel(
           canvas,
-          startDate,
-          Offset(plot.center.dx - labelWidth / 2, plot.bottom + 6),
+          label,
+          Offset(x - labelWidth / 2, plot.bottom + 6),
           maxWidth: labelWidth,
           textAlign: TextAlign.center,
-        );
-      } else {
-        _drawLabel(canvas, startDate, Offset(plot.left, plot.bottom + 6));
-        final endWidth = _measureLabel(endDate);
-        _drawLabel(
-          canvas,
-          endDate,
-          Offset(plot.right - endWidth, plot.bottom + 6),
-          maxWidth: endWidth,
-          textAlign: TextAlign.right,
+          fontSize: 8,
         );
       }
     }
   }
 
-  double _measureLabel(String text) {
+  double _measureLabel(String text, {double fontSize = 9}) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: const TextStyle(fontSize: 9)),
+      text: TextSpan(text: text, style: TextStyle(fontSize: fontSize)),
       textDirection: textDirection,
     )..layout();
     return painter.width;

@@ -154,6 +154,14 @@ class AppNotificationCenter {
       ValueNotifier<List<Map<String, dynamic>>>(<Map<String, dynamic>>[]);
   bool hasPortfolioSnapshot = false;
 
+  /// Account IDs represented by the active portfolio snapshot source.
+  /// Empty-position accounts are included because this comes from the monitor
+  /// subscription, not from the position rows themselves.
+  Set<String> get monitoredPortfolioAccountIds => _portfolioAccounts
+      .map((account) => (account['accountId'] ?? '').toString())
+      .where((accountId) => accountId.isNotEmpty)
+      .toSet();
+
   /// Adaptive polling intervals:
   /// - 15s fast poll for accounts with active open positions
   /// - 60s long poll for idle accounts (0 open positions)

@@ -148,7 +148,7 @@ class PammFeatureBanner extends StatelessWidget {
         gradient: const LinearGradient(
           colors: [
             PammColors.navy,
-            Color(0xFF0C2B68),
+            PammColors.blue,
             PammColors.deepBlue,
           ],
           begin: Alignment.topLeft,
@@ -591,7 +591,7 @@ class PammEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = PammColors.isDark(context);
     final muted = PammColors.muted(context);
-    final buttonAccent = dark ? const Color(0xFF60A5FA) : PammColors.deepBlue;
+    final buttonAccent = PammColors.deepBlue;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),

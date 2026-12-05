@@ -1010,57 +1010,285 @@ class _DashboardWelcomeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 19),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(25),
+        borderRadius: BorderRadius.circular(27),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF123F78), Color(0xFF071B39), Color(0xFF0E3568)],
+          colors: [Color(0xFF061A36), Color(0xFF082B59), Color(0xFF061A36)],
         ),
         boxShadow: const [
-          BoxShadow(color: Color(0x22102F5C), blurRadius: 18, offset: Offset(0, 7)),
+          BoxShadow(
+            color: Color(0x26102F5C),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
         ],
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 66,
-            height: 66,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: .09),
-              border: Border.all(color: Colors.white.withValues(alpha: .10)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: CustomPaint(painter: _WelcomeBannerWavePainter()),
             ),
-            child: const Icon(Icons.wb_twilight_rounded, color: Color(0xFFFFD65A), size: 39),
-          ),
-          const SizedBox(width: 15),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('W E L C O M E   B A C K', style: TextStyle(color: Color(0xFFBBD4F0), fontSize: 9, fontWeight: FontWeight.w700)),
-                SizedBox(height: 8),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: 'Ready to '),
-                      TextSpan(text: 'Trade?', style: TextStyle(color: Color(0xFFFFC94A))),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.6),
-                ),
-                SizedBox(height: 5),
-                Text('Here’s your combined portfolio overview.', maxLines: 2, style: TextStyle(color: Color(0xFFD0DFF0), fontSize: 11, height: 1.25)),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 370;
+                final artworkSize = compact ? 74.0 : 88.0;
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: artworkSize,
+                      height: artworkSize,
+                      child: CustomPaint(
+                        painter: _WelcomeTradingArtworkPainter(),
+                      ),
+                    ),
+                    SizedBox(width: compact ? 11 : 15),
+                    Container(
+                      width: 1,
+                      height: artworkSize + 4,
+                      color: const Color(0xFF9ABCE0).withValues(alpha: .48),
+                    ),
+                    SizedBox(width: compact ? 12 : 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'W E L C O M E   B A C K',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(
+                                    color: const Color(0xFFD3E3F5),
+                                    fontSize: compact ? 8 : 9,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: compact ? 1.1 : 1.6,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                width: compact ? 22 : 34,
+                                height: 3,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFC94A),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text.rich(
+                              const TextSpan(
+                                children: [
+                                  TextSpan(text: 'Your '),
+                                  TextSpan(
+                                    text: 'Trading',
+                                    style: TextStyle(
+                                      color: Color(0xFFFFC94A),
+                                    ),
+                                  ),
+                                  TextSpan(text: ' Space'),
+                                ],
+                              ),
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: compact ? 21 : 25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.7,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Track, trade and grow your portfolio.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: const Color(0xFFD0DFF0),
+                              fontSize: compact ? 10 : 11,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _WelcomeTradingArtworkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final tile = RRect.fromRectAndRadius(
+      rect.deflate(size.width * .09),
+      Radius.circular(size.width * .22),
+    );
+    canvas.save();
+    canvas.rotate(-.10);
+    final rotatedTile = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(size.width * .50, size.height * .50),
+        width: size.width * .82,
+        height: size.height * .82,
+      ),
+      Radius.circular(size.width * .20),
+    );
+    canvas.drawRRect(
+      rotatedTile,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF0D477B), Color(0xFF071F43)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      rotatedTile,
+      Paint()
+        ..color = const Color(0xFF28C9F4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    canvas.restore();
+
+    final bars = [
+      (x: .25, top: .56, bottom: .78, color: const Color(0xFFFF4D4D)),
+      (x: .43, top: .42, bottom: .72, color: const Color(0xFF16D89A)),
+      (x: .62, top: .30, bottom: .65, color: const Color(0xFF16D89A)),
+      (x: .79, top: .20, bottom: .58, color: const Color(0xFF16D89A)),
+    ];
+    for (final bar in bars) {
+      final x = size.width * bar.x;
+      final top = size.height * bar.top;
+      final bottom = size.height * bar.bottom;
+      final paint = Paint()..color = bar.color;
+      canvas.drawLine(
+        Offset(x, top - size.height * .12),
+        Offset(x, bottom + size.height * .07),
+        Paint()
+          ..color = bar.color
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+            x - size.width * .055,
+            top,
+            x + size.width * .055,
+            bottom,
+          ),
+          const Radius.circular(2),
+        ),
+        paint,
+      );
+    }
+
+    final orbit = Path()
+      ..moveTo(size.width * .08, size.height * .76)
+      ..cubicTo(
+        size.width * .23,
+        size.height * .96,
+        size.width * .67,
+        size.height * .91,
+        size.width * .91,
+        size.height * .53,
+      );
+    canvas.drawPath(
+      orbit,
+      Paint()
+        ..color = const Color(0xFFFFC94A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * .055
+        ..strokeCap = StrokeCap.round,
+    );
+    final arrow = Path()
+      ..moveTo(size.width * .84, size.height * .52)
+      ..lineTo(size.width * .94, size.height * .49)
+      ..lineTo(size.width * .90, size.height * .60);
+    canvas.drawPath(
+      arrow,
+      Paint()
+        ..color = const Color(0xFFFFC94A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * .045
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeTradingArtworkPainter oldDelegate) =>
+      false;
+}
+
+class _WelcomeBannerWavePainter extends CustomPainter {
+  const _WelcomeBannerWavePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final wave = Path()
+      ..moveTo(size.width * .48, size.height)
+      ..cubicTo(
+        size.width * .68,
+        size.height * .82,
+        size.width * .76,
+        size.height * .98,
+        size.width,
+        size.height * .48,
+      )
+      ..lineTo(size.width, size.height);
+    canvas.drawPath(
+      wave,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0x0022BDF4), Color(0x5522BDF4)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(Offset.zero & size),
+    );
+    final edge = Path()
+      ..moveTo(size.width * .53, size.height * .98)
+      ..cubicTo(
+        size.width * .73,
+        size.height * .78,
+        size.width * .79,
+        size.height * .99,
+        size.width,
+        size.height * .52,
+      );
+    canvas.drawPath(
+      edge,
+      Paint()
+        ..color = const Color(0xFF18B9F1).withValues(alpha: .72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeBannerWavePainter oldDelegate) => false;
 }
 
 class _PortfolioMarketPainter extends CustomPainter {

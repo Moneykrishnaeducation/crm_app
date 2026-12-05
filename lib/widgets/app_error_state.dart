@@ -42,7 +42,7 @@ class AppErrorState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            LucideIcons.cloudOff,
+            Icons.cloud_off_rounded,
             size: compact ? 22 : 28,
             color: colors.onSurfaceVariant,
           ),
@@ -78,7 +78,7 @@ class AppErrorState extends StatelessWidget {
             SizedBox(height: compact ? 10 : 14),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(LucideIcons.refreshCw, size: 15),
+              icon: const Icon(Icons.refresh_rounded, size: 15),
               label: Text(retryLabel),
             ),
           ],

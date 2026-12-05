@@ -858,6 +858,19 @@ String mamLeverageText(dynamic rawLeverage) {
 /// Formats an API exception or unknown failure into a user-friendly message.
 String mamRequestError(Object error, String fallback) {
   if (error is! AuthApiException) return fallback;
+
+  // Never expose proxy/CDN infrastructure pages in the mobile UI.
+  final rawMessage = error.message;
+  final infrastructurePattern = RegExp(
+    r'cloudflare|origin web server|invalid or incomplete response|'
+    r'web server is down|error\s*52[0-9]|attention required|'
+    r'cf-ray|<html|<!doctype',
+    caseSensitive: false,
+  );
+  if (infrastructurePattern.hasMatch(rawMessage)) {
+    return 'Temporarily unavailable. Please try again.';
+  }
+
   final details = error.data?['details'];
   if (details is Map) {
     final fields = details.entries

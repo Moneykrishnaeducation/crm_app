@@ -106,7 +106,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
             color: colors.blue,
             backgroundColor: colors.card,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 116),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 116),
               children: [
                 _buildIbAppTopBar(context, colors, isPending, isRejected),
                 const SizedBox(height: 14),
@@ -138,25 +138,20 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
     bool isRejected,
   ) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        if (widget.onBack != null || Navigator.canPop(context))
-          IconButton(
-            onPressed: widget.onBack ?? () => Navigator.pop(context),
-            icon: Icon(LucideIcons.arrowLeft, color: colors.text),
-          )
-        else
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [const Color(0xFF071B39), const Color(0xFF0B2B60)],
-              ),
-              borderRadius: BorderRadius.circular(12),
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF071B39), Color(0xFF0B2B60)],
             ),
-            child: const Icon(LucideIcons.network, color: Colors.white, size: 20),
+            borderRadius: BorderRadius.circular(12),
           ),
-        const SizedBox(width: 10),
+          child: const Icon(LucideIcons.network, color: Colors.white, size: 20),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,7 +243,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
   ) {
     if (isRejected) {
       return Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
           gradient: LinearGradient(

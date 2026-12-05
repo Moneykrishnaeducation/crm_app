@@ -148,7 +148,7 @@ class PammFeatureBanner extends StatelessWidget {
         gradient: const LinearGradient(
           colors: [
             PammColors.navy,
-            Color(0xFF122C63),
+            Color(0xFF0C2B68),
             PammColors.deepBlue,
           ],
           begin: Alignment.topLeft,
@@ -236,11 +236,10 @@ class PammFeatureBanner extends StatelessWidget {
                                   ),
                                   decoration: BoxDecoration(
                                     color:
-                                        PammColors.gold.withValues(alpha: 0.18),
+                                        Colors.white.withValues(alpha: 0.10),
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(
-                                      color: PammColors.gold
-                                          .withValues(alpha: 0.45),
+                                      color: Colors.white.withValues(alpha: 0.24),
                                     ),
                                   ),
                                   child: Text(
@@ -249,7 +248,7 @@ class PammFeatureBanner extends StatelessWidget {
                                       context,
                                       size: 10,
                                       weight: FontWeight.w700,
-                                      color: const Color(0xFFFDE68A),
+                                      color: const Color(0xFFE2EAF7),
                                       letterSpacing: 0.5,
                                     ),
                                   ),

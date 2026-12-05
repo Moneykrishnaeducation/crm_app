@@ -626,7 +626,7 @@ class _PammOverlayToastState extends State<_PammOverlayToast>
     final bgColor =
         widget.isError ? const Color(0xFF2E1014) : const Color(0xFF101F34);
     final accentColor =
-        widget.isError ? const Color(0xFFF87171) : const Color(0xFF60A5FA);
+        widget.isError ? const Color(0xFFF87171) : const Color(0xFF3B6FA8);
     return Positioned(
       top: MediaQuery.paddingOf(context).top + 12,
       left: 16,

@@ -8855,24 +8855,33 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(2, 4, 0, 6),
+                        Container(
+                          margin: const EdgeInsets.only(top: 2, bottom: 8),
+                          padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF071B39), Color(0xFF154C89)],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                           child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Container(
-                                width: 42,
-                                height: 42,
+                                width: 40,
+                                height: 40,
                                 decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF203A5C)
-                                      : const Color(0xFFEAF1FA),
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                  ),
                                 ),
                                 child: const Icon(
-                                  LucideIcons.sparkles,
-                                  color: Color(0xFF0B2B60),
-                                  size: 21,
+                                  LucideIcons.command,
+                                  color: Colors.white,
+                                  size: 20,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -8882,46 +8891,45 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'Quick actions',
+                                      'ACTION CENTER',
                                       style: TextStyle(
-                                        color: scheme.onSurface,
-                                        fontSize: 18,
+                                        color: Colors.white.withValues(alpha: 0.68),
+                                        fontSize: 9,
                                         fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.35,
+                                        letterSpacing: 1.25,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Manage your funds and accounts',
+                                    const SizedBox(height: 3),
+                                    const Text(
+                                      'Quick actions',
                                       style: TextStyle(
-                                        color: muted,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w500,
+                                        color: Colors.white,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.25,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Manage funds and trading accounts',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.76),
+                                        fontSize: 10.5,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Material(
-                                color: isDark
-                                    ? const Color(0xFF24364D)
-                                    : const Color(0xFFF1F4F8),
-                                shape: const CircleBorder(),
-                                child: IconButton(
-                                  tooltip: 'Close',
-                                  visualDensity: VisualDensity.compact,
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 36,
-                                    height: 36,
-                                  ),
-                                  onPressed: () => Navigator.pop(context),
-                                  icon: Icon(
-                                    LucideIcons.x,
-                                    color: muted,
-                                    size: 17,
-                                  ),
+                              IconButton(
+                                tooltip: 'Close',
+                                onPressed: () => Navigator.pop(context),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                                  foregroundColor: Colors.white,
+                                  fixedSize: const Size(34, 34),
+                                  padding: EdgeInsets.zero,
                                 ),
+                                icon: const Icon(LucideIcons.x, size: 17),
                               ),
                             ],
                           ),

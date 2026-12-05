@@ -856,18 +856,21 @@ class _PortfolioSummaryCard extends StatelessWidget {
         child: Stack(
           children: [
             const Positioned.fill(
-              child: CustomPaint(painter: _PortfolioMarketPainter()),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 17, 18, 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(25),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF0B2C59), Color(0xFF071B39), Color(0xFF103C73)],
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF0B2C59), Color(0xFF071B39), Color(0xFF103C73)],
+                  ),
                 ),
               ),
+            ),
+            const Positioned.fill(
+              child: CustomPaint(painter: _PortfolioMarketPainter()),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 17, 18, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

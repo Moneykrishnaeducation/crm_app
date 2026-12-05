@@ -4700,15 +4700,39 @@ class _SignupCaptchaBottomSheetState
       )
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (_) {
-            // Keep the native loader visible until GeeTest itself signals
-            // readiness; page load alone does not mean the challenge is ready.
+          onPageFinished: (_) async {
+            // Keep provider/proxy infrastructure details out of the app UI.
+            // Some upstream failures arrive as a successful HTML page, so
+            // inspect the rendered text and replace those pages with our
+            // native, user-friendly retry state.
+            try {
+              final pageText = (await _controller.runJavaScriptReturningResult(
+                'document.body ? document.body.innerText : ""',
+              )).toString().toLowerCase();
+              const infrastructurePhrases = [
+                'cloudflare',
+                'origin web server',
+                'invalid or incomplete response',
+                'error 520',
+                'error 521',
+                'error 522',
+                'error 523',
+                'error 524',
+                'web server is down',
+              ];
+              if (infrastructurePhrases.any(pageText.contains)) {
+                _setError(
+                  'Verification is temporarily unavailable. Please try again.',
+                );
+              }
+            } catch (_) {
+              // The CAPTCHA bridge remains responsible for readiness/errors.
+            }
           },
           onWebResourceError: (error) {
             if (!mounted || error.isForMainFrame == false) return;
             _setError(
-              'CAPTCHA page failed to open (' + error.errorCode.toString() +
-              '). Please reload or check your connection.',
+              'Unable to load verification. Please check your connection and try again.',
             );
           },
         ),

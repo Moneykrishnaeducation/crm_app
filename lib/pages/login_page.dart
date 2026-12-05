@@ -4722,7 +4722,7 @@ class _SignupCaptchaBottomSheetState
               ];
               if (infrastructurePhrases.any(pageText.contains)) {
                 _setError(
-                  'Verification is temporarily unavailable. Please try again.',
+                  'Temporarily unavailable. Please try again.',
                 );
               }
             } catch (_) {

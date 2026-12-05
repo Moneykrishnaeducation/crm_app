@@ -36,7 +36,7 @@ class PammTopBar extends StatelessWidget {
     final border = PammColors.border(context);
     final text = PammColors.text(context);
     final muted = PammColors.muted(context);
-    final pillAccent = dark ? const Color(0xFF60A5FA) : PammColors.deepBlue;
+    final pillAccent = PammColors.deepBlue;
 
     const labels = ['Managed', 'Available', 'Investments'];
     const icons = [

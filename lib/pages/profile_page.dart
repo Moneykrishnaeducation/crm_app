@@ -126,7 +126,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   String _country = '';
   String _zipCode = '';
 
-  Color _avatarBg = const Color(0xFF0875F5);
+  Color _avatarBg = const Color(0xFF0B2B60);
   String _bannerTheme = 'Cosmic Landscape';
   String? _profileImagePath;
   String? _bannerImagePath;
@@ -616,7 +616,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _colorCircle(const Color(0xFF0B2B60), 'VT Navy'),
-                _colorCircle(const Color(0xFF174A8B), 'Navy'),
+                _colorCircle(const Color(0xFF154C89), 'Deep Navy'),
                 _colorCircle(const Color(0xFFF4C84A), 'Gold'),
               ],
             ),

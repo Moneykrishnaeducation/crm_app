@@ -19,14 +19,12 @@ class PartnershipApplicationView extends StatefulWidget {
   const PartnershipApplicationView({
     super.key,
     required this.ibStatus,
-    this.onBack,
     required this.onRefresh,
     required this.onEnterDemoMode,
     required this.onApplicationSubmitted,
   });
 
   final String ibStatus;
-  final VoidCallback? onBack;
   final Future<void> Function() onRefresh;
   final VoidCallback onEnterDemoMode;
   final VoidCallback onApplicationSubmitted;
@@ -106,23 +104,33 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
             color: colors.blue,
             backgroundColor: colors.card,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 116),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
               children: [
-                _buildIbAppTopBar(context, colors, isPending, isRejected),
-                const SizedBox(height: 14),
-                _buildIbStatusAlert(colors, isPending, isRejected),
-                const SizedBox(height: 16),
-                _buildIbHeroDeck(colors),
-                const SizedBox(height: 18),
-                EarningsCalculatorCard(colors: colors),
-                const SizedBox(height: 18),
-                _buildTierBreakdownSection(colors),
-                const SizedBox(height: 18),
-                _buildCoreBenefitsSection(colors),
-                const SizedBox(height: 18),
-                IbFaqSection(colors: colors),
-                const SizedBox(height: 22),
-                _buildApplyFooterCta(colors, isPending, isRejected),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildIbAppTopBar(context, colors, isPending, isRejected),
+                        const SizedBox(height: 16),
+                        _buildIbStatusAlert(colors, isPending, isRejected),
+                        const SizedBox(height: 16),
+                        _buildIbHeroDeck(colors),
+                        const SizedBox(height: 16),
+                        EarningsCalculatorCard(colors: colors),
+                        const SizedBox(height: 18),
+                        _buildTierBreakdownSection(colors),
+                        const SizedBox(height: 18),
+                        _buildCoreBenefitsSection(colors),
+                        const SizedBox(height: 18),
+                        IbFaqSection(colors: colors),
+                        const SizedBox(height: 22),
+                        _buildApplyFooterCta(colors, isPending, isRejected),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -314,7 +322,9 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
               spacing: 10,
               runSpacing: 10,
               children: [
-                ElevatedButton.icon(
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
                   onPressed: _submittingApplication ? null : _openTermsModal,
                   icon: const Icon(LucideIcons.send, size: 14),
                   label: const Text('Re-apply for IB Partnership'),
@@ -326,7 +336,11 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
                     elevation: 0,
                   ),
                 ),
-                OutlinedButton.icon(
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
                   onPressed: () {
                     AppHaptics.lightImpact();
                     widget.onEnterDemoMode();
@@ -338,6 +352,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
                     side: BorderSide(color: colors.red.withValues(alpha: 0.45)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  ),
                   ),
                 ),
               ],

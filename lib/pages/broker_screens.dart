@@ -2895,11 +2895,12 @@ void _showQuickTradeDialog(
         side: side,
         volume: lotSize,
       );
-      final payload = response['data'] is Map
+      final orderData = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
+      final resultMessage = (orderData['message'] ?? response['message'] ?? 'MT5 accepted the order request').toString();
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-      showAppMessage('${side.toUpperCase()} order submitted: $symbol · ${lotSize.toStringAsFixed(2)} lots. Check Open Positions for the MT5 result.');
+      showAppMessage('${side.toUpperCase()} $symbol · ${lotSize.toStringAsFixed(2)} lots: $resultMessage');
     } catch (error) {
       showAppMessage('Order failed or acknowledgement was uncertain. Check Open Positions before retrying. $error');
       setModalState(() => submitting = false);
@@ -3083,8 +3084,7 @@ void _showQuickTradeDialog(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
+                      onPressed: submitting ? null : () {
                         unawaited(submitMarketOrder(ctx, setModalState, 'sell'));
                       },
                       child: Column(
@@ -3118,8 +3118,7 @@ void _showQuickTradeDialog(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
+                      onPressed: submitting ? null : () {
                         unawaited(submitMarketOrder(ctx, setModalState, 'buy'));
                       },
                       child: Column(

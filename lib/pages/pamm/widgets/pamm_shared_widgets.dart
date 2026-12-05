@@ -1,4 +1,5 @@
 import 'package:crm_app/app_haptics.dart';
+import 'package:crm_app/widgets/app_error_state.dart';
 import 'package:crm_app/pages/pamm/models/pamm_models.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
@@ -682,80 +683,15 @@ class PammErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final negative = PammColors.negative(context);
-    final muted = PammColors.muted(context);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
-      decoration: PammDecorations.card(
-        context,
-        radius: 16,
-        borderColor: negative.withValues(alpha: 0.35),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: negative.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(color: negative.withValues(alpha: 0.3)),
-            ),
-            child: Icon(LucideIcons.circleAlert, color: negative, size: 24),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: PammType.heading(
-              context,
-              size: 15,
-              weight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: PammType.body(
-              context,
-              size: 12.5,
-              weight: FontWeight.w400,
-              color: muted,
-              height: 1.4,
-            ),
-          ),
-          if (onRetry != null) ...[
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () {
-                AppHaptics.lightImpact();
-                onRetry!();
-              },
-              icon: const Icon(Icons.refresh, size: 16),
-              label: Text(
-                retryLabel,
-                style: PammType.body(
-                  context,
-                  size: 12.5,
-                  weight: FontWeight.w600,
-                  color: negative,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: negative,
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                side: BorderSide(color: negative.withValues(alpha: 0.45)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return AppErrorState(
+      message: message,
+      retryLabel: retryLabel,
+      onRetry: onRetry == null
+          ? null
+          : () {
+              AppHaptics.lightImpact();
+              onRetry!();
+            },
     );
   }
 }

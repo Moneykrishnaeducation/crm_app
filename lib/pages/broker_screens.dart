@@ -2455,6 +2455,9 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       buyPrice: item.buyPrice,
                       sellDisplay: item.sell,
                       buyDisplay: item.buy,
+                      accountLogin: item.accountLogin.isNotEmpty
+                          ? item.accountLogin
+                          : widget.accountLogin,
                     )
                   : null,
             ),

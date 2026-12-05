@@ -78,7 +78,7 @@ class MamTopBar extends StatelessWidget {
                   height: 40,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+                      colors: [MamColors.brandNavy, MamColors.brandBlue],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -175,8 +175,8 @@ class MamTopBar extends StatelessWidget {
                                 gradient: activeTab == i
                                     ? const LinearGradient(
                                         colors: [
-                                          Color(0xFF2563EB),
-                                          Color(0xFF1D4ED8),
+                                          MamColors.brandBlue,
+                                          MamColors.brandDeepBlue,
                                         ],
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,

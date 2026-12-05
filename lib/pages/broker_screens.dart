@@ -542,36 +542,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _dashboardGreeting(),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 25,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -.7,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              'Your combined trading portfolio',
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                  const _DashboardWelcomeCard(),
                   const SizedBox(height: 18),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
@@ -868,6 +839,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
     required this.visible,
     required this.onToggle,
   });
+
   final double balance, equity, pnl, margin, freeMargin;
   final String currency;
   final int accountCount;
@@ -875,7 +847,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
   final VoidCallback onToggle;
 
   String _money(double value) {
-    final prefix = currency.toUpperCase() == 'USD' ? '\$' : '$currency ';
+    final prefix = currency.toUpperCase() == 'USD' ? r'$' : '$currency ';
     final sign = value < 0 ? '-' : '';
     return '$sign$prefix${value.abs().toStringAsFixed(2)}';
   }
@@ -884,115 +856,135 @@ class _PortfolioSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final pnlColor = pnl >= 0
         ? const Color(0xFF70E2B0)
-        : const Color(0xFFFFA4A4);
+        : const Color(0xFFFF8F91);
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(28),
         gradient: const LinearGradient(
-          colors: [Color(0xFF10264B), Color(0xFF1D559B)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          colors: [Color(0xFF13BCEB), Color(0xFF0B2B60), Color(0xFFD9A72E)],
+          stops: [0, .66, 1],
         ),
         boxShadow: const [
-          BoxShadow(
-            color: Color(0x220A1D45),
-            blurRadius: 18,
-            offset: Offset(0, 7),
-          ),
+          BoxShadow(color: Color(0x33215A9B), blurRadius: 24, offset: Offset(0, 10)),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'TOTAL TRADING PORTFOLIO',
-                  style: TextStyle(
-                    color: Color(0xFFBBD1F4),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(25),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF0B2C59), Color(0xFF071B39), Color(0xFF103C73)],
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: onToggle,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  visible ? LucideIcons.eye : LucideIcons.eyeOff,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Text(
-            visible ? _money(balance) : '••••••••',
-            style: GoogleFonts.inter(
-              color: Colors.white,
-              fontSize: 29,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.8,
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$accountCount trading accounts · combined balance',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .68),
-              fontSize: 10,
+            const Positioned.fill(
+              child: CustomPaint(painter: _PortfolioMarketPainter()),
             ),
-          ),
-          const SizedBox(height: 17),
-          Row(
-            children: [
-              Expanded(
-                child: _PortfolioMetric(
-                  label: 'Total equity',
-                  value: visible ? _money(equity) : '••••••',
-                  color: Colors.white,
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 17, 18, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.layers_rounded, color: Colors.white, size: 25),
+                      const SizedBox(width: 11),
+                      const Expanded(
+                        child: Text(
+                          'Total Trading Portfolio',
+                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Material(
+                        color: Colors.white.withValues(alpha: .12),
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          onPressed: onToggle,
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                            color: Colors.white,
+                            size: 19,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    visible ? _money(balance) : '••••••••',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 38,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4779AC).withValues(alpha: .32),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.white.withValues(alpha: .22)),
+                      ),
+                      child: Text(
+                        '$accountCount Trading ${accountCount == 1 ? 'Account' : 'Accounts'}  •  Combined Balance',
+                        style: const TextStyle(color: Color(0xFFE0ECFA), fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B2B60).withValues(alpha: .88),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: const Color(0xFF3AA9E8).withValues(alpha: .72)),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withValues(alpha: .12), blurRadius: 12, offset: const Offset(0, 5)),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: _PortfolioMetric(label: 'Total Equity', value: visible ? _money(equity) : '••••••', color: Colors.white, icon: Icons.layers_rounded)),
+                        _portfolioMetricDivider(),
+                        Expanded(child: _PortfolioMetric(label: 'Floating P&L', value: visible ? '${pnl < 0 ? '-' : '+'}${_money(pnl.abs())}' : '••••••', color: pnlColor, icon: Icons.bar_chart_rounded)),
+                        _portfolioMetricDivider(),
+                        Expanded(child: _PortfolioMetric(label: 'Used Margin', value: visible ? _money(margin) : '••••', color: Colors.white, icon: Icons.trending_up_rounded)),
+                        _portfolioMetricDivider(),
+                        Expanded(child: _PortfolioMetric(label: 'Free Margin', value: visible ? _money(freeMargin) : '••••', color: pnl >= 0 ? Colors.white : pnlColor, icon: Icons.verified_user_outlined)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: _PortfolioMetric(
-                  label: 'Total floating P&L',
-                  value: visible
-                      ? '${pnl >= 0 ? '+' : ''}${_money(pnl)}'
-                      : '••••••',
-                  color: pnlColor,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(height: 1, color: Colors.white.withValues(alpha: .18)),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _PortfolioMetric(
-                  label: 'Used margin',
-                  value: visible ? _money(margin) : '••••',
-                  color: Colors.white,
-                ),
-              ),
-              Expanded(
-                child: _PortfolioMetric(
-                  label: 'Free margin',
-                  value: visible ? _money(freeMargin) : '••••',
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _portfolioMetricDivider() => Container(
+    width: 1,
+    height: 62,
+    margin: const EdgeInsets.symmetric(horizontal: 3),
+    color: Colors.white.withValues(alpha: .18),
+  );
 }
 
 class _PortfolioMetric extends StatelessWidget {
@@ -1000,34 +992,355 @@ class _PortfolioMetric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    required this.icon,
   });
+
   final String label, value;
   final Color color;
+  final IconData icon;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: .68),
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 3),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: Colors.white.withValues(alpha: .94), size: 23),
+        const SizedBox(height: 7),
+        Text(
+          label,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Color(0xFFD6E4F5), fontSize: 9.5, height: 1.15),
         ),
-      ),
-      const SizedBox(height: 5),
-      Text(
-        value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: color,
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
+        const SizedBox(height: 7),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800)),
         ),
-      ),
-    ],
+      ],
+    ),
   );
+}
+
+class _DashboardWelcomeCard extends StatelessWidget {
+  const _DashboardWelcomeCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(27),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF061A36), Color(0xFF082B59), Color(0xFF061A36)],
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x26102F5C),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: CustomPaint(painter: _WelcomeBannerWavePainter()),
+            ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 370;
+                final artworkSize = compact ? 74.0 : 88.0;
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: artworkSize,
+                      height: artworkSize,
+                      child: CustomPaint(
+                        painter: _WelcomeTradingArtworkPainter(),
+                      ),
+                    ),
+                    SizedBox(width: compact ? 11 : 15),
+                    Container(
+                      width: 1,
+                      height: artworkSize + 4,
+                      color: const Color(0xFF9ABCE0).withValues(alpha: .48),
+                    ),
+                    SizedBox(width: compact ? 12 : 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'W E L C O M E   B A C K',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(
+                                    color: const Color(0xFFD3E3F5),
+                                    fontSize: compact ? 8 : 9,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: compact ? 1.1 : 1.6,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                width: compact ? 22 : 34,
+                                height: 3,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFC94A),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text.rich(
+                              const TextSpan(
+                                children: [
+                                  TextSpan(text: 'Your '),
+                                  TextSpan(
+                                    text: 'Trading',
+                                    style: TextStyle(
+                                      color: Color(0xFFFFC94A),
+                                    ),
+                                  ),
+                                  TextSpan(text: ' Space'),
+                                ],
+                              ),
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: compact ? 21 : 25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.7,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Track, trade and grow your portfolio.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: const Color(0xFFD0DFF0),
+                              fontSize: compact ? 10 : 11,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WelcomeTradingArtworkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final tile = RRect.fromRectAndRadius(
+      rect.deflate(size.width * .09),
+      Radius.circular(size.width * .22),
+    );
+    canvas.save();
+    canvas.rotate(-.10);
+    final rotatedTile = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(size.width * .50, size.height * .50),
+        width: size.width * .82,
+        height: size.height * .82,
+      ),
+      Radius.circular(size.width * .20),
+    );
+    canvas.drawRRect(
+      rotatedTile,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF0D477B), Color(0xFF071F43)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      rotatedTile,
+      Paint()
+        ..color = const Color(0xFF28C9F4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    canvas.restore();
+
+    final bars = [
+      (x: .25, top: .56, bottom: .78, color: const Color(0xFFFF4D4D)),
+      (x: .43, top: .42, bottom: .72, color: const Color(0xFF16D89A)),
+      (x: .62, top: .30, bottom: .65, color: const Color(0xFF16D89A)),
+      (x: .79, top: .20, bottom: .58, color: const Color(0xFF16D89A)),
+    ];
+    for (final bar in bars) {
+      final x = size.width * bar.x;
+      final top = size.height * bar.top;
+      final bottom = size.height * bar.bottom;
+      final paint = Paint()..color = bar.color;
+      canvas.drawLine(
+        Offset(x, top - size.height * .12),
+        Offset(x, bottom + size.height * .07),
+        Paint()
+          ..color = bar.color
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+            x - size.width * .055,
+            top,
+            x + size.width * .055,
+            bottom,
+          ),
+          const Radius.circular(2),
+        ),
+        paint,
+      );
+    }
+
+    final orbit = Path()
+      ..moveTo(size.width * .08, size.height * .76)
+      ..cubicTo(
+        size.width * .23,
+        size.height * .96,
+        size.width * .67,
+        size.height * .91,
+        size.width * .91,
+        size.height * .53,
+      );
+    canvas.drawPath(
+      orbit,
+      Paint()
+        ..color = const Color(0xFFFFC94A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * .055
+        ..strokeCap = StrokeCap.round,
+    );
+    final arrow = Path()
+      ..moveTo(size.width * .84, size.height * .52)
+      ..lineTo(size.width * .94, size.height * .49)
+      ..lineTo(size.width * .90, size.height * .60);
+    canvas.drawPath(
+      arrow,
+      Paint()
+        ..color = const Color(0xFFFFC94A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * .045
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeTradingArtworkPainter oldDelegate) =>
+      false;
+}
+
+class _WelcomeBannerWavePainter extends CustomPainter {
+  const _WelcomeBannerWavePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final wave = Path()
+      ..moveTo(size.width * .48, size.height)
+      ..cubicTo(
+        size.width * .68,
+        size.height * .82,
+        size.width * .76,
+        size.height * .98,
+        size.width,
+        size.height * .48,
+      )
+      ..lineTo(size.width, size.height);
+    canvas.drawPath(
+      wave,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0x0022BDF4), Color(0x5522BDF4)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(Offset.zero & size),
+    );
+    final edge = Path()
+      ..moveTo(size.width * .53, size.height * .98)
+      ..cubicTo(
+        size.width * .73,
+        size.height * .78,
+        size.width * .79,
+        size.height * .99,
+        size.width,
+        size.height * .52,
+      );
+    canvas.drawPath(
+      edge,
+      Paint()
+        ..color = const Color(0xFF18B9F1).withValues(alpha: .72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeBannerWavePainter oldDelegate) => false;
+}
+
+class _PortfolioMarketPainter extends CustomPainter {
+  const _PortfolioMarketPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final blue = Paint()..color = const Color(0xFF16B9F2).withValues(alpha: .13)..style = PaintingStyle.stroke..strokeWidth = 2;
+    final gold = Paint()..color = const Color(0xFFFFC94A).withValues(alpha: .8)..style = PaintingStyle.stroke..strokeWidth = 2.2;
+    final wave = Path()
+      ..moveTo(size.width * .56, size.height * .72)
+      ..cubicTo(size.width * .70, size.height * .70, size.width * .77, size.height * .62, size.width * .84, size.height * .52)
+      ..cubicTo(size.width * .90, size.height * .43, size.width * .93, size.height * .40, size.width, size.height * .36);
+    canvas.drawPath(wave, blue);
+    final lower = Path()
+      ..moveTo(size.width * .40, size.height)
+      ..cubicTo(size.width * .68, size.height * .98, size.width * .78, size.height * .90, size.width, size.height * .78);
+    canvas.drawPath(lower, gold);
+    final candlePaint = Paint()..color = const Color(0xFF1BBBEF).withValues(alpha: .42)..strokeWidth = 3;
+    for (var i = 0; i < 7; i++) {
+      final x = size.width * (.68 + i * .043);
+      final base = size.height * (.60 - i * .035);
+      canvas.drawLine(Offset(x, base - 19), Offset(x, base + 13), candlePaint..strokeWidth = 1.2);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, base), width: 5, height: 12), const Radius.circular(1)),
+        candlePaint..style = PaintingStyle.fill..color = const Color(0xFF16B9F2).withValues(alpha: .45),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PortfolioMarketPainter oldDelegate) => false;
 }
 
 class _DashboardPositionSummary extends StatelessWidget {
@@ -8707,13 +9020,13 @@ class BrokerBottomNavigation extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         _BrokerNavItem(
-                          icon: LucideIcons.house,
+                          icon: LucideIcons.housePlus,
                           label: 'Home',
                           selected: selectedPage == 'Dashboard',
                           onTap: () => onSelect('Dashboard'),
                         ),
                         _BrokerNavItem(
-                          icon: LucideIcons.receiptText,
+                          icon: LucideIcons.chartNoAxesCombined,
                           label: 'Activity',
                           selected: selectedPage == 'Transactions',
                           onTap: () => onSelect('Transactions'),
@@ -8731,13 +9044,13 @@ class BrokerBottomNavigation extends StatelessWidget {
                           ),
                         ),
                         _BrokerNavItem(
-                          icon: LucideIcons.layers,
+                          icon: LucideIcons.landmark,
                           label: 'Accounts',
                           selected: selectedPage == 'Trading Accounts',
                           onTap: () => onSelect('Trading Accounts'),
                         ),
                         _BrokerNavItem(
-                          icon: LucideIcons.grid2x2,
+                          icon: LucideIcons.menu,
                           label: 'More',
                           selected: selectedPage == 'More',
                           onTap: () => onSelect('More'),

@@ -869,6 +869,11 @@ class _ReferenceAccountCard extends StatelessWidget {
                 width: 3,
                 child: ColoredBox(color: accentColor),
               ),
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _AccountSummaryWavePainter(color: accentColor),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

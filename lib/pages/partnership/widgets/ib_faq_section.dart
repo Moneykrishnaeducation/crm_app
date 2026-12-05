@@ -63,12 +63,15 @@ class _IbFaqSectionState extends State<IbFaqSection> {
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Container(
-              decoration: BoxDecoration(
-                color: colors.card,
+            child: Material(
+              color: colors.card,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: isOpen ? colors.blue.withValues(alpha: 0.5) : colors.border),
+                side: BorderSide(
+                  color: isOpen ? colors.blue.withValues(alpha: 0.5) : colors.border,
+                ),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(

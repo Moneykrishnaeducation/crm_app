@@ -627,7 +627,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   _DualFeatureCards(
                     onSelectPage: widget.onSelectPage,
                     quickTradeItem: quickTradeItem,
-                    accountLogin: _symbolsAccountLogin,
                   ),
                   const SizedBox(height: 14),
                   const _MarketInsightsBanner(),
@@ -1754,10 +1753,9 @@ class _QuickActionItem extends StatelessWidget {
 }
 
 class _DualFeatureCards extends StatelessWidget {
-  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem, this.accountLogin = ''});
+  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem});
   final ValueChanged<String> onSelectPage;
   final _DashboardMarketItem? quickTradeItem;
-  final String accountLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -3067,7 +3065,7 @@ void _showQuickTradeDialog(
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        accountLogin.isEmpty ? 'No live trading account is selected.' : 'Account: $accountLogin · Market order will be sent to MT5.',
+                        item.accountLogin.isEmpty ? 'Account linked to this symbol is unavailable.' : 'Account: ${item.accountLogin} · Order will be sent to MT5.',
                         style: TextStyle(
                           color: isDark
                               ? const Color(0xFFFFD98A)

@@ -627,7 +627,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   _DualFeatureCards(
                     onSelectPage: widget.onSelectPage,
                     quickTradeItem: quickTradeItem,
-                    accountLogin: _symbolsAccountLogin,
                   ),
                   const SizedBox(height: 14),
                   const _MarketInsightsBanner(),
@@ -1754,11 +1753,9 @@ class _QuickActionItem extends StatelessWidget {
 }
 
 class _DualFeatureCards extends StatelessWidget {
-  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem, this.accountLogin = ''});
+  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem});
   final ValueChanged<String> onSelectPage;
   final _DashboardMarketItem? quickTradeItem;
-  final String accountLogin;
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;

@@ -123,9 +123,9 @@ class PammInvestment {
 }
 
 abstract final class PammColors {
-  static const blue = Color(0xFF2563EB);
-  static const deepBlue = Color(0xFF1D4ED8);
-  static const navy = Color(0xFF0B1E47);
+  static const blue = Color(0xFF0C2B68);
+  static const deepBlue = Color(0xFF144EA5);
+  static const navy = Color(0xFF071941);
   static const gold = Color(0xFFD4AF37);
   static const green = Color(0xFF10B981);
   static const greenText = Color(0xFF16A34A);

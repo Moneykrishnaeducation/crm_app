@@ -8855,79 +8855,76 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: 0.10),
-                                borderRadius: BorderRadius.circular(15),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 4, 0, 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF203A5C)
+                                      : const Color(0xFFEAF1FA),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  LucideIcons.sparkles,
+                                  color: Color(0xFF0B2B60),
+                                  size: 21,
+                                ),
                               ),
-                              child: Icon(
-                                LucideIcons.sparkles,
-                                color: scheme.primary,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        'Quick actions',
-                                        style: TextStyle(
-                                          color: scheme.onSurface,
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                        ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Quick actions',
+                                      style: TextStyle(
+                                        color: scheme.onSurface,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.35,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: scheme.primary.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '5 ACTIONS',
-                                          style: TextStyle(
-                                            color: scheme.primary,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.5,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Instant operations for trading and funds',
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontSize: 11,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Manage your funds and accounts',
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Close',
-                              onPressed: () => Navigator.pop(context),
-                              icon: Icon(LucideIcons.x, color: muted, size: 19),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Material(
+                                color: isDark
+                                    ? const Color(0xFF24364D)
+                                    : const Color(0xFFF1F4F8),
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  tooltip: 'Close',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  onPressed: () => Navigator.pop(context),
+                                  icon: Icon(
+                                    LucideIcons.x,
+                                    color: muted,
+                                    size: 17,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 10),
                         Divider(height: 1, color: border),

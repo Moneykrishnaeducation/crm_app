@@ -403,14 +403,14 @@ class MamFeatureBanner extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                      colors: [Color(0xFF284D82), Color(0xFF173A68)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: MamColors.brandGold.withValues(alpha: 0.35),
+                        color: Colors.black.withValues(alpha: 0.16),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),

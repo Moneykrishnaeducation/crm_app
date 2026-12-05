@@ -14,13 +14,13 @@ const _profileNavy = Color(0xFF10264A);
 const _profilePanel = Color(0xFFFFFFFF);
 const _profileBorder = Color(0xFFDCE5F1);
 const _profileMuted = Color(0xFF62738E);
-const _profileBlue = Color(0xFF0875F5);
+const _profileBlue = Color(0xFF0B2B60);
 const _profileGold = Color(0xFFF4C84A);
 const _profileGreen = Color(0xFF174A8B);
 const _profileCard = _profilePanel;
 const _profileText = _profileNavy;
 const _profileTextSecondary = _profileMuted;
-const _profileBlueDark = Color(0xFF174A8B);
+const _profileBlueDark = Color(0xFF0B2B60);
 const _profileBlueLight = Color(0xFFEAF2FC);
 const _profileGoldLight = Color(0xFFFFF7E3);
 const _profileShadow = [
@@ -89,8 +89,8 @@ class _ProfileColors {
       greenBorder: isDark ? const Color(0xFF1B4D3E) : const Color(0xFFCBE9D4),
       goldLight: isDark ? const Color(0xFF2D2619) : const Color(0xFFFFF7E3),
       goldBorder: isDark ? const Color(0xFF4A3E20) : const Color(0xFFF0DFAF),
-      navy: isDark ? const Color(0xFF1E3A5F) : const Color(0xFF10264A),
-      accentBlue: isDark ? const Color(0xFF60A5FA) : _profileBlue,
+      navy: isDark ? const Color(0xFF071B39) : const Color(0xFF0B2B60),
+      accentBlue: isDark ? const Color(0xFF3B6FA8) : _profileBlue,
     );
   }
 }
@@ -615,7 +615,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _colorCircle(const Color(0xFF0875F5), 'VT Blue'),
+                _colorCircle(const Color(0xFF0B2B60), 'VT Navy'),
                 _colorCircle(const Color(0xFF174A8B), 'Navy'),
                 _colorCircle(const Color(0xFFF4C84A), 'Gold'),
               ],
@@ -1039,8 +1039,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                       end: Alignment.bottomRight,
                       colors: [
                         Color(0xFF091A33),
-                        Color(0xFF123C70),
-                        Color(0xFF17618D),
+                        Color(0xFF0B2B60),
+                        Color(0xFF154C89),
                       ],
                     ),
                   ),
@@ -2075,8 +2075,8 @@ class _VerificationTabView extends StatelessWidget {
               subtitle: 'Aadhaar, PAN, passport or driving licence',
               icon: LucideIcons.idCard,
               iconBgColor: c.blueLight,
-              iconColor: const Color(0xFF4988E8),
-              badgeTagColor: c.isDark ? c.accentBlue : const Color(0xFF4988E8),
+              iconColor: c.accentBlue,
+              badgeTagColor: c.accentBlue,
               status: identityStatus,
               reason: identityReason,
               hasDocument: hasIdentityDocument,
@@ -2947,7 +2947,7 @@ class _PaymentMethodsTabView extends StatelessWidget {
           value: 'refresh',
           child: Row(
             children: [
-              const Icon(LucideIcons.refreshCw, size: 16, color: Color(0xFF4988E8)),
+              Icon(LucideIcons.refreshCw, size: 16, color: c.accentBlue),
               const SizedBox(width: 10),
               Text(
                 'Refresh status',

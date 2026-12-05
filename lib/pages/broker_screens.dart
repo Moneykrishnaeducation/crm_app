@@ -8924,8 +8924,24 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                         const SizedBox(height: 10),
                         Divider(height: 1, color: border),
                         const SizedBox(height: 4),
-                        for (int i = 0; i < actions.length; i++)
-                          _buildAnimatedRow(i, actions[i]),
+                        const SizedBox(height: 14),
+                        _buildFeaturedAction(actions.first),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(child: _buildGridAction(actions[1])),
+                            const SizedBox(width: 10),
+                            Expanded(child: _buildGridAction(actions[2])),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(child: _buildGridAction(actions[3])),
+                            const SizedBox(width: 10),
+                            Expanded(child: _buildGridAction(actions[4])),
+                          ],
+                        ),
                       ],
                     ),
                     ),
@@ -8933,6 +8949,128 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeaturedAction(_QuickActionData data) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          AppHaptics.lightImpact();
+          widget.onSelect(data.target);
+        },
+        child: Ink(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF154C89), Color(0xFF071B39)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF071B39).withValues(alpha: 0.20),
+                blurRadius: 16,
+                offset: const Offset(0, 7),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                ),
+                child: Icon(data.icon, color: Colors.white, size: 23),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('ADD FUNDS', style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.68),
+                      fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.1,
+                    )),
+                    const SizedBox(height: 3),
+                    const Text('Deposit funds', style: TextStyle(
+                      color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800,
+                    )),
+                    const SizedBox(height: 3),
+                    Text(data.subtitle, style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.76), fontSize: 11.5,
+                    )),
+                  ],
+                ),
+              ),
+              const Icon(LucideIcons.arrowUpRight, color: Colors.white, size: 21),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGridAction(_QuickActionData data) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isGold = data.gradient.first == _brokerGold;
+    final accent = isGold ? const Color(0xFFB3861B) : const Color(0xFF0B2B60);
+    final tileBg = isDark ? const Color(0xFF17283F) : Colors.white;
+    final border = isDark ? const Color(0xFF2A405D) : const Color(0xFFE5EAF1);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {
+          AppHaptics.lightImpact();
+          widget.onSelect(data.target);
+        },
+        child: Ink(
+          height: 116,
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: tileBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(data.icon, color: accent, size: 19),
+              ),
+              const Spacer(),
+              Text(data.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 12.5, fontWeight: FontWeight.w750,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(data.category, maxLines: 1,
+                style: TextStyle(
+                  color: accent, fontSize: 8, fontWeight: FontWeight.w800,
+                  letterSpacing: 0.65,
+                ),
+              ),
+            ],
           ),
         ),
       ),

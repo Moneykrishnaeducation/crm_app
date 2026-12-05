@@ -678,7 +678,7 @@ class MamEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            message,
+            safeMessage,
             textAlign: TextAlign.center,
             style: TextStyle(color: c.muted, fontSize: 11.5),
           ),
@@ -723,6 +723,14 @@ class MamErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MamColors.of(context);
+    final safeMessage = RegExp(
+      r'cloudflare|origin web server|invalid or incomplete response|'
+      r'web server is down|error\s*52[0-9]|attention required|'
+      r'cf-ray|<html|<!doctype',
+      caseSensitive: false,
+    ).hasMatch(message)
+        ? 'Temporarily unavailable. Please try again.'
+        : message;
 
     return Container(
       width: double.infinity,

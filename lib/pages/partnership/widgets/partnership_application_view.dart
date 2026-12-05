@@ -318,41 +318,54 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
               ),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                  onPressed: _submittingApplication ? null : _openTermsModal,
-                  icon: const Icon(LucideIcons.send, size: 14),
-                  label: const Text('Re-apply for IB Partnership'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.blue,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    elevation: 0,
+                    onPressed: _submittingApplication ? null : _openTermsModal,
+                    icon: const Icon(LucideIcons.send, size: 14),
+                    label: const Text('Re-apply for IB Partnership'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: colors.blue,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      elevation: 0,
+                    ),
                   ),
-                ),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                  onPressed: () {
-                    AppHaptics.lightImpact();
-                    widget.onEnterDemoMode();
-                  },
-                  icon: const Icon(LucideIcons.sparkles, size: 14),
-                  label: const Text('Preview Command Center'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colors.isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
-                    side: BorderSide(color: colors.red.withValues(alpha: 0.45)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
+                    onPressed: () {
+                      AppHaptics.lightImpact();
+                      widget.onEnterDemoMode();
+                    },
+                    icon: const Icon(LucideIcons.sparkles, size: 14),
+                    label: const Text('Preview Command Center'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.isDark
+                          ? const Color(0xFFFCA5A5)
+                          : const Color(0xFF991B1B),
+                      side: BorderSide(
+                        color: colors.red.withValues(alpha: 0.45),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                    ),
                   ),
                 ),
               ],

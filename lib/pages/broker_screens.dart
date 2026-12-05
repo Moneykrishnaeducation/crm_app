@@ -1095,41 +1095,6 @@ class _PortfolioMarketPainter extends CustomPainter {
   bool shouldRepaint(covariant _PortfolioMarketPainter oldDelegate) => false;
 }
 
-class _PortfolioMetric extends StatelessWidget {
-  const _PortfolioMetric({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-  final String label, value;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: .68),
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      const SizedBox(height: 5),
-      Text(
-        value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: color,
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    ],
-  );
-}
-
 class _DashboardPositionSummary extends StatelessWidget {
   const _DashboardPositionSummary({
     required this.count,

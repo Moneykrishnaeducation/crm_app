@@ -8749,7 +8749,7 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
         subtitle: 'Add money to your account',
         category: 'FUNDS',
         target: 'Deposit',
-        gradient: [Color(0xFF1658C9), Color(0xFF0C2B68)],
+        gradient: [Color(0xFF154C89), Color(0xFF071B39)],
       ),
       _QuickActionData(
         icon: LucideIcons.arrowUpRight,
@@ -8765,7 +8765,7 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
         subtitle: 'Move balance between accounts',
         category: 'TRANSFER',
         target: 'Internal Transfer',
-        gradient: [Color(0xFF1658C9), Color(0xFF0C2B68)],
+        gradient: [Color(0xFF154C89), Color(0xFF071B39)],
       ),
       _QuickActionData(
         icon: LucideIcons.userRoundPlus,
@@ -8781,7 +8781,7 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
         subtitle: 'Practice strategies risk-free',
         category: 'DEMO TRADING',
         target: 'Create Demo Account',
-        gradient: [Color(0xFF1658C9), Color(0xFF0C2B68)],
+        gradient: [Color(0xFF154C89), Color(0xFF071B39)],
       ),
     ];
 
@@ -8796,7 +8796,10 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
           alignment: Alignment.bottomCenter,
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: BoxConstraints(
+              maxWidth: 560,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+            ),
             child: Container(
               width: double.infinity,
               clipBehavior: Clip.antiAlias,
@@ -8827,7 +8830,9 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                       18,
                       16 + MediaQuery.viewPaddingOf(context).bottom,
                     ),
-                    child: Column(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -8922,6 +8927,7 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                         for (int i = 0; i < actions.length; i++)
                           _buildAnimatedRow(i, actions[i]),
                       ],
+                    ),
                     ),
                   ),
                 ),

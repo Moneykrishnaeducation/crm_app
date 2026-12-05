@@ -9060,7 +9060,7 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
               Text(data.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12.5, fontWeight: FontWeight.w750,
+                  fontSize: 12.5, fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 3),

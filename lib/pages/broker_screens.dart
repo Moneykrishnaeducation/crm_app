@@ -2899,6 +2899,11 @@ void _showQuickTradeDialog(
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
       final resultMessage = (orderData['message'] ?? response['message'] ?? 'MT5 accepted the order request').toString();
+      // Refresh the shared account/position snapshot after execution. A refresh
+      // failure must not turn an accepted order into a misleading order failure.
+      try {
+        await AppNotificationCenter.instance.refreshFromBackend();
+      } catch (_) {}
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       showAppMessage('${side.toUpperCase()} $symbol · ${lotSize.toStringAsFixed(2)} lots: $resultMessage');
     } catch (error) {

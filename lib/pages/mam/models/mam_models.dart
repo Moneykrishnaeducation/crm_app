@@ -1,5 +1,6 @@
 import 'package:crm_app/app_notifications.dart';
 import 'package:crm_app/services/auth_api.dart';
+import 'package:crm_app/utils/app_error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -858,20 +859,8 @@ String mamLeverageText(dynamic rawLeverage) {
 /// Formats an API exception or unknown failure into a user-friendly message.
 String mamRequestError(Object error, String fallback) {
   if (error is! AuthApiException) return fallback;
-
-  // Never expose proxy/CDN infrastructure pages in the mobile UI.
-  final rawMessage = error.message;
-  final infrastructurePattern = RegExp(
-    r'cloudflare|origin web server|invalid or incomplete response|'
-    r'web server is down|error\s*52[0-9]|attention required|'
-    r'cf-ray|<html|<!doctype',
-    caseSensitive: false,
-  );
-  if (infrastructurePattern.hasMatch(rawMessage)) {
-    return 'Temporarily unavailable. Please try again.';
-  }
-
   final details = error.data?['details'];
+  var combined = error.message;
   if (details is Map) {
     final fields = details.entries
         .map((entry) {
@@ -881,14 +870,13 @@ String mamRequestError(Object error, String fallback) {
           return '${entry.key}: $value';
         })
         .join(' · ');
-    if (fields.isNotEmpty) return '${error.message}: $fields';
-  }
-  if (details is String &&
+    if (fields.isNotEmpty) combined = '${combined}: $fields';
+  } else if (details is String &&
       details.trim().isNotEmpty &&
       details != error.message) {
-    return '${error.message}: ${details.trim()}';
+    combined = '${combined}: ${details.trim()}';
   }
-  return error.message;
+  return AppErrorMessage.sanitize(combined, fallback: fallback);
 }
 
 /// Maps a raw master account payload into a [MamMasterAccount].

@@ -104,7 +104,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
             color: colors.blue,
             backgroundColor: colors.card,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 104),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -168,7 +168,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
                 'Introducing Broker (IB)',
                 style: TextStyle(
                   color: colors.text,
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.3,
                 ),
@@ -177,7 +177,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
                 'Multi-Tier Partnership Program',
                 style: TextStyle(
                   color: colors.muted,
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -230,15 +230,6 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
               ),
             ],
           ),
-        ),
-        const SizedBox(width: 6),
-        IconButton(
-          onPressed: () {
-            AppHaptics.lightImpact();
-            widget.onRefresh();
-          },
-          tooltip: 'Refresh Status',
-          icon: Icon(LucideIcons.refreshCw, color: colors.muted, size: 18),
         ),
       ],
     );

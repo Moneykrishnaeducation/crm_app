@@ -627,6 +627,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   _DualFeatureCards(
                     onSelectPage: widget.onSelectPage,
                     quickTradeItem: quickTradeItem,
+                    symbolsAccountLogin: _symbolsAccountLogin,
                   ),
                   const SizedBox(height: 14),
                   const _MarketInsightsBanner(),
@@ -1753,9 +1754,14 @@ class _QuickActionItem extends StatelessWidget {
 }
 
 class _DualFeatureCards extends StatelessWidget {
-  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem});
+  const _DualFeatureCards({
+    required this.onSelectPage,
+    this.quickTradeItem,
+    required this.symbolsAccountLogin,
+  });
   final ValueChanged<String> onSelectPage;
   final _DashboardMarketItem? quickTradeItem;
+  final String symbolsAccountLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -1791,7 +1797,9 @@ class _DualFeatureCards extends StatelessWidget {
               buyPrice: item.buyPrice,
               sellDisplay: item.sell,
               buyDisplay: item.buy,
-              accountLogin: item.accountLogin,
+              accountLogin: item.accountLogin.isNotEmpty
+                  ? item.accountLogin
+                  : symbolsAccountLogin,
             ),
             borderRadius: BorderRadius.circular(18),
             child: Container(

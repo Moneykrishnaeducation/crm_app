@@ -625,6 +625,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   _DualFeatureCards(
                     onSelectPage: widget.onSelectPage,
                     quickTradeItem: quickTradeItem,
+                    accountLogin: _symbolsAccountLogin,
                   ),
                   const SizedBox(height: 14),
                   const _MarketInsightsBanner(),
@@ -1751,9 +1752,10 @@ class _QuickActionItem extends StatelessWidget {
 }
 
 class _DualFeatureCards extends StatelessWidget {
-  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem});
+  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem, this.accountLogin = ''});
   final ValueChanged<String> onSelectPage;
   final _DashboardMarketItem? quickTradeItem;
+  final String accountLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -1789,6 +1791,7 @@ class _DualFeatureCards extends StatelessWidget {
               buyPrice: item.buyPrice,
               sellDisplay: item.sell,
               buyDisplay: item.buy,
+              accountLogin: accountLogin,
             ),
             borderRadius: BorderRadius.circular(18),
             child: Container(
@@ -2848,6 +2851,7 @@ void _showQuickTradeDialog(
   double buyPrice = 1.10103,
   String? sellDisplay,
   String? buyDisplay,
+  String accountLogin = '',
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
@@ -2864,6 +2868,43 @@ void _showQuickTradeDialog(
   final spreadPips =
       ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000))
           .toStringAsFixed(1);
+
+  bool submitting = false;
+  Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
+    if (accountLogin.trim().isEmpty) {
+      showAppMessage('Select a live MT5 account before placing an order.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: sheetContext,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${side.toUpperCase()} ${symbol}'),
+        content: Text('Submit a market ${side.toUpperCase()} order for ${lotSize.toStringAsFixed(2)} lots on account $accountLogin? The final execution price may differ from the displayed quote.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm order')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setModalState(() => submitting = true);
+    try {
+      final response = await AuthApi.instance.placeMarketOrder(
+        accountId: accountLogin,
+        symbol: symbol,
+        side: side,
+        volume: lotSize,
+      );
+      final payload = response['data'] is Map
+          ? (response['data'] as Map).cast<String, dynamic>()
+          : response;
+      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+      showAppMessage('${side.toUpperCase()} order submitted: $symbol · ${lotSize.toStringAsFixed(2)} lots. Check Open Positions for the MT5 result.');
+    } catch (error) {
+      showAppMessage('Order failed or acknowledgement was uncertain. Check Open Positions before retrying. $error');
+      setModalState(() => submitting = false);
+    }
+  }
 
   showModalBottomSheet<void>(
     context: context,
@@ -3016,7 +3057,7 @@ void _showQuickTradeDialog(
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Demo ticket only. Orders are not submitted to a trading account.',
+                        accountLogin.isEmpty ? 'No live trading account is selected.' : 'Account: $accountLogin · Market order will be sent to MT5.',
                         style: TextStyle(
                           color: isDark
                               ? const Color(0xFFFFD98A)
@@ -3044,9 +3085,7 @@ void _showQuickTradeDialog(
                       ),
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        showAppMessage(
-                          'Demo preview only — no SELL order was placed.',
-                        );
+                        unawaited(submitMarketOrder(ctx, setModalState, 'sell'));
                       },
                       child: Column(
                         children: [
@@ -3081,9 +3120,7 @@ void _showQuickTradeDialog(
                       ),
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        showAppMessage(
-                          'Demo preview only — no BUY order was placed.',
-                        );
+                        unawaited(submitMarketOrder(ctx, setModalState, 'buy'));
                       },
                       child: Column(
                         children: [

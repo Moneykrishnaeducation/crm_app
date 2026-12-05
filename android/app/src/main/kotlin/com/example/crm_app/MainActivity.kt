@@ -134,33 +134,24 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(true)
                 }
                 "startPositionService" -> {
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val permissionCheck = ContextCompat.checkSelfPermission(
-                                this,
-                                android.Manifest.permission.POST_NOTIFICATIONS
-                            )
-                            if (permissionCheck != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                result.success(false)
-                                return@setMethodCallHandler
+                    val wsUrl = call.argument<String>("wsUrl")
+                    val accessToken = call.argument<String>("accessToken")
+                    val accountsJson = call.argument<String>("accountsJson")
+                    if (wsUrl.isNullOrBlank() || accessToken.isNullOrBlank() || accountsJson.isNullOrBlank()) {
+                        result.error("INVALID_MONITOR_CONFIG", "WebSocket URL, session token and account list are required.", null)
+                    } else {
+                        try {
+                            val serviceIntent = Intent(this, TradeLiveUpdateService::class.java).apply {
+                                putExtra("wsUrl", wsUrl)
+                                putExtra("accessToken", accessToken)
+                                putExtra("accountsJson", accountsJson)
+                                putExtra("startedAt", call.argument<Number>("startedAt")?.toLong() ?: System.currentTimeMillis())
                             }
+                            ContextCompat.startForegroundService(this, serviceIntent)
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error("POSITION_SERVICE_START_FAILED", error.message, null)
                         }
-                        val serviceIntent = Intent(this, TradeLiveUpdateService::class.java).apply {
-                            putExtra("url", call.argument<String>("url"))
-                            putExtra("host", call.argument<String>("host"))
-                            putExtra("accountId", call.argument<String>("accountId"))
-                            putExtra("positionId", call.argument<String>("positionId"))
-                            putExtra("accountsJson", call.argument<String>("accountsJson"))
-                            putExtra("accessToken", call.argument<String>("accessToken"))
-                            putExtra("symbol", call.argument<String>("symbol"))
-                            putExtra("side", call.argument<String>("side"))
-                            putExtra("lots", call.argument<String>("lots"))
-                            putExtra("startedAt", call.argument<Long>("startedAt") ?: System.currentTimeMillis())
-                        }
-                        ContextCompat.startForegroundService(this, serviceIntent)
-                        result.success(true)
-                    } catch (error: Exception) {
-                        result.error("POSITION_SERVICE_START_FAILED", error.message, null)
                     }
                 }
                 "stopPositionService" -> {

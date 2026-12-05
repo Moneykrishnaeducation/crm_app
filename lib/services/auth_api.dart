@@ -14,6 +14,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../biometric_sign_in.dart';
 import 'auth_http_client.dart';
+import 'flutter_app_websocket_service.dart';
+import 'flutter_app_websocket_service.dart';
 
 typedef _RawKeyPairData = ({
   String publicKey,
@@ -304,8 +306,50 @@ class AuthApi {
       _cookies.containsKey('access_token') ||
       _cookies.containsKey('jwt_token');
 
+  /// Returns the in-memory/securely-restored client access token for
+  /// authenticated transports such as the Flutter WebSocket service.
+  /// The token is never placed in a URL or persisted by this accessor.
+  Future<String?> getClientAccessToken() async {
+    await restoreSession();
+    if (_isLoggingOut) return null;
+    final token = _accessToken;
+    if (token != null && token.isNotEmpty) return token;
+    final cookieToken = _cookies['client_access_token'] ??
+        _cookies['access_token'] ??
+        _cookies['jwt_token'];
+    return (cookieToken != null && cookieToken.isNotEmpty) ? cookieToken : null;
+  }
+
+
   Future<void> restoreSession() {
     return _restoreFuture ??= _restoreStoredSession();
+  }
+
+  /// Establish the authenticated Flutter WebSocket after an interactive
+  /// login succeeds, so authentication remains owned by the session layer.
+  Future<bool> connectFlutterWebSocket() async {
+    await restoreSession();
+    if (_isLoggingOut || !hasToken) return false;
+    try {
+      final service = await _loadFlutterWebSocketService();
+      return await service.connect();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Disconnect the app socket when the user explicitly logs out.
+  Future<void> disconnectFlutterWebSocket() async {
+    try {
+      final service = await _loadFlutterWebSocketService();
+      await service.disconnect();
+    } catch (_) {
+      // WebSocket shutdown must never block or prevent logout.
+    }
+  }
+
+  Future<dynamic> _loadFlutterWebSocketService() async {
+    return FlutterAppWebSocketService.instance;
   }
 
   Future<void> _restoreStoredSession() async {
@@ -905,9 +949,16 @@ class AuthApi {
     }
     if (accounts.isEmpty) return null;
     final host = _headers['Host'];
+    final socketUri = _baseUri.replace(
+      scheme: _baseUri.scheme == 'https' ? 'wss' : 'ws',
+      path: '/ws/flutter/',
+      query: null,
+      fragment: null,
+    );
     return <String, String>{
       'accountsJson': jsonEncode(accounts),
       'accessToken': token,
+      'wsUrl': socketUri.toString(),
       if (host != null && host.isNotEmpty) 'host': host,
     };
   }
@@ -1203,6 +1254,25 @@ class AuthApi {
     return _request('GET', 'trading-account/$id/report-data/?$query');
   }
 
+  Future<Map<String, dynamic>> placeMarketOrder({
+    required String accountId,
+    required String symbol,
+    required String side,
+    required double volume,
+  }) {
+    final id = Uri.encodeComponent(accountId);
+    return _request(
+      'POST',
+      'place-market-order/$id/',
+      body: <String, dynamic>{
+        'account_id': accountId,
+        'symbol': symbol,
+        'side': side.toLowerCase(),
+        'volume': volume,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> closePosition({
     required String accountId,
     required String ticket,
@@ -1309,6 +1379,7 @@ class AuthApi {
     );
     final nested = result['data'];
     if (nested is Map) result.addAll(nested.cast<String, dynamic>());
+    if (hasToken) unawaited(connectFlutterWebSocket());
     return result;
   }
 
@@ -1319,7 +1390,9 @@ class AuthApi {
       if (result['success'] == false || result['authenticated'] == false) {
         return false;
       }
-      return await isAuthenticated();
+      final authenticated = await isAuthenticated();
+      if (authenticated) unawaited(connectFlutterWebSocket());
+      return authenticated;
     } catch (_) {
       return false;
     }
@@ -1581,6 +1654,7 @@ class AuthApi {
   }
 
   Future<Map<String, dynamic>> _performLogout() async {
+    await disconnectFlutterWebSocket();
     _isLoggingOut = true;
     final logoutGeneration = ++_sessionGeneration;
     try {
@@ -1705,6 +1779,12 @@ class AuthApi {
 
   Future<Map<String, dynamic>> getUserTradingAccounts({bool fresh = false}) =>
       _request('GET', 'user-trading-accounts/${fresh ? '?fresh=true' : ''}');
+
+  Future<Map<String, dynamic>> getDashboardSymbols(String accountId) =>
+      _request(
+        'GET',
+        'dashboard-symbols/?account_id=${Uri.encodeComponent(accountId)}',
+      );
 
   Future<Map<String, dynamic>> getTradingPositions(String accountId) =>
       _request(

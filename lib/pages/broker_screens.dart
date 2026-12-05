@@ -38,6 +38,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
   List<String> _realizedPerformanceDates = const [];
+  List<_DashboardMarketItem> _marketItems = const [];
+  bool _symbolsLoading = true;
+  String? _symbolsError;
+  String _symbolsAccountLogin = '';
+  String _symbolsGroupName = '';
+  int _symbolsRequestId = 0;
+  bool _symbolsRequestSent = false;
+  final AppNotificationCenter _portfolioCenter = AppNotificationCenter.instance;
+  StreamSubscription<Map<String, dynamic>>? _symbolWsSubscription;
+  final FlutterAppWebSocketService _flutterWs = FlutterAppWebSocketService.instance;
 
   double _number(dynamic value) =>
       parseFinancialNumber(value) ?? 0;
@@ -45,15 +55,258 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   @override
   void initState() {
     super.initState();
+    _portfolioCenter.portfolioPositionsNotifier.addListener(_applyPortfolioSnapshot);
+    _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
+    _flutterWs.connectionState.addListener(_requestDashboardSymbols);
+    _applyPortfolioSnapshot();
+    unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _loadDashboardDetails(),
     );
   }
 
   @override
+  void dispose() {
+    _portfolioCenter.portfolioPositionsNotifier.removeListener(_applyPortfolioSnapshot);
+    _flutterWs.connectionState.removeListener(_requestDashboardSymbols);
+    _symbolWsSubscription?.cancel();
+    _flutterWs.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
+    _detailsRequestId++;
+    _symbolsRequestId++;
+    super.dispose();
+  }
+
+  BrokerAccount? _primaryLiveAccount() =>
+      _selectPrimaryLiveAccount(widget.accounts);
+
+  BrokerAccount? _selectPrimaryLiveAccount(List<BrokerAccount> accounts) {
+    final live = accounts.where((account) =>
+        account.type.toLowerCase().contains('live') &&
+        !account.type.toLowerCase().contains('demo') &&
+        account.accountType.toLowerCase() != 'demo');
+    if (live.isEmpty) return null;
+    for (final account in live) {
+      if (account.isPrimary) return account;
+    }
+    return live.first;
+  }
+
+  Future<void> _loadDashboardSymbols({bool force = false}) async {
+    final account = _primaryLiveAccount();
+    if (account == null) {
+      _symbolsRequestId++;
+      if (!mounted) return;
+      setState(() {
+        _marketItems = const [];
+        _symbolsAccountLogin = '';
+        _symbolsGroupName = '';
+        _symbolsLoading = false;
+        _symbolsError = 'Add a live MT5 account to load its market symbols.';
+      });
+      return;
+    }
+
+    if (!force &&
+        account.login == _symbolsAccountLogin &&
+        account.groupName == _symbolsGroupName &&
+        _marketItems.isNotEmpty) {
+      _sendDashboardSymbolSubscription();
+      return;
+    }
+
+    _symbolsRequestId++;
+    _symbolsRequestSent = false;
+    if (mounted) {
+      setState(() {
+        _marketItems = const [];
+        _symbolsLoading = true;
+        _symbolsError = null;
+        _symbolsAccountLogin = account.login;
+        _symbolsGroupName = account.groupName;
+      });
+    }
+
+    // Symbol metadata is requested over the authenticated Flutter WebSocket.
+    // If the socket is reconnecting, its connection listener retries this request.
+    _requestDashboardSymbols();
+  }
+
+  void _requestDashboardSymbols() {
+    if (!_flutterWs.isConnected) {
+      _symbolsRequestSent = false;
+      return;
+    }
+    if (_symbolsRequestSent) return;
+    final account = _primaryLiveAccount();
+    if (account == null) return;
+    final requestId = _symbolsRequestId;
+    final sent = _flutterWs.sendJson(<String, dynamic>{
+      'type': 'symbols_list_request',
+      'account_id': account.login,
+      'request_id': requestId,
+    });
+    if (sent) {
+      _symbolsRequestSent = true;
+      debugPrint('[DashboardSymbols] Requested symbol list for account ${account.login} (request=$requestId).');
+    } else {
+      debugPrint('[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.');
+    }
+  }
+
+  void _applyDashboardSymbolList(Map<String, dynamic> message) {
+    final responseId = (message['request_id'] as num?)?.toInt();
+    if (responseId != null && responseId != _symbolsRequestId) return;
+    final account = _primaryLiveAccount();
+    final responseAccount = (message['account_id'] ?? '').toString();
+    if (account == null || responseAccount != account.login) return;
+
+    final rawSymbols = message['symbols'];
+    final items = <_DashboardMarketItem>[];
+    if (rawSymbols is List) {
+      for (final raw in rawSymbols.whereType<Map>()) {
+        final row = raw.cast<String, dynamic>();
+        final symbol = (row['symbol'] ?? '').toString().trim();
+        if (symbol.isEmpty) continue;
+        final category = (row['category'] ?? 'other').toString().toLowerCase();
+        final symbolPath = (row['path'] ?? '').toString().toLowerCase();
+        final tab = switch (category) {
+          'forex' => 'Forex',
+          'indices' => 'Index',
+          'crypto' => 'Cryptos',
+          'commodities' when symbolPath.contains('oil') || symbolPath.contains('energy') => 'Energy',
+          'commodities' => 'Metals',
+          'cfd' => 'Other',
+          _ => 'Other',
+        };
+        items.add(_DashboardMarketItem(
+          badge: _DashboardSymbolBadge(symbol: symbol, category: category),
+          symbol: symbol,
+          change: '—',
+          isChangePositive: true,
+          time: 'MT5',
+          sell: '—',
+          buy: '—',
+          sellPrice: 0,
+          buyPrice: 0,
+          categories: [tab],
+          digits: (row['digits'] as num?)?.toInt() ?? 5,
+        ));
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _symbolsGroupName = (message['group'] ?? account.groupName).toString();
+      _marketItems = items;
+      _symbolsLoading = false;
+      _symbolsError = items.isEmpty
+          ? 'No tradable symbols were returned for this account group.'
+          : null;
+    });
+    debugPrint(
+      '[DashboardSymbols] group=$_symbolsGroupName total=${message['symbol_total']} '
+      'scanned=${message['symbols_scanned']} returned=${message['symbols_returned']}',
+    );
+    _sendDashboardSymbolSubscription();
+  }
+
+
+  void _sendDashboardSymbolSubscription() {
+    if (!_flutterWs.isConnected || _marketItems.isEmpty) return;
+    final account = _primaryLiveAccount();
+    if (account == null) return;
+    _flutterWs.sendJson(<String, dynamic>{
+      'type': 'symbols_subscribe',
+      'account_id': account.login,
+      'symbols': _marketItems.map((item) => item.symbol).toList(growable: false),
+    });
+  }
+
+  void _handleDashboardSymbolQuote(Map<String, dynamic> message) {
+    final type = (message['type'] ?? '').toString();
+    if (type == 'symbols_list') {
+      _applyDashboardSymbolList(message);
+      return;
+    }
+    if (type == 'symbols_list_error') {
+      final responseId = (message['request_id'] as num?)?.toInt();
+      if (responseId != null && responseId != _symbolsRequestId) return;
+      if (!mounted) return;
+      setState(() {
+        _symbolsLoading = false;
+        _marketItems = const [];
+        _symbolsError = (message['message'] ?? 'Unable to load MT5 symbols.')
+            .toString();
+      });
+      debugPrint(
+        '[DashboardSymbols] list error: ${message['message']} '
+        '(total=${message['symbol_total']}, scanned=${message['symbols_scanned']}, '
+        'groupRejected=${message['symbols_rejected_by_group']})',
+      );
+      return;
+    }
+    if (type == 'symbols_error') {
+      debugPrint('[DashboardQuotes] Quote subscription error received.');
+      return;
+    }
+    if (type != 'symbol_quote') return;
+    final symbol = (message['symbol'] ?? '').toString();
+    final bid = (message['bid'] as num?)?.toDouble() ?? 0;
+    final ask = (message['ask'] as num?)?.toDouble() ?? 0;
+    if (symbol.isEmpty || bid <= 0 || ask <= 0 || !mounted) return;
+    var changed = false;
+    final updated = _marketItems.map((item) {
+      if (item.symbol != symbol) return item;
+      changed = true;
+      final digits = item.digits.clamp(0, 10).toInt();
+      return _DashboardMarketItem(
+        badge: item.badge,
+        symbol: item.symbol,
+        change: 'LIVE',
+        isChangePositive: true,
+        time: 'LIVE',
+        sell: bid.toStringAsFixed(digits),
+        buy: ask.toStringAsFixed(digits),
+        sellPrice: bid,
+        buyPrice: ask,
+        sellColor: item.sellColor,
+        buyColor: item.buyColor,
+        categories: item.categories,
+        digits: item.digits,
+      );
+    }).toList(growable: false);
+    if (changed) setState(() => _marketItems = updated);
+  }
+
+  void _applyPortfolioSnapshot() {
+    if (!mounted) return;
+    final accountIds = widget.accounts.map((account) => account.login).toSet();
+    final rows = _portfolioCenter.portfolioPositionsNotifier.value
+        .where((row) => accountIds.contains((row['_accountId'] ?? '').toString()))
+        .toList(growable: false);
+    setState(() {
+      _openPositionCount = rows.length;
+      _openPositionPnl = rows.fold<double>(
+        0,
+        (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+      );
+      _loadingDetails = false;
+      _positionsError = _portfolioCenter.hasPortfolioSnapshot
+          ? null
+          : 'Waiting for the live position feed.';
+    });
+  }
+
+  @override
   void didUpdateWidget(covariant BrokerDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts)) {
+    final oldPrimary = _selectPrimaryLiveAccount(oldWidget.accounts);
+    final newPrimary = _primaryLiveAccount();
+    final primaryChanged = oldPrimary?.login != newPrimary?.login ||
+        oldPrimary?.groupName != newPrimary?.groupName;
+    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts) || primaryChanged) {
+      _applyPortfolioSnapshot();
+      unawaited(_loadDashboardSymbols());
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _loadDashboardDetails(),
       );
@@ -75,6 +328,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     await widget.onRefreshAccounts();
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
+    await _loadDashboardSymbols(force: true);
     if (_detailsRequestId == requestBeforeRefresh) {
       await _loadDashboardDetails();
     }
@@ -100,52 +354,30 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     }
     if (mounted) {
       setState(() {
-        _loadingDetails = true;
+        _loadingDetails = false;
         _loadingPerformance = true;
-        _positionsError = null;
+        _positionsError = _portfolioCenter.hasPortfolioSnapshot
+            ? null
+            : 'Waiting for the live position feed.';
         _performanceError = null;
       });
     }
 
-    String? positionsError;
     String? performanceError;
-    String errorMessage(Object error) => error is AuthApiException
-        ? error.message
-        : 'Some account activity could not be refreshed.';
 
     try {
-      // Start both request groups together, but publish positions as soon as
-      // they are ready instead of waiting for the 90-day history endpoint.
-      final positionsFuture = Future.wait(
-        accounts.map((account) => AuthApi.instance
-            .getOpenPositions(account.login)
-            .catchError((Object error) {
-              positionsError ??= errorMessage(error);
-              return <Map<String, dynamic>>[];
-            })),
-      );
+      // Open positions are sourced from the authenticated Flutter WebSocket.
+      // Avoid issuing one REST request per account from the dashboard.
       final tradesFuture = Future.wait(
         accounts.map((account) => AuthApi.instance
             .getClosedPositions(account.login, daysBack: 90)
             .catchError((Object error) {
-              performanceError ??= errorMessage(error);
+              performanceError ??= error is AuthApiException
+                  ? error.message
+                  : 'Some account activity could not be refreshed.';
               return <Map<String, dynamic>>[];
             })),
       );
-
-      final positionResults = await positionsFuture;
-      if (!mounted || requestId != _detailsRequestId) return;
-      final allPositions = positionResults.expand((rows) => rows).toList();
-      setState(() {
-        _openPositionCount = allPositions.length;
-        _openPositionPnl = allPositions.fold<double>(
-          0,
-          (sum, row) =>
-              sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
-        );
-        _loadingDetails = false;
-        _positionsError = positionsError;
-      });
 
       final tradeResults = await tradesFuture;
       if (!mounted || requestId != _detailsRequestId) return;
@@ -213,25 +445,34 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex);
-    final quickTradeItem = marketItems.isNotEmpty
-        ? marketItems.first
-        : _allDashboardMarketItems.first;
+    final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex, _marketItems);
+    final quickTradeItem = _marketItems.isNotEmpty ? _marketItems.first : null;
     final accounts = widget.accounts;
     final balance = accounts.fold<double>(
       0,
       (sum, account) => sum + _number(account.balance),
     );
-    final equity = accounts.fold<double>(
+    final credit = accounts.fold<double>(
       0,
-      (sum, account) => sum + _number(account.equity),
+      (sum, account) => sum + account.credit,
     );
-    final pnl = accounts.fold<double>(
+    final liveCenter = AppNotificationCenter.instance;
+    final accountLogins = accounts.map((account) => account.login).toSet();
+    final livePortfolioPnl = liveCenter.hasPortfolioSnapshot
+        ? liveCenter.portfolioPositionsNotifier.value
+            .where((row) => accountLogins.contains((row['_accountId'] ?? '').toString()))
+            .fold<double>(
+              0,
+              (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+            )
+        : null;
+    final equity = livePortfolioPnl == null
+        ? accounts.fold<double>(0, (sum, account) => sum + _number(account.equity))
+        : balance + credit + livePortfolioPnl;
+    final pnl = livePortfolioPnl ?? accounts.fold<double>(
       0,
-      (sum, account) =>
-          sum +
-          (account.floatingPnl ??
-              (_number(account.equity) - _number(account.balance))),
+      (sum, account) => sum + (account.floatingPnl ??
+          (_number(account.equity) - _number(account.balance))),
     );
     final margin = accounts.fold<double>(
       0,
@@ -384,11 +625,17 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   _DualFeatureCards(
                     onSelectPage: widget.onSelectPage,
                     quickTradeItem: quickTradeItem,
+                    accountLogin: _symbolsAccountLogin,
                   ),
                   const SizedBox(height: 14),
                   const _MarketInsightsBanner(),
                   const SizedBox(height: 24),
                   _MarketsSection(
+                    items: _marketItems,
+                    loading: _symbolsLoading,
+                    error: _symbolsError,
+                    accountLogin: _symbolsAccountLogin,
+                    accountGroup: _symbolsGroupName,
                     onSelectPage: widget.onSelectPage,
                     selectedTabIndex: _selectedMarketTabIndex,
                     onTabSelected: (index) =>
@@ -1505,9 +1752,10 @@ class _QuickActionItem extends StatelessWidget {
 }
 
 class _DualFeatureCards extends StatelessWidget {
-  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem});
+  const _DualFeatureCards({required this.onSelectPage, this.quickTradeItem, this.accountLogin = ''});
   final ValueChanged<String> onSelectPage;
   final _DashboardMarketItem? quickTradeItem;
+  final String accountLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -1518,20 +1766,32 @@ class _DualFeatureCards extends StatelessWidget {
         : const Color(0xFFE5EBF5);
     final shadowColor = Colors.black.withValues(alpha: isDark ? 0.2 : 0.035);
     final compact = MediaQuery.sizeOf(context).width < 360;
-    final item = quickTradeItem ?? _allDashboardMarketItems.first;
+    final item = quickTradeItem ?? _DashboardMarketItem(
+      badge: Icon(LucideIcons.barChart2, size: 16, color: Theme.of(context).colorScheme.primary),
+      symbol: 'No MT5 symbols',
+      change: '—',
+      isChangePositive: true,
+      time: 'MT5',
+      sell: '—',
+      buy: '—',
+      sellPrice: 0,
+      buyPrice: 0,
+      categories: const [],
+    );
 
     return Row(
       children: [
         // Quick Trade Card
         Expanded(
           child: InkWell(
-            onTap: () => _showQuickTradeDialog(
+            onTap: item.sellPrice <= 0 || item.buyPrice <= 0 ? null : () => _showQuickTradeDialog(
               context,
               symbol: item.symbol,
               sellPrice: item.sellPrice,
               buyPrice: item.buyPrice,
               sellDisplay: item.sell,
               buyDisplay: item.buy,
+              accountLogin: accountLogin,
             ),
             borderRadius: BorderRadius.circular(18),
             child: Container(
@@ -1574,7 +1834,7 @@ class _DualFeatureCards extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Demo Trade',
+                        'MT5 Market',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -1891,6 +2151,7 @@ class _DashboardMarketItem {
     this.sellColor,
     this.buyColor,
     required this.categories,
+    this.digits = 5,
   });
 
   final Widget badge;
@@ -1905,207 +2166,78 @@ class _DashboardMarketItem {
   final Color? sellColor;
   final Color? buyColor;
   final List<String> categories;
+  final int digits;
 }
 
-const List<_DashboardMarketItem> _allDashboardMarketItems = [
-  _DashboardMarketItem(
-    badge: _EUFlagBadge(),
-    symbol: 'EURUSD',
-    change: '↘ 0.10%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '1.10090',
-    buy: '1.10103',
-    sellPrice: 1.10090,
-    buyPrice: 1.10103,
-    buyColor: Color(0xFFDC2626),
-    categories: ['Favorites'],
-  ),
-  _DashboardMarketItem(
-    badge: _UKFlagBadge(),
-    symbol: 'GBPUSD',
-    change: '↘ 0.10%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '1.31966',
-    buy: '1.31979',
-    sellPrice: 1.31966,
-    buyPrice: 1.31979,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Favorites'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'XAUUSD',
-    change: '↗ 0.35%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '2,654.12',
-    buy: '2,654.48',
-    sellPrice: 2654.12,
-    buyPrice: 2654.48,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Metals'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'XAGUSD',
-    change: '↘ 0.22%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '31.420',
-    buy: '31.450',
-    sellPrice: 31.42,
-    buyPrice: 31.45,
-    buyColor: Color(0xFFDC2626),
-    categories: ['Metals'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'USOIL',
-    change: '↗ 0.82%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '70.24',
-    buy: '70.28',
-    sellPrice: 70.24,
-    buyPrice: 70.28,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Energy'],
-  ),
-  _DashboardMarketItem(
-    badge: _UKFlagBadge(),
-    symbol: 'UKOIL',
-    change: '↗ 0.74%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '74.15',
-    buy: '74.19',
-    sellPrice: 74.15,
-    buyPrice: 74.19,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Energy'],
-  ),
-  _DashboardMarketItem(
-    badge: _HKFlagBadge(),
-    symbol: 'HK50c',
-    change: '↗ 0.41%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '23,815.24',
-    buy: '23,828.94',
-    sellPrice: 23815.24,
-    buyPrice: 23828.94,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Favorites', 'Index'],
-  ),
-  _DashboardMarketItem(
-    badge: _USTECHBadge(),
-    symbol: 'USTECHc',
-    change: '↘ 0.98%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '27,535.38',
-    buy: '27,538.16',
-    sellPrice: 27535.38,
-    buyPrice: 27538.16,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Favorites', 'Index'],
-  ),
-  _DashboardMarketItem(
-    badge: _EUFlagBadge(),
-    symbol: 'EURGBP',
-    change: '↘ 0.08%',
-    isChangePositive: false,
-    time: 'Sample',
-    sell: '0.83420',
-    buy: '0.83435',
-    sellPrice: 0.83420,
-    buyPrice: 0.83435,
-    buyColor: Color(0xFFDC2626),
-    categories: ['FX Minors'],
-  ),
-  _DashboardMarketItem(
-    badge: _EUFlagBadge(),
-    symbol: 'EURJPY',
-    change: '↗ 0.15%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '162.450',
-    buy: '162.470',
-    sellPrice: 162.450,
-    buyPrice: 162.470,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['FX Minors'],
-  ),
-  _DashboardMarketItem(
-    badge: _CryptoBadge(symbol: '₿', color: Color(0xFFF7931A)),
-    symbol: 'BTCUSD',
-    change: '↗ 2.40%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '67,420.00',
-    buy: '67,440.00',
-    sellPrice: 67420.00,
-    buyPrice: 67440.00,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Cryptos'],
-  ),
-  _DashboardMarketItem(
-    badge: _CryptoBadge(symbol: 'Ξ', color: Color(0xFF627EEA)),
-    symbol: 'ETHUSD',
-    change: '↗ 1.85%',
-    isChangePositive: true,
-    time: 'Sample',
-    sell: '3,485.20',
-    buy: '3,487.50',
-    sellPrice: 3485.20,
-    buyPrice: 3487.50,
-    sellColor: Color(0xFF16A34A),
-    buyColor: Color(0xFF16A34A),
-    categories: ['Cryptos'],
-  ),
-];
-
-List<_DashboardMarketItem> _getDashboardMarketItemsForTab(int tabIndex) {
-  if (tabIndex < 0 || tabIndex >= _MarketsSection._tabs.length) {
-    return _allDashboardMarketItems;
-  }
+List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
+  int tabIndex,
+  List<_DashboardMarketItem> source,
+) {
+  if (tabIndex < 0 || tabIndex >= _MarketsSection._tabs.length) return source;
   final tabName = _MarketsSection._tabs[tabIndex];
-  if (tabName == 'All') {
-    return _allDashboardMarketItems;
+  if (tabName == 'All') return source;
+  return source.where((item) => item.categories.contains(tabName)).toList();
+}
+
+class _DashboardSymbolBadge extends StatelessWidget {
+  const _DashboardSymbolBadge({required this.symbol, required this.category});
+  final String symbol;
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = category == 'crypto'
+        ? const Color(0xFF7C5CE7)
+        : category == 'commodities'
+        ? const Color(0xFFD8A82E)
+        : const Color(0xFF174A8B);
+    return Container(
+      width: 25,
+      height: 25,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        symbol.length > 3 ? symbol.substring(0, 3) : symbol,
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w900),
+      ),
+    );
   }
-  return _allDashboardMarketItems
-      .where((item) => item.categories.contains(tabName))
-      .toList();
 }
 
 class _MarketsSection extends StatefulWidget {
   const _MarketsSection({
+    required this.items,
+    required this.loading,
+    required this.error,
+    required this.accountLogin,
+    required this.accountGroup,
     required this.onSelectPage,
     this.selectedTabIndex,
     this.onTabSelected,
   });
+  final List<_DashboardMarketItem> items;
+  final bool loading;
+  final String? error;
+  final String accountLogin;
+  final String accountGroup;
   final ValueChanged<String> onSelectPage;
   final int? selectedTabIndex;
   final ValueChanged<int>? onTabSelected;
 
   static const List<String> _tabs = [
     'All',
-    'Favorites',
     'Metals',
     'Energy',
-    'FX Minors',
+    'Forex',
     'Index',
     'Cryptos',
+    'Other',
   ];
 
   @override
@@ -2123,7 +2255,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
     final compactLayout = MediaQuery.sizeOf(context).width < 380;
     final quoteColumnWidth = compactLayout ? 64.0 : 72.0;
     final quoteColumnGap = compactLayout ? 6.0 : 10.0;
-    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex);
+    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items);
     final hasQuotes = items.isNotEmpty;
 
     return Column(
@@ -2147,7 +2279,9 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Static sample prices — not live market data',
+                    widget.accountGroup.isEmpty
+                          ? 'Symbols from your primary live MT5 account'
+                          : 'MT5 group · ${widget.accountGroup}',
                     style: TextStyle(
                       fontSize: 11,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -2165,7 +2299,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                'SAMPLE QUOTES',
+                'MT5 GROUP',
                 style: TextStyle(
                   color: isDark
                       ? const Color(0xFFFFD98A)
@@ -2278,7 +2412,12 @@ class _MarketsSectionState extends State<_MarketsSection> {
           ),
         if (hasQuotes) const SizedBox(height: 8),
         if (hasQuotes) const Divider(height: 1, thickness: 0.8, color: _border),
-        if (hasQuotes)
+        if (widget.loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 18),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (hasQuotes)
           ...items.map(
             (item) => _MarketQuoteRow(
               badge: item.badge,
@@ -2290,14 +2429,16 @@ class _MarketsSectionState extends State<_MarketsSection> {
               buy: item.buy,
               sellColor: item.sellColor,
               buyColor: item.buyColor,
-              onTap: () => _showQuickTradeDialog(
-                context,
-                symbol: item.symbol,
-                sellPrice: item.sellPrice,
-                buyPrice: item.buyPrice,
-                sellDisplay: item.sell,
-                buyDisplay: item.buy,
-              ),
+              onTap: item.sellPrice > 0 && item.buyPrice > 0
+                  ? () => _showQuickTradeDialog(
+                      context,
+                      symbol: item.symbol,
+                      sellPrice: item.sellPrice,
+                      buyPrice: item.buyPrice,
+                      sellDisplay: item.sell,
+                      buyDisplay: item.buy,
+                    )
+                  : null,
             ),
           )
         else
@@ -2337,7 +2478,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 11),
                   Text(
-                    'No ${_MarketsSection._tabs[_effectiveTabIndex]} instruments yet',
+                    widget.error ?? 'No ${_MarketsSection._tabs[_effectiveTabIndex]} instruments for this MT5 group',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
@@ -2349,7 +2490,9 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 280),
                     child: Text(
-                      'This category will populate when its market feed is available.',
+                      widget.accountLogin.isEmpty
+                          ? 'Choose or create a live MT5 account to view its available instruments.'
+                          : 'The MT5 server returned no instruments available to this account group.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -2371,7 +2514,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'AWAITING MARKET FEED',
+                      'MT5 SYMBOLS',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 8,
@@ -2386,7 +2529,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
           ),
         const SizedBox(height: 12),
         Text(
-          'Indicative sample prices only. Quotes are not connected to a live market feed.',
+          'Instrument availability is loaded from the primary account’s MT5 group. Quotes will appear when the live price feed is connected.',
           style: TextStyle(
             fontSize: 10,
             height: 1.35,
@@ -2421,7 +2564,7 @@ class _MarketQuoteRow extends StatelessWidget {
   final String buy;
   final Color? sellColor;
   final Color? buyColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2708,6 +2851,7 @@ void _showQuickTradeDialog(
   double buyPrice = 1.10103,
   String? sellDisplay,
   String? buyDisplay,
+  String accountLogin = '',
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
@@ -2724,6 +2868,49 @@ void _showQuickTradeDialog(
   final spreadPips =
       ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000))
           .toStringAsFixed(1);
+
+  bool submitting = false;
+  Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
+    if (accountLogin.trim().isEmpty) {
+      showAppMessage('Select a live MT5 account before placing an order.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: sheetContext,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${side.toUpperCase()} ${symbol}'),
+        content: Text('Submit a market ${side.toUpperCase()} order for ${lotSize.toStringAsFixed(2)} lots on account $accountLogin? The final execution price may differ from the displayed quote.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm order')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setModalState(() => submitting = true);
+    try {
+      final response = await AuthApi.instance.placeMarketOrder(
+        accountId: accountLogin,
+        symbol: symbol,
+        side: side,
+        volume: lotSize,
+      );
+      final orderData = response['data'] is Map
+          ? (response['data'] as Map).cast<String, dynamic>()
+          : response;
+      final resultMessage = (orderData['message'] ?? response['message'] ?? 'MT5 accepted the order request').toString();
+      // Refresh the shared account/position snapshot after execution. A refresh
+      // failure must not turn an accepted order into a misleading order failure.
+      try {
+        await AppNotificationCenter.instance.refreshFromBackend();
+      } catch (_) {}
+      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+      showAppMessage('${side.toUpperCase()} $symbol · ${lotSize.toStringAsFixed(2)} lots: $resultMessage');
+    } catch (error) {
+      showAppMessage('Order failed or acknowledgement was uncertain. Check Open Positions before retrying. $error');
+      setModalState(() => submitting = false);
+    }
+  }
 
   showModalBottomSheet<void>(
     context: context,
@@ -2876,7 +3063,7 @@ void _showQuickTradeDialog(
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Demo ticket only. Orders are not submitted to a trading account.',
+                        accountLogin.isEmpty ? 'No live trading account is selected.' : 'Account: $accountLogin · Market order will be sent to MT5.',
                         style: TextStyle(
                           color: isDark
                               ? const Color(0xFFFFD98A)
@@ -2902,11 +3089,8 @@ void _showQuickTradeDialog(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        showAppMessage(
-                          'Demo preview only — no SELL order was placed.',
-                        );
+                      onPressed: submitting ? null : () {
+                        unawaited(submitMarketOrder(ctx, setModalState, 'sell'));
                       },
                       child: Column(
                         children: [
@@ -2939,11 +3123,8 @@ void _showQuickTradeDialog(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        showAppMessage(
-                          'Demo preview only — no BUY order was placed.',
-                        );
+                      onPressed: submitting ? null : () {
+                        unawaited(submitMarketOrder(ctx, setModalState, 'buy'));
                       },
                       child: Column(
                         children: [
@@ -3176,6 +3357,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         (widget.accounts != null && widget.accounts!.isNotEmpty
             ? widget.accounts!.first.login
             : '');
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePositionSnapshot);
+    _applyLivePositionSnapshot();
   }
 
   void _invalidateActivityRequests() {
@@ -3189,6 +3372,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   @override
   void dispose() {
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLivePositionSnapshot);
     _invalidateActivityRequests();
     super.dispose();
   }
@@ -3217,11 +3401,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   List<BrokerAccount> get _allAccounts {
-    if (_remoteAccounts != null) return _remoteAccounts!;
-    if (widget.accounts != null && widget.accounts!.isNotEmpty) {
-      return widget.accounts!;
-    }
-    return const [];
+    final shellAccounts = widget.accounts ?? const <BrokerAccount>[];
+    final remoteAccounts = _remoteAccounts;
+    if (remoteAccounts == null || remoteAccounts.isEmpty) return shellAccounts;
+    final shellByLogin = <String, BrokerAccount>{
+      for (final account in shellAccounts) account.login: account,
+    };
+    final merged = remoteAccounts
+        .map((account) => shellByLogin[account.login] ?? account)
+        .toList(growable: true);
+    final existingLogins = merged.map((account) => account.login).toSet();
+    merged.addAll(shellAccounts.where((account) => !existingLogins.contains(account.login)));
+    return merged;
   }
 
   BrokerAccount get _currentAccount {
@@ -3240,6 +3431,34 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       (a) => a.login == _selectedLogin,
       orElse: () => accounts.first,
     );
+  }
+
+  void _applyLivePositionSnapshot() {
+    final center = AppNotificationCenter.instance;
+    if (!center.hasPortfolioSnapshot || !mounted || _selectedLogin.isEmpty) return;
+    final rows = center.portfolioPositionsNotifier.value.where((row) =>
+        (row['_accountId'] ?? '').toString() == _selectedLogin).toList();
+    final positions = rows.map((item) {
+      final type = '${item['type'] ?? item['side'] ?? ''}'.toLowerCase();
+      return ActivityOpenPosition(
+        id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
+        symbol: '${item['symbol'] ?? ''}',
+        isBuy: type.contains('buy'),
+        lots: _asDouble(item['volume'] ?? item['lots']),
+        openPrice: _asDouble(item['price_open'] ?? item['priceOpen'] ?? item['open_price'] ?? item['openPrice']),
+        currentPrice: _asDouble(item['price_current'] ?? item['current_price'] ?? item['priceCurrent'] ?? item['currentPrice']),
+        profit: _asDouble(item['profit'] ?? item['pnl'] ?? item['floating_pnl']),
+        sl: _asDouble(item['sl']),
+        tp: _asDouble(item['tp']),
+        openTime: _formatActivityTime(item['open_time'] ?? item['openTime'] ?? item['time_open'] ?? item['time']),
+        rawData: Map<String, dynamic>.from(item),
+      );
+    }).toList(growable: false);
+    setState(() {
+      _remoteOpenPositions = positions;
+      _positionsLoading = false;
+      _positionsError = null;
+    });
   }
 
   List<ActivityOpenPosition> get _currentOpenPositions =>
@@ -3677,6 +3896,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   Future<void> _loadOpenPositions(String accountId) async {
     if (!AuthApi.instance.hasToken) return;
+    if (AppNotificationCenter.instance.hasPortfolioSnapshot) {
+      _applyLivePositionSnapshot();
+      return;
+    }
     final requestId = ++_positionRequestId;
     if (accountId.isEmpty) {
       if (!mounted) return;

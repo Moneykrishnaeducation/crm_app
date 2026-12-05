@@ -1184,7 +1184,7 @@ class BrokerAccount {
   const BrokerAccount(this.name, this.login, this.leverage, this.balance, this.equity, this.type, {
     this.server, this.currency = 'USD', this.floatingPnl,
     this.margin = 0, this.freeMargin = 0, this.marginLevel = 0, this.credit = 0,
-    this.groupName = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false,
+    this.groupName = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false, this.isPrimary = false,
     this.algoTradingEnabled = false, this.isCentAccount = false,
     this.equityHistory = const [], this.openPositions = const [], this.recentTrades = const [],
   });
@@ -1192,7 +1192,7 @@ class BrokerAccount {
   final String? server;
   final String currency, groupName, accountType, accountStatus;
   final double? floatingPnl;
-  final bool isMt5Connected;
+  final bool isMt5Connected, isPrimary;
   final double margin, freeMargin, marginLevel, credit;
   final bool algoTradingEnabled, isCentAccount;
   final List<double> equityHistory;
@@ -1217,6 +1217,7 @@ class BrokerAccount {
     String? accountType,
     String? accountStatus,
     bool? isMt5Connected,
+    bool? isPrimary,
     bool? algoTradingEnabled,
     bool? isCentAccount,
     List<double>? equityHistory,
@@ -1241,6 +1242,7 @@ class BrokerAccount {
       accountType: accountType ?? this.accountType,
       accountStatus: accountStatus ?? this.accountStatus,
       isMt5Connected: isMt5Connected ?? this.isMt5Connected,
+      isPrimary: isPrimary ?? this.isPrimary,
       algoTradingEnabled: algoTradingEnabled ?? this.algoTradingEnabled,
       isCentAccount: isCentAccount ?? this.isCentAccount,
       equityHistory: equityHistory ?? this.equityHistory,
@@ -3606,7 +3608,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   @override
   void initState() {
     super.initState();
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLiveAccountSnapshot);
     _loadAccountData();
+  }
+
+  @override
+  void dispose() {
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLiveAccountSnapshot);
+    super.dispose();
   }
 
   @override
@@ -3622,6 +3631,39 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
     }
+  }
+
+  void _applyLiveAccountSnapshot() {
+    final center = AppNotificationCenter.instance;
+    if (!center.hasPortfolioSnapshot || !mounted) return;
+    final login = _account.login;
+    final rows = center.portfolioPositionsNotifier.value
+        .where((row) => (row['_accountId'] ?? '').toString() == login)
+        .toList(growable: false);
+    final pnl = rows.fold<double>(
+      0,
+      (sum, row) => sum + _apiNumber(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+    );
+    final balance = _detailMoneyNumber(_account.balance);
+    final equity = balance + _account.credit + pnl;
+    setState(() {
+      _account = _account.copyWith(
+        floatingPnl: pnl,
+        equity: _apiMoney(equity, _account.currency),
+        freeMargin: equity - _account.margin,
+      );
+      // Replace the REST position list with the account-scoped live snapshot.
+      // An empty list is a valid snapshot when the account has no open trades.
+      _livePositions = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+      _positionsLoading = false;
+      _positionsError = null;
+      _visiblePositionCount = _detailListPageSize;
+    });
+  }
+
+  double _detailMoneyNumber(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().replaceAll(RegExp(r'[^0-9.\\-]'), '') ?? '') ?? 0;
   }
 
   double _apiNumber(dynamic value) {
@@ -3676,6 +3718,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         );
         _detailsLoading = false;
       });
+      _applyLiveAccountSnapshot();
     } on AuthApiException catch (error) {
       if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
       setState(() { _detailsLoading = false; _detailsError = error.message; });
@@ -3695,6 +3738,10 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     try {
       final positions = await AuthApi.instance.getOpenPositions(targetLogin);
       if (!mounted || requestId != _positionsRequestId || _account.login != targetLogin) return;
+      if (AppNotificationCenter.instance.hasPortfolioSnapshot) {
+        _applyLiveAccountSnapshot();
+        return;
+      }
       setState(() {
         _livePositions = positions;
         _visiblePositionCount = _detailListPageSize;

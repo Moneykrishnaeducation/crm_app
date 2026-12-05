@@ -9,6 +9,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'app_haptics.dart';
 import 'services/auth_api.dart';
+import 'services/flutter_app_websocket_service.dart';
 
 export 'app_haptics.dart';
 export 'widgets/app_copy_button.dart';
@@ -144,6 +145,14 @@ class AppNotificationCenter {
   bool _portfolioMonitorEnabled = false;
   int _portfolioMonitorRevision = 0;
   List<Map<String, dynamic>> _portfolioAccounts = <Map<String, dynamic>>[];
+  Map<String, String>? _portfolioMonitorConfig;
+  StreamSubscription<Map<String, dynamic>>? _flutterWsMessagesSubscription;
+  bool _flutterWsConnectionListenerAttached = false;
+  bool _monitorSubscriptionSent = false;
+  bool _positionMonitoringPaused = false;
+  final ValueNotifier<List<Map<String, dynamic>>> portfolioPositionsNotifier =
+      ValueNotifier<List<Map<String, dynamic>>>(<Map<String, dynamic>>[]);
+  bool hasPortfolioSnapshot = false;
 
   /// Adaptive polling intervals:
   /// - 15s fast poll for accounts with active open positions
@@ -378,6 +387,20 @@ class AppNotificationCenter {
   Future<bool> startPortfolioMonitoring() {
     final activeStart = _portfolioStartFuture;
     if (activeStart != null) return activeStart;
+
+    // Multiple app/page lifecycle entry points can request monitoring.
+    // Keep an already-active monitor idempotent instead of resetting its
+    // subscription flag and sending duplicate monitor_subscribe frames.
+    if (_portfolioMonitorEnabled && _portfolioAccounts.isNotEmpty) {
+      final socket = FlutterAppWebSocketService.instance;
+      if (socket.isConnected) {
+        _sendPortfolioMonitorSubscription();
+      } else {
+        _ensureFlutterMonitorSocket();
+      }
+      return Future<bool>.value(true);
+    }
+
     final future = _startPortfolioMonitoring();
     _portfolioStartFuture = future;
     return future.whenComplete(() {
@@ -406,35 +429,15 @@ class AppNotificationCenter {
         await stopPortfolioMonitoring();
         return false;
       }
+      _portfolioMonitorConfig = Map<String, String>.from(config);
       _portfolioMonitorEnabled = true;
-
-      // Poll once before starting the native Android foreground service so users
-      // with 0 open positions never get an unwanted foreground notification.
-      await _refreshPortfolioPositions(revision: revision, forceAll: true);
-      if (revision != _portfolioMonitorRevision) return false;
-
+      _monitorSubscriptionSent = false;
+      _ensureFlutterMonitorSocket();
+      // On foreground return, refresh the native service's account list and JWT.
       if (_hasActiveLiveUpdateNotification && defaultTargetPlatform == TargetPlatform.android) {
-        final started = await _nativeChannel.invokeMethod<bool>(
-          'startPositionService',
-          <String, dynamic>{...config, 'startedAt': DateTime.now().millisecondsSinceEpoch},
-        ) ?? false;
-        if (revision != _portfolioMonitorRevision) return false;
-        _portfolioNativeServiceActive = started;
-      } else {
-        _portfolioNativeServiceActive = false;
+        await _startNativePortfolioService();
       }
-
-      if (_portfolioNativeServiceActive) {
-        _portfolioMonitorTimer?.cancel();
-        _portfolioMonitorTimer = null;
-      } else {
-        _portfolioMonitorTimer?.cancel();
-        // Tick every 5s to evaluate per-account adaptive schedules (15s active / 60s idle)
-        _portfolioMonitorTimer = Timer.periodic(
-          const Duration(seconds: 5),
-          (_) => _refreshPortfolioPositions(revision: revision),
-        );
-      }
+      // No per-account HTTP polling here. /ws/flutter/ delivers server-pushed snapshots.
       return true;
     } catch (error) {
       debugPrint('AppNotificationCenter: portfolio monitor start failed: $error');
@@ -442,46 +445,262 @@ class AppNotificationCenter {
     }
   }
 
-  Future<void> _restoreNativePositionState() async {
+  void _ensureFlutterMonitorSocket() {
+    final socket = FlutterAppWebSocketService.instance;
+    _flutterWsMessagesSubscription ??= socket.messages.listen(_handleFlutterWsMessage);
+    if (!_flutterWsConnectionListenerAttached) {
+      socket.connectionState.addListener(_handleFlutterWsConnectionState);
+      _flutterWsConnectionListenerAttached = true;
+    }
+    unawaited(AuthApi.instance.connectFlutterWebSocket().then((connected) {
+      if (connected) _sendPortfolioMonitorSubscription();
+    }));
+  }
+
+  void _handleFlutterWsConnectionState() {
+    final socket = FlutterAppWebSocketService.instance;
+    if (!socket.isConnected) {
+      _monitorSubscriptionSent = false;
+      return;
+    }
+    _sendPortfolioMonitorSubscription();
+  }
+
+  void _sendPortfolioMonitorSubscription() {
+    if (!_portfolioMonitorEnabled || _monitorSubscriptionSent) return;
+    final accountIds = _portfolioAccounts
+        .map((account) => (account['accountId'] ?? '').toString())
+        .where((id) => id.isNotEmpty)
+        .toList(growable: false);
+    if (accountIds.isEmpty) return;
+    final sent = FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
+      'type': 'monitor_subscribe',
+      'account_ids': accountIds,
+    });
+    if (sent) {
+      _monitorSubscriptionSent = true;
+      debugPrint('[PortfolioMonitor] Subscribed over Flutter WebSocket (${accountIds.length} accounts).');
+    }
+  }
+
+  void _handleFlutterWsMessage(Map<String, dynamic> message) {
+    final type = message['type'];
+    if (type == 'monitor_subscribed') {
+      debugPrint('[PortfolioMonitor] Server subscription confirmed.');
+      return;
+    }
+    if (type == 'monitor_error') {
+      _monitorSubscriptionSent = false;
+      debugPrint('[PortfolioMonitor] WebSocket monitor error: ${message['message']}');
+      return;
+    }
+    if (type != 'open_positions_update') return;
+
+    final rawPositions = message['positions'];
+    if (rawPositions is! List) return;
+    final revision = _portfolioMonitorRevision;
+    final now = DateTime.now();
+    _accountCachedPositions.clear();
+    _accountOpenPositionCounts.clear();
+    for (final account in _portfolioAccounts) {
+      final accountId = (account['accountId'] ?? '').toString();
+      if (accountId.isEmpty) continue;
+      _accountCachedPositions[accountId] = <Map<String, dynamic>>[];
+      _accountOpenPositionCounts[accountId] = 0;
+      _accountLastPolledTimes[accountId] = now;
+    }
+    for (final raw in rawPositions.whereType<Map>()) {
+      final row = raw.cast<String, dynamic>();
+      final accountId = (row['_accountId'] ?? '').toString();
+      if (!_accountCachedPositions.containsKey(accountId)) continue;
+      _accountCachedPositions[accountId]!.add(row);
+      _accountOpenPositionCounts[accountId] =
+          (_accountOpenPositionCounts[accountId] ?? 0) + 1;
+    }
+    portfolioPositionsNotifier.value = rawPositions.whereType<Map>().map((raw) {
+      final row = Map<String, dynamic>.from(raw);
+      final accountId = (row['_accountId'] ?? '').toString();
+      final account = _portfolioAccounts.firstWhere(
+        (item) => (item['accountId'] ?? '').toString() == accountId,
+        orElse: () => <String, dynamic>{},
+      );
+      row['_isDemo'] = account['isDemo'] == true;
+      return row;
+    }).toList(growable: false);
+    hasPortfolioSnapshot = true;
+    unawaited(_renderPortfolioSnapshot(revision));
+  }
+
+  Future<void> _renderPortfolioSnapshot(int revision) async {
+    if (revision != _portfolioMonitorRevision || !_portfolioMonitorEnabled) return;
+    final allRows = <Map<String, dynamic>>[];
+    for (final account in _portfolioAccounts) {
+      final accountId = (account['accountId'] ?? '').toString();
+      final cached = _accountCachedPositions[accountId];
+      if (cached != null && cached.isNotEmpty) allRows.addAll(cached);
+    }
+    final demo = allRows.where((row) => row['_isDemo'] == true).toList();
+    final live = allRows.where((row) => row['_isDemo'] != true).toList();
+
+    if (demo.isEmpty && live.isEmpty) {
+      if (_hasActiveLiveUpdateNotification) {
+        _hasActiveLiveUpdateNotification = false;
+        await stopLiveUpdate(7777);
+      }
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        _portfolioNativeServiceActive = false;
+        try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
+      }
+      _hasBuiltInitialLiveUpdate = true;
+      return;
+    }
+
+    double sum(List<Map<String, dynamic>> rows) => rows.fold<double>(
+      0, (total, row) => total + _number(row['profit']),
+    );
+    final demoPnl = sum(demo);
+    final livePnl = sum(live);
+    final totalPnl = demoPnl + livePnl;
+    final demoAccountCount = _portfolioAccounts.where((account) => account['isDemo'] == true).length;
+    final liveAccountCount = _portfolioAccounts.length - demoAccountCount;
+    String money(double value) {
+      final sign = value >= 0 ? '+' : '-';
+      return sign + String.fromCharCode(36) + value.abs().toStringAsFixed(2);
+    }
+    String detail(Map<String, dynamic> row) {
+      final ticket = (row['ticket'] ?? row['position_ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
+      final symbol = (row['symbol'] ?? 'Trade').toString();
+      final side = (row['type'] ?? row['side'] ?? '').toString().toUpperCase();
+      final volume = _number(row['volume'] ?? row['lots']).toStringAsFixed(2);
+      return '#$ticket · $symbol $side $volume · ${money(_number(row['profit']))} · #${row['_accountId']}';
+    }
+    final body = <String>[
+      if (demo.isNotEmpty) ...[
+        'DEMO · $demoAccountCount accounts · ${demo.length} positions · P/L ${money(demoPnl)}',
+        ...demo.map(detail),
+      ],
+      if (live.isNotEmpty) ...[
+        'LIVE · $liveAccountCount accounts · ${live.length} positions · P/L ${money(livePnl)}',
+        ...live.map(detail),
+      ],
+    ].join('\n');
+    final demoSign = demoPnl >= 0 ? '+' : '-';
+    final liveSign = livePnl >= 0 ? '+' : '-';
+    final short = 'D$demoSign${demoPnl.abs().toStringAsFixed(0)} L$liveSign${livePnl.abs().toStringAsFixed(0)}';
+
+    await updateLiveUpdate(
+      id: 7777,
+      title: 'VT Index · Portfolio Live',
+      body: body,
+      subText: 'OPEN POSITIONS',
+      shortText: short,
+      colorHex: totalPnl >= 0 ? '#10B981' : '#EF4444',
+      iconType: 'trade',
+      usesChronometer: false,
+    );
+    _hasActiveLiveUpdateNotification = true;
+    _hasBuiltInitialLiveUpdate = true;
+
+    // Keep a native foreground WebSocket listener alive after Android backgrounds
+    // the Flutter Activity. It receives the same server-pushed snapshots; no REST polling.
+    if (defaultTargetPlatform == TargetPlatform.android && !_portfolioNativeServiceActive) {
+      await _startNativePortfolioService();
+    }
+  }
+
+  Future<void> _stopNativePortfolioService() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      final state = await _nativeChannel.invokeMapMethod<String, dynamic>(
-        'getPositionServiceState',
-      );
-      final accountsJson = state?['accountsJson']?.toString();
-      if (accountsJson == null || accountsJson.isEmpty) return;
-      final decoded = jsonDecode(accountsJson);
-      if (decoded is! List) return;
-      _portfolioAccounts = decoded.whereType<Map>()
-          .map((row) => row.cast<String, dynamic>()).toList();
-      _portfolioMonitorEnabled = _portfolioAccounts.isNotEmpty;
-      _portfolioNativeServiceActive = _portfolioMonitorEnabled;
+      await _nativeChannel.invokeMethod('stopPositionService');
     } catch (error) {
-      debugPrint('AppNotificationCenter: could not restore portfolio tracking state: $error');
+      debugPrint('AppNotificationCenter: native portfolio service stop warning: $error');
+    }
+    _portfolioNativeServiceActive = false;
+  }
+
+  Future<void> _restoreNativePositionState() async {
+    // Re-issue the current authenticated config after the first foreground
+    // snapshot. This also restarts a sticky service if Android killed it.
+    _portfolioNativeServiceActive = false;
+  }
+
+  Future<void> _startNativePortfolioService() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final config = _portfolioMonitorConfig;
+    if (config == null || config['wsUrl'] == null || config['wsUrl']!.isEmpty ||
+        config['accessToken'] == null || config['accessToken']!.isEmpty) {
+      return;
+    }
+    try {
+      final started = await _nativeChannel.invokeMethod<bool>(
+        'startPositionService',
+        <String, dynamic>{
+          ...config,
+          'startedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+      ) ?? false;
+      _portfolioNativeServiceActive = started;
+      if (started) {
+        debugPrint('[PortfolioMonitor] Native background WebSocket service started.');
+      }
+    } catch (error) {
+      _portfolioNativeServiceActive = false;
+      debugPrint('AppNotificationCenter: native background monitor start failed: $error');
     }
   }
 
   Future<void> pausePositionMonitoring() async {
+    _positionMonitoringPaused = true;
+    _portfolioMonitorEnabled = false;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
+    final socket = FlutterAppWebSocketService.instance;
+    socket.sendJson(<String, dynamic>{'type': 'monitor_unsubscribe'});
+    _monitorSubscriptionSent = false;
+
+    // Stop automatic reconnects while Android has suspended the activity.
+    // reconnect() on resume creates a fresh transport and resets the
+    // manual-disconnect flag.
+    await socket.disconnect();
   }
 
   Future<void> resumePositionMonitoring() async {
-    // Refresh the owned-account list on every foreground return so newly
-    // created demo/live accounts are added to the background monitor.
+    final wasPaused = _positionMonitoringPaused;
+    _positionMonitoringPaused = false;
+
+    if (wasPaused) {
+      // Re-establish the transport first. Starting the monitor before this
+      // would initiate one connection and then immediately replace it,
+      // creating avoidable connection/subscription churn.
+      final reconnected =
+          await FlutterAppWebSocketService.instance.reconnect();
+      if (!reconnected) {
+        debugPrint('[PortfolioMonitor] Resume reconnect failed; retry is scheduled.');
+      }
+    }
+
+    // Refresh the owned-account list on foreground return so newly created
+    // accounts are included. The monitor subscribes on the connected socket.
     await startPortfolioMonitoring();
   }
 
   Future<void> stopPortfolioMonitoring() async {
+    FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
+      'type': 'monitor_unsubscribe',
+    });
+    _monitorSubscriptionSent = false;
     _portfolioMonitorRevision++;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
     _portfolioMonitorEnabled = false;
     _portfolioNativeServiceActive = false;
     _portfolioAccounts = <Map<String, dynamic>>[];
+    _portfolioMonitorConfig = null;
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
+    portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
+    hasPortfolioSnapshot = false;
     _hasBuiltInitialLiveUpdate = false;
     _hasActiveLiveUpdateNotification = false;
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -492,143 +711,6 @@ class AppNotificationCenter {
 
   Future<void> stopPositionMonitoring() => stopPortfolioMonitoring();
 
-  Future<void> _refreshPortfolioPositions({
-    required int revision,
-    bool forceAll = false,
-  }) async {
-    if (_portfolioPollInFlight ||
-        revision != _portfolioMonitorRevision ||
-        _portfolioAccounts.isEmpty ||
-        !AuthApi.instance.hasToken) {
-      return;
-    }
-    _portfolioPollInFlight = true;
-    try {
-      final now = DateTime.now();
-
-      // Check per-account due status:
-      // Accounts with >0 open positions poll every 15s.
-      // Accounts with 0 open positions long-poll every 60s.
-      final dueAccounts = <Map<String, dynamic>>[];
-      for (final account in _portfolioAccounts) {
-        final accountId = (account['accountId'] ?? '').toString();
-        if (accountId.isEmpty) continue;
-        final positionCount = _accountOpenPositionCounts[accountId] ?? 0;
-        final interval = positionCount > 0 ? fastPollInterval : longPollInterval;
-        final lastPolled = _accountLastPolledTimes[accountId];
-        if (forceAll || lastPolled == null || now.difference(lastPolled) >= interval) {
-          dueAccounts.add(account);
-        }
-      }
-
-      // If no account is due and we already built an initial update, return without network calls
-      if (dueAccounts.isEmpty && _hasBuiltInitialLiveUpdate) {
-        return;
-      }
-
-      // Fetch open positions only for accounts that are due
-      if (dueAccounts.isNotEmpty) {
-        await Future.wait(dueAccounts.map((account) async {
-          final accountId = (account['accountId'] ?? '').toString();
-          if (accountId.isEmpty) return;
-          try {
-            final rows = await AuthApi.instance.getOpenPositions(accountId);
-            final formatted = rows.map((position) => <String, dynamic>{
-              ...position,
-              '_accountId': accountId,
-              '_accountName': (account['accountName'] ?? 'Trading account').toString(),
-              '_isDemo': account['isDemo'] == true,
-            }).toList();
-            _accountLastPolledTimes[accountId] = DateTime.now();
-            _accountOpenPositionCounts[accountId] = formatted.length;
-            _accountCachedPositions[accountId] = formatted;
-          } catch (error) {
-            debugPrint('Portfolio monitor: account $accountId refresh failed: $error');
-            _accountLastPolledTimes[accountId] = DateTime.now();
-          }
-        }));
-      }
-
-      if (revision != _portfolioMonitorRevision) return;
-
-      // Aggregate positions from all accounts using their latest cached positions
-      final allRows = <Map<String, dynamic>>[];
-      for (final account in _portfolioAccounts) {
-        final accountId = (account['accountId'] ?? '').toString();
-        final cached = _accountCachedPositions[accountId];
-        if (cached != null && cached.isNotEmpty) {
-          allRows.addAll(cached);
-        }
-      }
-
-      final demo = allRows.where((row) => row['_isDemo'] == true).toList();
-      final live = allRows.where((row) => row['_isDemo'] != true).toList();
-
-      // Do not create or show a Live Update notification when there are 0 open positions.
-      if (demo.isEmpty && live.isEmpty) {
-        if (_hasActiveLiveUpdateNotification) {
-          _hasActiveLiveUpdateNotification = false;
-          await stopLiveUpdate(7777);
-          if (defaultTargetPlatform == TargetPlatform.android && _portfolioNativeServiceActive) {
-            _portfolioNativeServiceActive = false;
-            try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
-          }
-        }
-        _hasBuiltInitialLiveUpdate = true;
-        return;
-      }
-
-      double sum(List<Map<String, dynamic>> rows) => rows.fold<double>(
-        0, (total, row) => total + _number(row['profit']),
-      );
-      final demoPnl = sum(demo);
-      final livePnl = sum(live);
-      final totalPnl = demoPnl + livePnl;
-      final demoAccountCount = _portfolioAccounts.where((account) => account['isDemo'] == true).length;
-      final liveAccountCount = _portfolioAccounts.length - demoAccountCount;
-      String money(double value) {
-        final sign = value >= 0 ? '+' : '-';
-        return sign + String.fromCharCode(36) + value.abs().toStringAsFixed(2);
-      }
-      String detail(Map<String, dynamic> row) {
-        final ticket = (row['ticket'] ?? row['position_ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
-        final symbol = (row['symbol'] ?? 'Trade').toString();
-        final side = (row['type'] ?? row['side'] ?? '').toString().toUpperCase();
-        final volume = _number(row['volume'] ?? row['lots']).toStringAsFixed(2);
-        return '#$ticket · $symbol $side $volume · ${money(_number(row['profit']))} · #${row['_accountId']}';
-      }
-      final body = <String>[
-        if (demo.isNotEmpty) ...[
-          'DEMO · $demoAccountCount accounts · ${demo.length} positions · P/L ${money(demoPnl)}',
-          ...demo.map(detail),
-        ],
-        if (live.isNotEmpty) ...[
-          'LIVE · $liveAccountCount accounts · ${live.length} positions · P/L ${money(livePnl)}',
-          ...live.map(detail),
-        ],
-      ].join('\n');
-      final demoSign = demoPnl >= 0 ? '+' : '-';
-      final liveSign = livePnl >= 0 ? '+' : '-';
-      final short = 'D$demoSign${demoPnl.abs().toStringAsFixed(0)} L$liveSign${livePnl.abs().toStringAsFixed(0)}';
-
-      await updateLiveUpdate(
-        id: 7777,
-        title: 'VT Index · Portfolio Live',
-        body: body,
-        subText: 'OPEN POSITIONS',
-        shortText: short,
-        colorHex: totalPnl >= 0 ? '#10B981' : '#EF4444',
-        iconType: 'trade',
-        usesChronometer: false,
-      );
-      _hasActiveLiveUpdateNotification = true;
-      _hasBuiltInitialLiveUpdate = true;
-    } catch (error) {
-      debugPrint('AppNotificationCenter: portfolio refresh failed: $error');
-    } finally {
-      _portfolioPollInFlight = false;
-    }
-  }
   static const MethodChannel _nativeChannel = MethodChannel(
     'com.vtindex.crm/live_updates',
   );
@@ -1078,7 +1160,24 @@ class AppNotificationCenter {
     }
   }
 
+  @visibleForTesting
+  void setPortfolioAccountsForTesting(List<Map<String, dynamic>> accounts) {
+    _portfolioAccounts = accounts;
+    _portfolioMonitorEnabled = true;
+    _portfolioMonitorRevision++;
+  }
+
+  @visibleForTesting
+  void handleMonitorFrameForTesting(Map<String, dynamic> frame) {
+    _handleFlutterWsMessage(frame);
+  }
+
   void resetToDefault() {
+    unawaited(_stopNativePortfolioService());
+    FlutterAppWebSocketService.instance.sendJson(<String, dynamic>{
+      'type': 'monitor_unsubscribe',
+    });
+    _monitorSubscriptionSent = false;
     _portfolioMonitorRevision++;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
@@ -1087,11 +1186,14 @@ class AppNotificationCenter {
     _portfolioNativeServiceActive = false;
     _portfolioMonitorEnabled = false;
     _portfolioAccounts = <Map<String, dynamic>>[];
+    _portfolioMonitorConfig = null;
     notificationsNotifier.value = [];
     unreadCountNotifier.value = 0;
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
+    portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
+    hasPortfolioSnapshot = false;
     _hasBuiltInitialLiveUpdate = false;
     _hasActiveLiveUpdateNotification = false;
   }

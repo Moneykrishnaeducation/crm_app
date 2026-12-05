@@ -1805,6 +1805,7 @@ class _DualFeatureCards extends StatelessWidget {
               buyPrice: item.buyPrice,
               sellDisplay: item.sell,
               buyDisplay: item.buy,
+              digits: item.digits,
               accountLogin: item.accountLogin.isNotEmpty
                   ? item.accountLogin
                   : symbolsAccountLogin,
@@ -2872,10 +2873,18 @@ void _showQuickTradeDialog(
   double buyPrice = 1.10103,
   String? sellDisplay,
   String? buyDisplay,
+  int digits = 5,
   String accountLogin = '',
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
+  var currentSellPrice = sellPrice;
+  var currentBuyPrice = buyPrice;
+  var currentSellDisplay = sellDisplay ??
+      (sellPrice >= 100 ? sellPrice.toStringAsFixed(2) : sellPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
+  var currentBuyDisplay = buyDisplay ??
+      (buyPrice >= 100 ? buyPrice.toStringAsFixed(2) : buyPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
+  var spreadPips = ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000)).toStringAsFixed(1);
   final displaySell =
       sellDisplay ??
       (sellPrice >= 100
@@ -2886,10 +2895,6 @@ void _showQuickTradeDialog(
       (buyPrice >= 100
           ? buyPrice.toStringAsFixed(2)
           : buyPrice.toStringAsFixed(5));
-  final spreadPips =
-      ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000))
-          .toStringAsFixed(1);
-
   bool submitting = false;
   Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
     if (accountLogin.trim().isEmpty) {
@@ -2933,7 +2938,8 @@ void _showQuickTradeDialog(
     }
   }
 
-  showModalBottomSheet<void>(
+  StreamSubscription<Map<String, dynamic>>? quoteSubscription;
+  unawaited(showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: isDark ? const Color(0xFF101D31) : Colors.white,
@@ -2941,7 +2947,24 @@ void _showQuickTradeDialog(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => SafeArea(
+      builder: (ctx, setModalState) {
+        quoteSubscription ??= FlutterAppWebSocketService.instance.messages.listen((message) {
+          if (message['type'] != 'symbol_quote' || message['symbol'] != symbol) return;
+          final quoteAccount = (message['account_id'] ?? '').toString();
+          if (quoteAccount.isNotEmpty && quoteAccount != accountLogin) return;
+          final bid = (message['bid'] as num?)?.toDouble() ?? 0;
+          final ask = (message['ask'] as num?)?.toDouble() ?? 0;
+          if (bid <= 0 || ask <= 0 || !ctx.mounted) return;
+          setModalState(() {
+            currentSellPrice = bid;
+            currentBuyPrice = ask;
+            final priceDigits = digits.clamp(0, 10).toInt();
+            currentSellDisplay = bid >= 100 ? bid.toStringAsFixed(2) : bid.toStringAsFixed(priceDigits);
+            currentBuyDisplay = ask >= 100 ? ask.toStringAsFixed(2) : ask.toStringAsFixed(priceDigits);
+            spreadPips = ((ask - bid).abs() * (ask > 100 ? 10 : 10000)).toStringAsFixed(1);
+          });
+        });
+        return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(
@@ -3124,7 +3147,7 @@ void _showQuickTradeDialog(
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            displaySell,
+                            currentSellDisplay,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -3158,7 +3181,7 @@ void _showQuickTradeDialog(
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            displayBuy,
+                            currentBuyDisplay,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -3175,7 +3198,7 @@ void _showQuickTradeDialog(
         ),
       ),
     ),
-  );
+  ).whenComplete(() => quoteSubscription?.cancel()));
 }
 
 class ActivityOpenPosition {

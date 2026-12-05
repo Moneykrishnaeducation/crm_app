@@ -164,7 +164,6 @@ class MamStatusPill extends StatelessWidget {
           ],
         ),
       ),
-      ),
     );
   }
 }
@@ -514,6 +513,7 @@ class MamFeatureBanner extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

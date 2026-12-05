@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../biometric_sign_in.dart';
+import '../utils/app_error_message.dart';
 import 'auth_http_client.dart';
 import 'flutter_app_websocket_service.dart';
 import 'flutter_app_websocket_service.dart';
@@ -3246,10 +3247,14 @@ class AuthApi {
 }
 
 class AuthApiException implements Exception {
-  const AuthApiException(this.message, {this.statusCode, this.data});
-  final String message;
+  const AuthApiException(this.rawMessage, {this.statusCode, this.data});
+
+  final String rawMessage;
   final int? statusCode;
   final Map<String, dynamic>? data;
+
+  /// Always return a safe, user-facing message to every page in the app.
+  String get message => AppErrorMessage.sanitize(rawMessage);
 
   @override
   String toString() => message;

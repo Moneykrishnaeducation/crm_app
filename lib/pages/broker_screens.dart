@@ -3065,7 +3065,7 @@ void _showQuickTradeDialog(
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        item.accountLogin.isEmpty ? 'Account linked to this symbol is unavailable.' : 'Account: ${item.accountLogin} · Order will be sent to MT5.',
+                        accountLogin.isEmpty ? 'Account linked to this symbol is unavailable.' : 'Account: $accountLogin · Order will be sent to MT5.',
                         style: TextStyle(
                           color: isDark
                               ? const Color(0xFFFFD98A)

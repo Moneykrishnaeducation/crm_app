@@ -10,8 +10,6 @@ import 'package:crm_app/pages/mam/widgets/mam_tab_views.dart';
 import 'package:crm_app/pages/mam/widgets/mam_top_bar.dart';
 import 'package:crm_app/services/auth_api.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_flutter/lucide_flutter.dart';
 
 export 'package:crm_app/pages/mam/models/mam_models.dart'
     show
@@ -842,30 +840,6 @@ class MamPageState extends State<MamPage> {
             ],
           ),
         ),
-        floatingActionButton: _tab == 0
-            ? Padding(
-                padding: EdgeInsets.only(
-                  bottom: widget.onBack != null ? 84 : 0,
-                ),
-                child: FloatingActionButton.extended(
-                  onPressed: () {
-                    AppHaptics.lightImpact();
-                    _openCreateMasterSheet();
-                  },
-                  backgroundColor: MamColors.brandBlue,
-                  foregroundColor: Colors.white,
-                  elevation: 4,
-                  icon: const Icon(LucideIcons.plus, size: 18),
-                  label: Text(
-                    'Create Master Node',
-                    style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              )
-            : null,
       ),
     );
   }

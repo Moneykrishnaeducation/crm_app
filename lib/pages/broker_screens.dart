@@ -2884,6 +2884,8 @@ void _showQuickTradeDialog(
       (buyPrice >= 100 ? buyPrice.toStringAsFixed(2) : buyPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
   var spreadPips = ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000)).toStringAsFixed(1);
   bool submitting = false;
+  String? orderStatusMessage;
+  bool? orderStatusSuccess;
   Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
     if (accountLogin.trim().isEmpty) {
       showAppMessage('The account linked to this symbol is unavailable. Reload the market symbols and try again.');
@@ -2901,17 +2903,28 @@ void _showQuickTradeDialog(
       final orderData = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
-      final resultMessage = (orderData['message'] ?? response['message'] ?? 'MT5 accepted the order request').toString();
-      // Refresh the shared account/position snapshot after execution. A refresh
-      // failure must not turn an accepted order into a misleading order failure.
-      try {
-        await AppNotificationCenter.instance.refreshFromBackend();
-      } catch (_) {}
-      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-      showAppMessage('${side.toUpperCase()} $symbol · ${lotSize.toStringAsFixed(2)} lots: $resultMessage');
+      final accepted = response['success'] != false && orderData['success'] != false;
+      final resultMessage = (orderData['message'] ?? response['message'] ??
+          (accepted ? 'Order request accepted by MT5.' : 'MT5 rejected the order.')).toString();
+      setModalState(() {
+        submitting = false;
+        orderStatusSuccess = accepted;
+        orderStatusMessage = '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots · $resultMessage';
+      });
+      if (accepted) {
+        // Refresh the shared account/position snapshot after execution. A refresh
+        // failure must not change the order result shown to the client.
+        try {
+          await AppNotificationCenter.instance.refreshFromBackend();
+        } catch (_) {}
+      }
     } catch (error) {
-      showAppMessage('Order failed or acknowledgement was uncertain. Check Open Positions before retrying. $error');
-      setModalState(() => submitting = false);
+      final errorText = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+      setModalState(() {
+        submitting = false;
+        orderStatusSuccess = false;
+        orderStatusMessage = '${side.toUpperCase()} rejected · $errorText';
+      });
     }
   }
 
@@ -3096,6 +3109,48 @@ void _showQuickTradeDialog(
                   ],
                 ),
               ),
+              if (orderStatusMessage != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: orderStatusSuccess == true
+                        ? (isDark ? const Color(0xFF123B2B) : const Color(0xFFE8F7EF))
+                        : (isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: orderStatusSuccess == true
+                          ? const Color(0xFF22A06B)
+                          : const Color(0xFFDC2626),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        orderStatusSuccess == true ? LucideIcons.checkCircle2 : LucideIcons.alertCircle,
+                        size: 18,
+                        color: orderStatusSuccess == true ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          orderStatusMessage!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                            color: orderStatusSuccess == true
+                                ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534))
+                                : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Row(
                 children: [

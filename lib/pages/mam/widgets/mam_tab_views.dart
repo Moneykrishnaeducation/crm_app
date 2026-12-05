@@ -101,7 +101,7 @@ class MamManagerTabView extends StatelessWidget {
                   title: 'Create Master Node',
                   tag: 'MAM LEADER',
                   subtitle: 'Set allocation rules, profit share %, and accept investor capital',
-                  actionLabel: '+ Create Master Node',
+                  actionLabel: 'Create Master Node',
                   onAction: onCreateMaster,
                 ),
                 const SizedBox(height: 12),

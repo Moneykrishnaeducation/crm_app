@@ -678,7 +678,7 @@ class MamEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            description,
+            message,
             textAlign: TextAlign.center,
             style: TextStyle(color: c.muted, fontSize: 11.5),
           ),

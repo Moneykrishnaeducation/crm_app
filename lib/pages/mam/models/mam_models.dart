@@ -470,13 +470,13 @@ class MamColors {
     required this.navy,
   });
 
-  static const Color brandBlue = Color(0xFF0C2B68);
-  static const Color brandDeepBlue = Color(0xFF144EA5);
-  static const Color brandNavy = Color(0xFF071941);
+  static const Color brandBlue = Color(0xFF0B2B60);
+  static const Color brandDeepBlue = Color(0xFF154C89);
+  static const Color brandNavy = Color(0xFF071B39);
   static const Color brandGold = Color(0xFFF59E0B);
   static const Color brandGreen = Color(0xFF10B981);
   static const Color brandRed = Color(0xFFEF4444);
-  static const Color liveBlue = Color(0xFF0C2B68);
+  static const Color liveBlue = Color(0xFF0B2B60);
   static const Color liveRed = Color(0xFFEF476F);
 
   final bool isDark;
@@ -1217,7 +1217,7 @@ class _MamOverlayToastState extends State<_MamOverlayToast>
         : const Color(0xFF101F34);
     final accentColor = widget.isError
         ? const Color(0xFFF87171)
-        : const Color(0xFF60A5FA);
+        : const Color(0xFF3B6FA8);
     return Positioned(
       top: MediaQuery.paddingOf(context).top + 12,
       left: 16,

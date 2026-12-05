@@ -4976,11 +4976,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF071941), Color(0xFF0C2B68), Color(0xFF144EA5)],
+            colors: [Color(0xFF071B39), Color(0xFF0B2B60), Color(0xFF154C89)],
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF0C2B68).withValues(alpha: 0.35),
+              color: const Color(0xFF0B2B60).withValues(alpha: 0.35),
               blurRadius: 18,
               offset: const Offset(0, 8),
             ),
@@ -5207,7 +5207,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         case 'PAMM Investor':
           return const Color(0xFFD69A27);
         default:
-          return const Color(0xFF3478D4);
+          return const Color(0xFF154C89);
       }
     }
 
@@ -5745,7 +5745,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     context,
                     'Win Rate',
                     '${winRate.toStringAsFixed(1)}%',
-                    const Color(0xFF1658C9),
+                    const Color(0xFF0B2B60),
                   ),
                 ),
               ],
@@ -5775,7 +5775,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             const SizedBox(height: 24),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1658C9),
+                backgroundColor: const Color(0xFF0B2B60),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -5846,7 +5846,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final activeIsDemo = activeCategory == 'Demo';
     final accountAccent = activeIsDemo
         ? const Color(0xFFD3B4FF)
-        : const Color(0xFF9BCBFF);
+        : const Color(0xFF9ABCE0);
     final equityText = _hideEquity
         ? '•••••••• USD'
         : '${equity.toStringAsFixed(2)} USD';
@@ -7148,7 +7148,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                     decoration: BoxDecoration(
                       color: isBuy
-                          ? const Color(0xFF1658C9).withValues(alpha: 0.15)
+                          ? const Color(0xFF0B2B60).withValues(alpha: 0.15)
                           : const Color(0xFFF59E0B).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
@@ -7156,7 +7156,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       order.orderType.toUpperCase(),
                       style: TextStyle(
                         color: isBuy
-                            ? const Color(0xFF1658C9)
+                            ? const Color(0xFF0B2B60)
                             : const Color(0xFFD97706),
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -8023,7 +8023,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         decoration: BoxDecoration(
                           color: _fundsFilter == option.$1
-                              ? const Color(0xFF1658C9)
+                              ? const Color(0xFF0B2B60)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -8135,13 +8135,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         : LucideIcons.arrowUpRight);
 
               final iconColor = isTransfer
-                  ? const Color(0xFF1658C9)
+                  ? const Color(0xFF0B2B60)
                   : (tx.isDeposit
                         ? const Color(0xFF10B981)
                         : const Color(0xFFD97706));
 
               final iconBg = isTransfer
-                  ? const Color(0xFF1658C9).withValues(alpha: 0.12)
+                  ? const Color(0xFF0B2B60).withValues(alpha: 0.12)
                   : (tx.isDeposit
                         ? const Color(0xFF10B981).withValues(alpha: 0.12)
                         : const Color(0xFFF59E0B).withValues(alpha: 0.12));
@@ -8194,14 +8194,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF1658C9)
+                                    color: const Color(0xFF0B2B60)
                                         .withValues(alpha: 0.10),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: const Text(
                                     'INTERNAL',
                                     style: TextStyle(
-                                      color: Color(0xFF1658C9),
+                                      color: Color(0xFF0B2B60),
                                       fontSize: 8.5,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: .4,

@@ -646,12 +646,29 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
             style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 18),
-          Row(
-            children: [
-              _heroStatCell('Base Rebate Pool', '\$8.00 / lot'),
-              _heroStatCell('Level 1 Direct', '50% (\$4.00)'),
-              _heroStatCell('Sub-IB Tiers', '20% + 10%'),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cells = [
+                _heroStatCell('Base Rebate Pool', '\$8.00 / lot'),
+                _heroStatCell('Level 1 Direct', '50% (\$4.00)'),
+                _heroStatCell('Sub-IB Tiers', '20% + 10%'),
+              ];
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  children: cells
+                      .map(
+                        (cell) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: SizedBox(width: double.infinity, child: cell),
+                        ),
+                      )
+                      .toList(),
+                );
+              }
+              return Row(
+                children: cells.map((cell) => Expanded(child: cell)).toList(),
+              );
+            },
           ),
         ],
       ),
@@ -659,33 +676,31 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
   }
 
   Widget _heroStatCell(String label, String value) {
-    return Expanded(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 3),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 9.5),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 9.5),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
     );
   }

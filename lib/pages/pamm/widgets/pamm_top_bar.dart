@@ -38,11 +38,12 @@ class PammTopBar extends StatelessWidget {
     final muted = PammColors.muted(context);
     final pillAccent = PammColors.deepBlue;
 
-    const labels = ['Managed', 'Available', 'Investments'];
+    const labels = ['Managed', 'Investments', 'Available'];
+    const tabIndexes = [0, 2, 1];
     const icons = [
       LucideIcons.briefcaseBusiness,
-      LucideIcons.layers,
       LucideIcons.usersRound,
+      LucideIcons.layers,
     ];
 
     final shimmer = shimmerTabs ?? loading;
@@ -50,10 +51,10 @@ class PammTopBar extends StatelessWidget {
       builder: (context, constraints) {
         // Keep the header proportions tied to the space the parent gives it.
         final scale = (constraints.maxWidth / 390).clamp(0.82, 1.12);
-        final horizontalInset = (constraints.maxWidth * 0.045).clamp(10.0, 18.0);
+        const horizontalInset = 12.0;
         return Container(
       margin: EdgeInsets.fromLTRB(horizontalInset, 6 * scale, horizontalInset, 4 * scale),
-      padding: EdgeInsets.all(14 * scale),
+      padding: EdgeInsets.all(12 * scale),
       decoration: PammDecorations.card(
         context,
         radius: 20,
@@ -177,28 +178,28 @@ class PammTopBar extends StatelessWidget {
                         Expanded(
                           child: Semantics(
                             button: true,
-                            selected: tab == i,
+                            selected: tab == tabIndexes[i],
                             label: labels[i],
                             child: Material(
                               color: Colors.transparent,
                               child: InkWell(
                                 onTap: () {
                                   AppHaptics.selectionClick();
-                                  onSelectTab(i);
+                                  onSelectTab(tabIndexes[i]);
                                 },
                                 borderRadius: BorderRadius.circular(11),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 220),
                                   curve: Curves.easeInOutCubic,
                                   constraints: BoxConstraints(
-                                    minHeight: 46 * scale,
+                                    minHeight: 44 * scale,
                                   ),
                                   padding: EdgeInsets.symmetric(
                                     horizontal: compact ? 4 : 10,
                                     vertical: compact ? 6 : 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    gradient: tab == i
+                                    gradient: tab == tabIndexes[i]
                                         ? const LinearGradient(
                                             colors: [
                                               PammColors.blue,
@@ -209,7 +210,7 @@ class PammTopBar extends StatelessWidget {
                                           )
                                         : null,
                                     borderRadius: BorderRadius.circular(11),
-                                    boxShadow: tab == i
+                                    boxShadow: tab == tabIndexes[i]
                                         ? [
                                             BoxShadow(
                                               color: PammColors.blue
@@ -221,26 +222,25 @@ class PammTopBar extends StatelessWidget {
                                         : null,
                                   ),
                                   child: compact
-                                      ? Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
+                                      ? Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
                                           children: [
                                             Icon(
                                               icons[i],
-                                              size: 16 * scale,
-                                              color: tab == i
+                                              size: 14 * scale,
+                                              color: tab == tabIndexes[i]
                                                   ? Colors.white
                                                   : muted,
                                             ),
-                                            SizedBox(height: 3 * scale),
+                                            SizedBox(height: 0),
                                             Text(
                                               labels[i],
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: PammType.body(
                                                 context,
-                                                size: 11.5 * scale,
-                                                weight: tab == i
+                                                size: 11 * scale,
+                                                weight: tab == tabIndexes[i]
                                                     ? FontWeight.w700
                                                     : FontWeight.w600,
                                                 color: tab == i
@@ -261,7 +261,7 @@ class PammTopBar extends StatelessWidget {
                                                   ? Colors.white
                                                   : muted,
                                             ),
-                                            SizedBox(width: 6 * scale),
+                                            SizedBox(width: 5 * scale),
                                             Flexible(
                                               child: Text(
                                                 labels[i],

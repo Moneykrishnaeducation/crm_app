@@ -2929,6 +2929,7 @@ class _PaymentMethodsTabView extends StatelessWidget {
   }
 
   Widget _buildEllipsisMenu(BuildContext context, ValueChanged<String> onAction) {
+    final c = _ProfileColors.of(context);
     return PopupMenuButton<String>(
       icon: Icon(
         LucideIcons.ellipsis,

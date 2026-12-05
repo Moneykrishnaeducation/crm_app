@@ -2927,7 +2927,7 @@ void _showQuickTradeDialog(
   }
 
   StreamSubscription<Map<String, dynamic>>? quoteSubscription;
-  unawaited(showModalBottomSheet<void>(
+  showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: isDark ? const Color(0xFF101D31) : Colors.white,
@@ -3182,10 +3182,12 @@ void _showQuickTradeDialog(
             ],
           ),
         ),
-        },
-      ),
+        );
+      },
     ),
-  ).whenComplete(() => quoteSubscription?.cancel()));
+  ).whenComplete(() {
+    quoteSubscription?.cancel();
+  });
 }
 
 class ActivityOpenPosition {

@@ -232,7 +232,7 @@ class PammTopBar extends StatelessWidget {
                                                   ? Colors.white
                                                   : muted,
                                             ),
-                                            SizedBox(height: 0),
+                                            SizedBox(width: 5 * scale),
                                             Text(
                                               labels[i],
                                               maxLines: 1,

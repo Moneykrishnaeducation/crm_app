@@ -550,7 +550,7 @@ class MamColors {
       redBorder: isDark
           ? brandRed.withValues(alpha: 0.35)
           : const Color(0xFFFECACA),
-      navy: isDark ? const Color(0xFF1E3A8A) : brandNavy,
+      navy: brandNavy,
     );
   }
 }

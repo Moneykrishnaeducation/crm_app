@@ -678,7 +678,7 @@ class MamEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            safeMessage,
+            description,
             textAlign: TextAlign.center,
             style: TextStyle(color: c.muted, fontSize: 11.5),
           ),
@@ -745,7 +745,7 @@ class MamErrorState extends StatelessWidget {
           Icon(icon, color: c.red, size: 28),
           const SizedBox(height: 8),
           Text(
-            message,
+            safeMessage,
             textAlign: TextAlign.center,
             style: TextStyle(color: c.text, fontSize: 12),
           ),

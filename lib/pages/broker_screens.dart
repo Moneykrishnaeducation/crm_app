@@ -8707,13 +8707,13 @@ class BrokerBottomNavigation extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         _BrokerNavItem(
-                          icon: LucideIcons.house,
+                          icon: LucideIcons.housePlus,
                           label: 'Home',
                           selected: selectedPage == 'Dashboard',
                           onTap: () => onSelect('Dashboard'),
                         ),
                         _BrokerNavItem(
-                          icon: LucideIcons.receiptText,
+                          icon: LucideIcons.chartNoAxesCombined,
                           label: 'Activity',
                           selected: selectedPage == 'Transactions',
                           onTap: () => onSelect('Transactions'),
@@ -8731,13 +8731,13 @@ class BrokerBottomNavigation extends StatelessWidget {
                           ),
                         ),
                         _BrokerNavItem(
-                          icon: LucideIcons.layers,
+                          icon: LucideIcons.landmark,
                           label: 'Accounts',
                           selected: selectedPage == 'Trading Accounts',
                           onTap: () => onSelect('Trading Accounts'),
                         ),
                         _BrokerNavItem(
-                          icon: LucideIcons.grid2x2,
+                          icon: LucideIcons.menu,
                           label: 'More',
                           selected: selectedPage == 'More',
                           onTap: () => onSelect('More'),

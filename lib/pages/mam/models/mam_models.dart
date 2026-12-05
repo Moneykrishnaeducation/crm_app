@@ -470,13 +470,13 @@ class MamColors {
     required this.navy,
   });
 
-  static const Color brandBlue = Color(0xFF2563EB);
-  static const Color brandDeepBlue = Color(0xFF1D4ED8);
-  static const Color brandNavy = Color(0xFF10264A);
+  static const Color brandBlue = Color(0xFF0C2B68);
+  static const Color brandDeepBlue = Color(0xFF144EA5);
+  static const Color brandNavy = Color(0xFF071941);
   static const Color brandGold = Color(0xFFF59E0B);
   static const Color brandGreen = Color(0xFF10B981);
   static const Color brandRed = Color(0xFFEF4444);
-  static const Color liveBlue = Color(0xFF2459D3);
+  static const Color liveBlue = Color(0xFF0C2B68);
   static const Color liveRed = Color(0xFFEF476F);
 
   final bool isDark;

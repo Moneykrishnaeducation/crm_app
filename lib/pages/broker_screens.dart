@@ -8920,17 +8920,7 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                                   ],
                                 ),
                               ),
-                              IconButton(
-                                tooltip: 'Close',
-                                onPressed: () => Navigator.pop(context),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.white.withValues(alpha: 0.12),
-                                  foregroundColor: Colors.white,
-                                  fixedSize: const Size(34, 34),
-                                  padding: EdgeInsets.zero,
-                                ),
-                                icon: const Icon(LucideIcons.x, size: 17),
-                              ),
+
                             ],
                           ),
                         ),

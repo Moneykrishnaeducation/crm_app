@@ -24,6 +24,7 @@ class AppErrorState extends StatelessWidget {
     final colors = theme.colorScheme;
     final displayMessage = AppErrorMessage.sanitize(message);
     final isTemporary = AppErrorMessage.isInfrastructureError(message) ||
+        message == AppErrorMessage.temporarilyUnavailable ||
         message == null ||
         message!.trim().isEmpty;
     final title = isTemporary

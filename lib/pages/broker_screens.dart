@@ -2878,23 +2878,11 @@ void _showQuickTradeDialog(
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
-  var currentSellPrice = sellPrice;
-  var currentBuyPrice = buyPrice;
   var currentSellDisplay = sellDisplay ??
       (sellPrice >= 100 ? sellPrice.toStringAsFixed(2) : sellPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
   var currentBuyDisplay = buyDisplay ??
       (buyPrice >= 100 ? buyPrice.toStringAsFixed(2) : buyPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
   var spreadPips = ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000)).toStringAsFixed(1);
-  final displaySell =
-      sellDisplay ??
-      (sellPrice >= 100
-          ? sellPrice.toStringAsFixed(2)
-          : sellPrice.toStringAsFixed(5));
-  final displayBuy =
-      buyDisplay ??
-      (buyPrice >= 100
-          ? buyPrice.toStringAsFixed(2)
-          : buyPrice.toStringAsFixed(5));
   bool submitting = false;
   Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
     if (accountLogin.trim().isEmpty) {
@@ -2956,8 +2944,6 @@ void _showQuickTradeDialog(
           final ask = (message['ask'] as num?)?.toDouble() ?? 0;
           if (bid <= 0 || ask <= 0 || !ctx.mounted) return;
           setModalState(() {
-            currentSellPrice = bid;
-            currentBuyPrice = ask;
             final priceDigits = digits.clamp(0, 10).toInt();
             currentSellDisplay = bid >= 100 ? bid.toStringAsFixed(2) : bid.toStringAsFixed(priceDigits);
             currentBuyDisplay = ask >= 100 ? ask.toStringAsFixed(2) : ask.toStringAsFixed(priceDigits);
@@ -3196,6 +3182,7 @@ void _showQuickTradeDialog(
             ],
           ),
         ),
+        },
       ),
     ),
   ).whenComplete(() => quoteSubscription?.cancel()));

@@ -2889,18 +2889,7 @@ void _showQuickTradeDialog(
       showAppMessage('The account linked to this symbol is unavailable. Reload the market symbols and try again.');
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: sheetContext,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('${side.toUpperCase()} ${symbol}'),
-        content: Text('Submit a market ${side.toUpperCase()} order for ${lotSize.toStringAsFixed(2)} lots using the account that loaded this symbol ($accountLogin). The final execution price may differ from the displayed quote.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm order')),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    // Execute immediately when the user taps Buy or Sell; no extra confirmation.
     setModalState(() => submitting = true);
     try {
       final response = await AuthApi.instance.placeMarketOrder(

@@ -180,6 +180,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         };
         items.add(_DashboardMarketItem(
           badge: _DashboardSymbolBadge(symbol: symbol, category: category),
+          accountLogin: responseAccount,
           symbol: symbol,
           change: '—',
           isChangePositive: true,
@@ -273,6 +274,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         buyColor: item.buyColor,
         categories: item.categories,
         digits: item.digits,
+        accountLogin: item.accountLogin,
       );
     }).toList(growable: false);
     if (changed) setState(() => _marketItems = updated);
@@ -1791,7 +1793,7 @@ class _DualFeatureCards extends StatelessWidget {
               buyPrice: item.buyPrice,
               sellDisplay: item.sell,
               buyDisplay: item.buy,
-              accountLogin: accountLogin,
+              accountLogin: item.accountLogin,
             ),
             borderRadius: BorderRadius.circular(18),
             child: Container(
@@ -2152,6 +2154,7 @@ class _DashboardMarketItem {
     this.buyColor,
     required this.categories,
     this.digits = 5,
+    this.accountLogin = '',
   });
 
   final Widget badge;
@@ -2167,6 +2170,8 @@ class _DashboardMarketItem {
   final Color? buyColor;
   final List<String> categories;
   final int digits;
+  /// Account login returned with this symbol's authenticated MT5 symbol list.
+  final String accountLogin;
 }
 
 List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
@@ -2872,14 +2877,14 @@ void _showQuickTradeDialog(
   bool submitting = false;
   Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
     if (accountLogin.trim().isEmpty) {
-      showAppMessage('Select a live MT5 account before placing an order.');
+      showAppMessage('The account linked to this symbol feed is unavailable. Reload the market symbols and try again.');
       return;
     }
     final confirmed = await showDialog<bool>(
       context: sheetContext,
       builder: (dialogContext) => AlertDialog(
         title: Text('${side.toUpperCase()} ${symbol}'),
-        content: Text('Submit a market ${side.toUpperCase()} order for ${lotSize.toStringAsFixed(2)} lots on account $accountLogin? The final execution price may differ from the displayed quote.'),
+        content: Text('Submit a market ${side.toUpperCase()} order for ${lotSize.toStringAsFixed(2)} lots using the account that loaded this symbol ($accountLogin). The final execution price may differ from the displayed quote.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm order')),

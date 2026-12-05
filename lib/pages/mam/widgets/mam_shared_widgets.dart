@@ -361,32 +361,33 @@ class MamFeatureBanner extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           colors: [
-            MamColors.brandGold.withValues(alpha: c.isDark ? 0.45 : 0.6),
-            MamColors.brandBlue.withValues(alpha: c.isDark ? 0.55 : 0.7),
+            MamColors.brandNavy,
+            MamColors.brandBlue,
+            MamColors.brandDeepBlue,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         boxShadow: [
           BoxShadow(
-            color: MamColors.brandBlue.withValues(alpha: c.isDark ? 0.25 : 0.1),
+            color: MamColors.brandNavy.withValues(alpha: c.isDark ? 0.45 : 0.2),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(1.2),
-      child: Container(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(15),
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              c.card,
-              c.isDark ? const Color(0xFF131F33) : const Color(0xFFF8FAFC),
+              MamColors.brandNavy,
+              MamColors.brandBlue,
+              MamColors.brandDeepBlue,
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -431,7 +432,7 @@ class MamFeatureBanner extends StatelessWidget {
                               child: Text(
                                 title,
                                 style: GoogleFonts.inter(
-                                  color: c.text,
+                                  color: Colors.white,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -0.2,
@@ -446,20 +447,16 @@ class MamFeatureBanner extends StatelessWidget {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: MamColors.brandGold.withValues(
-                                alpha: 0.15,
-                              ),
+                              color: Colors.white.withValues(alpha: 0.10),
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(
-                                color: MamColors.brandGold.withValues(
-                                  alpha: 0.35,
-                                ),
+                                color: Colors.white.withValues(alpha: 0.24),
                               ),
                             ),
                             child: Text(
                               tag,
                               style: GoogleFonts.inter(
-                                color: MamColors.brandGold,
+                                color: const Color(0xFFE2EAF7),
                                 fontSize: 8.5,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.4,
@@ -472,7 +469,7 @@ class MamFeatureBanner extends StatelessWidget {
                       Text(
                         subtitle,
                         style: TextStyle(
-                          color: c.muted,
+                          color: const Color(0xFFCBD5E1),
                           fontSize: 11,
                           height: 1.3,
                         ),
@@ -504,10 +501,9 @@ class MamFeatureBanner extends StatelessWidget {
                   ),
                 ),
                 style: FilledButton.styleFrom(
-                  backgroundColor: MamColors.brandBlue,
-                  foregroundColor: Colors.white,
-                  elevation: 2,
-                  shadowColor: MamColors.brandBlue.withValues(alpha: 0.4),
+                  backgroundColor: Colors.white,
+                  foregroundColor: MamColors.brandNavy,
+                  elevation: 0,
                   minimumSize: const Size.fromHeight(46),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),

@@ -243,7 +243,7 @@ class PammTopBar extends StatelessWidget {
                                                 weight: tab == tabIndexes[i]
                                                     ? FontWeight.w700
                                                     : FontWeight.w600,
-                                                color: tab == i
+                                                color: tab == tabIndexes[i]
                                                     ? Colors.white
                                                     : text,
                                               ),
@@ -257,7 +257,7 @@ class PammTopBar extends StatelessWidget {
                                             Icon(
                                               icons[i],
                                               size: 15 * scale,
-                                              color: tab == i
+                                              color: tab == tabIndexes[i]
                                                   ? Colors.white
                                                   : muted,
                                             ),
@@ -270,10 +270,10 @@ class PammTopBar extends StatelessWidget {
                                                 style: PammType.body(
                                                   context,
                                                 size: 13 * scale,
-                                                  weight: tab == i
+                                                  weight: tab == tabIndexes[i]
                                                       ? FontWeight.w700
                                                       : FontWeight.w600,
-                                                  color: tab == i
+                                                  color: tab == tabIndexes[i]
                                                       ? Colors.white
                                                       : text,
                                                 ),

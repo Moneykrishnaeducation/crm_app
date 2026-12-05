@@ -57,24 +57,24 @@ class PartnershipColors {
       subBorder: isDark ? const Color(0xFF193268) : const Color(0xFFE2E8F0),
       text: isDark ? Colors.white : const Color(0xFF091836),
       muted: isDark ? const Color(0xFF90A8CC) : const Color(0xFF576A88),
-      navy: isDark ? const Color(0xFF071A57) : const Color(0xFF10264B),
-      blue: const Color(0xFF2563EB),
+      navy: isDark ? const Color(0xFF071B39) : const Color(0xFF0B2B60),
+      blue: const Color(0xFF0B2B60),
       gold: const Color(0xFFF5C438),
       green: const Color(0xFF10B981),
       red: const Color(0xFFEF4444),
       cardShadow: isDark ? const Color(0x33000000) : const Color(0x0A0B1D35),
       inputBg: isDark ? const Color(0xFF0A1838) : const Color(0xFFF3F6FB),
-      chipBg: isDark ? const Color(0xFF102758) : const Color(0xFFEBF2FD),
+      chipBg: isDark ? const Color(0xFF102746) : const Color(0xFFEBF2FD),
       appBarBg: isDark ? const Color(0xFF071426) : Colors.white,
     );
   }
 
   Color get glassFill =>
-      isDark ? const Color(0xCC071A57) : const Color(0xEBFFFFFF);
+      isDark ? const Color(0xCC071B39) : const Color(0xEBFFFFFF);
   Color get glassBorder =>
-      isDark ? const Color(0x66214FBF) : const Color(0xBBDCE5F2);
+      isDark ? const Color(0x663B6FA8) : const Color(0xBBDCE5F2);
   Color get accentGlow =>
-      isDark ? const Color(0xFF173B8A) : const Color(0xFFD6E8FF);
+      isDark ? const Color(0xFF154C89) : const Color(0xFFD6E8FF);
 }
 
 class PartnershipBackdrop extends StatelessWidget {
@@ -198,8 +198,8 @@ class PartnershipSkeletonizer extends StatelessWidget {
   Widget build(BuildContext context) {
     final effect = colors.isDark
         ? const ShimmerEffect(
-            baseColor: Color(0xFF152955),
-            highlightColor: Color(0xFF234284),
+            baseColor: Color(0xFF102746),
+            highlightColor: Color(0xFF1B3E69),
           )
         : const ShimmerEffect(
             baseColor: Color(0xFFE4ECF7),

@@ -150,7 +150,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
             height: 40,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [colors.blue, const Color(0xFF1E3A8A)],
+                colors: [const Color(0xFF071B39), const Color(0xFF0B2B60)],
               ),
               borderRadius: BorderRadius.circular(12),
             ),
@@ -467,7 +467,7 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
         borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
           colors: colors.isDark
-              ? const [Color(0xFF0C246E), Color(0xFF071426)]
+              ? const [Color(0xFF0B2B60), Color(0xFF071B39)]
               : const [Color(0xFFE8EEF9), Color(0xFFF8FAFC)],
         ),
         border: Border.all(color: colors.blue.withValues(alpha: 0.35)),
@@ -573,8 +573,8 @@ class _PartnershipApplicationViewState extends State<PartnershipApplicationView>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: colors.isDark
-              ? const [Color(0xFF071A57), Color(0xFF0A2675), Color(0xFF0D338E)]
-              : const [Color(0xFF0A255E), Color(0xFF103D88), Color(0xFF1652B0)],
+              ? const [Color(0xFF071B39), Color(0xFF0B2B60), Color(0xFF154C89)]
+              : const [Color(0xFF071B39), Color(0xFF0B2B60), Color(0xFF154C89)],
         ),
       ),
       child: Column(

@@ -3191,6 +3191,7 @@ void _showQuickTradeDialog(
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
+  final volumeController = TextEditingController(text: '0.10');
   var currentSellDisplay = sellDisplay ??
       (sellPrice >= 100 ? sellPrice.toStringAsFixed(2) : sellPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
   var currentBuyDisplay = buyDisplay ??
@@ -3204,6 +3205,12 @@ void _showQuickTradeDialog(
       showAppMessage('The account linked to this symbol is unavailable. Reload the market symbols and try again.');
       return;
     }
+    final parsedVolume = double.tryParse(volumeController.text.trim());
+    if (parsedVolume == null || !parsedVolume.isFinite || parsedVolume <= 0) {
+      showAppMessage('Enter a valid volume greater than 0.');
+      return;
+    }
+    lotSize = parsedVolume;
     // Execute immediately when the user taps Buy or Sell; no extra confirmation.
     setModalState(() => submitting = true);
     try {
@@ -3342,7 +3349,7 @@ void _showQuickTradeDialog(
               const SizedBox(height: 8),
               Row(
                 children: [0.01, 0.05, 0.10, 0.50, 1.00].map((val) {
-                  final active = (lotSize - val).abs() < 0.001;
+                  final active = (lotSize - val).abs() < 0.000001;
                   return Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -3366,7 +3373,10 @@ void _showQuickTradeDialog(
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        onPressed: () => setModalState(() => lotSize = val),
+                        onPressed: () => setModalState(() {
+                          lotSize = val;
+                          volumeController.text = val.toStringAsFixed(2);
+                        }),
                         child: Text(
                           val.toStringAsFixed(2),
                           style: const TextStyle(
@@ -3378,6 +3388,30 @@ void _showQuickTradeDialog(
                     ),
                   );
                 }).toList(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: volumeController,
+                enabled: !submitting,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                onChanged: (value) {
+                  final parsed = double.tryParse(value.trim());
+                  setModalState(() {
+                    if (parsed != null && parsed.isFinite && parsed > 0) {
+                      lotSize = parsed;
+                    } else {
+                      lotSize = 0;
+                    }
+                  });
+                },
+                decoration: InputDecoration(
+                  labelText: 'Custom volume (lots)',
+                  hintText: 'Enter lot size, e.g. 0.25',
+                  prefixIcon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+                  isDense: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
               ),
               const SizedBox(height: 12),
               Container(
@@ -3544,6 +3578,7 @@ void _showQuickTradeDialog(
     ),
   ).whenComplete(() {
     quoteSubscription?.cancel();
+    volumeController.dispose();
   });
 }
 

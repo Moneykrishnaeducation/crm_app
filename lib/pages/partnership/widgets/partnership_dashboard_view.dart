@@ -269,8 +269,8 @@ class PartnershipDashboardView extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: colors.isDark
-              ? const [Color(0xFF071A57), Color(0xFF09246F), Color(0xFF0D338E)]
-              : const [Color(0xFF0A255E), Color(0xFF103D88), Color(0xFF1652B0)],
+              ? const [Color(0xFF071B39), Color(0xFF0B2B60), Color(0xFF154C89)]
+              : const [Color(0xFF071B39), Color(0xFF0B2B60), Color(0xFF154C89)],
         ),
         boxShadow: const [
           BoxShadow(

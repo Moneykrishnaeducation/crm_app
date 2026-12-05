@@ -8825,9 +8825,9 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                   filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      18,
+                      14,
                       10,
-                      18,
+                      14,
                       16 + MediaQuery.viewPaddingOf(context).bottom,
                     ),
                     child: SingleChildScrollView(

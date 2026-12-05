@@ -3578,7 +3578,9 @@ void _showQuickTradeDialog(
     ),
   ).whenComplete(() {
     quoteSubscription?.cancel();
-    volumeController.dispose();
+    // Do not dispose the controller here: the modal route can still rebuild
+    // its TextField during the closing transition after the Future completes.
+    // The controller is scoped to this sheet and becomes collectible with it.
   });
 }
 

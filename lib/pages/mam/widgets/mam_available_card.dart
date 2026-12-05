@@ -186,7 +186,7 @@ class _AvailablePoolCardMobile extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        formatMamCompactCurrency(manager.balance),
+                        formatMamCurrency(manager.balance),
                         style: GoogleFonts.inter(
                           color: c.text,
                           fontSize: 27,
@@ -480,10 +480,7 @@ class _AvailablePoolCardDesktop extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    metric(
-                      'Balance',
-                      formatMamCompactCurrency(manager.balance),
-                    ),
+                    metric('Balance', formatMamCurrency(manager.balance)),
                     const SizedBox(width: 8),
                     metric(
                       'Profit Share',

@@ -207,13 +207,13 @@ class MamAvailableManagerDetailSheet extends StatelessWidget {
               children: [
                 metric(
                   'Balance',
-                  formatMamCompactCurrency(manager.balance),
+                  formatMamCurrency(manager.balance),
                   LucideIcons.wallet,
                 ),
                 const SizedBox(width: 9),
                 metric(
                   'Equity',
-                  formatMamCompactCurrency(manager.equity),
+                  formatMamCurrency(manager.equity),
                   LucideIcons.activity,
                 ),
               ],

@@ -36,27 +36,27 @@ android {
         versionName = flutter.versionName
     }
 
+    fun signingProp(name: String): String? =
+        System.getenv(name) ?: findProperty(name) as String?
+
     signingConfigs {
-    create("release") {
-        storeFile = file(
-            System.getenv("VTINDEX_RELEASE_STORE_FILE")
-        )
-        storePassword = System.getenv("VTINDEX_RELEASE_STORE_PASSWORD")
-        keyAlias = System.getenv("VTINDEX_RELEASE_KEY_ALIAS")
-        keyPassword = System.getenv("VTINDEX_RELEASE_KEY_PASSWORD")
+        create("release") {
+            val storeFilePath = signingProp("VTINDEX_RELEASE_STORE_FILE")
+            if (storeFilePath != null) {
+                storeFile = file(storeFilePath)
+            }
+            storePassword = signingProp("VTINDEX_RELEASE_STORE_PASSWORD")
+            keyAlias = signingProp("VTINDEX_RELEASE_KEY_ALIAS")
+            keyPassword = signingProp("VTINDEX_RELEASE_KEY_PASSWORD")
+        }
     }
-}
 
     buildTypes {
         release {
-            val storeFilePath = System.getenv("VTINDEX_RELEASE_STORE_FILE")
-                ?: findProperty("VTINDEX_RELEASE_STORE_FILE") as String?
-            val storePassword = System.getenv("VTINDEX_RELEASE_STORE_PASSWORD")
-                ?: findProperty("VTINDEX_RELEASE_STORE_PASSWORD") as String?
-            val keyAliasValue = System.getenv("VTINDEX_RELEASE_KEY_ALIAS")
-                ?: findProperty("VTINDEX_RELEASE_KEY_ALIAS") as String?
-            val keyPassword = System.getenv("VTINDEX_RELEASE_KEY_PASSWORD")
-                ?: findProperty("VTINDEX_RELEASE_KEY_PASSWORD") as String?
+            val storeFilePath = signingProp("VTINDEX_RELEASE_STORE_FILE")
+            val storePassword = signingProp("VTINDEX_RELEASE_STORE_PASSWORD")
+            val keyAliasValue = signingProp("VTINDEX_RELEASE_KEY_ALIAS")
+            val keyPassword = signingProp("VTINDEX_RELEASE_KEY_PASSWORD")
             if (storeFilePath != null && storePassword != null &&
                 keyAliasValue != null && keyPassword != null) {
                 signingConfig = signingConfigs.getByName("release")

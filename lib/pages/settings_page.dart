@@ -355,10 +355,217 @@ String _themeModeLabel(ThemeMode mode) => switch (mode) {
   ThemeMode.dark => 'Dark Mode',
 };
 
-class BrokerVersionManagementPage extends StatelessWidget {
+class BrokerVersionManagementPage extends StatefulWidget {
   const BrokerVersionManagementPage({super.key, this.onBack});
 
   final VoidCallback? onBack;
+
+  @override
+  State<BrokerVersionManagementPage> createState() =>
+      _BrokerVersionManagementPageState();
+}
+
+class _BrokerVersionManagementPageState
+    extends State<BrokerVersionManagementPage> {
+  static const _updateChannel = MethodChannel('com.vtindex.crm/app_update');
+
+  bool _checkingForUpdates = false;
+  double? _downloadProgress;
+  String? _updateMessage;
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingForUpdates) return;
+    if (!io.Platform.isAndroid) {
+      showAppMessage('APK updates are available in the Android app.');
+      return;
+    }
+
+    setState(() {
+      _checkingForUpdates = true;
+      _downloadProgress = null;
+      _updateMessage = 'Downloading the latest APK…';
+    });
+
+    String? reservedFileName;
+    Transfer? activeTransfer;
+    VoidCallback? progressListener;
+    try {
+      final installedInfo = await PackageInfo.fromPlatform();
+      final downloadUri = AuthApi.instance.baseUri.replace(
+        path: '/api/pub/apk/download/',
+        query: null,
+        fragment: null,
+      );
+      final fileName = await _reserveUniqueDownloadFileName(
+        'VTIndex-latest.apk',
+      );
+      reservedFileName = fileName;
+      final task = DownloadTask(
+        url: downloadUri.toString(),
+        filename: fileName,
+        baseDirectory: BaseDirectory.applicationSupport,
+        directory: 'downloads',
+        updates: Updates.statusAndProgress,
+        allowPause: true,
+        transferHints: {
+          TransferHint.userInitiated,
+          TransferHint.largeFile,
+        },
+      );
+      final transfer = await FileDownloader().transfers.start(task);
+      activeTransfer = transfer;
+      _releaseReservedDownloadFileName(fileName);
+      reservedFileName = null;
+      _DownloadLifecycleObserver.attach(transfer, fileName);
+
+      final listener = () {
+        final progress = transfer.progressNotifier.value;
+        if (!mounted) return;
+        setState(() {
+          _downloadProgress = progress;
+          _updateMessage = progress == null || progress < 0
+              ? 'Downloading the latest APK…'
+              : 'Downloading the latest APK (${(progress * 100).round()}%)';
+        });
+      };
+      progressListener = listener;
+      transfer.progressNotifier.addListener(listener);
+      listener();
+
+      final result = await transfer.result;
+      if (result.status != TaskStatus.complete) {
+        throw StateError('The APK download did not complete.');
+      }
+      if (mounted) {
+        setState(() => _updateMessage = 'Checking the downloaded version…');
+      }
+
+      final apkFile = await transfer.file;
+      if (!await _hasExpectedDownloadSignature(apkFile, fileName)) {
+        throw StateError('The downloaded file is not a valid APK.');
+      }
+      final apkInfo = await _updateChannel.invokeMapMethod<String, dynamic>(
+        'getApkInfo',
+        {'path': apkFile.path},
+      );
+      if (apkInfo == null ||
+          apkInfo['packageName'] != installedInfo.packageName) {
+        throw StateError('The APK does not belong to this application.');
+      }
+
+      final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
+      final availableBuild = (apkInfo['versionCode'] as num?)?.toInt() ?? -1;
+      if (installedBuild < 0 || availableBuild < 0) {
+        throw StateError('Version codes could not be read.');
+      }
+      final availableName = (apkInfo['versionName'] ?? availableBuild)
+          .toString();
+      if (availableBuild <= installedBuild) {
+        if (mounted) {
+          setState(() => _updateMessage = 'You have the latest version.');
+          showAppMessage(
+            'You have the latest version (${installedInfo.version}).',
+          );
+        }
+        return;
+      }
+
+      if (mounted) {
+        setState(() => _updateMessage = 'A mandatory update is available.');
+        await _showMandatoryUpdateDialog(
+          installedVersion:
+              '${installedInfo.version} (${installedInfo.buildNumber})',
+          availableVersion: '$availableName ($availableBuild)',
+          apkPath: apkFile.path,
+        );
+      }
+    } catch (error) {
+      debugPrint('[VersionManagement] Update check failed: $error');
+      if (mounted) {
+        setState(() => _updateMessage = 'Could not check for updates.');
+        showAppMessage(
+          'Unable to check for updates. Check your connection and try again.',
+          type: AppFeedbackType.error,
+        );
+      }
+    } finally {
+      if (activeTransfer != null && progressListener != null) {
+        activeTransfer.progressNotifier.removeListener(progressListener);
+      }
+      if (reservedFileName != null) {
+        _releaseReservedDownloadFileName(reservedFileName);
+      }
+      if (mounted) setState(() => _checkingForUpdates = false);
+    }
+  }
+
+  Future<void> _showMandatoryUpdateDialog({
+    required String installedVersion,
+    required String availableVersion,
+    required String apkPath,
+  }) async {
+    var installPermissionRequired = false;
+    var installError = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Required app update'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Update VTIndex to continue using the app.'),
+                const SizedBox(height: 16),
+                Text('Current version: $installedVersion'),
+                const SizedBox(height: 6),
+                Text('New version: $availableVersion'),
+                if (installPermissionRequired) ...[
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Allow VTIndex to install apps in Android settings, then return here and tap Install Update again.',
+                  ),
+                ],
+                if (installError) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Unable to open the installer. Please try again.',
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () async {
+                  try {
+                    final result = await _updateChannel.invokeMethod<String>(
+                      'installApk',
+                      {'path': apkPath},
+                    );
+                    setDialogState(() {
+                      installPermissionRequired =
+                          result == 'permission_required';
+                      installError = result == 'failed';
+                    });
+                  } on PlatformException {
+                    setDialogState(() {
+                      installPermissionRequired = false;
+                      installError = true;
+                    });
+                  }
+                },
+                child: const Text('Install Update'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +575,27 @@ class BrokerVersionManagementPage extends StatelessWidget {
       color: colors.surface,
       child: Column(
         children: [
-          
+          if (_checkingForUpdates || _updateMessage != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _updateMessage ?? 'Checking for updates…',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                  if (_checkingForUpdates) ...[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: _downloadProgress == null || _downloadProgress! < 0
+                          ? null
+                          : _downloadProgress!.clamp(0.0, 1.0).toDouble(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(22, 5, 22, 24),
@@ -403,7 +630,7 @@ class BrokerVersionManagementPage extends StatelessWidget {
                   children: [
                     _VersionManagementRow(
                       title: 'Check for Updates',
-                      onTap: () => _downloadLatestApk(context),
+                      onTap: _checkingForUpdates ? () {} : _checkForUpdates,
                     ),
                   ],
                 ),
@@ -413,63 +640,6 @@ class BrokerVersionManagementPage extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-Future<void> _downloadLatestApk(BuildContext context) async {
-  final uri = AuthApi.instance.baseUri.replace(
-    path: '/api/pub/apk/download/',
-    query: null,
-    fragment: null,
-  );
-  String? reservedFileName;
-  try {
-    final fileName = await _reserveUniqueDownloadFileName('VTIndex-latest.apk');
-    reservedFileName = fileName;
-    final task = DownloadTask(
-      url: uri.toString(),
-      filename: fileName,
-      baseDirectory: BaseDirectory.applicationDocuments,
-      directory: 'downloads',
-      updates: Updates.statusAndProgress,
-      allowPause: true,
-      transferHints: {
-        TransferHint.userInitiated,
-        TransferHint.largeFile,
-      },
-    );
-    final transfer = await FileDownloader().transfers.start(task);
-    _releaseReservedDownloadFileName(fileName);
-    reservedFileName = null;
-    _DownloadLifecycleObserver.attach(transfer, fileName);
-
-    if (context.mounted) {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        ),
-        builder: (_) => _DownloadTransferSheet(
-          transfer: transfer,
-          fileName: fileName,
-          platform: 'Android',
-        ),
-      );
-    }
-  } catch (_) {
-    if (reservedFileName != null) {
-      _releaseReservedDownloadFileName(reservedFileName);
-    }
-    if (context.mounted) {
-      showAppMessage(
-        'Unable to start the APK download. Check your connection and try again.',
-        type: AppFeedbackType.error,
-      );
-    }
   }
 }
 

@@ -29,6 +29,7 @@ class FlutterAppWebSocketService {
   bool _manualDisconnect = false;
   bool _connected = false;
   int _connectionGeneration = 0;
+  DateTime? _socketReadyAt;
   bool _disposed = false;
 
   final ValueNotifier<bool> connectionState = ValueNotifier<bool>(false);
@@ -73,8 +74,13 @@ class FlutterAppWebSocketService {
   }
 
   Future<bool> _connectInternal(int generation) async {
+    final connectWatch = Stopwatch()..start();
+    debugPrint('[FlutterWS] Connect attempt started.');
     await AuthApi.instance.restoreSession();
     final token = await AuthApi.instance.getClientAccessToken();
+    debugPrint(
+      '[FlutterWS] Session/token ready after ${connectWatch.elapsedMilliseconds}ms.',
+    );
     if (token == null || token.isEmpty) {
       debugPrint('[FlutterWS] No authenticated client access token; skip connect.');
       _setConnected(false);
@@ -102,6 +108,10 @@ class FlutterAppWebSocketService {
       candidate = socket;
 
       await socket.ready.timeout(_connectTimeout);
+      _socketReadyAt = DateTime.now();
+      debugPrint(
+        '[FlutterWS] Transport handshake completed after ${connectWatch.elapsedMilliseconds}ms.',
+      );
       if (_manualDisconnect || generation != _connectionGeneration) {
         await socket.sink.close();
         return false;
@@ -153,7 +163,16 @@ class FlutterAppWebSocketService {
 
       final type = message['type'];
       if (type == 'connection_established') {
-        debugPrint('[FlutterWS] Authenticated connection established.');
+        final readyAt = _socketReadyAt;
+        final authDelay = readyAt == null
+            ? null
+            : DateTime.now().difference(readyAt).inMilliseconds;
+        debugPrint(
+          authDelay == null
+              ? '[FlutterWS] Authenticated connection established.'
+              : '[FlutterWS] Authenticated connection established ${authDelay}ms after transport ready.',
+        );
+        _socketReadyAt = null;
       } else if (type == 'error') {
         debugPrint('[FlutterWS] Server rejected a frame: ${message['message']}');
       }

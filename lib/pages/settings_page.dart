@@ -464,6 +464,7 @@ class _BrokerVersionManagementPageState
       listener();
 
       final result = await transfer.result;
+      debugPrint('[VersionManagement] APK download finished: status=${result.status}');
       if (result.status != TaskStatus.complete) {
         throw StateError('The APK download did not complete.');
       }
@@ -491,6 +492,7 @@ class _BrokerVersionManagementPageState
       }
       final availableName = (apkInfo['versionName'] ?? availableBuild)
           .toString();
+      debugPrint('[VersionManagement] Version check: installed=${installedInfo.version} ($installedBuild), available=$availableName ($availableBuild)');
       if (availableBuild <= installedBuild) {
         if (mounted) {
           setState(() => _updateMessage = 'You have the latest version.');
@@ -554,7 +556,7 @@ class _BrokerVersionManagementPageState
           installStatus = result == 'installer_launched'
               ? 'Android installer opened. Confirm the installation in the system prompt.'
               : installPermissionRequired
-                  ? 'Allow VTIndex to install unknown apps in Android settings, return here, and tap Open Installer.'
+                  ? 'Allow VTIndex to install unknown apps in Android settings. When you return, Android’s installer will open automatically.'
                   : null;
         });
       } on PlatformException {

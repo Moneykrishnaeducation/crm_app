@@ -574,8 +574,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     onComplete: () => widget.onSelectPage('Profile Personal'),
                   ),
                   const SizedBox(height: 8),
-                  const _DashboardPromoCarousel(),
-                  const SizedBox(height: 10),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,

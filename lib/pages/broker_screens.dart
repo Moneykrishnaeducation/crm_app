@@ -28,7 +28,9 @@ class BrokerDashboardPage extends StatefulWidget {
 }
 
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
-  int _selectedMarketTabIndex = 0;
+  int _selectedMarketTabIndex = 7;
+  final Set<String> _favoriteMarketSymbols = <String>{};
+  static const String _favoriteMarketStorageKey = 'dashboard_market_favorites_v1';
   bool _loadingDetails = false;
   bool _loadingPerformance = false;
   String? _positionsError;
@@ -59,6 +61,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
     _flutterWs.connectionState.addListener(_requestDashboardSymbols);
     _applyPortfolioSnapshot();
+    unawaited(_loadFavoriteMarketSymbols());
     unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _loadDashboardDetails(),
@@ -74,6 +77,31 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _detailsRequestId++;
     _symbolsRequestId++;
     super.dispose();
+  }
+
+  Future<void> _loadFavoriteMarketSymbols() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getStringList(_favoriteMarketStorageKey) ?? const <String>[];
+      if (!mounted) return;
+      setState(() => _favoriteMarketSymbols
+        ..clear()
+        ..addAll(stored.map((symbol) => symbol.trim().toUpperCase()).where((symbol) => symbol.isNotEmpty)));
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFavoriteMarketSymbol(String symbol) async {
+    final normalized = symbol.trim().toUpperCase();
+    if (normalized.isEmpty) return;
+    setState(() {
+      if (!_favoriteMarketSymbols.add(normalized)) {
+        _favoriteMarketSymbols.remove(normalized);
+      }
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_favoriteMarketStorageKey, _favoriteMarketSymbols.toList()..sort());
+    } catch (_) {}
   }
 
   BrokerAccount? _primaryLiveAccount() =>
@@ -633,6 +661,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     selectedTabIndex: _selectedMarketTabIndex,
                     onTabSelected: (index) =>
                         setState(() => _selectedMarketTabIndex = index),
+                    favoriteSymbols: _favoriteMarketSymbols,
+                    onToggleFavorite: _toggleFavoriteMarketSymbol,
                   ),
                 ],
               ),
@@ -2902,10 +2932,14 @@ class _DashboardMarketItem {
 List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
   int tabIndex,
   List<_DashboardMarketItem> source,
+  Set<String> favoriteSymbols,
 ) {
   if (tabIndex < 0 || tabIndex >= _MarketsSection._tabs.length) return source;
   final tabName = _MarketsSection._tabs[tabIndex];
   if (tabName == 'All') return source;
+  if (tabName == 'Favorites') {
+    return source.where((item) => favoriteSymbols.contains(item.symbol.toUpperCase())).toList();
+  }
   return source.where((item) => item.categories.contains(tabName)).toList();
 }
 
@@ -2950,6 +2984,8 @@ class _MarketsSection extends StatefulWidget {
     required this.onSelectPage,
     this.selectedTabIndex,
     this.onTabSelected,
+    required this.favoriteSymbols,
+    required this.onToggleFavorite,
   });
   final List<_DashboardMarketItem> items;
   final bool loading;
@@ -2959,15 +2995,18 @@ class _MarketsSection extends StatefulWidget {
   final ValueChanged<String> onSelectPage;
   final int? selectedTabIndex;
   final ValueChanged<int>? onTabSelected;
+  final Set<String> favoriteSymbols;
+  final ValueChanged<String> onToggleFavorite;
 
   static const List<String> _tabs = [
-    'All',
+    'Favorites',
     'Metals',
     'Energy',
     'Forex',
     'Index',
     'Cryptos',
     'Other',
+    'All',
   ];
 
   @override
@@ -2985,7 +3024,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
     final compactLayout = MediaQuery.sizeOf(context).width < 380;
     final quoteColumnWidth = compactLayout ? 64.0 : 72.0;
     final quoteColumnGap = compactLayout ? 6.0 : 10.0;
-    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items);
+    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items, widget.favoriteSymbols);
     final hasQuotes = items.isNotEmpty;
 
     return Column(
@@ -3167,11 +3206,19 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       buyPrice: item.buyPrice,
                       sellDisplay: item.sell,
                       buyDisplay: item.buy,
+                      digits: item.digits,
                       accountLogin: item.accountLogin.isNotEmpty
                           ? item.accountLogin
                           : widget.accountLogin,
                     )
                   : null,
+              onLongPress: () => _showMarketSymbolActions(
+                context,
+                item: item,
+                accountLogin: item.accountLogin.isNotEmpty ? item.accountLogin : widget.accountLogin,
+                isFavorite: widget.favoriteSymbols.contains(item.symbol.toUpperCase()),
+                onToggleFavorite: widget.onToggleFavorite,
+              ),
             ),
           )
         else

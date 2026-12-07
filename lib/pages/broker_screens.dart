@@ -1139,7 +1139,7 @@ class _DashboardVerificationNoticeState
       if (!mounted) return;
       setState(() {
         _completed = completed;
-        _remaining = (4 - completed).clamp(0, 4);
+        _remaining = (4 - completed).clamp(0, 4).toInt();
         _minutes = _remaining * 2;
         _deadline = dateLabel;
         _days = days;

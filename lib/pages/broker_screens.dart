@@ -1427,7 +1427,14 @@ class _PromoBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       child: Stack(
         children: [
-          Positioned.fill(child: CustomPaint(painter: _PromoWavePainter())),
+          Positioned.fill(
+            child: Image.asset(
+              'assets/images/dashboard_promo_phones.jpg',
+              fit: BoxFit.cover,
+              alignment: Alignment(0, slide.toDouble() - 1),
+              filterQuality: FilterQuality.high,
+            ),
+          ),
           Positioned(
             left: 22,
             right: 126,
@@ -1448,14 +1455,6 @@ class _PromoBanner extends StatelessWidget {
                     decoration: BoxDecoration(color: const Color(0xFFFFC928), borderRadius: BorderRadius.circular(4))),
                 ],
               ),
-            ),
-          ),
-          Positioned(
-            right: 18,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: _PromoIllustration(icon: data.$3, variant: slide),
             ),
           ),
         ],

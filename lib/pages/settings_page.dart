@@ -442,7 +442,8 @@ class _BrokerVersionManagementPageState
         // Some deployments/proxies expose the client-prefixed API alias.
         // Retry that route on a missing primary metadata endpoint before
         // falling back to the large APK download.
-        if (metadataResponse.statusCode == io.HttpStatus.notFound) {
+        if (metadataResponse.statusCode == io.HttpStatus.notFound ||
+            metadataResponse.statusCode == io.HttpStatus.badRequest) {
           await metadataResponse.drain<void>();
           final fallbackUri = metadataUri.replace(
             path: '/client/api/pub/apk/version/',

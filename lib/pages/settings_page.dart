@@ -112,12 +112,7 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                       _SettingsSection(
                         title: 'APPLICATION',
                         children: [
-                          _SettingsTile(
-                            icon: LucideIcons.info,
-                            title: 'App version',
-                            subtitle: 'Installed application version',
-                            value: '1.0.0 (1)',
-                            showChevron: false,
+                          _SettingsAppVersionTile(
                             onTap: () => widget.onSelectPage?.call('Version Management'),
                           ),
                         ],
@@ -329,6 +324,39 @@ class _SettingsTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SettingsAppVersionTile extends StatefulWidget {
+  const _SettingsAppVersionTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_SettingsAppVersionTile> createState() => _SettingsAppVersionTileState();
+}
+
+class _SettingsAppVersionTileState extends State<_SettingsAppVersionTile> {
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<PackageInfo>(
+      future: _packageInfo,
+      builder: (context, snapshot) {
+        final info = snapshot.data;
+        final versionLabel = info == null
+            ? 'Reading installed version…'
+            : 'Version ${info.version} · Build ${info.buildNumber}';
+        return _SettingsTile(
+          icon: LucideIcons.info,
+          title: 'App version',
+          subtitle: versionLabel,
+          value: 'Details',
+          onTap: widget.onTap,
+        );
+      },
     );
   }
 }

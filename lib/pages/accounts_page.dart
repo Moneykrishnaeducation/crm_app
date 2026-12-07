@@ -3596,19 +3596,23 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   late BrokerAccount _account = widget.account;
   List<Map<String, dynamic>> _livePositions = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _transactions = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _closedPositions = <Map<String, dynamic>>[];
   static const int _detailListPageSize = 20;
   int _visiblePositionCount = _detailListPageSize;
   int _visibleTransactionCount = _detailListPageSize;
   bool _detailsLoading = false;
   bool _positionsLoading = false;
   bool _historyLoading = false;
+  bool _closedPositionsLoading = false;
   String? _detailsError;
   String? _positionsError;
   String? _historyError;
+  String? _closedPositionsError;
   final Set<String> _closingTickets = <String>{};
   int _detailsRequestId = 0;
   int _positionsRequestId = 0;
   int _historyRequestId = 0;
+  int _closedPositionsRequestId = 0;
 
   @override
   void initState() {
@@ -3630,6 +3634,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       _account = widget.account;
       _livePositions = <Map<String, dynamic>>[];
       _transactions = <Map<String, dynamic>>[];
+      _closedPositions = <Map<String, dynamic>>[];
       _visiblePositionCount = _detailListPageSize;
       _visibleTransactionCount = _detailListPageSize;
       _loadAccountData();
@@ -3686,8 +3691,79 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       _loadAccountDetails(),
       _loadOpenPositions(),
       _loadTradingHistory(),
+      _loadClosedPositions(),
     ]);
   }
+
+  int _daysForPerformanceRange([String? range]) {
+    final selected = range ?? _range;
+    final now = DateTime.now();
+    return switch (selected) {
+      '1D' => 1,
+      '1W' => 7,
+      '1M' => 30,
+      '3M' => 90,
+      'YTD' => now.difference(DateTime(now.year)).inDays + 1,
+      _ => 365,
+    };
+  }
+
+  Future<void> _loadClosedPositions({String? range}) async {
+    final requestId = ++_closedPositionsRequestId;
+    final targetLogin = _account.login;
+    if (mounted) {
+      setState(() {
+        _closedPositionsLoading = true;
+        _closedPositionsError = null;
+      });
+    }
+    try {
+      final positions = await AuthApi.instance.getClosedPositions(
+        targetLogin,
+        daysBack: _daysForPerformanceRange(range),
+      );
+      if (!mounted || requestId != _closedPositionsRequestId || _account.login != targetLogin) return;
+      setState(() {
+        _closedPositions = positions;
+        _closedPositionsLoading = false;
+      });
+    } on AuthApiException catch (error) {
+      if (!mounted || requestId != _closedPositionsRequestId || _account.login != targetLogin) return;
+      setState(() {
+        _closedPositionsLoading = false;
+        _closedPositionsError = error.message;
+      });
+    } catch (_) {
+      if (!mounted || requestId != _closedPositionsRequestId || _account.login != targetLogin) return;
+      setState(() {
+        _closedPositionsLoading = false;
+        _closedPositionsError = 'Unable to load closed positions. Try again.';
+      });
+    }
+  }
+
+  DateTime? _closedPositionTime(Map<String, dynamic> position) {
+    final raw = (position['close_time'] ??
+            position['time_close'] ??
+            position['closeTime'] ??
+            position['closed_at'] ??
+            position['close_date'] ??
+            position['date'] ??
+            position['time'])
+        ?.toString();
+    if (raw == null || raw.isEmpty) return null;
+    final normalized = raw.replaceFirstMapped(
+      RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
+      (match) => '${match[1]}-${match[2]}-${match[3]}',
+    );
+    return DateTime.tryParse(normalized)?.toUtc();
+  }
+
+  double _closedPositionProfit(Map<String, dynamic> position) =>
+      parseFinancialNumber(position['profit'] ??
+          position['net_profit'] ??
+          position['pnl'] ??
+          position['closed_profit']) ?? 0;
 
   Future<void> _loadAccountDetails() async {
     final requestId = ++_detailsRequestId;
@@ -3925,11 +4001,25 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final muted = dark ? const Color(0xFFA9B9CE) : const Color(0xFF718096);
     final pnl = a.floatingPnl;
     final pnlColor = pnl == null ? muted : pnl >= 0 ? green : red;
-    final history = a.equityHistory;
-    final rangeCount = switch (_range) { '1D' => 3, '1W' => 5, '1M' => 8, '3M' => 10, 'YTD' => 12, _ => history.length };
-    final chartHistory = history.length > rangeCount ? history.sublist(history.length - rangeCount) : history;
-    final changePct = chartHistory.length > 1 && chartHistory.first != 0 ? ((chartHistory.last - chartHistory.first) / chartHistory.first) * 100 : 0.0;
-    final chartColor = changePct > 0 ? green : changePct < 0 ? red : neutralChartColor;
+    final cutoff = DateTime.now().toUtc().subtract(
+      Duration(days: _daysForPerformanceRange()),
+    );
+    final closedRows = _closedPositions.where((position) {
+      final closedAt = _closedPositionTime(position);
+      return closedAt != null && !closedAt.isBefore(cutoff);
+    }).toList()
+      ..sort((a, b) => _closedPositionTime(a)!.compareTo(_closedPositionTime(b)!));
+    var closedPnlTotal = 0.0;
+    final closedPnlCurve = <double>[0];
+    for (final position in closedRows) {
+      closedPnlTotal += _closedPositionProfit(position);
+      closedPnlCurve.add(closedPnlTotal);
+    }
+    final chartColor = closedPnlTotal > 0
+        ? green
+        : closedPnlTotal < 0
+            ? red
+            : neutralChartColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final horizontalPadding = screenWidth < 360 ? 12.0 : 14.0;
     final bottomNavPadding = 116.0 + MediaQuery.paddingOf(context).bottom;
@@ -4164,7 +4254,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 const SizedBox(width: 9),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Account performance', style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w900)),
-                  Text('Equity history', style: TextStyle(color: muted, fontSize: 9)),
+                  Text('Closed position P&L · $_range', style: TextStyle(color: muted, fontSize: 9)),
                 ])),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -4189,7 +4279,23 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 Expanded(child: _performanceMetric('Floating P/L', pnl == null ? '—' : _money(pnl), pnlColor, muted)),
               ]),
               const SizedBox(height: 12),
-              if (history.length > 1)
+              if (_closedPositionsLoading)
+                const SizedBox(
+                  height: 105,
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              else if (_closedPositionsError != null)
+                SizedBox(
+                  height: 105,
+                  child: Center(
+                    child: Text(
+                      _closedPositionsError!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: red, fontSize: 10),
+                    ),
+                  ),
+                )
+              else if (closedPnlCurve.length > 1)
                 LayoutBuilder(builder: (context, constraints) {
                   final chartHeight = (constraints.maxWidth * .30).clamp(92.0, 124.0);
                   return SizedBox(
@@ -4199,7 +4305,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                       child: CustomPaint(
                         key: const ValueKey('account_detail_performance_chart'),
                         painter: _PortfolioLinePainter(
-                          values: chartHistory,
+                          values: closedPnlCurve,
                           lineColor: chartColor,
                           fillColor: chartColor.withValues(alpha: .10),
                         ),
@@ -4208,12 +4314,24 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   );
                 })
               else
-                SizedBox(height: 105, child: Center(child: Text('Performance history will appear after MT5 sync.', style: TextStyle(color: muted, fontSize: 10)))),
+                SizedBox(
+                  height: 105,
+                  child: Center(
+                    child: Text(
+                      'No positions closed in this period.',
+                      style: TextStyle(color: muted, fontSize: 10),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 8),
               Row(children: ['1D', '1W', '1M', '3M', 'YTD', 'All'].map((value) {
                 final selected = _range == value;
                 return Expanded(child: Semantics(button: true, selected: selected, label: '$value performance range', child: InkWell(
-                  onTap: () => setState(() => _range = value),
+                  onTap: () {
+                    if (_range == value) return;
+                    setState(() => _range = value);
+                    unawaited(_loadClosedPositions(range: value));
+                  },
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 8),

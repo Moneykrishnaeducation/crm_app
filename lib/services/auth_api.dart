@@ -1336,13 +1336,14 @@ class AuthApi {
   Future<Map<String, dynamic>> modifyPendingOrder({
     required String accountId,
     required String ticket,
+    required double orderPrice,
     required double stopLoss,
     required double takeProfit,
   }) {
     final id = Uri.encodeComponent(accountId);
     return _request('POST', 'modify-pending-order/$id/',
       body: <String, dynamic>{'account_id': accountId, 'ticket': ticket,
-        'stop_loss': stopLoss, 'take_profit': takeProfit});
+        'order_price': orderPrice, 'stop_loss': stopLoss, 'take_profit': takeProfit});
   }
 
   Future<List<Map<String, dynamic>>> getMobileAccounts({

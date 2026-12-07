@@ -875,160 +875,236 @@ class _PortfolioSummaryCard extends StatelessWidget {
   final VoidCallback onToggle;
 
   String _money(double value) {
-    final prefix = currency.toUpperCase() == 'USD' ? r'$' : '$currency ';
-    final sign = value < 0 ? '-' : '';
-    return '$sign$prefix${value.abs().toStringAsFixed(2)}';
+    final code = currency.trim().toUpperCase();
+    final prefix = code == 'USD' ? r'$' : code.isEmpty ? '' : '$code ';
+    return '${value < 0 ? '-' : ''}$prefix${value.abs().toStringAsFixed(2)}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final pnlColor = pnl >= 0
-        ? const Color(0xFF70E2B0)
-        : const Color(0xFFFF8F91);
+    final positive = pnl >= 0;
+    final pnlColor = positive
+        ? const Color(0xFF7CE3B5)
+        : const Color(0xFFFFA0A4);
+    final pnlRatio = balance.abs() > 0.000001
+        ? (pnl / balance.abs()) * 100
+        : null;
+    final hidden = '••••••••';
     return Container(
-      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF13BCEB), Color(0xFF0B2B60), Color(0xFFD9A72E)],
-          stops: [0, .66, 1],
+          colors: [Color(0xFF174A8B), Color(0xFF0B2347), Color(0xFF07172F)],
         ),
         boxShadow: const [
-          BoxShadow(color: Color(0x33215A9B), blurRadius: 24, offset: Offset(0, 10)),
+          BoxShadow(
+            color: Color(0x2410244B),
+            blurRadius: 18,
+            offset: Offset(0, 7),
+          ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(25),
+        borderRadius: BorderRadius.circular(24),
         child: Stack(
           children: [
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF0B2C59), Color(0xFF071B39), Color(0xFF103C73)],
-                  ),
-                ),
-              ),
-            ),
             const Positioned.fill(
               child: CustomPaint(painter: _PortfolioMarketPainter()),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 17, 18, 14),
+              padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.layers_rounded, color: Colors.white, size: 25),
-                      const SizedBox(width: 11),
-                      const Expanded(
-                        child: Text(
-                          'Total Trading Portfolio',
-                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: .10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: .13),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          color: Color(0xFFFFD166),
+                          size: 19,
                         ),
                       ),
-                      Material(
-                        color: Colors.white.withValues(alpha: .12),
-                        shape: const CircleBorder(),
-                        child: IconButton(
-                          onPressed: onToggle,
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-                            color: Colors.white,
-                            size: 19,
-                          ),
+                      const SizedBox(width: 11),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Portfolio overview',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Combined trading accounts',
+                              style: TextStyle(
+                                color: Color(0xFFB9CBE0),
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: visible ? 'Hide balances' : 'Show balances',
+                        onPressed: onToggle,
+                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: .10),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: Icon(
+                          visible
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 19,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'TOTAL BALANCE',
+                    style: TextStyle(
+                      color: Color(0xFFB9CBE0),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
                   Text(
-                    visible ? _money(balance) : '••••••••',
+                    visible ? _money(balance) : hidden,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.inter(
                       color: Colors.white,
-                      fontSize: 38,
+                      fontSize: 34,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -1.2,
+                      letterSpacing: -1,
                     ),
                   ),
-                  const SizedBox(height: 9),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF008F78).withValues(alpha: .34),
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            pnl >= 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
-                            color: const Color(0xFF00E0B5),
-                            size: 13,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            visible
-                                ? '${balance.abs() < .01 ? '0.00' : (pnl / balance.abs() * 100).toStringAsFixed(2)}%'
-                                : '•••',
-                            style: const TextStyle(
-                              color: Color(0xFF00E0B5),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Floating P&L',
-                            style: TextStyle(color: Colors.white, fontSize: 10.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 17),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF4779AC).withValues(alpha: .32),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white.withValues(alpha: .22)),
-                      ),
-                      child: Text(
-                        '$accountCount Trading ${accountCount == 1 ? 'Account' : 'Accounts'}  •  Combined Balance',
-                        style: const TextStyle(color: Color(0xFFE0ECFA), fontSize: 11, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0B2B60).withValues(alpha: .88),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: const Color(0xFF3AA9E8).withValues(alpha: .72)),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black.withValues(alpha: .12), blurRadius: 12, offset: const Offset(0, 5)),
-                      ],
+                      color: Colors.white.withValues(alpha: .075),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .10),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Expanded(child: _PortfolioMetric(label: 'Total Equity', value: visible ? _money(equity) : '••••••', color: Colors.white, icon: Icons.layers_rounded)),
-                        _portfolioMetricDivider(),
-                        Expanded(child: _PortfolioMetric(label: 'Floating P&L', value: visible ? '${pnl < 0 ? '-' : '+'}${_money(pnl.abs())}' : '••••••', color: pnlColor, icon: Icons.bar_chart_rounded)),
+                        Icon(
+                          positive
+                              ? Icons.trending_up_rounded
+                              : Icons.trending_down_rounded,
+                          color: pnlColor,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Floating P&L',
+                                style: TextStyle(
+                                  color: Color(0xFFB9CBE0),
+                                  fontSize: 10,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                visible
+                                    ? '${positive ? '+' : '-'}${_money(pnl.abs())}'
+                                    : hidden,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: pnlColor,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (pnlRatio != null) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pnlColor.withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              visible
+                                  ? '${pnlRatio >= 0 ? '+' : ''}${pnlRatio.toStringAsFixed(2)}%'
+                                  : '•••',
+                              style: TextStyle(
+                                color: pnlColor,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PortfolioMetric(
+                          label: 'EQUITY',
+                          value: visible ? _money(equity) : hidden,
+                          color: Colors.white,
+                          icon: Icons.account_balance_rounded,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _PortfolioMetric(
+                          label: 'ACCOUNTS',
+                          value: '$accountCount',
+                          color: const Color(0xFFFFD166),
+                          icon: Icons.layers_outlined,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 9),
+                  Text(
+                    pnlRatio == null
+                        ? 'P&L percentage unavailable when balance is zero'
+                        : 'P&L percentage is relative to balance',
+                    style: const TextStyle(
+                      color: Color(0xFF91A9C7),
+                      fontSize: 9.5,
                     ),
                   ),
                 ],
@@ -1039,13 +1115,6 @@ class _PortfolioSummaryCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _portfolioMetricDivider() => Container(
-    width: 1,
-    height: 62,
-    margin: const EdgeInsets.symmetric(horizontal: 3),
-    color: Colors.white.withValues(alpha: .18),
-  );
 }
 
 class _PortfolioMetric extends StatelessWidget {

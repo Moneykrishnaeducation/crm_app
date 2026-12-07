@@ -504,16 +504,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       (sum, account) => sum + (account.floatingPnl ??
           (_number(account.equity) - _number(account.balance))),
     );
-    final margin = accounts.fold<double>(
-      0,
-      (sum, account) => sum + account.margin,
-    );
-    final freeMargin = accounts.fold<double>(
-      0,
-      (sum, account) =>
-          sum +
-          account.freeMargin,
-    );
     final currencyCodes = accounts
         .map((account) => account.currency.trim().toUpperCase())
         .toSet();
@@ -582,8 +572,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       balance: balance,
                       equity: equity,
                       pnl: pnl,
-                      margin: margin,
-                      freeMargin: freeMargin,
                       currency: currency,
                       accountCount: accounts.length,
                       visible: widget.balanceVisible,
@@ -836,15 +824,13 @@ class _PortfolioSummaryCard extends StatelessWidget {
     required this.balance,
     required this.equity,
     required this.pnl,
-    required this.margin,
-    required this.freeMargin,
     required this.currency,
     required this.accountCount,
     required this.visible,
     required this.onToggle,
   });
 
-  final double balance, equity, pnl, margin, freeMargin;
+  final double balance, equity, pnl;
   final String currency;
   final int accountCount;
   final bool visible;
@@ -967,10 +953,6 @@ class _PortfolioSummaryCard extends StatelessWidget {
                         Expanded(child: _PortfolioMetric(label: 'Total Equity', value: visible ? _money(equity) : '••••••', color: Colors.white, icon: Icons.layers_rounded)),
                         _portfolioMetricDivider(),
                         Expanded(child: _PortfolioMetric(label: 'Floating P&L', value: visible ? '${pnl < 0 ? '-' : '+'}${_money(pnl.abs())}' : '••••••', color: pnlColor, icon: Icons.bar_chart_rounded)),
-                        _portfolioMetricDivider(),
-                        Expanded(child: _PortfolioMetric(label: 'Used Margin', value: visible ? _money(margin) : '••••', color: Colors.white, icon: Icons.trending_up_rounded)),
-                        _portfolioMetricDivider(),
-                        Expanded(child: _PortfolioMetric(label: 'Free Margin', value: visible ? _money(freeMargin) : '••••', color: pnl >= 0 ? Colors.white : pnlColor, icon: Icons.verified_user_outlined)),
                       ],
                     ),
                   ),

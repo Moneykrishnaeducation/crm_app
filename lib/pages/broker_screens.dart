@@ -4726,6 +4726,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _accountsLoading = false;
   String? _accountsError;
   List<ActivityOpenPosition>? _remoteOpenPositions;
+  final Set<String> _expandedOpenPositionTickets = <String>{};
   bool _positionsLoading = false;
   String? _positionsError;
   int _positionRequestId = 0;
@@ -8275,6 +8276,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       '$_selectedLogin:${pos.id}',
     );
     final isModifying = _modifyingPositionTickets.contains('$_selectedLogin:${pos.id}');
+    final positionKey = '$_selectedLogin:${pos.id}';
+    final isExpanded = _expandedOpenPositionTickets.contains(positionKey);
 
     Widget priceTile(String label, String value, {bool emphasize = false}) {
       return Expanded(
@@ -8314,7 +8317,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       );
     }
 
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        setState(() {
+          if (isExpanded) {
+            _expandedOpenPositionTickets.remove(positionKey);
+          } else {
+            _expandedOpenPositionTickets.add(positionKey);
+          }
+        });
+      },
+      child: Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF142238) : Colors.white,
@@ -8437,6 +8451,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ],
             ),
+            if (isExpanded) ...[
             const SizedBox(height: 14),
               Row(
                 children: [
@@ -8524,6 +8539,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9.5, fontWeight: FontWeight.w500))),
                 ],
               ),
+            ],
               const SizedBox(height: 10),
             Row(
               children: [
@@ -8555,6 +8571,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

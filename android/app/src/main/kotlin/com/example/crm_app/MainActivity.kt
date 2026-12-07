@@ -111,6 +111,10 @@ class MainActivity : FlutterFragmentActivity() {
                             !packageManager.canRequestPackageInstalls()
                         ) {
                             pendingUpdateApkPath = apk.absolutePath
+                            getSharedPreferences("vt_apk_update", Context.MODE_PRIVATE)
+                                .edit()
+                                .putString("pending_apk_path", apk.absolutePath)
+                                .apply()
                             startActivity(Intent(
                                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName"),
@@ -250,13 +254,17 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun resumePendingApkInstall() {
-        val rawPath = pendingUpdateApkPath ?: return
+        val preferences = getSharedPreferences("vt_apk_update", Context.MODE_PRIVATE)
+        val rawPath = pendingUpdateApkPath
+            ?: preferences.getString("pending_apk_path", null)
+            ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !packageManager.canRequestPackageInstalls()
         ) return
 
         val apk = resolveUpdateApk(rawPath)
         pendingUpdateApkPath = null
+        preferences.edit().remove("pending_apk_path").apply()
         if (apk == null) {
             android.util.Log.e("VTIndexUpdate", "Pending APK no longer exists or is outside downloads")
             return

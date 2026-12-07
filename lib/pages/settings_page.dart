@@ -346,9 +346,11 @@ class _SettingsAppVersionTileState extends State<_SettingsAppVersionTile> {
       future: _packageInfo,
       builder: (context, snapshot) {
         final info = snapshot.data;
-        final versionLabel = info == null
-            ? 'Reading installed version…'
-            : 'Version ${info.version} · Build ${info.buildNumber}';
+        final versionLabel = snapshot.hasError
+            ? 'Version unavailable'
+            : info == null
+                ? 'Reading installed version…'
+                : 'Version ${info.version} · Build ${info.buildNumber}';
         return _SettingsTile(
           icon: LucideIcons.info,
           title: 'App version',
@@ -400,6 +402,7 @@ class _BrokerVersionManagementPageState
   bool _checkingForUpdates = false;
   double? _downloadProgress;
   String? _updateMessage;
+  late final Future<PackageInfo> _packageInfoFuture = PackageInfo.fromPlatform();
 
   Future<void> _checkForUpdates() async {
     if (_checkingForUpdates) return;
@@ -666,7 +669,7 @@ class _BrokerVersionManagementPageState
                       )),
                       const SizedBox(height: 4),
                       FutureBuilder<PackageInfo>(
-                        future: PackageInfo.fromPlatform(),
+                        future: _packageInfoFuture,
                         builder: (context, snapshot) {
                           final info = snapshot.data;
                           return Text(

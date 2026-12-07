@@ -1377,7 +1377,7 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 120,
+          height: 108,
           child: PageView.builder(
             controller: _controller,
             itemCount: slides.length,
@@ -1385,7 +1385,7 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
             itemBuilder: (context, index) => _PromoBanner(slide: index, data: slides[index]),
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 0),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(3, (index) => AnimatedContainer(
@@ -1493,14 +1493,93 @@ class _PromoIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = switch (variant) {
-      0 => const Color(0xFF19D6B0),
-      1 => const Color(0xFF42CFFF),
-      _ => const Color(0xFFFFC94A),
-    };
+    // Keep the phone-and-candlestick artwork on the first slide only.
+    if (variant == 0) {
+      return SizedBox(
+        width: 112,
+        height: 108,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Transform.rotate(
+              angle: .16,
+              child: Container(
+                width: 66,
+                height: 94,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF06172D),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: const Color(0xFF42D9F5), width: 1.8),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x6631CFF5), blurRadius: 15),
+                  ],
+                ),
+                child: CustomPaint(painter: _PromoCandlestickPainter()),
+              ),
+            ),
+            Positioned(
+              right: 0,
+              bottom: 15,
+              child: Transform.rotate(
+                angle: -.22,
+                child: Container(
+                  width: 54,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF27D9D0),
+                    borderRadius: BorderRadius.circular(5),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0xAA27D9D0), blurRadius: 7),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (variant == 1) {
+      return SizedBox(
+        width: 112,
+        height: 108,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: 82,
+              height: 82,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFF42CFFF), width: 1.5),
+                gradient: const RadialGradient(
+                  colors: [Color(0xFF1766A1), Color(0xFF08284F)],
+                ),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x6642CFFF), blurRadius: 18),
+                ],
+              ),
+            ),
+            const Icon(Icons.public_rounded, color: Colors.white, size: 54),
+            const Positioned(
+              right: 7,
+              top: 14,
+              child: Icon(Icons.show_chart_rounded, color: Color(0xFF42CFFF), size: 27),
+            ),
+            const Positioned(
+              left: 8,
+              bottom: 12,
+              child: Icon(Icons.candlestick_chart_rounded, color: Color(0xFFFFC94A), size: 24),
+            ),
+          ],
+        ),
+      );
+    }
+
     return SizedBox(
       width: 112,
-      height: 104,
+      height: 108,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -1508,45 +1587,93 @@ class _PromoIllustration extends StatelessWidget {
             width: 88,
             height: 88,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFF0B4A82).withValues(alpha: .48),
-              border: Border.all(color: accent.withValues(alpha: .42), width: 1.2),
-              boxShadow: [
-                BoxShadow(color: accent.withValues(alpha: .18), blurRadius: 22, spreadRadius: 2),
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF1769A8), Color(0xFF08284F)],
+              ),
+              border: Border.all(color: const Color(0xFFFFC94A).withValues(alpha: .65)),
+              boxShadow: const [
+                BoxShadow(color: Color(0x5542CFFF), blurRadius: 18),
               ],
             ),
           ),
-          Transform.rotate(
-            angle: variant == 2 ? -.16 : .08,
-            child: Icon(icon, size: 57, color: Colors.white),
-          ),
-          Positioned(
-            right: 4,
-            top: 9,
-            child: Icon(
-              variant == 0 ? Icons.bolt_rounded :
-              variant == 1 ? Icons.location_searching_rounded :
-              Icons.auto_awesome_rounded,
-              size: 23,
-              color: accent,
+          const Positioned(
+            bottom: 23,
+            left: 20,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _PromoGrowthBar(height: 22, color: Color(0xFF42CFFF)),
+                SizedBox(width: 5),
+                _PromoGrowthBar(height: 34, color: Color(0xFF22D6B4)),
+                SizedBox(width: 5),
+                _PromoGrowthBar(height: 47, color: Color(0xFFFFC94A)),
+              ],
             ),
           ),
-          Positioned(
-            left: 7,
-            bottom: 7,
-            child: Container(
-              width: 22,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFC94A),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
+          const Positioned(
+            right: 10,
+            top: 7,
+            child: Icon(Icons.trending_up_rounded, color: Colors.white, size: 31),
           ),
         ],
       ),
     );
   }
+}
+
+class _PromoGrowthBar extends StatelessWidget {
+  const _PromoGrowthBar({required this.height, required this.color});
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 10,
+    height: height,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+      boxShadow: [BoxShadow(color: color.withValues(alpha: .35), blurRadius: 7)],
+    ),
+  );
+}
+
+class _PromoCandlestickPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final candles = [
+      (0.22, 0.60, 0.35, true),
+      (0.40, 0.47, 0.27, false),
+      (0.58, 0.39, 0.24, true),
+      (0.76, 0.25, 0.20, false),
+    ];
+    for (final candle in candles) {
+      final x = size.width * candle.$1;
+      final top = size.height * candle.$3;
+      final bottom = size.height * (candle.$3 + candle.$2 * .42);
+      final color = candle.$4
+          ? const Color(0xFF20D9A6)
+          : const Color(0xFFFF526B);
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(x, top - 7), Offset(x, bottom + 7), paint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x - 4, top, 8, bottom - top),
+          const Radius.circular(2),
+        ),
+        Paint()..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PromoCandlestickPainter oldDelegate) => false;
 }
 
 class _PortfolioMarketPainter extends CustomPainter {

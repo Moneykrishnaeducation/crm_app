@@ -5569,12 +5569,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                       const SizedBox(height: 18),
                       TextField(
-                        controller: priceController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'Order Price', hintText: 'Pending order entry / trigger price'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
                         controller: slController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss'),
@@ -5601,18 +5595,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           Expanded(
                             child: FilledButton(
                               onPressed: () {
-                                final priceText = priceController.text.trim();
                                 final slText = slController.text.trim();
                                 final tpText = tpController.text.trim();
-                                final price = priceText.isEmpty ? null : double.tryParse(priceText);
                                 final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
                                 final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-                                if (price == null || !price.isFinite || price <= 0 ||
-                                    sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                                  showAppMessage('Enter a valid positive order price and non-negative S/L and T/P prices.');
+                                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
                                   return;
                                 }
-                                Navigator.of(sheetContext).pop(<String, double>{'price': price, 'sl': sl, 'tp': tp});
+                                Navigator.of(sheetContext).pop(<String, double>{'sl': sl, 'tp': tp});
                               },
                               child: const Text('Update'),
                             ),
@@ -5928,6 +5919,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                       const SizedBox(height: 18),
                       TextField(
+                        controller: priceController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Order Price', hintText: 'Entry / trigger price'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
                         controller: slController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss'),
@@ -5954,15 +5951,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           Expanded(
                             child: FilledButton(
                               onPressed: () {
+                                final priceText = priceController.text.trim();
                                 final slText = slController.text.trim();
                                 final tpText = tpController.text.trim();
+                                final price = priceText.isEmpty ? null : double.tryParse(priceText);
                                 final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
                                 final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-                                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
+                                if (price == null || !price.isFinite || price <= 0 ||
+                                    sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                                  showAppMessage('Enter a valid positive order price and non-negative S/L and T/P prices.');
                                   return;
                                 }
-                                Navigator.of(sheetContext).pop(<String, double>{'sl': sl, 'tp': tp});
+                                Navigator.of(sheetContext).pop(<String, double>{'price': price, 'sl': sl, 'tp': tp});
                               },
                               child: const Text('Update'),
                             ),

@@ -1371,8 +1371,8 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
   Widget build(BuildContext context) {
     const slides = [
       ('Trade Smarter', 'Grow Faster', Icons.query_stats_rounded),
-      ('Discover Markets', 'Find Opportunities', Icons.public_rounded),
-      ('Build Your Future', 'Trade With Confidence', Icons.rocket_launch_rounded),
+      ('Explore Markets', 'Find Your Next Trade', Icons.public_rounded),
+      ('Grow Your Portfolio', 'Trade with Confidence', Icons.rocket_launch_rounded),
     ];
     return Column(
       children: [

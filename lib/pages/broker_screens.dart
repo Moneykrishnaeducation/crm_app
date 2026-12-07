@@ -542,6 +542,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  _DashboardVerificationNotice(
+                    onComplete: () => widget.onSelectPage('Profile Personal'),
+                  ),
+                  const SizedBox(height: 12),
                   const _DashboardWelcomeCard(),
                   const SizedBox(height: 18),
                   if (accounts.isEmpty)
@@ -1020,6 +1024,279 @@ class _PortfolioMetric extends StatelessWidget {
           child: Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800)),
         ),
       ],
+    ),
+  );
+}
+
+class _DashboardVerificationNotice extends StatefulWidget {
+  const _DashboardVerificationNotice({required this.onComplete});
+  final VoidCallback onComplete;
+
+  @override
+  State<_DashboardVerificationNotice> createState() =>
+      _DashboardVerificationNoticeState();
+}
+
+class _DashboardVerificationNoticeState
+    extends State<_DashboardVerificationNotice> {
+  bool _loading = true;
+  bool _visible = false;
+  int _slide = 0;
+  int _completed = 1;
+  int _remaining = 3;
+  int _minutes = 6;
+  int _days = 14;
+  String _deadline = '';
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(milliseconds: 5500), (_) {
+      if (mounted && _visible) setState(() => _slide = 1 - _slide);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  bool _approved(dynamic value) =>
+      const {'approved', 'verified'}.contains(
+        (value ?? '').toString().trim().toLowerCase(),
+      );
+
+  List<dynamic> _rows(Map<String, dynamic> response) {
+    for (final key in const ['documents', 'results', 'data', 'items']) {
+      final value = response[key];
+      if (value is List) return value;
+      if (value is Map<String, dynamic>) {
+        final nested = _rows(value);
+        if (nested.isNotEmpty) return nested;
+      }
+    }
+    return const [];
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await Future.wait([
+        AuthApi.instance.getProfile(),
+        AuthApi.instance.getProfileDocuments(),
+      ]);
+      final profile = result[0];
+      var identity = _approved(profile['id_status']);
+      var residence = _approved(profile['address_status']);
+      for (final raw in _rows(result[1]).whereType<Map>()) {
+        final row = Map<String, dynamic>.from(raw);
+        final type = (row['document_type'] ?? '').toString().toLowerCase();
+        final approved = _approved(row['status']) ||
+            _approved(row['verification_status']);
+        if (type == 'identity') identity = approved;
+        if (type == 'residence') residence = approved;
+      }
+
+      final phone = (profile['phone'] ?? profile['phone_number'] ?? '').toString().trim();
+      final dob = (profile['dob'] ?? '').toString().trim();
+      final address = (profile['address'] ?? '').toString().trim();
+      final city = (profile['city'] ?? '').toString().trim();
+      final country = (profile['country'] ?? '').toString().trim();
+      final personal = phone.isNotEmpty && dob.isNotEmpty &&
+          (address.isNotEmpty || city.isNotEmpty || country.isNotEmpty);
+
+      var completed = 1 + (personal ? 1 : 0) +
+          (identity ? 1 : 0) + (residence ? 1 : 0);
+      final verified = profile['user_verified'] == true ||
+          profile['is_approved_by_admin'] == true || completed == 4;
+      if (verified) completed = 4;
+
+      final today = DateTime.now();
+      var deadline = DateTime(today.year, today.month, today.day)
+          .add(const Duration(days: 14));
+      var days = 14;
+      final joined = DateTime.tryParse(
+        (profile['date_joined'] ?? '').toString(),
+      );
+      if (joined != null) {
+        final target = DateTime(joined.year, joined.month, joined.day)
+            .add(const Duration(days: 14));
+        final diff = target.difference(
+          DateTime(today.year, today.month, today.day),
+        ).inDays;
+        if (diff > 0) {
+          deadline = target;
+          days = diff;
+        }
+      }
+      final dateLabel =
+          '${deadline.year.toString().padLeft(4, '0')}-'
+          '${deadline.month.toString().padLeft(2, '0')}-'
+          '${deadline.day.toString().padLeft(2, '0')}';
+
+      if (!mounted) return;
+      setState(() {
+        _completed = completed;
+        _remaining = (4 - completed).clamp(0, 4);
+        _minutes = _remaining * 2;
+        _deadline = dateLabel;
+        _days = days;
+        _visible = !verified;
+        _loading = false;
+      });
+    } catch (error) {
+      debugPrint('[VerificationNotice] Progress load failed: $error');
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading || !_visible) return const SizedBox.shrink();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = dark ? const Color(0xFFE7EAF0) : const Color(0xFF34302A);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF242B36) : const Color(0xFFFEF8ED),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: dark ? const Color(0xFF655044) : const Color(0xFFF0DFA8),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 21,
+                height: 21,
+                margin: const EdgeInsets.only(right: 9, top: 1),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF5A400),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  '!',
+                  style: TextStyle(
+                    color: Color(0xFF382400),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  child: _slide == 0
+                      ? _deadlineSlide(foreground)
+                      : _progressSlide(foreground, dark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_indicator(0, dark), const SizedBox(width: 6), _indicator(1, dark)],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _deadlineSlide(Color foreground) => Wrap(
+    key: const ValueKey('kyc-deadline'),
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 5,
+    runSpacing: 4,
+    children: [
+      Text(
+        'You have opened a real trading account. Please complete KYC verification before',
+        style: TextStyle(color: foreground, fontSize: 11.5, height: 1.35),
+      ),
+      Text(
+        _deadline,
+        style: const TextStyle(
+          color: Color(0xFFE0A126),
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      Text(
+        '(remaining $_days days) to ensure normal account usage.',
+        style: TextStyle(color: foreground, fontSize: 11.5, height: 1.35),
+      ),
+      _completeLink(),
+    ],
+  );
+
+  Widget _progressSlide(Color foreground, bool dark) => Column(
+    key: const ValueKey('kyc-progress'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 5,
+        runSpacing: 3,
+        children: [
+          Text('$_remaining', style: const TextStyle(color: Color(0xFFE0A126), fontWeight: FontWeight.w800, fontSize: 12)),
+          Text('steps remaining, estimated', style: TextStyle(color: foreground, fontSize: 11.5)),
+          Text('$_minutes', style: const TextStyle(color: Color(0xFFE0A126), fontWeight: FontWeight.w800, fontSize: 12)),
+          Text('minutes to complete verification.', style: TextStyle(color: foreground, fontSize: 11.5)),
+          _completeLink(),
+        ],
+      ),
+      const SizedBox(height: 7),
+      Row(
+        children: List.generate(4, (index) => Container(
+          width: 32,
+          height: 4,
+          margin: EdgeInsets.only(right: index == 3 ? 0 : 4),
+          decoration: BoxDecoration(
+            color: index < _completed
+                ? const Color(0xFF10B981)
+                : (dark ? const Color(0xFF647184) : const Color(0xFFD6D0C5)),
+            borderRadius: BorderRadius.circular(5),
+          ),
+        )),
+      ),
+    ],
+  );
+
+  Widget _completeLink() => InkWell(
+    onTap: widget.onComplete,
+    borderRadius: BorderRadius.circular(5),
+    child: const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+      child: Text(
+        'Complete Now →',
+        style: TextStyle(
+          color: Color(0xFFE0A126),
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
+
+  Widget _indicator(int index, bool dark) => GestureDetector(
+    onTap: () => setState(() => _slide = index),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      width: _slide == index ? 24 : 12,
+      height: 4,
+      decoration: BoxDecoration(
+        color: _slide == index
+            ? (dark ? Colors.white : const Color(0xFF9B927F))
+            : (dark ? Colors.white38 : const Color(0xFFBDB5A8)),
+        borderRadius: BorderRadius.circular(5),
+      ),
     ),
   );
 }

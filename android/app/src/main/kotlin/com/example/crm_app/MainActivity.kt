@@ -30,6 +30,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val HAPTICS_CHANNEL = "com.vtindex.crm/haptics"
     private val LIVE_CHANNEL_ID = "vt_live_updates_channel"
     private var pendingUpdateApkPath: String? = null
+    private val liveNotificationUpdateTimes = mutableMapOf<Int, Long>()
+    private val liveNotificationMinIntervalMs = 1_200L
 
     override fun onResume() {
         super.onResume()
@@ -467,6 +469,15 @@ class MainActivity : FlutterFragmentActivity() {
         ) {
             return false
         }
+
+        // Coalesce high-frequency live P/L updates so Android's notification
+        // rate limiter does not discard ongoing-notification refreshes.
+        val now = SystemClock.elapsedRealtime()
+        val previous = liveNotificationUpdateTimes[id] ?: 0L
+        if (previous != 0L && now - previous < liveNotificationMinIntervalMs) {
+            return true
+        }
+        liveNotificationUpdateTimes[id] = now
 
         val iconRes = if (iconType == "vt") R.drawable.ic_stat_vt else R.drawable.ic_stat_live
         val colorInt = try {

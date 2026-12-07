@@ -20,6 +20,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -1630,6 +1631,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             themeMode: _effectiveThemeMode,
             onThemeModeChanged: _changeThemeMode,
           ),
+          'Version Management' => BrokerVersionManagementPage(onBack: _handleBack),
           'Tickets' => const BrokerTicketsPage(),
           'Privacy Policy' => const BrokerPrivacyPolicyPage(),
           'MAM' || 'MAM Account' => MamPage(

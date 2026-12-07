@@ -112,12 +112,13 @@ class _BrokerSettingsPageState extends State<BrokerSettingsPage> {
                       _SettingsSection(
                         title: 'APPLICATION',
                         children: [
-                          const _SettingsTile(
+                          _SettingsTile(
                             icon: LucideIcons.info,
                             title: 'App version',
                             subtitle: 'Installed application version',
                             value: '1.0.0 (1)',
                             showChevron: false,
+                            onTap: () => widget.onSelectPage?.call('Version Management'),
                           ),
                         ],
                       ),
@@ -353,6 +354,90 @@ String _themeModeLabel(ThemeMode mode) => switch (mode) {
   ThemeMode.light => 'Light Mode',
   ThemeMode.dark => 'Dark Mode',
 };
+
+class BrokerVersionManagementPage extends StatelessWidget {
+  const BrokerVersionManagementPage({super.key, this.onBack});
+
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return ColoredBox(
+      color: colors.surface,
+      child: Column(
+        children: [
+          
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 5, 22, 24),
+              children: [
+                Center(
+                  child: Column(
+                    children: [
+                      Image.asset('assets/images/vtindex_logo.png', width: 200, height: 80, fit: BoxFit.contain),
+                      const SizedBox(height: 18),
+                      Text('VTIndex', style: TextStyle(color: colors.onSurface, fontSize: 25, fontWeight: FontWeight.w400)),
+                      const SizedBox(height: 22),
+                      FutureBuilder<PackageInfo>(
+                        future: PackageInfo.fromPlatform(),
+                        builder: (context, snapshot) {
+                          final info = snapshot.data;
+                          final value = info == null ? 'Loading version…' : '${info.version}-${info.buildNumber}';
+                          return Text('Version: $value', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 16));
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 34),
+                _VersionManagementCard(
+                  children: [
+                    _VersionManagementRow(title: 'FAIS Disclosure', onTap: () {}),
+                    _VersionManagementRow(title: 'Terms and Conditions', onTap: () {}),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                _VersionManagementCard(
+                  children: [
+                    _VersionManagementRow(title: 'Check for Updates', onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You’re using the latest version.')));
+                    }),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VersionManagementCard extends StatelessWidget {
+  const _VersionManagementCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(14)),
+    child: Column(children: children),
+  );
+}
+
+class _VersionManagementRow extends StatelessWidget {
+  const _VersionManagementRow({required this.title, required this.onTap});
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(title, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16)),
+    trailing: Icon(LucideIcons.chevronRight, color: Theme.of(context).colorScheme.onSurfaceVariant),
+    onTap: onTap,
+  );
+}
 
 class BrokerThemeModePage extends StatelessWidget {
   const BrokerThemeModePage({super.key, this.themeMode = ThemeMode.system, this.onThemeModeChanged});

@@ -1274,6 +1274,31 @@ class AuthApi {
     );
   }
 
+  Future<Map<String, dynamic>> placePendingOrder({
+    required String accountId,
+    required String symbol,
+    required String orderType,
+    required double volume,
+    required double price,
+    double stopLoss = 0,
+    double takeProfit = 0,
+  }) {
+    final id = Uri.encodeComponent(accountId);
+    return _request(
+      'POST',
+      'pending-order/$id/',
+      body: <String, dynamic>{
+        'account_id': accountId,
+        'symbol': symbol,
+        'order_type': orderType.toLowerCase(),
+        'volume': volume,
+        'price': price,
+        'stop_loss': stopLoss,
+        'take_profit': takeProfit,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> closePosition({
     required String accountId,
     required String ticket,

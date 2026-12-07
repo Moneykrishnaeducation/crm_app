@@ -7,6 +7,7 @@ import android.content.Intent
 import android.app.PendingIntent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -28,11 +29,13 @@ class MainActivity : FlutterFragmentActivity() {
     private val DISPLAY_CHANNEL = "com.vtindex.crm/display_mode"
     private val HAPTICS_CHANNEL = "com.vtindex.crm/haptics"
     private val LIVE_CHANNEL_ID = "vt_live_updates_channel"
+    private var pendingUpdateApkPath: String? = null
 
     override fun onResume() {
         super.onResume()
         // Automatically adapt to the highest refresh rate supported by device settings when app resumes
         adaptToHighestRefreshRate()
+        resumePendingApkInstall()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -105,23 +108,16 @@ class MainActivity : FlutterFragmentActivity() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                             !packageManager.canRequestPackageInstalls()
                         ) {
+                            pendingUpdateApkPath = apk.absolutePath
                             startActivity(Intent(
                                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName"),
                             ))
                             result.success("permission_required")
                         } else {
-                            val apkUri = FileProvider.getUriForFile(
-                                this,
-                                "$packageName.fileprovider",
-                                apk,
-                            )
-                            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (!launchApkInstaller(apk)) {
+                                throw IllegalStateException("Android package installer is unavailable")
                             }
-                            startActivity(installIntent)
                             result.success("installer_launched")
                         }
                     } catch (error: Exception) {
@@ -247,6 +243,53 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
                 else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun resumePendingApkInstall() {
+        val rawPath = pendingUpdateApkPath ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) return
+
+        val apk = resolveUpdateApk(rawPath)
+        pendingUpdateApkPath = null
+        if (apk == null) {
+            android.util.Log.e("VTIndexUpdate", "Pending APK no longer exists or is outside downloads")
+            return
+        }
+        if (!launchApkInstaller(apk)) {
+            android.util.Log.e("VTIndexUpdate", "Could not launch package installer after permission was granted")
+        }
+    }
+
+    private fun launchApkInstaller(apk: File): Boolean {
+        val apkUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val mime = "application/vnd.android.package-archive"
+        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            setDataAndType(apkUri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return try {
+            startActivity(installIntent)
+            android.util.Log.i("VTIndexUpdate", "Android package installer launched for ${apk.name}")
+            true
+        } catch (firstError: Exception) {
+            android.util.Log.w("VTIndexUpdate", "ACTION_INSTALL_PACKAGE failed; trying ACTION_VIEW", firstError)
+            try {
+                val fallback = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                startActivity(fallback)
+                android.util.Log.i("VTIndexUpdate", "Android package installer launched with ACTION_VIEW")
+                true
+            } catch (secondError: Exception) {
+                android.util.Log.e("VTIndexUpdate", "Both installer intents failed", secondError)
+                false
             }
         }
     }

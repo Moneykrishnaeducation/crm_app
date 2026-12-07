@@ -910,9 +910,6 @@ class _PortfolioSummaryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         child: Stack(
           children: [
-            const Positioned.fill(
-              child: CustomPaint(painter: _PortfolioMarketPainter()),
-            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
               child: Column(
@@ -1097,16 +1094,6 @@ class _PortfolioSummaryCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 9),
-                  Text(
-                    pnlRatio == null
-                        ? 'P&L percentage unavailable when balance is zero'
-                        : 'P&L percentage is relative to balance',
-                    style: const TextStyle(
-                      color: Color(0xFF91A9C7),
-                      fontSize: 9.5,
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -1130,24 +1117,46 @@ class _PortfolioMetric extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 3),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .065),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: Colors.white.withValues(alpha: .09)),
+    ),
+    child: Row(
       children: [
-        Icon(icon, color: Colors.white.withValues(alpha: .94), size: 23),
-        const SizedBox(height: 7),
-        Text(
-          label,
-          maxLines: 2,
-          textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Color(0xFFD6E4F5), fontSize: 9.5, height: 1.15),
-        ),
-        const SizedBox(height: 7),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800)),
+        Icon(icon, color: const Color(0xFFD9E7F8), size: 19),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFB9CBE0),
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .4,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     ),

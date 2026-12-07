@@ -1203,7 +1203,7 @@ class _DashboardVerificationNoticeState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'You’ve opened a real trading account. Please complete KYC verification before',
+                  'You’ve opened a real trading account. Please complete KYC verification to keep your account active.',
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1211,30 +1211,6 @@ class _DashboardVerificationNoticeState
                     fontSize: 10.5,
                     height: 1.28,
                   ),
-                ),
-                const SizedBox(height: 5),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 5,
-                  children: [
-                    const Icon(Icons.calendar_month_rounded,
-                        color: Color(0xFFB87916), size: 16),
-                    Text(
-                      _deadline,
-                      style: const TextStyle(
-                        color: Color(0xFF96500D),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      '($_days days remaining)',
-                      style: const TextStyle(
-                        color: Color(0xFF243A58),
-                        fontSize: 10.5,
-                      ),
-                    ),
-                  ],
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -1262,17 +1238,7 @@ class _DashboardVerificationNoticeState
               ],
             ),
           ),
-          Align(
-            alignment: Alignment.topRight,
-            child: InkWell(
-              onTap: () => setState(() => _dismissed = true),
-              borderRadius: BorderRadius.circular(20),
-              child: const Padding(
-                padding: EdgeInsets.all(3),
-                child: Icon(Icons.close_rounded, color: Color(0xFF746A58), size: 19),
-              ),
-            ),
-          ),
+
         ],
       ),
     );

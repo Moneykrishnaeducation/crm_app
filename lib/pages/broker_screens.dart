@@ -1427,14 +1427,21 @@ class _PromoBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/dashboard_promo_phones.jpg',
-              fit: BoxFit.cover,
-              alignment: Alignment(0, slide.toDouble() - 1),
-              filterQuality: FilterQuality.high,
+          if (slide == 0)
+            Positioned.fill(
+              child: Image.asset(
+                'assets/images/dashboard_promo_phones.jpg',
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, -1),
+                filterQuality: FilterQuality.high,
+              ),
+            )
+          else
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _PromoSlideArtworkPainter(slide: slide),
+              ),
             ),
-          ),
           Positioned(
             left: 22,
             right: 126,
@@ -1461,6 +1468,69 @@ class _PromoBanner extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _PromoSlideArtworkPainter extends CustomPainter {
+  const _PromoSlideArtworkPainter({required this.slide});
+  final int slide;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * .79, size.height * .53);
+    final glow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          (slide == 1 ? const Color(0xFF13BFEA) : const Color(0xFF16D7B2)).withValues(alpha: .28),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: size.height * .78));
+    canvas.drawRect(Offset.zero & size, glow);
+
+    if (slide == 1) {
+      // Market discovery: luminous globe, orbital rings and market data points.
+      final globe = Paint()
+        ..color = const Color(0xFF52D9FF).withValues(alpha: .82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8;
+      canvas.drawCircle(center, size.height * .30, globe);
+      canvas.drawOval(Rect.fromCenter(center: center, width: size.height * .28, height: size.height * .60), globe);
+      canvas.drawOval(Rect.fromCenter(center: center, width: size.height * .52, height: size.height * .18), globe);
+      final orbit = Path()
+        ..moveTo(center.dx - size.height * .42, center.dy + size.height * .10)
+        ..cubicTo(center.dx - size.height * .10, center.dy - size.height * .46, center.dx + size.height * .34, center.dy - size.height * .35, center.dx + size.height * .45, center.dy - size.height * .02);
+      canvas.drawPath(orbit, Paint()..color = const Color(0xFFFFC94A)..style = PaintingStyle.stroke..strokeWidth = 2.2);
+      for (var i = 0; i < 5; i++) {
+        final p = Offset(center.dx - size.height * .20 + i * size.height * .10, center.dy + size.height * .12 - (i % 2) * size.height * .12);
+        canvas.drawCircle(p, 3.2, Paint()..color = i.isEven ? const Color(0xFF19D5FF) : const Color(0xFFFFC94A));
+      }
+    } else {
+      // Confidence and growth: ascending 3D-style bars, trend arrow and target rings.
+      final baseY = size.height * .80;
+      for (var i = 0; i < 5; i++) {
+        final h = size.height * (.16 + i * .075);
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(center.dx - size.height * .29 + i * size.height * .12, baseY - h, size.height * .065, h),
+          const Radius.circular(4),
+        );
+        canvas.drawRRect(rect, Paint()..color = const Color(0xFF1ABFEF).withValues(alpha: .22 + i * .12));
+      }
+      final trend = Path()
+        ..moveTo(center.dx - size.height * .34, baseY - size.height * .12)
+        ..lineTo(center.dx - size.height * .12, baseY - size.height * .29)
+        ..lineTo(center.dx + size.height * .04, baseY - size.height * .22)
+        ..lineTo(center.dx + size.height * .34, baseY - size.height * .55);
+      canvas.drawPath(trend, Paint()..color = const Color(0xFFFFC94A)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+      final arrow = Path()
+        ..moveTo(center.dx + size.height * .20, baseY - size.height * .55)
+        ..lineTo(center.dx + size.height * .34, baseY - size.height * .55)
+        ..lineTo(center.dx + size.height * .34, baseY - size.height * .41);
+      canvas.drawPath(arrow, Paint()..color = const Color(0xFFFFC94A)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round);
+      canvas.drawCircle(Offset(center.dx + size.height * .24, size.height * .24), size.height * .105, Paint()..color = const Color(0xFF1A5A8B).withValues(alpha: .55)..style = PaintingStyle.stroke..strokeWidth = 2);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PromoSlideArtworkPainter oldDelegate) => oldDelegate.slide != slide;
 }
 
 class _PromoWavePainter extends CustomPainter {

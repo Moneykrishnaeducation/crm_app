@@ -528,16 +528,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 112),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _DashboardVerificationNotice(
                     onComplete: () => widget.onSelectPage('Profile Personal'),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   const _DashboardPromoCarousel(),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 10),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,
@@ -1377,7 +1377,7 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 166,
+          height: 148,
           child: PageView.builder(
             controller: _controller,
             itemCount: slides.length,
@@ -1385,7 +1385,7 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
             itemBuilder: (context, index) => _PromoBanner(slide: index, data: slides[index]),
           ),
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 5),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(3, (index) => AnimatedContainer(

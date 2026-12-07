@@ -514,7 +514,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       _marketItems,
       _favoriteMarketSymbols,
     );
-    final quickTradeItem = _marketItems.isNotEmpty ? _marketItems.first : null;
+    final quickTradeItem = marketItems.isNotEmpty ? marketItems.first : null;
     final accounts = widget.accounts;
     final balance = accounts.fold<double>(
       0,
@@ -2609,7 +2609,7 @@ class _DualFeatureCards extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 360;
     final item = quickTradeItem ?? _DashboardMarketItem(
       badge: Icon(LucideIcons.barChart2, size: 16, color: Theme.of(context).colorScheme.primary),
-      symbol: 'No MT5 symbols',
+      symbol: 'No symbol in category',
       change: '—',
       isChangePositive: true,
       time: 'MT5',

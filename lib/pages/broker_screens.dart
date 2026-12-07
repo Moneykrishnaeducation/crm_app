@@ -503,7 +503,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex, _marketItems);
+    final marketItems = _getDashboardMarketItemsForTab(
+      _selectedMarketTabIndex,
+      _marketItems,
+      _favoriteMarketSymbols,
+    );
     final quickTradeItem = _marketItems.isNotEmpty ? _marketItems.first : null;
     final accounts = widget.accounts;
     final balance = accounts.fold<double>(

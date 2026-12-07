@@ -4213,6 +4213,7 @@ void _showPendingTradeDialog(
   };
   var selectedType = 'buy_limit';
   var submitting = false;
+  var sheetMounted = true;
   String? statusMessage;
   bool? statusSuccess;
 
@@ -4253,6 +4254,7 @@ void _showPendingTradeDialog(
         stopLoss: sl,
         takeProfit: tp,
       );
+      if (!sheetMounted) return;
       final data = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
@@ -4272,6 +4274,7 @@ void _showPendingTradeDialog(
         } catch (_) {}
       }
     } catch (error) {
+      if (!sheetMounted) return;
       setSheetState(() {
         submitting = false;
         statusSuccess = false;
@@ -4452,7 +4455,9 @@ void _showPendingTradeDialog(
         ),
       ),
     ),
-  );
+  ).whenComplete(() {
+    sheetMounted = false;
+  });
 }
 
 class ActivityOpenPosition {

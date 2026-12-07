@@ -8227,6 +8227,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final isClosing = _closingPositionTickets.contains(
       '$_selectedLogin:${pos.id}',
     );
+    final isModifying = _modifyingPositionTickets.contains('$_selectedLogin:${pos.id}');
 
     Widget priceTile(String label, String value, {bool emphasize = false}) {
       return Expanded(
@@ -8562,7 +8563,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ))),
                 const SizedBox(width: 9),
                 Expanded(child: SizedBox(height: 38, child: FilledButton(
-                  onPressed: isClosing ? null : () => _closePosition(pos),
+                  onPressed: isClosing || isModifying ? null : () => _closePosition(pos),
                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFEEEE),
                     foregroundColor: const Color(0xFFD93645),
                     disabledBackgroundColor: scheme.surfaceContainerHighest,

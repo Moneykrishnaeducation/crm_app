@@ -5526,51 +5526,95 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final tpController = TextEditingController(text: position.tp > 0 ? position.tp.toString() : '');
     Map<String, double>? values;
     try {
-      values = await showDialog<Map<String, double>>(
+      values = await showModalBottomSheet<Map<String, double>>(
         context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          final scheme = Theme.of(dialogContext).colorScheme;
-          return AlertDialog(
-            title: Text('Modify ${position.symbol}'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Position #$ticket · ${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)} lots',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-                  const SizedBox(height: 16),
-                  TextField(controller: slController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss')),
-                  const SizedBox(height: 12),
-                  TextField(controller: tpController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit')),
-                  const SizedBox(height: 8),
-                  Text('Blank or 0 removes that protection level. MT5 validates the prices.',
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
-                ],
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.48),
+        builder: (sheetContext) {
+          final scheme = Theme.of(sheetContext).colorScheme;
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text('Modify ${position.symbol}',
+                        style: TextStyle(color: scheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Text('Position #$ticket · ${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)} lots',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: slController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: tpController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit'),
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Blank or 0 removes that protection level. MT5 validates the prices.',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(sheetContext).pop(),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () {
+                                final slText = slController.text.trim();
+                                final tpText = tpController.text.trim();
+                                final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
+                                final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
+                                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
+                                  return;
+                                }
+                                Navigator.of(sheetContext).pop(<String, double>{'sl': sl, 'tp': tp});
+                              },
+                              child: const Text('Update'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
-              FilledButton(
-                onPressed: () {
-                  final slText = slController.text.trim();
-                  final tpText = tpController.text.trim();
-                  final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
-                  final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-                  if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                    showAppMessage('Enter valid non-negative S/L and T/P prices.');
-                    return;
-                  }
-                  Navigator.of(dialogContext).pop(<String, double>{'sl': sl, 'tp': tp});
-                },
-                child: const Text('Update'),
-              ),
-            ],
           );
         },
       );
@@ -5829,38 +5873,95 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final tpController = TextEditingController(text: _asDouble(rawTp) > 0 ? _asDouble(rawTp).toString() : '');
     Map<String, double>? values;
     try {
-      values = await showDialog<Map<String, double>>(
-        context: context, barrierDismissible: false,
-        builder: (dialogContext) {
-          final scheme = Theme.of(dialogContext).colorScheme;
-          return AlertDialog(
-            title: Text('Modify ${order.symbol}'),
-            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Pending order #$ticket · ${order.orderType}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-              const SizedBox(height: 15),
-              TextField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss')),
-              const SizedBox(height: 12),
-              TextField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit')),
-              const SizedBox(height: 8),
-              Text('Entry price and volume remain unchanged. Blank or 0 removes a protection level.',
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
-            ]),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
-              FilledButton(onPressed: () {
-                final slText = slController.text.trim();
-                final tpText = tpController.text.trim();
-                final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
-                final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
-                  return;
-                }
-                Navigator.of(dialogContext).pop(<String, double>{'sl': sl, 'tp': tp});
-              }, child: const Text('Update')),
-            ],
+      values = await showModalBottomSheet<Map<String, double>>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.48),
+        builder: (sheetContext) {
+          final scheme = Theme.of(sheetContext).colorScheme;
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text('Modify ${order.symbol}',
+                        style: TextStyle(color: scheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Text('Pending order #$ticket · ${order.orderType}',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: slController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: tpController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit'),
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Entry price and volume remain unchanged. Blank or 0 removes a protection level.',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(sheetContext).pop(),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () {
+                                final slText = slController.text.trim();
+                                final tpText = tpController.text.trim();
+                                final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
+                                final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
+                                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
+                                  return;
+                                }
+                                Navigator.of(sheetContext).pop(<String, double>{'sl': sl, 'tp': tp});
+                              },
+                              child: const Text('Update'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           );
         },
       );

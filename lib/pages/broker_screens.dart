@@ -1370,14 +1370,14 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
   @override
   Widget build(BuildContext context) {
     const slides = [
-      ('Trade Smarter', 'Grow Faster', Icons.trending_up_rounded),
-      ('Discover Markets', 'Find Opportunities', Icons.insights_rounded),
-      ('Build Your Future', 'Trade With Confidence', Icons.layers_rounded),
+      ('Trade Smarter', 'Grow Faster', Icons.query_stats_rounded),
+      ('Discover Markets', 'Find Opportunities', Icons.public_rounded),
+      ('Build Your Future', 'Trade With Confidence', Icons.rocket_launch_rounded),
     ];
     return Column(
       children: [
         SizedBox(
-          height: 148,
+          height: 120,
           child: PageView.builder(
             controller: _controller,
             itemCount: slides.length,
@@ -1385,7 +1385,7 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
             itemBuilder: (context, index) => _PromoBanner(slide: index, data: slides[index]),
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 2),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(3, (index) => AnimatedContainer(
@@ -1451,9 +1451,12 @@ class _PromoBanner extends StatelessWidget {
             ),
           ),
           Positioned(
-            right: 12,
-            bottom: 8,
-            child: CustomPaint(size: const Size(118, 112), painter: _PromoPhonePainter(variant: slide)),
+            right: 18,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: _PromoIllustration(icon: data.$3, variant: slide),
+            ),
           ),
         ],
       ),
@@ -1482,45 +1485,68 @@ class _PromoWavePainter extends CustomPainter {
   bool shouldRepaint(covariant _PromoWavePainter oldDelegate) => false;
 }
 
-class _PromoPhonePainter extends CustomPainter {
-  const _PromoPhonePainter({required this.variant});
+class _PromoIllustration extends StatelessWidget {
+  const _PromoIllustration({required this.icon, required this.variant});
+
+  final IconData icon;
   final int variant;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.translate(size.width * .18, size.height * .05);
-    canvas.rotate(.18);
-    final phone = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width * .62, size.height * .88),
-      const Radius.circular(13),
+  Widget build(BuildContext context) {
+    final accent = switch (variant) {
+      0 => const Color(0xFF19D6B0),
+      1 => const Color(0xFF42CFFF),
+      _ => const Color(0xFFFFC94A),
+    };
+    return SizedBox(
+      width: 112,
+      height: 104,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF0B4A82).withValues(alpha: .48),
+              border: Border.all(color: accent.withValues(alpha: .42), width: 1.2),
+              boxShadow: [
+                BoxShadow(color: accent.withValues(alpha: .18), blurRadius: 22, spreadRadius: 2),
+              ],
+            ),
+          ),
+          Transform.rotate(
+            angle: variant == 2 ? -.16 : .08,
+            child: Icon(icon, size: 57, color: Colors.white),
+          ),
+          Positioned(
+            right: 4,
+            top: 9,
+            child: Icon(
+              variant == 0 ? Icons.bolt_rounded :
+              variant == 1 ? Icons.location_searching_rounded :
+              Icons.auto_awesome_rounded,
+              size: 23,
+              color: accent,
+            ),
+          ),
+          Positioned(
+            left: 7,
+            bottom: 7,
+            child: Container(
+              width: 22,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFC94A),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
-    canvas.drawRRect(phone, Paint()..color = const Color(0xFF07152C));
-    canvas.drawRRect(phone, Paint()
-      ..color = const Color(0xFF36CFFF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5);
-    final bars = [(.22, .62), (.36, .49), (.50, .38), (.64, .28), (.78, .18)];
-    for (var i = 0; i < bars.length; i++) {
-      final x = size.width * .62 * bars[i].$1;
-      final y = size.height * .88 * bars[i].$2;
-      final color = i.isEven ? const Color(0xFFFF5364) : const Color(0xFF13D89A);
-      canvas.drawLine(Offset(x, y - 9), Offset(x, y + 12), Paint()..color = color..strokeWidth = 2);
-      canvas.drawRect(Rect.fromCenter(center: Offset(x, y), width: 5, height: 11), Paint()..color = color);
-    }
-    canvas.restore();
-    final orbit = Path()
-      ..moveTo(size.width * .02, size.height * .78)
-      ..cubicTo(size.width * .14, size.height * 1.02, size.width * .84, size.height * .96, size.width * .98, size.height * .45);
-    canvas.drawPath(orbit, Paint()
-      ..shader = const LinearGradient(colors: [Color(0xFFFFC94A), Color(0xFF2CD7FF), Color(0xFF6B75FF)]).createShader(Offset.zero & size)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round);
   }
-
-  @override
-  bool shouldRepaint(covariant _PromoPhonePainter oldDelegate) => oldDelegate.variant != variant;
 }
 
 class _PortfolioMarketPainter extends CustomPainter {

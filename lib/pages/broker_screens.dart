@@ -8343,11 +8343,208 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         await _modifyPosition(position);
         break;
       case 'new_order':
-        showAppMessage('New order is available from the Markets section.');
+        await _showNewOrderFromPosition(position);
         break;
       case 'bulk':
         await _showPositionBulkOperations(position);
         break;
+    }
+  }
+
+  Future<void> _showNewOrderFromPosition(
+    ActivityOpenPosition position,
+  ) async {
+    final accountId = _selectedLogin.trim();
+    if (accountId.isEmpty) {
+      showAppMessage('Select a trading account first.');
+      return;
+    }
+    final volumeController = TextEditingController(
+      text: position.lots > 0 ? position.lots.toString() : '0.01',
+    );
+    var submitting = false;
+    String? statusMessage;
+    bool? statusSuccess;
+    var sheetMounted = true;
+
+    Future<void> submitOrder(
+      BuildContext sheetContext,
+      StateSetter setSheetState,
+      String side,
+    ) async {
+      final volume = double.tryParse(volumeController.text.trim());
+      if (volume == null || !volume.isFinite || volume <= 0) {
+        showAppMessage('Enter a valid volume greater than zero.');
+        return;
+      }
+      if (_selectedLogin.trim() != accountId) {
+        showAppMessage('The selected trading account changed. Please try again.');
+        return;
+      }
+      setSheetState(() {
+        submitting = true;
+        statusMessage = null;
+      });
+      try {
+        final response = await AuthApi.instance.placeMarketOrder(
+          accountId: accountId,
+          symbol: position.symbol,
+          side: side,
+          volume: volume,
+        );
+        final orderData = response['data'] is Map
+            ? (response['data'] as Map).cast<String, dynamic>()
+            : response;
+        final accepted =
+            response['success'] != false && orderData['success'] != false;
+        final message = (orderData['message'] ??
+                response['message'] ??
+                (accepted
+                    ? 'Order request accepted by MT5.'
+                    : 'MT5 rejected the order.'))
+            .toString();
+        if (!sheetMounted) return;
+        setSheetState(() {
+          submitting = false;
+          statusSuccess = accepted;
+          statusMessage =
+              '${side.toUpperCase()} ${volume.toStringAsFixed(2)} lots · $message';
+        });
+        if (accepted) {
+          unawaited(_loadOpenPositions(accountId));
+          unawaited(_loadTradingAccounts(fresh: true));
+        }
+      } catch (e) {
+        if (!sheetMounted) return;
+        setSheetState(() {
+          submitting = false;
+          statusSuccess = false;
+          statusMessage = e is AuthApiException
+              ? e.message
+              : 'Order failed: $e';
+        });
+      }
+    }
+
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          final scheme = Theme.of(sheetContext).colorScheme;
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: StatefulBuilder(
+                  builder: (context, setSheetState) => Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(child: Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: scheme.onSurfaceVariant.withValues(alpha: .35),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        )),
+                        const SizedBox(height: 18),
+                        Text('New Order', style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        )),
+                        const SizedBox(height: 5),
+                        Text(
+                          '${position.symbol} · Account $accountId',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: volumeController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Volume (lots)',
+                            hintText: '0.01',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          Expanded(child: FilledButton(
+                            onPressed: submitting
+                                ? null
+                                : () => unawaited(
+                                      submitOrder(sheetContext, setSheetState, 'sell'),
+                                    ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFE04452),
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            child: Text(submitting ? 'Sending…' : 'Sell'),
+                          )),
+                          const SizedBox(width: 10),
+                          Expanded(child: FilledButton(
+                            onPressed: submitting
+                                ? null
+                                : () => unawaited(
+                                      submitOrder(sheetContext, setSheetState, 'buy'),
+                                    ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF0D9B6C),
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            child: Text(submitting ? 'Sending…' : 'Buy'),
+                          )),
+                        ]),
+                        if (statusMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            statusMessage!,
+                            style: TextStyle(
+                              color: statusSuccess == true
+                                  ? const Color(0xFF0D9B6C)
+                                  : const Color(0xFFE04452),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    } finally {
+      sheetMounted = false;
+      volumeController.dispose();
     }
   }
 

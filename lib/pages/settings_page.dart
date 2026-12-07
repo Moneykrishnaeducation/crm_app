@@ -534,62 +534,89 @@ class _BrokerVersionManagementPageState
   }) async {
     var installPermissionRequired = false;
     var installError = false;
+    var autoInstallStarted = false;
+    String? installStatus;
+
+    Future<void> launchInstaller(
+      void Function(void Function()) setDialogState,
+    ) async {
+      try {
+        final result = await _updateChannel.invokeMethod<String>(
+          'installApk',
+          {'path': apkPath},
+        );
+        setDialogState(() {
+          installPermissionRequired = result == 'permission_required';
+          installError = result == 'failed';
+          installStatus = result == 'installer_launched'
+              ? 'Android installer opened. Confirm the installation in the system prompt.'
+              : installPermissionRequired
+                  ? 'Allow VTIndex to install unknown apps in Android settings, return here, and tap Open Installer.'
+                  : null;
+        });
+      } on PlatformException {
+        setDialogState(() {
+          installPermissionRequired = false;
+          installError = true;
+          installStatus = null;
+        });
+      }
+    }
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => PopScope(
         canPop: false,
         child: StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Required app update'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Update VTIndex to continue using the app.'),
-                const SizedBox(height: 16),
-                Text('Current version: $installedVersion'),
-                const SizedBox(height: 6),
-                Text('New version: $availableVersion'),
-                if (installPermissionRequired) ...[
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Allow VTIndex to install apps in Android settings, then return here and tap Install Update again.',
-                  ),
-                ],
-                if (installError) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    'Unable to open the installer. Please try again.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              FilledButton(
-                onPressed: () async {
-                  try {
-                    final result = await _updateChannel.invokeMethod<String>(
-                      'installApk',
-                      {'path': apkPath},
-                    );
-                    setDialogState(() {
-                      installPermissionRequired =
-                          result == 'permission_required';
-                      installError = result == 'failed';
-                    });
-                  } on PlatformException {
-                    setDialogState(() {
-                      installPermissionRequired = false;
-                      installError = true;
-                    });
-                  }
-                },
-                child: const Text('Install Update'),
+          builder: (context, setDialogState) {
+            if (!autoInstallStarted) {
+              autoInstallStarted = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (context.mounted) {
+                  unawaited(launchInstaller(setDialogState));
+                }
+              });
+            }
+            return AlertDialog(
+              title: const Text('Update ready to install'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('The downloaded APK has been verified for this application. Android will ask you to confirm the update.'),
+                    const SizedBox(height: 14),
+                    Text('Installed: $installedVersion'),
+                    const SizedBox(height: 5),
+                    Text('Available: $availableVersion'),
+                    if (installStatus != null) ...[
+                      const SizedBox(height: 14),
+                      Text(installStatus!, style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontSize: 12,
+                      )),
+                    ],
+                    if (installPermissionRequired) ...[
+                      const SizedBox(height: 12),
+                      const Text('Enable “Allow from this source” for VTIndex, then return to this screen.'),
+                    ],
+                    if (installError) ...[
+                      const SizedBox(height: 12),
+                      Text('Could not open Android’s installer. Try again.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ],
+                  ],
+                ),
               ),
-            ],
-          ),
+              actions: [
+                FilledButton(
+                  onPressed: () => launchInstaller(setDialogState),
+                  child: Text(installPermissionRequired ? 'Open Installer' : 'Open Installer Again'),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -601,75 +628,167 @@ class _BrokerVersionManagementPageState
     final colors = theme.colorScheme;
     return ColoredBox(
       color: colors.surface,
-      child: Column(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
         children: [
-          if (_checkingForUpdates || _updateMessage != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    _updateMessage ?? 'Checking for updates…',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  if (_checkingForUpdates) ...[
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(
-                      value: _downloadProgress == null || _downloadProgress! < 0
-                          ? null
-                          : _downloadProgress!.clamp(0.0, 1.0).toDouble(),
-                    ),
-                  ],
-                ],
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: theme.brightness == Brightness.dark
+                    ? const [Color(0xFF173B70), Color(0xFF0B1D35)]
+                    : const [Color(0xFFFFF8E8), Color(0xFFEAF1FA)],
               ),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: _SettingsPalette.gold.withValues(alpha: .55)),
             ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(22, 5, 22, 24),
+            child: Row(
               children: [
-                Center(
+                Container(
+                  width: 58,
+                  height: 58,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .72),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Image.asset('assets/images/vtindex_logo.png', fit: BoxFit.contain),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Image.asset('assets/images/vtindex_logo.png', width: 200, height: 80, fit: BoxFit.contain),
-                      const SizedBox(height: 18),
-                      Text('VTIndex', style: TextStyle(color: colors.onSurface, fontSize: 25, fontWeight: FontWeight.w400)),
-                      const SizedBox(height: 22),
+                      Text('VTIndex', style: TextStyle(
+                        color: colors.onSurface, fontSize: 21, fontWeight: FontWeight.w900,
+                      )),
+                      const SizedBox(height: 4),
                       FutureBuilder<PackageInfo>(
                         future: PackageInfo.fromPlatform(),
                         builder: (context, snapshot) {
                           final info = snapshot.data;
-                          final value = info == null ? 'Loading version…' : '${info.version}-${info.buildNumber}';
-                          return Text('Version: $value', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 16));
+                          return Text(
+                            info == null
+                                ? 'Reading installed version…'
+                                : 'Version ${info.version} · Build ${info.buildNumber}',
+                            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
+                          );
                         },
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF159B6A).withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text('INSTALLED APP', style: TextStyle(
+                          color: Color(0xFF159B6A), fontSize: 8, fontWeight: FontWeight.w900,
+                          letterSpacing: .6,
+                        )),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 34),
-                _VersionManagementCard(
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(19),
+              border: Border.all(color: theme.dividerColor.withValues(alpha: .7)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    _VersionManagementRow(title: 'FAIS Disclosure', onTap: () {}),
-                    _VersionManagementRow(title: 'Terms and Conditions', onTap: () {}),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                _VersionManagementCard(
-                  children: [
-                    _VersionManagementRow(
-                      title: 'Check for Updates',
-                      onTap: _checkingForUpdates ? () {} : _checkForUpdates,
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _SettingsPalette.goldTint(context),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(LucideIcons.refreshCw, color: _SettingsPalette.blue(context), size: 19),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Software updates', style: TextStyle(
+                            color: colors.onSurface, fontSize: 15, fontWeight: FontWeight.w800,
+                          )),
+                          const SizedBox(height: 3),
+                          Text('Check and install the latest VTIndex release.',
+                            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10.5)),
+                        ],
+                      ),
                     ),
                   ],
                 ),
+                if (_updateMessage != null) ...[
+                  const SizedBox(height: 16),
+                  Text(_updateMessage!, style: TextStyle(
+                    color: colors.onSurfaceVariant, fontSize: 11, height: 1.4,
+                  )),
+                ],
+                if (_checkingForUpdates) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: LinearProgressIndicator(
+                      value: _downloadProgress == null || _downloadProgress! < 0
+                          ? null
+                          : _downloadProgress!.clamp(0.0, 1.0).toDouble(),
+                      minHeight: 7,
+                      backgroundColor: colors.surfaceContainerHighest,
+                      color: _SettingsPalette.gold,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 49,
+                  child: FilledButton.icon(
+                    onPressed: _checkingForUpdates ? null : _checkForUpdates,
+                    icon: _checkingForUpdates
+                        ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(LucideIcons.refreshCw, size: 17),
+                    label: Text(_checkingForUpdates ? 'Checking…' : 'Check for Updates'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _SettingsPalette.navy,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  'If an update is available, VTIndex downloads and verifies the APK, then opens Android’s installer. Android requires your confirmation before replacing the app.',
+                  style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10, height: 1.45),
+                ),
               ],
             ),
+          ),
+          const SizedBox(height: 18),
+          _VersionManagementCard(
+            children: [
+              _VersionManagementRow(title: 'FAIS Disclosure', onTap: () {}),
+              _VersionManagementRow(title: 'Terms and Conditions', onTap: () {}),
+            ],
           ),
         ],
       ),
     );
   }
-}
 
 class _VersionManagementCard extends StatelessWidget {
   const _VersionManagementCard({required this.children});

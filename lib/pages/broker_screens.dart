@@ -1059,7 +1059,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
                             ),
                             child: Text(
                               visible
-                                  ? '${pnlRatio >= 0 ? '+' : ''}${pnlRatio.toStringAsFixed(2)}%'
+                                  ? '${pnlRatio >= 0 ? '+' : ''}${pnlRatio.toStringAsFixed(2)}% of balance'
                                   : '•••',
                               style: TextStyle(
                                 color: pnlColor,

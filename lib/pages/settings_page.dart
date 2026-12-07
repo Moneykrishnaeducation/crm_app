@@ -582,7 +582,7 @@ class _BrokerVersionManagementPageState
             advertisedReleaseVersion!.isNotEmpty &&
             advertisedReleaseVersion != installedInfo.version;
         if (metadataAdvertisesNewer) {
-          const message =
+          final message =
               'Release metadata advertises ${advertisedReleaseVersion}, but the downloaded APK is ${availableName} (build ${availableBuild}). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
           debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
           if (mounted) {

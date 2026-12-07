@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
@@ -61,6 +62,12 @@ class TradeLiveUpdateService : Service() {
     private var reconnectTask: Runnable? = null
     private var appPingTask: Runnable? = null
     private var manuallyStopped = false
+    private val notificationUpdateIntervalMs = 1_200L
+    private var lastNotificationUpdateAt = 0L
+    private var pendingNotificationBody: String? = null
+    private var pendingNotificationShort: String? = null
+    private var pendingNotificationColor: Int = 0xFF10B981.toInt()
+    private var pendingNotificationRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -368,6 +375,41 @@ class TradeLiveUpdateService : Service() {
     }
 
     private fun updateNotification(body: String, short: String, color: Int) {
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = now - lastNotificationUpdateAt
+        if (lastNotificationUpdateAt == 0L || elapsed >= notificationUpdateIntervalMs) {
+            pendingNotificationRunnable?.let { handler.removeCallbacks(it) }
+            pendingNotificationRunnable = null
+            pendingNotificationBody = null
+            pendingNotificationShort = null
+            lastNotificationUpdateAt = now
+            postNotificationNow(body, short, color)
+            return
+        }
+
+        // Keep only the latest portfolio snapshot and coalesce rapid WebSocket
+        // frames into at most one notification update every 1.2 seconds.
+        pendingNotificationBody = body
+        pendingNotificationShort = short
+        pendingNotificationColor = color
+        if (pendingNotificationRunnable == null) {
+            val delay = (notificationUpdateIntervalMs - elapsed).coerceAtLeast(1L)
+            pendingNotificationRunnable = Runnable {
+                pendingNotificationRunnable = null
+                val latestBody = pendingNotificationBody
+                val latestShort = pendingNotificationShort
+                pendingNotificationBody = null
+                pendingNotificationShort = null
+                if (latestBody != null && latestShort != null && !manuallyStopped) {
+                    lastNotificationUpdateAt = SystemClock.elapsedRealtime()
+                    postNotificationNow(latestBody, latestShort, pendingNotificationColor)
+                }
+            }
+            handler.postDelayed(pendingNotificationRunnable!!, delay)
+        }
+    }
+
+    private fun postNotificationNow(body: String, short: String, color: Int) {
         val notification = buildNotification(body, short, color)
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
     }

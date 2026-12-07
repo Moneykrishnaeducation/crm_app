@@ -1429,28 +1429,8 @@ class _PromoBanner extends StatelessWidget {
         children: [
           Positioned.fill(child: CustomPaint(painter: _PromoWavePainter())),
           Positioned(
-            left: 20,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Icon(data.$3, color: const Color(0xFFBCEBFF), size: 43),
-            ),
-          ),
-          Positioned(
-            left: 78,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: SizedBox(
-                width: 1,
-                height: 84,
-                child: ColoredBox(color: Colors.white24),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 98,
-            right: 12,
+            left: 22,
+            right: 126,
             top: 0,
             bottom: 0,
             child: Center(

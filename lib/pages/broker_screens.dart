@@ -3905,7 +3905,7 @@ void _showQuickTradeDialog(
       final accepted = response['success'] != false && orderData['success'] != false;
       final resultMessage = (orderData['message'] ?? response['message'] ??
           (accepted ? 'Order request accepted by MT5.' : 'MT5 rejected the order.')).toString();
-      if (accepted) {
+     if (accepted) {
         await AppHaptics.heavyImpact();
         // Refresh the shared account/position snapshot after execution. A refresh
         // failure must not change the order result shown to the client.

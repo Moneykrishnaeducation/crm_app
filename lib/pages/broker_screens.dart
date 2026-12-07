@@ -349,6 +349,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   Future<void> _refreshDashboard() async {
     final requestBeforeRefresh = _detailsRequestId;
+    unawaited(
+      _flutterWs.reconnect().catchError((Object error) {
+        debugPrint('[Dashboard] WebSocket reconnect failed: $error');
+        return false;
+      }),
+    );
     await widget.onRefreshAccounts();
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;

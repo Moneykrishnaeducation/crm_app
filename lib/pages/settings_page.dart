@@ -401,9 +401,10 @@ class BrokerVersionManagementPage extends StatelessWidget {
                 const SizedBox(height: 22),
                 _VersionManagementCard(
                   children: [
-                    _VersionManagementRow(title: 'Check for Updates', onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You’re using the latest version.')));
-                    }),
+                    _VersionManagementRow(
+                      title: 'Check for Updates',
+                      onTap: () => _downloadLatestApk(context),
+                    ),
                   ],
                 ),
               ],
@@ -412,6 +413,63 @@ class BrokerVersionManagementPage extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+Future<void> _downloadLatestApk(BuildContext context) async {
+  final uri = AuthApi.instance.baseUri.replace(
+    path: '/api/pub/apk/download/',
+    query: null,
+    fragment: null,
+  );
+  String? reservedFileName;
+  try {
+    final fileName = await _reserveUniqueDownloadFileName('VTIndex-latest.apk');
+    reservedFileName = fileName;
+    final task = DownloadTask(
+      url: uri.toString(),
+      filename: fileName,
+      baseDirectory: BaseDirectory.applicationDocuments,
+      directory: 'downloads',
+      updates: Updates.statusAndProgress,
+      allowPause: true,
+      transferHints: {
+        TransferHint.userInitiated,
+        TransferHint.largeFile,
+      },
+    );
+    final transfer = await FileDownloader().transfers.start(task);
+    _releaseReservedDownloadFileName(fileName);
+    reservedFileName = null;
+    _DownloadLifecycleObserver.attach(transfer, fileName);
+
+    if (context.mounted) {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        builder: (_) => _DownloadTransferSheet(
+          transfer: transfer,
+          fileName: fileName,
+          platform: 'Android',
+        ),
+      );
+    }
+  } catch (_) {
+    if (reservedFileName != null) {
+      _releaseReservedDownloadFileName(reservedFileName);
+    }
+    if (context.mounted) {
+      showAppMessage(
+        'Unable to start the APK download. Check your connection and try again.',
+        type: AppFeedbackType.error,
+      );
+    }
   }
 }
 
@@ -432,10 +490,15 @@ class _VersionManagementRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    title: Text(title, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16)),
-    trailing: Icon(LucideIcons.chevronRight, color: Theme.of(context).colorScheme.onSurfaceVariant),
-    onTap: onTap,
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      title: Text(title, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16)),
+      trailing: Icon(LucideIcons.chevronRight, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      onTap: onTap,
+    ),
   );
 }
 

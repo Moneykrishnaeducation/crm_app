@@ -8264,8 +8264,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final action = await showModalBottomSheet<String>(
       context: context,
       useSafeArea: true,
-      isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (sheetContext) => Container(
         decoration: BoxDecoration(
           color: scheme.surface,
@@ -8280,7 +8280,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Center(child: Container(
-                  width: 38, height: 4,
+                  width: 38,
+                  height: 4,
                   decoration: BoxDecoration(
                     color: scheme.onSurfaceVariant.withValues(alpha: .35),
                     borderRadius: BorderRadius.circular(4),
@@ -8288,50 +8289,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 )),
                 const SizedBox(height: 18),
                 Row(children: [
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(position.symbol, style: TextStyle(
-                        color: scheme.onSurface, fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      )),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)} lots · #${position.id}',
-                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-                      ),
-                    ],
+                  Expanded(child: Text(
+                    position.symbol,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   )),
                   Text(
-                    '${position.profit >= 0 ? '+' : '−'}\${position.profit.abs().toStringAsFixed(2)}',
+                    '${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)}',
                     style: TextStyle(
-                      color: position.profit >= 0
-                          ? const Color(0xFF0D9B6C)
-                          : const Color(0xFFE04452),
-                      fontSize: 17, fontWeight: FontWeight.w900,
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ]),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Divider(color: scheme.outlineVariant.withValues(alpha: .6)),
-                _positionActionTile(
-                  icon: LucideIcons.xCircle,
+                _positionMenuItem(
+                  context: sheetContext,
                   title: 'Close position',
-                  subtitle: 'Close this live position',
-                  color: const Color(0xFFE04452),
                   onTap: () => Navigator.pop(sheetContext, 'close'),
                 ),
-                _positionActionTile(
-                  icon: LucideIcons.slidersHorizontal,
+                _positionMenuItem(
+                  context: sheetContext,
                   title: 'Modify position',
-                  subtitle: 'Edit Stop Loss and Take Profit',
                   onTap: () => Navigator.pop(sheetContext, 'modify'),
                 ),
-                _positionActionTile(
-                  icon: LucideIcons.info,
-                  title: 'Position details',
-                  subtitle: 'Show or hide entry, current price and time',
-                  onTap: () => Navigator.pop(sheetContext, 'details'),
+                _positionMenuItem(
+                  context: sheetContext,
+                  title: 'New order',
+                  onTap: () => Navigator.pop(sheetContext, 'new_order'),
+                ),
+                _positionMenuItem(
+                  context: sheetContext,
+                  title: 'Bulk Operations...',
+                  onTap: () => Navigator.pop(sheetContext, 'bulk'),
                 ),
               ],
             ),
@@ -8340,69 +8335,120 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'close') {
-      await _closePosition(position);
-    } else if (action == 'modify') {
-      await _modifyPosition(position);
-    } else if (action == 'details') {
-      final key = '$_selectedLogin:${position.id}';
-      setState(() {
-        if (!_expandedOpenPositionTickets.add(key)) {
-          _expandedOpenPositionTickets.remove(key);
-        }
-      });
+    switch (action) {
+      case 'close':
+        await _closePosition(position);
+        break;
+      case 'modify':
+        await _modifyPosition(position);
+        break;
+      case 'new_order':
+        showAppMessage('New order is available from the Markets section.');
+        break;
+      case 'bulk':
+        await _showPositionBulkOperations(position);
+        break;
     }
   }
 
-  Widget _positionActionTile({
-    required IconData icon,
+  Widget _positionMenuItem({
+    required BuildContext context,
     required String title,
-    required String subtitle,
     required VoidCallback onTap,
-    Color? color,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final tint = color ?? scheme.primary;
-    return Padding(
-      padding: const EdgeInsets.only(top: 5),
-      child: Material(
-        color: scheme.surfaceContainerHighest.withValues(alpha: .45),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            child: Row(children: [
-              Container(
-                width: 38, height: 38,
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(icon, color: tint, size: 18),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(
-                    color: scheme.onSurface, fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  )),
-                  const SizedBox(height: 3),
-                  Text(subtitle, style: TextStyle(
-                    color: scheme.onSurfaceVariant, fontSize: 10.5,
-                  )),
-                ],
-              )),
-              Icon(LucideIcons.chevronRight,
-                  color: scheme.onSurfaceVariant, size: 17),
-            ]),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 15),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _showPositionBulkOperations(
+    ActivityOpenPosition selectedPosition,
+  ) async {
+    final scheme = Theme.of(context).colorScheme;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: scheme.onSurfaceVariant.withValues(alpha: .35),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              )),
+              const SizedBox(height: 18),
+              Text('Bulk Operations', style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+              )),
+              const SizedBox(height: 4),
+              Text(
+                '#${selectedPosition.id} ${selectedPosition.isBuy ? 'buy' : 'sell'} ${selectedPosition.symbol} ${selectedPosition.lots.toStringAsFixed(2)}',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
+              ),
+              const SizedBox(height: 12),
+              Divider(color: scheme.outlineVariant.withValues(alpha: .6)),
+              _positionMenuItem(
+                context: sheetContext,
+                title: 'Close All Positions',
+                onTap: () => Navigator.pop(sheetContext, 'all'),
+              ),
+              _positionMenuItem(
+                context: sheetContext,
+                title: 'Close Profitable Positions',
+                onTap: () => Navigator.pop(sheetContext, 'profitable'),
+              ),
+              _positionMenuItem(
+                context: sheetContext,
+                title: 'Close Sell Positions',
+                onTap: () => Navigator.pop(sheetContext, 'sell'),
+              ),
+              _positionMenuItem(
+                context: sheetContext,
+                title: 'Close ${selectedPosition.symbol} Positions',
+                onTap: () => Navigator.pop(sheetContext, 'symbol'),
+              ),
+              _positionMenuItem(
+                context: sheetContext,
+                title: 'Close ${selectedPosition.symbol} ${selectedPosition.isBuy ? 'Buy' : 'Sell'} Positions',
+                onTap: () => Navigator.pop(sheetContext, 'symbol_side'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    showAppMessage('Bulk operation selected. Review and execute it from the Positions tab.');
   }
 
   Widget _buildOpenPositionCard(

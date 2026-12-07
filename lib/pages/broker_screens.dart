@@ -5569,6 +5569,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                       const SizedBox(height: 18),
                       TextField(
+                        controller: priceController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Order Price', hintText: 'Pending order entry / trigger price'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
                         controller: slController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss'),
@@ -5595,15 +5601,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           Expanded(
                             child: FilledButton(
                               onPressed: () {
+                                final priceText = priceController.text.trim();
                                 final slText = slController.text.trim();
                                 final tpText = tpController.text.trim();
+                                final price = priceText.isEmpty ? null : double.tryParse(priceText);
                                 final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
                                 final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-                                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
+                                if (price == null || !price.isFinite || price <= 0 ||
+                                    sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                                  showAppMessage('Enter a valid positive order price and non-negative S/L and T/P prices.');
                                   return;
                                 }
-                                Navigator.of(sheetContext).pop(<String, double>{'sl': sl, 'tp': tp});
+                                Navigator.of(sheetContext).pop(<String, double>{'price': price, 'sl': sl, 'tp': tp});
                               },
                               child: const Text('Update'),
                             ),
@@ -5869,6 +5878,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (_modifyingPendingOrderTickets.contains(key)) return;
     final rawSl = order.rawData['sl'] ?? order.rawData['stop_loss'] ?? order.rawData['PriceSL'];
     final rawTp = order.rawData['tp'] ?? order.rawData['take_profit'] ?? order.rawData['PriceTP'];
+    final rawPrice = order.rawData['price_order'] ?? order.rawData['priceOrder'] ?? order.rawData['PriceOrder'];
+    final initialOrderPrice = _asDouble(rawPrice) > 0 ? _asDouble(rawPrice) : order.orderPrice;
+    final priceController = TextEditingController(text: initialOrderPrice > 0 ? initialOrderPrice.toString() : '');
     final slController = TextEditingController(text: _asDouble(rawSl) > 0 ? _asDouble(rawSl).toString() : '');
     final tpController = TextEditingController(text: _asDouble(rawTp) > 0 ? _asDouble(rawTp).toString() : '');
     Map<String, double>? values;
@@ -5927,7 +5939,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit'),
                       ),
                       const SizedBox(height: 8),
-                      Text('Entry price and volume remain unchanged. Blank or 0 removes a protection level.',
+                      Text('Order type and volume remain unchanged. MT5 validates the new entry price. Blank or 0 removes S/L or T/P.',
                         style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
                       const SizedBox(height: 20),
                       Row(
@@ -5966,6 +5978,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         },
       );
     } finally {
+      priceController.dispose();
       slController.dispose();
       tpController.dispose();
     }
@@ -5978,6 +5991,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     try {
       final result = await AuthApi.instance.modifyPendingOrder(
         accountId: accountId, ticket: ticket,
+        orderPrice: values['price']!,
         stopLoss: values['sl']!, takeProfit: values['tp']!,
       );
       if (!mounted || _selectedLogin != accountId) return;

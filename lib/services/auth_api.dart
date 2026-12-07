@@ -1314,6 +1314,25 @@ class AuthApi {
     );
   }
 
+  Future<Map<String, dynamic>> modifyPosition({
+    required String accountId,
+    required String ticket,
+    required double stopLoss,
+    required double takeProfit,
+  }) {
+    final id = Uri.encodeComponent(accountId);
+    return _request(
+      'POST',
+      'modify-position/$id/',
+      body: <String, dynamic>{
+        'account_id': accountId,
+        'ticket': ticket,
+        'stop_loss': stopLoss,
+        'take_profit': takeProfit,
+      },
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getMobileAccounts({
     bool refresh = false,
   }) async {

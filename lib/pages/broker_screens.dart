@@ -8448,7 +8448,152 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       ),
     );
     if (!mounted || choice == null) return;
-    showAppMessage('Bulk operation selected. Review and execute it from the Positions tab.');
+
+    final allPositions = _currentOpenPositions;
+    final targets = allPositions.where((position) {
+      switch (choice) {
+        case 'all':
+          return true;
+        case 'profitable':
+          return position.profit > 0;
+        case 'sell':
+          return !position.isBuy;
+        case 'symbol':
+          return position.symbol == selectedPosition.symbol;
+        case 'symbol_side':
+          return position.symbol == selectedPosition.symbol &&
+              position.isBuy == selectedPosition.isBuy;
+        default:
+          return false;
+      }
+    }).toList(growable: false);
+
+    if (targets.isEmpty) {
+      showAppMessage('No positions match this bulk operation.');
+      return;
+    }
+    await _executeBulkPositionClose(targets, choice);
+  }
+
+  Future<void> _executeBulkPositionClose(
+    List<ActivityOpenPosition> positions,
+    String operation,
+  ) async {
+    final accountId = _selectedLogin.trim();
+    if (accountId.isEmpty) {
+      showAppMessage('Select a trading account first.');
+      return;
+    }
+    final validPositions = positions.where((position) =>
+        position.id.trim().isNotEmpty).toList(growable: false);
+    if (validPositions.isEmpty) {
+      showAppMessage('No valid position tickets were found.');
+      return;
+    }
+
+    final scheme = Theme.of(context).colorScheme;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Confirm Bulk Close', style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              )),
+              const SizedBox(height: 10),
+              Text(
+                'Close ${validPositions.length} position(s) at the current market price? This action cannot be undone.',
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(children: [
+                Expanded(child: OutlinedButton(
+                  onPressed: () => Navigator.pop(sheetContext, false),
+                  child: const Text('Cancel'),
+                )),
+                const SizedBox(width: 10),
+                Expanded(child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFE04452),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(sheetContext, true),
+                  child: const Text('Close Positions'),
+                )),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (_selectedLogin.trim() != accountId) {
+      showAppMessage('The selected account changed. Please try again.');
+      return;
+    }
+
+    final closingKeys = validPositions
+        .map((position) => '$accountId:${position.id.trim()}')
+        .toSet();
+    if (closingKeys.any(_closingPositionTickets.contains)) {
+      showAppMessage('One or more positions are already being closed.');
+      return;
+    }
+    setState(() => _closingPositionTickets.addAll(closingKeys));
+
+    var succeeded = 0;
+    final failures = <String>[];
+    try {
+      for (final position in validPositions) {
+        if (!mounted || _selectedLogin.trim() != accountId) break;
+        try {
+          final result = await AuthApi.instance.closePosition(
+            accountId: accountId,
+            ticket: position.id.trim(),
+          );
+          if (result['success'] == false) {
+            failures.add(position.id);
+          } else {
+            succeeded++;
+          }
+        } catch (_) {
+          failures.add(position.id);
+        }
+      }
+      if (!mounted) return;
+      if (_selectedLogin.trim() == accountId) {
+        await _loadOpenPositions(accountId);
+        unawaited(_loadClosedPositions(accountId));
+        unawaited(_loadTradingAccounts(fresh: true));
+      }
+      if (failures.isEmpty && succeeded == validPositions.length) {
+        showAppMessage('Successfully closed $succeeded position(s).');
+      } else {
+        showAppMessage(
+          'Closed $succeeded of ${validPositions.length}. Failed tickets: ${failures.join(', ')}',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _closingPositionTickets.removeAll(closingKeys));
+      }
+    }
   }
 
   Widget _buildOpenPositionCard(

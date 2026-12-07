@@ -792,6 +792,7 @@ class _BrokerVersionManagementPageState
       ),
     );
   }
+}
 
 class _VersionManagementCard extends StatelessWidget {
   const _VersionManagementCard({required this.children});

@@ -8516,7 +8516,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
               const SizedBox(height: 12),
-            ],
               Row(
                 children: [
                   Icon(LucideIcons.clock3, size: 13, color: scheme.onSurfaceVariant),
@@ -8526,7 +8525,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ],
               ),
               const SizedBox(height: 10),
-            ],
             Row(
               children: [
                 Expanded(child: SizedBox(height: 38, child: OutlinedButton.icon(

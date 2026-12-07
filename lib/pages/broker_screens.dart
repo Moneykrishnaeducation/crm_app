@@ -4730,6 +4730,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   String? _positionsError;
   int _positionRequestId = 0;
   final Set<String> _closingPositionTickets = <String>{};
+  final Set<String> _modifyingPositionTickets = <String>{};
   final Set<String> _cancellingOrderTickets = <String>{};
   int _accountsRequestId = 0;
   int _transactionsRequestId = 0;
@@ -5508,6 +5509,98 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
     // The account list is unchanged; fetch only the selected account's activity.
     unawaited(_loadActivityTab(login));
+  }
+
+  Future<void> _modifyPosition(ActivityOpenPosition position) async {
+    final accountId = _selectedLogin.trim();
+    final ticket = position.id.trim();
+    if (accountId.isEmpty || ticket.isEmpty) {
+      showAppMessage('This position is missing its trading account or MT5 ticket.');
+      return;
+    }
+    final key = '$accountId:$ticket';
+    if (_modifyingPositionTickets.contains(key)) return;
+
+    final slController = TextEditingController(text: position.sl > 0 ? position.sl.toString() : '');
+    final tpController = TextEditingController(text: position.tp > 0 ? position.tp.toString() : '');
+    Map<String, double>? values;
+    try {
+      values = await showDialog<Map<String, double>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          final scheme = Theme.of(dialogContext).colorScheme;
+          return AlertDialog(
+            title: Text('Modify ${position.symbol}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Position #$ticket · ${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)} lots',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                  const SizedBox(height: 16),
+                  TextField(controller: slController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss')),
+                  const SizedBox(height: 12),
+                  TextField(controller: tpController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit')),
+                  const SizedBox(height: 8),
+                  Text('Blank or 0 removes that protection level. MT5 validates the prices.',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  final slText = slController.text.trim();
+                  final tpText = tpController.text.trim();
+                  final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
+                  final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
+                  if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                    showAppMessage('Enter valid non-negative S/L and T/P prices.');
+                    return;
+                  }
+                  Navigator.of(dialogContext).pop(<String, double>{'sl': sl, 'tp': tp});
+                },
+                child: const Text('Update'),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      slController.dispose();
+      tpController.dispose();
+    }
+    if (values == null || !mounted) return;
+    if (_selectedLogin != accountId) {
+      showAppMessage('The selected trading account changed. Review the position again.');
+      return;
+    }
+
+    setState(() => _modifyingPositionTickets.add(key));
+    try {
+      final result = await AuthApi.instance.modifyPosition(
+        accountId: accountId, ticket: ticket,
+        stopLoss: values['sl']!, takeProfit: values['tp']!,
+      );
+      if (!mounted || _selectedLogin != accountId) return;
+      if (result['success'] == false) {
+        throw AuthApiException((result['message'] ?? 'MT5 rejected the position modification.').toString());
+      }
+      showAppMessage((result['message'] ?? 'S/L and T/P updated on MT5.').toString());
+      await _loadOpenPositions(accountId);
+    } catch (error) {
+      if (!mounted) return;
+      showAppMessage(error is AuthApiException ? error.message : 'Failed to modify position: $error');
+    } finally {
+      if (mounted) setState(() => _modifyingPositionTickets.remove(key));
+    }
   }
 
   Future<void> _closePosition(ActivityOpenPosition position) async {
@@ -8363,54 +8456,43 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
               const SizedBox(height: 12),
             ],
+            if (!isExpanded) ...[
+              Row(
+                children: [
+                  Icon(LucideIcons.clock3, size: 13, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 5),
+                  Expanded(child: Text('Opened ${pos.openTime}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9.5, fontWeight: FontWeight.w500))),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
-                if (!isExpanded) ...[
-                  Icon(
-                    LucideIcons.clock3,
-                    size: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      'Opened ${pos.openTime}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ] else
-                  const Spacer(),
-                SizedBox(
-                  height: 36,
-                  child: FilledButton(
-                    onPressed: isClosing ? null : () => _closePosition(pos),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFEEEE),
-                      foregroundColor: const Color(0xFFD93645),
-                      disabledBackgroundColor: scheme.surfaceContainerHighest,
-                      disabledForegroundColor: scheme.onSurfaceVariant,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 15),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    child: Text(
-                      isClosing ? 'Closing…' : 'Close position',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
+                Expanded(child: SizedBox(height: 38, child: OutlinedButton.icon(
+                  onPressed: isClosing || _modifyingPositionTickets.contains('${_selectedLogin}:${pos.id}') ? null : () => _modifyPosition(pos),
+                  icon: const Icon(LucideIcons.slidersHorizontal, size: 15),
+                  label: Text(_modifyingPositionTickets.contains('${_selectedLogin}:${pos.id}') ? 'Updating…' : 'Modify S/L · T/P',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                  style: OutlinedButton.styleFrom(foregroundColor: scheme.primary,
+                    side: BorderSide(color: scheme.primary.withValues(alpha: 0.45)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))),
+                ))),
+                const SizedBox(width: 9),
+                Expanded(child: SizedBox(height: 38, child: FilledButton(
+                  onPressed: isClosing ? null : () => _closePosition(pos),
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFEEEE),
+                    foregroundColor: const Color(0xFFD93645),
+                    disabledBackgroundColor: scheme.surfaceContainerHighest,
+                    disabledForegroundColor: scheme.onSurfaceVariant,
+                    elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))),
+                  child: Text(isClosing ? 'Closing…' : 'Close position', maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                ))),
               ],
             ),
           ],

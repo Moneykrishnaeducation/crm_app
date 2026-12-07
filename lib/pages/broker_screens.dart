@@ -4364,7 +4364,7 @@ void _showPendingTradeDialog(
                   decoration: InputDecoration(
                     labelText: 'Entry price',
                     hintText: 'Price for $symbol',
-                    prefixIcon: const Icon(LucideIcons.target, size: 18),
+                    prefixIcon: const Icon(Icons.price_change_rounded, size: 18),
                     border: const OutlineInputBorder(),
                   ),
                 ),

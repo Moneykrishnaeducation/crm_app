@@ -418,6 +418,7 @@ class _BrokerVersionManagementPageState
     });
 
     String? reservedFileName;
+    String? advertisedReleaseVersion;
     Transfer? activeTransfer;
     VoidCallback? progressListener;
     try {
@@ -463,6 +464,7 @@ class _BrokerVersionManagementPageState
               .timeout(const Duration(seconds: 12));
           final metadata = jsonDecode(metadataText) as Map<String, dynamic>;
           final serverVersion = (metadata['version'] ?? '').toString().trim();
+          advertisedReleaseVersion = serverVersion;
           final serverBuildRaw = metadata['versionCode'];
           final serverBuild = serverBuildRaw is num
               ? serverBuildRaw.toInt()
@@ -575,7 +577,22 @@ class _BrokerVersionManagementPageState
           .toString();
       debugPrint('[VersionManagement] Version check: installed=${installedInfo.version} ($installedBuild), available=$availableName ($availableBuild)');
       if (availableBuild <= installedBuild) {
-        if (mounted) {
+        final metadataAdvertisesNewer =
+            advertisedReleaseVersion != null &&
+            advertisedReleaseVersion!.isNotEmpty &&
+            advertisedReleaseVersion != installedInfo.version;
+        if (metadataAdvertisesNewer) {
+          const message =
+              'Release metadata advertises ${advertisedReleaseVersion}, but the downloaded APK is ${availableName} (build ${availableBuild}). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
+          debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
+          if (mounted) {
+            setState(() {
+              _updateMessage = 'Release file mismatch. Update was not installed.';
+              _downloadProgress = null;
+            });
+            showAppMessage(message, type: AppFeedbackType.error);
+          }
+        } else if (mounted) {
           setState(() => _updateMessage = 'You have the latest version.');
           showAppMessage(
             'You have the latest version (${installedInfo.version}).',

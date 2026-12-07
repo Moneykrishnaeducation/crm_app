@@ -5870,8 +5870,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final rawSl = order.rawData['sl'] ?? order.rawData['stop_loss'] ?? order.rawData['PriceSL'];
     final rawTp = order.rawData['tp'] ?? order.rawData['take_profit'] ?? order.rawData['PriceTP'];
     final rawPrice = order.rawData['price_order'] ?? order.rawData['priceOrder'] ?? order.rawData['PriceOrder'];
+    final rawTrigger = order.rawData['price_trigger'] ?? order.rawData['priceTrigger'] ?? order.rawData['PriceTrigger'];
     final initialOrderPrice = _asDouble(rawPrice) > 0 ? _asDouble(rawPrice) : order.orderPrice;
+    final isStopLimit = order.orderType.toUpperCase().contains('STOP LIMIT');
     final priceController = TextEditingController(text: initialOrderPrice > 0 ? initialOrderPrice.toString() : '');
+    final triggerController = TextEditingController(text: _asDouble(rawTrigger) > 0 ? _asDouble(rawTrigger).toString() : '');
     final slController = TextEditingController(text: _asDouble(rawSl) > 0 ? _asDouble(rawSl).toString() : '');
     final tpController = TextEditingController(text: _asDouble(rawTp) > 0 ? _asDouble(rawTp).toString() : '');
     Map<String, double>? values;
@@ -5923,7 +5926,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'Order Price', hintText: 'Entry / trigger price'),
                       ),
-                      const SizedBox(height: 12),
+                      if (isStopLimit) ...[
+                        TextField(
+                          controller: triggerController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(labelText: 'Stop Trigger Price', hintText: 'Activation trigger for stop-limit order'),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       TextField(
                         controller: slController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -5952,17 +5962,27 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                             child: FilledButton(
                               onPressed: () {
                                 final priceText = priceController.text.trim();
+                                final triggerText = triggerController.text.trim();
                                 final slText = slController.text.trim();
                                 final tpText = tpController.text.trim();
                                 final price = priceText.isEmpty ? null : double.tryParse(priceText);
+                                final trigger = isStopLimit
+                                    ? (triggerText.isEmpty ? null : double.tryParse(triggerText))
+                                    : null;
                                 final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
                                 final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
                                 if (price == null || !price.isFinite || price <= 0 ||
+                                    (isStopLimit && (trigger == null || !trigger.isFinite || trigger <= 0)) ||
                                     sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                                  showAppMessage('Enter a valid positive order price and non-negative S/L and T/P prices.');
+                                  showAppMessage('Enter valid positive order and trigger prices (for stop-limit orders), and non-negative S/L and T/P prices.');
                                   return;
                                 }
-                                Navigator.of(sheetContext).pop(<String, double>{'price': price, 'sl': sl, 'tp': tp});
+                                Navigator.of(sheetContext).pop(<String, double>{
+                                  'price': price,
+                                  if (trigger != null) 'trigger': trigger,
+                                  'sl': sl,
+                                  'tp': tp,
+                                });
                               },
                               child: const Text('Update'),
                             ),
@@ -5979,6 +5999,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       );
     } finally {
       priceController.dispose();
+      triggerController.dispose();
       slController.dispose();
       tpController.dispose();
     }
@@ -5992,6 +6013,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final result = await AuthApi.instance.modifyPendingOrder(
         accountId: accountId, ticket: ticket,
         orderPrice: values['price']!,
+        triggerPrice: values['trigger'],
         stopLoss: values['sl']!, takeProfit: values['tp']!,
       );
       if (!mounted || _selectedLogin != accountId) return;

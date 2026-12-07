@@ -921,7 +921,44 @@ class _PortfolioSummaryCard extends StatelessWidget {
                       letterSpacing: -1.2,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 9),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF008F78).withValues(alpha: .34),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            pnl >= 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                            color: const Color(0xFF00E0B5),
+                            size: 13,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            visible
+                                ? '${balance.abs() < .01 ? '0.00' : (pnl / balance.abs() * 100).toStringAsFixed(2)}%'
+                                : '•••',
+                            style: const TextStyle(
+                              color: Color(0xFF00E0B5),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Floating P&L',
+                            style: TextStyle(color: Colors.white, fontSize: 10.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 17),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
@@ -1801,27 +1838,44 @@ class _PortfolioMarketPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final blue = Paint()..color = const Color(0xFF16B9F2).withValues(alpha: .13)..style = PaintingStyle.stroke..strokeWidth = 2;
-    final gold = Paint()..color = const Color(0xFFFFC94A).withValues(alpha: .8)..style = PaintingStyle.stroke..strokeWidth = 2.2;
-    final wave = Path()
-      ..moveTo(size.width * .56, size.height * .72)
-      ..cubicTo(size.width * .70, size.height * .70, size.width * .77, size.height * .62, size.width * .84, size.height * .52)
-      ..cubicTo(size.width * .90, size.height * .43, size.width * .93, size.height * .40, size.width, size.height * .36);
-    canvas.drawPath(wave, blue);
-    final lower = Path()
-      ..moveTo(size.width * .40, size.height)
-      ..cubicTo(size.width * .68, size.height * .98, size.width * .78, size.height * .90, size.width, size.height * .78);
-    canvas.drawPath(lower, gold);
-    final candlePaint = Paint()..color = const Color(0xFF1BBBEF).withValues(alpha: .42)..strokeWidth = 3;
-    for (var i = 0; i < 7; i++) {
-      final x = size.width * (.68 + i * .043);
-      final base = size.height * (.60 - i * .035);
-      canvas.drawLine(Offset(x, base - 19), Offset(x, base + 13), candlePaint..strokeWidth = 1.2);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, base), width: 5, height: 12), const Radius.circular(1)),
-        candlePaint..style = PaintingStyle.fill..color = const Color(0xFF16B9F2).withValues(alpha: .45),
-      );
-    }
+    final glowPath = Path()
+      ..moveTo(size.width * .48, size.height * .66)
+      ..cubicTo(size.width * .58, size.height * .57, size.width * .62, size.height * .84, size.width * .70, size.height * .62)
+      ..cubicTo(size.width * .78, size.height * .38, size.width * .82, size.height * .66, size.width * .88, size.height * .48)
+      ..cubicTo(size.width * .93, size.height * .31, size.width * .96, size.height * .47, size.width, size.height * .30);
+    final area = Path.from(glowPath)
+      ..lineTo(size.width, size.height * .82)
+      ..lineTo(size.width * .48, size.height * .82)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x5530E7CF), Color(0x0015BDEB)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      glowPath,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF19C8F2), Color(0xFF00F0B7)],
+        ).createShader(Offset.zero & size)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+    final gold = Path()
+      ..moveTo(size.width * .42, size.height)
+      ..cubicTo(size.width * .68, size.height * .98, size.width * .82, size.height * .92, size.width, size.height * .78);
+    canvas.drawPath(
+      gold,
+      Paint()
+        ..color = const Color(0xFFFFC94A).withValues(alpha: .82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
   }
 
   @override

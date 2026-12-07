@@ -635,7 +635,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     Icon(LucideIcons.info, size: 14, color: muted),
                     const SizedBox(width: 7),
                     Expanded(child: Text(
-                      'Downloads use native background transfer while VTIndex is suspended, subject to Android and iOS system scheduling. Progress notifications require notification permission. Force-quitting the app may stop an active transfer; reopen VTIndex to restore saved transfer status. Completed files remain in Download Activity. iPhone installation is handled through the App Store.',
+                      'Downloads use native background transfer while VTIndex is suspended, subject to Android and iOS system scheduling. Progress notifications require notification permission. Force-quitting the app may stop an active transfer; reopen VTIndex to restore saved transfer status. Completed files can be saved or shared from the completed transfer panel. iPhone installation is handled through the App Store.',
                       style: TextStyle(color: muted, fontSize: 9, height: 1.45),
                     )),
                   ],
@@ -742,9 +742,6 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
-                const _DownloadActivityPanel(),
-                const SizedBox(height: 20),
               ],
             ),
           ),

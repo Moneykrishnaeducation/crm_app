@@ -1427,21 +1427,11 @@ class _PromoBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       child: Stack(
         children: [
-          if (slide == 0)
-            Positioned.fill(
-              child: Image.asset(
-                'assets/images/dashboard_promo_phones.jpg',
-                fit: BoxFit.cover,
-                alignment: const Alignment(0, -1),
-                filterQuality: FilterQuality.high,
-              ),
-            )
-          else
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _PromoSlideArtworkPainter(slide: slide),
-              ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _PromoSlideArtworkPainter(slide: slide),
             ),
+          ),
           Positioned(
             left: 22,
             right: 126,
@@ -1474,59 +1464,241 @@ class _PromoSlideArtworkPainter extends CustomPainter {
   const _PromoSlideArtworkPainter({required this.slide});
   final int slide;
 
+  static const _cyan = Color(0xFF39D9FF);
+  static const _blue = Color(0xFF147BC0);
+  static const _gold = Color(0xFFFFC94A);
+  static const _mint = Color(0xFF20E0B5);
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width * .79, size.height * .53);
-    final glow = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          (slide == 1 ? const Color(0xFF13BFEA) : const Color(0xFF16D7B2)).withValues(alpha: .28),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: size.height * .78));
-    canvas.drawRect(Offset.zero & size, glow);
+    final glowColor = slide == 1 ? _cyan : _mint;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [glowColor.withValues(alpha: .22), Colors.transparent],
+        ).createShader(Rect.fromCircle(center: center, radius: size.height * .9)),
+    );
 
-    if (slide == 1) {
-      // Market discovery: luminous globe, orbital rings and market data points.
-      final globe = Paint()
-        ..color = const Color(0xFF52D9FF).withValues(alpha: .82)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8;
-      canvas.drawCircle(center, size.height * .30, globe);
-      canvas.drawOval(Rect.fromCenter(center: center, width: size.height * .28, height: size.height * .60), globe);
-      canvas.drawOval(Rect.fromCenter(center: center, width: size.height * .52, height: size.height * .18), globe);
-      final orbit = Path()
-        ..moveTo(center.dx - size.height * .42, center.dy + size.height * .10)
-        ..cubicTo(center.dx - size.height * .10, center.dy - size.height * .46, center.dx + size.height * .34, center.dy - size.height * .35, center.dx + size.height * .45, center.dy - size.height * .02);
-      canvas.drawPath(orbit, Paint()..color = const Color(0xFFFFC94A)..style = PaintingStyle.stroke..strokeWidth = 2.2);
-      for (var i = 0; i < 5; i++) {
-        final p = Offset(center.dx - size.height * .20 + i * size.height * .10, center.dy + size.height * .12 - (i % 2) * size.height * .12);
-        canvas.drawCircle(p, 3.2, Paint()..color = i.isEven ? const Color(0xFF19D5FF) : const Color(0xFFFFC94A));
-      }
+    if (slide == 0) {
+      _drawPhone(canvas, size, center);
+    } else if (slide == 1) {
+      _drawGlobe(canvas, size, center);
     } else {
-      // Confidence and growth: ascending 3D-style bars, trend arrow and target rings.
-      final baseY = size.height * .80;
-      for (var i = 0; i < 5; i++) {
-        final h = size.height * (.16 + i * .075);
-        final rect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(center.dx - size.height * .29 + i * size.height * .12, baseY - h, size.height * .065, h),
-          const Radius.circular(4),
-        );
-        canvas.drawRRect(rect, Paint()..color = const Color(0xFF1ABFEF).withValues(alpha: .22 + i * .12));
-      }
-      final trend = Path()
-        ..moveTo(center.dx - size.height * .34, baseY - size.height * .12)
-        ..lineTo(center.dx - size.height * .12, baseY - size.height * .29)
-        ..lineTo(center.dx + size.height * .04, baseY - size.height * .22)
-        ..lineTo(center.dx + size.height * .34, baseY - size.height * .55);
-      canvas.drawPath(trend, Paint()..color = const Color(0xFFFFC94A)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-      final arrow = Path()
-        ..moveTo(center.dx + size.height * .20, baseY - size.height * .55)
-        ..lineTo(center.dx + size.height * .34, baseY - size.height * .55)
-        ..lineTo(center.dx + size.height * .34, baseY - size.height * .41);
-      canvas.drawPath(arrow, Paint()..color = const Color(0xFFFFC94A)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round);
-      canvas.drawCircle(Offset(center.dx + size.height * .24, size.height * .24), size.height * .105, Paint()..color = const Color(0xFF1A5A8B).withValues(alpha: .55)..style = PaintingStyle.stroke..strokeWidth = 2);
+      _drawGrowthScene(canvas, size, center);
     }
+  }
+
+  void _drawPhone(Canvas canvas, Size size, Offset center) {
+    final scale = size.height / 120;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.19);
+
+    final phone = Rect.fromCenter(center: Offset.zero, width: 76 * scale, height: 112 * scale);
+    final body = RRect.fromRectAndRadius(phone, Radius.circular(13 * scale));
+    canvas.drawRRect(body.shift(Offset(5 * scale, 7 * scale)),
+      Paint()..color = Colors.black.withValues(alpha: .48)..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * scale));
+    canvas.drawRRect(body, Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFB7F5FF), Color(0xFF176B9B), Color(0xFF07182F)],
+      ).createShader(phone));
+    final inner = RRect.fromRectAndRadius(
+      phone.deflate(3 * scale), Radius.circular(10 * scale));
+    canvas.drawRRect(inner, Paint()..color = const Color(0xFF07152B));
+    final screen = phone.deflate(6 * scale);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(screen, Radius.circular(8 * scale)),
+      Paint()..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF0D3458), Color(0xFF061326), Color(0xFF0B2945)],
+      ).createShader(screen),
+    );
+
+    final chartArea = Rect.fromLTWH(phone.left + 11 * scale, phone.top + 24 * scale, 54 * scale, 65 * scale);
+    final grid = Paint()..color = const Color(0xFF6EA7C8).withValues(alpha: .18)..strokeWidth = .55 * scale;
+    for (var i = 0; i < 4; i++) {
+      final y = chartArea.top + i * chartArea.height / 3;
+      canvas.drawLine(Offset(chartArea.left, y), Offset(chartArea.right, y), grid);
+    }
+    final candles = <(double, double, double, Color)>[
+      (.10, .58, .35, const Color(0xFFFF5C65)),
+      (.27, .46, .22, _mint),
+      (.44, .39, .16, _mint),
+      (.61, .30, .12, const Color(0xFFFF5C65)),
+      (.78, .21, .06, _mint),
+      (.94, .14, .02, _mint),
+    ];
+    for (final candle in candles) {
+      final x = chartArea.left + chartArea.width * candle.$1;
+      final top = chartArea.top + chartArea.height * candle.$3;
+      final bottom = chartArea.top + chartArea.height * candle.$2;
+      final color = candle.$4;
+      canvas.drawLine(Offset(x, top - 4 * scale), Offset(x, bottom + 4 * scale),
+        Paint()..color = color..strokeWidth = 1.4 * scale);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTRB(x - 2.1 * scale, top, x + 2.1 * scale, bottom), Radius.circular(1 * scale)),
+        Paint()..color = color,
+      );
+    }
+    final trend = Path()
+      ..moveTo(chartArea.left, chartArea.bottom - 5 * scale)
+      ..cubicTo(chartArea.left + 18 * scale, chartArea.top + 35 * scale,
+        chartArea.left + 31 * scale, chartArea.top + 29 * scale,
+        chartArea.right, chartArea.top + 4 * scale);
+    canvas.drawPath(trend, Paint()..color = _cyan.withValues(alpha: .8)
+      ..style = PaintingStyle.stroke..strokeWidth = 1.6 * scale..strokeCap = StrokeCap.round);
+
+    final speaker = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(0, phone.top + 8 * scale), width: 18 * scale, height: 2.2 * scale),
+      Radius.circular(2 * scale));
+    canvas.drawRRect(speaker, Paint()..color = const Color(0xFF8FB8D2));
+    canvas.drawCircle(Offset(15 * scale, phone.top + 8 * scale), 1.5 * scale, Paint()..color = const Color(0xFF6EDFFF));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(phone.right - 1 * scale, -14 * scale, 2.5 * scale, 24 * scale), Radius.circular(2 * scale)),
+      Paint()..color = const Color(0xFF3D91B9));
+    canvas.restore();
+
+    final orbit = Path()
+      ..moveTo(center.dx - 52 * scale, center.dy + 30 * scale)
+      ..cubicTo(center.dx - 12 * scale, center.dy + 58 * scale,
+        center.dx + 48 * scale, center.dy + 49 * scale,
+        center.dx + 52 * scale, center.dy + 2 * scale);
+    canvas.drawPath(orbit, Paint()..color = _gold..style = PaintingStyle.stroke
+      ..strokeWidth = 2.7 * scale..strokeCap = StrokeCap.round);
+    canvas.drawPath(orbit, Paint()..color = _gold.withValues(alpha: .18)
+      ..style = PaintingStyle.stroke..strokeWidth = 7 * scale..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale));
+  }
+
+  void _drawGlobe(Canvas canvas, Size size, Offset center) {
+    final r = size.height * .36;
+    final globeRect = Rect.fromCircle(center: center, radius: r);
+    canvas.drawCircle(center.translate(3, 5), r,
+      Paint()..color = Colors.black.withValues(alpha: .28)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+    canvas.drawCircle(center, r, Paint()..shader = const RadialGradient(
+      center: Alignment(-.35, -.4),
+      colors: [Color(0xFF2B8DBA), Color(0xFF105078), Color(0xFF061A35)],
+    ).createShader(globeRect));
+    final outline = Paint()..color = _cyan.withValues(alpha: .8)
+      ..style = PaintingStyle.stroke..strokeWidth = 1.4;
+    canvas.drawCircle(center, r, outline);
+
+    // Stylised raised continent silhouettes, shaded to give the globe depth.
+    final landPaint = Paint()..shader = const LinearGradient(
+      colors: [Color(0xFF63E6D0), Color(0xFF168B91), Color(0xFF0A536C)],
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+    ).createShader(globeRect);
+    final continent = Path()
+      ..moveTo(center.dx - r * .72, center.dy - r * .35)
+      ..lineTo(center.dx - r * .38, center.dy - r * .62)
+      ..lineTo(center.dx - r * .12, center.dy - r * .48)
+      ..lineTo(center.dx - r * .18, center.dy - r * .18)
+      ..lineTo(center.dx - r * .42, center.dy - r * .05)
+      ..lineTo(center.dx - r * .48, center.dy + r * .28)
+      ..lineTo(center.dx - r * .68, center.dy + r * .18)
+      ..close();
+    final asia = Path()
+      ..moveTo(center.dx + r * .02, center.dy - r * .57)
+      ..lineTo(center.dx + r * .48, center.dy - r * .55)
+      ..lineTo(center.dx + r * .76, center.dy - r * .22)
+      ..lineTo(center.dx + r * .55, center.dy + r * .02)
+      ..lineTo(center.dx + r * .28, center.dy - r * .04)
+      ..lineTo(center.dx + r * .18, center.dy + r * .24)
+      ..lineTo(center.dx - r * .04, center.dy + r * .10)
+      ..lineTo(center.dx - r * .10, center.dy - r * .18)
+      ..close();
+    final africa = Path()
+      ..moveTo(center.dx - r * .08, center.dy + r * .06)
+      ..lineTo(center.dx + r * .20, center.dy + r * .12)
+      ..lineTo(center.dx + r * .12, center.dy + r * .65)
+      ..lineTo(center.dx - r * .06, center.dy + r * .78)
+      ..lineTo(center.dx - r * .22, center.dy + r * .36)
+      ..close();
+    canvas.save();
+    canvas.clipPath(Path()..addOval(globeRect));
+    canvas.drawPath(continent, landPaint);
+    canvas.drawPath(asia, landPaint);
+    canvas.drawPath(africa, landPaint);
+    final latPaint = Paint()..color = _cyan.withValues(alpha: .38)
+      ..style = PaintingStyle.stroke..strokeWidth = 1;
+    canvas.drawOval(Rect.fromCenter(center: center, width: r * 1.9, height: r * .65), latPaint);
+    canvas.drawOval(Rect.fromCenter(center: center, width: r * .95, height: r * 1.95), latPaint);
+    canvas.restore();
+
+    final orbit = Path()
+      ..addOval(Rect.fromCenter(center: center, width: r * 2.65, height: r * .82));
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.28);
+    canvas.translate(-center.dx, -center.dy);
+    canvas.drawPath(orbit, Paint()..color = _gold.withValues(alpha: .9)
+      ..style = PaintingStyle.stroke..strokeWidth = 2.3);
+    canvas.drawCircle(Offset(center.dx + r * 1.25, center.dy - r * .20), 4,
+      Paint()..color = _gold);
+    canvas.drawCircle(Offset(center.dx - r * 1.18, center.dy + r * .20), 3,
+      Paint()..color = _cyan);
+    canvas.restore();
+  }
+
+  void _drawGrowthScene(Canvas canvas, Size size, Offset center) {
+    final scale = size.height / 120;
+    final baseY = size.height * .82;
+    final left = center.dx - 48 * scale;
+    final barW = 13 * scale;
+    final gap = 5 * scale;
+    final heights = [22, 34, 47, 60, 76];
+    for (var i = 0; i < heights.length; i++) {
+      final h = heights[i] * scale;
+      final x = left + i * (barW + gap);
+      final front = Rect.fromLTWH(x, baseY - h, barW, h);
+      final depth = 5 * scale;
+      final side = Path()
+        ..moveTo(front.right, front.top)
+        ..lineTo(front.right + depth, front.top - depth * .55)
+        ..lineTo(front.right + depth, baseY - depth * .55)
+        ..lineTo(front.right, baseY)
+        ..close();
+      final top = Path()
+        ..moveTo(front.left, front.top)
+        ..lineTo(front.left + depth, front.top - depth * .55)
+        ..lineTo(front.right + depth, front.top - depth * .55)
+        ..lineTo(front.right, front.top)
+        ..close();
+      canvas.drawRect(front, Paint()..shader = LinearGradient(
+        colors: [const Color(0xFF5BE7FF).withValues(alpha: .95 - i * .07), const Color(0xFF0872B4)],
+        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      ).createShader(front));
+      canvas.drawPath(side, Paint()..color = const Color(0xFF075080));
+      canvas.drawPath(top, Paint()..color = const Color(0xFF9CF4FF));
+      canvas.drawRect(Rect.fromLTWH(front.left + 2 * scale, front.top + 2 * scale, 2 * scale, h - 4 * scale),
+        Paint()..color = Colors.white.withValues(alpha: .18));
+    }
+
+    final trend = Path()
+      ..moveTo(left - 4 * scale, baseY - 12 * scale)
+      ..cubicTo(left + 20 * scale, baseY - 35 * scale, left + 28 * scale, baseY - 19 * scale, left + 45 * scale, baseY - 43 * scale)
+      ..cubicTo(left + 60 * scale, baseY - 64 * scale, left + 72 * scale, baseY - 48 * scale, left + 91 * scale, baseY - 83 * scale);
+    canvas.drawPath(trend, Paint()..color = _mint.withValues(alpha: .2)
+      ..style = PaintingStyle.stroke..strokeWidth = 8 * scale..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale));
+    canvas.drawPath(trend, Paint()..color = _mint
+      ..style = PaintingStyle.stroke..strokeWidth = 2.5 * scale
+      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+    final tip = Offset(left + 91 * scale, baseY - 83 * scale);
+    final arrow = Path()
+      ..moveTo(tip.dx - 12 * scale, tip.dy + 2 * scale)
+      ..lineTo(tip.dx, tip.dy)
+      ..lineTo(tip.dx - 2 * scale, tip.dy + 12 * scale);
+    canvas.drawPath(arrow, Paint()..color = _mint
+      ..style = PaintingStyle.stroke..strokeWidth = 2.5 * scale
+      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+    canvas.drawCircle(Offset(center.dx + 36 * scale, size.height * .20), 10 * scale,
+      Paint()..color = _blue.withValues(alpha: .38)..style = PaintingStyle.fill);
+    canvas.drawCircle(Offset(center.dx + 36 * scale, size.height * .20), 10 * scale,
+      Paint()..color = _cyan.withValues(alpha: .65)..style = PaintingStyle.stroke..strokeWidth = 1.4);
   }
 
   @override

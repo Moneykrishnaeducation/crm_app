@@ -34,6 +34,7 @@ import 'pages/pamm_page.dart';
 import 'pages/partnership_page.dart';
 import 'pages/privacy_policy_page.dart';
 import 'pages/profile_page.dart';
+import 'pages/quotes_page.dart';
 import 'pages/security_center_page.dart';
 import 'pages/trade_pattern_analysis_page.dart';
 import 'services/display_refresh_rate_service.dart';
@@ -465,6 +466,13 @@ class AppNavigationRegistry {
           'overview total balance equity floating pnl profit loss dashboard',
       icon: Icons.dashboard_outlined,
       page: 'Dashboard',
+    ),
+    AppSearchAction(
+      title: 'Quotes',
+      subtitle: 'Live MT5 market prices and watchlist',
+      keywords: 'quotes market watch forex crypto metals indices buy sell live prices',
+      icon: Icons.candlestick_chart_outlined,
+      page: 'Quotes',
     ),
     AppSearchAction(
       title: 'Deposit History',
@@ -1862,6 +1870,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _secondaryPageNavId++;
     _resetScrollFor(page);
     setState(() {
+      if (page == 'Quotes') {
+        _quotesInitialLogin = null;
+        _quotesInitialCategory = null;
+      }
       _selectedPage = page;
       if (page == 'Transactions') _activityRefreshToken++;
     });
@@ -1907,6 +1919,26 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
+  String? _quotesInitialLogin;
+  String? _quotesInitialCategory;
+
+  void _openQuotesForLogin(String login, {String? category}) {
+    _navigationHistory.add(_selectedPage);
+    _secondaryPageNavId++;
+    _resetScrollFor('Quotes');
+    setState(() {
+      _quotesInitialLogin = login.trim();
+      _quotesInitialCategory = category;
+      _selectedPage = 'Quotes';
+    });
+  }
+
+  void _openQuotesForAccount(BrokerAccount account) {
+    final isDemo = account.type.toLowerCase().contains('demo') ||
+        account.accountType.toLowerCase() == 'demo';
+    _openQuotesForLogin(account.login, category: isDemo ? 'Demo' : 'Trading');
+  }
+
   int get _primaryTabIndex => switch (_selectedPage) {
     'Dashboard' => 0,
     'Transactions' => 1,
@@ -1939,6 +1971,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           'PAMM Account' => PammPage(
             onBack: _handleBack,
             onSelectPage: _selectPage,
+            onOpenQuotes: (login) =>
+                _openQuotesForLogin(login, category: 'PAMM'),
           ),
           'Internal Transfer' => BrokerInternalTransferPage(
             accounts: _accounts,
@@ -2046,6 +2080,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             accounts: [..._accounts, ..._demoAccounts],
             onAccountCreated: _addDemoAccount,
             onLiveAccountCreated: _addAccount,
+            onOpenQuotes: _openQuotesForAccount,
             onRefresh: () => _loadTradingAccounts(refresh: true),
             onOpenLiveAccounts: () => _selectPage('Trading Accounts'),
             onAccountSelected: _openTradingAccount,
@@ -2093,11 +2128,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             key: _mamKey,
             initialTab: 0,
             onBack: _handleBack,
+            onOpenQuotes: (login) =>
+                _openQuotesForLogin(login, category: 'MAM'),
           ),
           'MAM Manager' => MamPage(
             key: _mamKey,
             initialTab: 0,
             onBack: _handleBack,
+            onOpenQuotes: (login) =>
+                _openQuotesForLogin(login, category: 'MAM'),
           ),
           'MAM Investor' => MamPage(
             key: _mamKey,
@@ -2136,6 +2175,49 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             initialAccountLogin: _selectedAccount?.login ?? '3503',
             onBack: _handleBack,
             onSelectPage: _selectPage,
+          ),
+          'Quotes' => QuotesPage(
+            initialAccounts: [
+              ..._accounts.map(
+                (a) => QuotesAccountSource(
+                  login: a.login,
+                  label: a.name,
+                  category: 'Trading',
+                  groupName: a.groupName,
+                ),
+              ),
+              ..._demoAccounts.map(
+                (a) => QuotesAccountSource(
+                  login: a.login,
+                  label: a.name,
+                  category: 'Demo',
+                  groupName: a.groupName,
+                ),
+              ),
+            ],
+            initialSelectedLogin: _quotesInitialLogin,
+            initialSelectedCategory: _quotesInitialCategory,
+            onRefreshAccounts: () => _loadTradingAccounts(refresh: true),
+            onOpenTrade: ({
+              required String symbol,
+              required double sellPrice,
+              required double buyPrice,
+              required String sellDisplay,
+              required String buyDisplay,
+              required int digits,
+              required String accountLogin,
+            }) {
+              _showQuickTradeDialog(
+                context,
+                symbol: symbol,
+                sellPrice: sellPrice,
+                buyPrice: buyPrice,
+                sellDisplay: sellDisplay,
+                buyDisplay: buyDisplay,
+                digits: digits,
+                accountLogin: accountLogin,
+              );
+            },
           ),
           _ => _SectionPage(title: page),
         },
@@ -2280,6 +2362,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                             _loadTradingAccounts(refresh: true),
                                         onRefresh: () =>
                                             _loadTradingAccounts(refresh: true),
+                                        onOpenQuotes: _openQuotesForAccount,
                                       ),
                                     ),
                                     _buildPrimaryTabLayer(

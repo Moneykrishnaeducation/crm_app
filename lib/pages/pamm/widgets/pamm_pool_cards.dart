@@ -61,6 +61,7 @@ class PammPoolCard extends StatelessWidget {
     this.onDetails,
     this.onDeposit,
     this.onInvest,
+    this.onOpenQuotes,
   });
 
   final PammPool pool;
@@ -68,6 +69,7 @@ class PammPoolCard extends StatelessWidget {
   final VoidCallback? onDetails;
   final VoidCallback? onDeposit;
   final VoidCallback? onInvest;
+  final VoidCallback? onOpenQuotes;
 
   @override
   Widget build(BuildContext context) {
@@ -292,53 +294,93 @@ class PammPoolCard extends StatelessWidget {
               ),
               if (managed) ...[
                 const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: onDetails == null
-                      ? null
-                      : () {
-                          AppHaptics.lightImpact();
-                          onDetails!();
-                        },
-                  icon: const Icon(LucideIcons.chevronRight, size: 14),
-                  label: Text(
-                    'Details',
-                    style: PammType.body(
-                      context,
-                      size: 12,
-                      weight: FontWeight.w700,
-                      color: text,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: text,
-                    side: BorderSide(color: border),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    minimumSize: const Size(0, 44),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: !isOpen || onDeposit == null
-                      ? null
-                      : () {
-                          AppHaptics.lightImpact();
-                          onDeposit!();
-                        },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PammColors.blue,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                  ),
-                  child: const Text(
-                    'Deposit',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                Flexible(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      if (onOpenQuotes != null)
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            AppHaptics.lightImpact();
+                            onOpenQuotes!();
+                          },
+                          icon: const Icon(
+                            LucideIcons.candlestickChart,
+                            size: 14,
+                            color: PammColors.blue,
+                          ),
+                          label: Text(
+                            'Quotes',
+                            style: PammType.body(
+                              context,
+                              size: 12,
+                              weight: FontWeight.w700,
+                              color: PammColors.blue,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PammColors.blue,
+                            side: BorderSide(
+                              color: PammColors.blue.withValues(alpha: 0.35),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 44),
+                          ),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: onDetails == null
+                            ? null
+                            : () {
+                                AppHaptics.lightImpact();
+                                onDetails!();
+                              },
+                        icon: const Icon(LucideIcons.chevronRight, size: 14),
+                        label: Text(
+                          'Details',
+                          style: PammType.body(
+                            context,
+                            size: 12,
+                            weight: FontWeight.w700,
+                            color: text,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: text,
+                          side: BorderSide(color: border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          minimumSize: const Size(0, 44),
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: !isOpen || onDeposit == null
+                            ? null
+                            : () {
+                                AppHaptics.lightImpact();
+                                onDeposit!();
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: PammColors.blue,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        child: const Text(
+                          'Deposit',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ] else ...[

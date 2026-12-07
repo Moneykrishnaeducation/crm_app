@@ -79,6 +79,7 @@ class PammManagedTabView extends StatelessWidget {
     required this.onCreatePool,
     required this.onOpenDetails,
     required this.onDeposit,
+    this.onOpenQuotes,
   });
 
   final List<PammPool> managed;
@@ -93,6 +94,7 @@ class PammManagedTabView extends StatelessWidget {
   final VoidCallback onCreatePool;
   final ValueChanged<PammPool> onOpenDetails;
   final ValueChanged<PammPool> onDeposit;
+  final ValueChanged<PammPool>? onOpenQuotes;
 
   @override
   Widget build(BuildContext context) {
@@ -227,6 +229,9 @@ class PammManagedTabView extends StatelessWidget {
               managed: true,
               onDetails: () => onOpenDetails(pool),
               onDeposit: () => onDeposit(pool),
+              onOpenQuotes: onOpenQuotes == null
+                  ? null
+                  : () => onOpenQuotes!(pool),
             ),
             const SizedBox(height: 10),
           ],

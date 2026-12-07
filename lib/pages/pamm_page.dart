@@ -11,10 +11,16 @@ import 'package:crm_app/widgets/pool_trades_modal.dart';
 import 'package:flutter/material.dart';
 
 class PammPage extends StatefulWidget {
-  const PammPage({super.key, this.onBack, this.onSelectPage});
+  const PammPage({
+    super.key,
+    this.onBack,
+    this.onSelectPage,
+    this.onOpenQuotes,
+  });
 
   final VoidCallback? onBack;
   final ValueChanged<String>? onSelectPage;
+  final ValueChanged<String>? onOpenQuotes;
 
   @override
   State<PammPage> createState() => PammPageState();
@@ -623,6 +629,11 @@ class PammPageState extends State<PammPage> {
                                           pammId: pool.id,
                                           isManager: true,
                                         ),
+                                        onOpenQuotes: widget.onOpenQuotes == null
+                                            ? null
+                                            : (pool) => widget.onOpenQuotes!(
+                                                  pool.login,
+                                                ),
                                       ),
                                       PammAvailableTabView(
                                         available: _available,

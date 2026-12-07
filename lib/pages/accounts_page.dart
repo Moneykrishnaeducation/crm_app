@@ -15,6 +15,7 @@ class BrokerAccountsPage extends StatefulWidget {
     this.loadError,
     this.onRetry,
     this.onRefresh,
+    this.onOpenQuotes,
   });
   final ValueChanged<String> onSelectPage;
   final List<BrokerAccount> accounts;
@@ -28,6 +29,7 @@ class BrokerAccountsPage extends StatefulWidget {
   final String? loadError;
   final VoidCallback? onRetry;
   final Future<void> Function()? onRefresh;
+  final ValueChanged<BrokerAccount>? onOpenQuotes;
   @override
   State<BrokerAccountsPage> createState() => _BrokerAccountsPageState();
 }
@@ -292,6 +294,9 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         isFavorite: widget.favoriteLogins.contains(account.login),
                         onToggleFavorite: () => widget.onToggleFavorite(account.login),
                         onTap: () => widget.onAccountSelected(account),
+                        onOpenQuotes: !loadingSkeleton && widget.onOpenQuotes != null
+                            ? () => widget.onOpenQuotes!(account)
+                            : null,
                         accentColor: blue,
                         statusLabel: _isDemoAccount(account) ? 'Demo' : 'Live',
                       ),
@@ -822,6 +827,7 @@ class _ReferenceAccountCard extends StatelessWidget {
     bool? selected,
     this.accentColor = const Color(0xFF0875E8),
     this.statusLabel = 'Live',
+    this.onOpenQuotes,
   }) : _legacySelected = selected;
 
   final BrokerAccount account;
@@ -831,6 +837,7 @@ class _ReferenceAccountCard extends StatelessWidget {
   final VoidCallback onTap;
   final Color accentColor;
   final String statusLabel;
+  final VoidCallback? onOpenQuotes;
 
   bool get effectiveFavorite => isFavorite || (_legacySelected ?? false);
 
@@ -937,30 +944,62 @@ class _ReferenceAccountCard extends StatelessWidget {
             Expanded(child: _ReferenceMetric(label: 'Floating P/L', value: account.floatingPnl == null ? '—' : '${pnl > 0 ? "+" : pnl < 0 ? "-" : ""}\$${pnl.abs().toStringAsFixed(2)}', color: pnlColor, muted: muted)),
           ]),
           const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: muted.withValues(alpha: .09),
-                borderRadius: BorderRadius.circular(10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: muted.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(LucideIcons.gauge, color: muted, size: 11),
+                    const SizedBox(width: 4),
+                    Text(
+                      account.leverage,
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.gauge, color: muted, size: 11),
-                  const SizedBox(width: 4),
-                  Text(
-                    account.leverage,
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
+              if (onOpenQuotes != null)
+                InkWell(
+                  onTap: onOpenQuotes,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: dark ? .20 : .10),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: accentColor.withValues(alpha: .35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.candlestickChart, color: accentColor, size: 12),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Quotes',
+                          style: TextStyle(
+                            color: accentColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+            ],
           ),
                 ]),
               ),

@@ -25,6 +25,7 @@ class MamManagerTabView extends StatelessWidget {
     required this.onDepositMaster,
     required this.onWithdrawMaster,
     required this.onToggleMasterStatus,
+    this.onOpenMasterQuotes,
   });
 
   final List<MamMasterAccount> masters;
@@ -43,6 +44,7 @@ class MamManagerTabView extends StatelessWidget {
   final ValueChanged<MamMasterAccount> onDepositMaster;
   final ValueChanged<MamMasterAccount> onWithdrawMaster;
   final ValueChanged<MamMasterAccount> onToggleMasterStatus;
+  final ValueChanged<MamMasterAccount>? onOpenMasterQuotes;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +231,9 @@ class MamManagerTabView extends StatelessWidget {
                       onDeposit: () => onDepositMaster(master),
                       onWithdraw: () => onWithdrawMaster(master),
                       onToggleStatus: () => onToggleMasterStatus(master),
+                      onOpenQuotes: onOpenMasterQuotes == null
+                          ? null
+                          : () => onOpenMasterQuotes!(master),
                     ),
                   );
                 },

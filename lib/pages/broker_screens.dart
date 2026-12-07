@@ -3905,25 +3905,51 @@ void _showQuickTradeDialog(
       final accepted = response['success'] != false && orderData['success'] != false;
       final resultMessage = (orderData['message'] ?? response['message'] ??
           (accepted ? 'Order request accepted by MT5.' : 'MT5 rejected the order.')).toString();
-      setModalState(() {
-        submitting = false;
-        orderStatusSuccess = accepted;
-        orderStatusMessage = '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots · $resultMessage';
-      });
       if (accepted) {
+        await AppHaptics.heavyImpact();
         // Refresh the shared account/position snapshot after execution. A refresh
         // failure must not change the order result shown to the client.
         try {
           await AppNotificationCenter.instance.refreshFromBackend();
         } catch (_) {}
+      } else {
+        await AppHaptics.lightImpact();
+      }
+      setModalState(() {
+        submitting = false;
+        orderStatusSuccess = accepted;
+        orderStatusMessage = '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots · $resultMessage';
+      });
+      if (sheetContext.mounted) {
+        _showOrderResultBottomSheet(
+          context: sheetContext,
+          isDark: isDark,
+          symbol: symbol,
+          side: side,
+          lotSize: lotSize,
+          success: accepted,
+          message: resultMessage,
+        );
       }
     } catch (error) {
+      await AppHaptics.lightImpact();
       final errorText = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
       setModalState(() {
         submitting = false;
         orderStatusSuccess = false;
         orderStatusMessage = '${side.toUpperCase()} rejected · $errorText';
       });
+      if (sheetContext.mounted) {
+        _showOrderResultBottomSheet(
+          context: sheetContext,
+          isDark: isDark,
+          symbol: symbol,
+          side: side,
+          lotSize: lotSize,
+          success: false,
+          message: errorText,
+        );
+      }
     }
   }
 
@@ -4154,11 +4180,17 @@ void _showQuickTradeDialog(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        orderStatusSuccess == true ? LucideIcons.checkCircle2 : LucideIcons.alertCircle,
-                        size: 18,
-                        color: orderStatusSuccess == true ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                      ),
+                      orderStatusSuccess == true
+                          ? SvgPicture.asset(
+                              'assets/icons/Done1.svg',
+                              width: 18,
+                              height: 18,
+                            )
+                          : const Icon(
+                              LucideIcons.alertCircle,
+                              size: 18,
+                              color: Color(0xFFDC2626),
+                            ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -4261,6 +4293,115 @@ void _showQuickTradeDialog(
     // its TextField during the closing transition after the Future completes.
     // The controller is scoped to this sheet and becomes collectible with it.
   });
+}
+
+void _showOrderResultBottomSheet({
+  required BuildContext context,
+  required bool isDark,
+  required String symbol,
+  required String side,
+  required double lotSize,
+  required bool success,
+  required String message,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: isDark ? const Color(0xFF101D31) : Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (bottomSheetCtx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF334B6E)
+                      : const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            success
+                ? SvgPicture.asset(
+                    'assets/icons/Done1.svg',
+                    width: 88,
+                    height: 88,
+                  )
+                : Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Center(
+                      child: Icon(
+                        Icons.error_outline_rounded,
+                        size: 48,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                  ),
+            const SizedBox(height: 20),
+            Text(
+              success ? 'Order Successful!' : 'Order Rejected',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: Theme.of(bottomSheetCtx).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots of $symbol\n$message',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: Theme.of(bottomSheetCtx).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: success ? const Color(0xFF10B981) : const Color(0xFFDC2626),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.of(bottomSheetCtx).pop();
+                  if (success) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: Text(
+                  success ? 'Done' : 'Try Again',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 

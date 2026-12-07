@@ -33,11 +33,13 @@ class MamPage extends StatefulWidget {
     this.initialTab = 0,
     this.onBack,
     this.showBackButton = false,
+    this.onOpenQuotes,
   });
 
   final int initialTab;
   final VoidCallback? onBack;
   final bool showBackButton;
+  final ValueChanged<String>? onOpenQuotes;
 
   @override
   State<MamPage> createState() => MamPageState();
@@ -772,6 +774,9 @@ class MamPageState extends State<MamPage> {
                           onDepositMaster: _depositToMaster,
                           onWithdrawMaster: _withdrawFromMaster,
                           onToggleMasterStatus: _toggleMasterStatus,
+                          onOpenMasterQuotes: widget.onOpenQuotes == null
+                              ? null
+                              : (master) => widget.onOpenQuotes!(master.login),
                         ),
                         MamInvestorTabView(
                           accounts: _investorAccounts,

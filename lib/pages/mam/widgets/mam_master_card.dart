@@ -15,6 +15,7 @@ class MamMasterNodeCard extends StatelessWidget {
     required this.onDeposit,
     required this.onWithdraw,
     required this.onToggleStatus,
+    this.onOpenQuotes,
   });
 
   final MamMasterAccount master;
@@ -23,6 +24,7 @@ class MamMasterNodeCard extends StatelessWidget {
   final VoidCallback onDeposit;
   final VoidCallback onWithdraw;
   final VoidCallback onToggleStatus;
+  final VoidCallback? onOpenQuotes;
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +384,40 @@ class MamMasterNodeCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (onOpenQuotes != null) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 40,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          AppHaptics.lightImpact();
+                          onOpenQuotes!();
+                        },
+                        icon: Icon(
+                          LucideIcons.candlestickChart,
+                          size: 14,
+                          color: MamColors.brandBlue,
+                        ),
+                        label: Text(
+                          'Quotes',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: MamColors.brandBlue,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color: MamColors.brandBlue.withValues(alpha: 0.35),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],

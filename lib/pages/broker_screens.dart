@@ -8259,6 +8259,152 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
   }
 
+  Future<void> _showOpenPositionActions(ActivityOpenPosition position) async {
+    final scheme = Theme.of(context).colorScheme;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(child: Container(
+                  width: 38, height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.onSurfaceVariant.withValues(alpha: .35),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                )),
+                const SizedBox(height: 18),
+                Row(children: [
+                  Expanded(child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(position.symbol, style: TextStyle(
+                        color: scheme.onSurface, fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      )),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)} lots · #${position.id}',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                      ),
+                    ],
+                  )),
+                  Text(
+                    '${position.profit >= 0 ? '+' : '−'}$${position.profit.abs().toStringAsFixed(2)}',
+                    style: TextStyle(
+                      color: position.profit >= 0
+                          ? const Color(0xFF0D9B6C)
+                          : const Color(0xFFE04452),
+                      fontSize: 17, fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+                Divider(color: scheme.outlineVariant.withValues(alpha: .6)),
+                _positionActionTile(
+                  icon: LucideIcons.xCircle,
+                  title: 'Close position',
+                  subtitle: 'Close this live position',
+                  color: const Color(0xFFE04452),
+                  onTap: () => Navigator.pop(sheetContext, 'close'),
+                ),
+                _positionActionTile(
+                  icon: LucideIcons.slidersHorizontal,
+                  title: 'Modify position',
+                  subtitle: 'Edit Stop Loss and Take Profit',
+                  onTap: () => Navigator.pop(sheetContext, 'modify'),
+                ),
+                _positionActionTile(
+                  icon: LucideIcons.info,
+                  title: 'Position details',
+                  subtitle: 'Show or hide entry, current price and time',
+                  onTap: () => Navigator.pop(sheetContext, 'details'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'close') {
+      await _closePosition(position);
+    } else if (action == 'modify') {
+      await _modifyPosition(position);
+    } else if (action == 'details') {
+      final key = '$_selectedLogin:${position.id}';
+      setState(() {
+        if (!_expandedOpenPositionTickets.add(key)) {
+          _expandedOpenPositionTickets.remove(key);
+        }
+      });
+    }
+  }
+
+  Widget _positionActionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final tint = color ?? scheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Material(
+        color: scheme.surfaceContainerHighest.withValues(alpha: .45),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            child: Row(children: [
+              Container(
+                width: 38, height: 38,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: tint, size: 18),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(
+                    color: scheme.onSurface, fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  )),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: TextStyle(
+                    color: scheme.onSurfaceVariant, fontSize: 10.5,
+                  )),
+                ],
+              )),
+              Icon(LucideIcons.chevronRight,
+                  color: scheme.onSurfaceVariant, size: 17),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildOpenPositionCard(
     BuildContext context,
     ActivityOpenPosition pos,
@@ -8319,6 +8465,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onLongPress: () {
+        AppHaptics.mediumImpact();
+        unawaited(_showOpenPositionActions(pos));
+      },
       onTap: () {
         setState(() {
           if (isExpanded) {

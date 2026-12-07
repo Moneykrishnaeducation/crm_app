@@ -3421,7 +3421,14 @@ void _showMarketSymbolActions(
               subtitle: 'Create a limit or stop order',
               onTap: () {
                 Navigator.pop(sheetContext);
-                showAppMessage('Pending-order placement is not connected to the mobile trading API yet.');
+                _showPendingTradeDialog(
+                  context,
+                  symbol: item.symbol,
+                  accountLogin: accountLogin,
+                  sellPrice: item.sellPrice,
+                  buyPrice: item.buyPrice,
+                  digits: item.digits,
+                );
               },
             ),
           ],
@@ -4178,6 +4185,274 @@ void _showQuickTradeDialog(
     // its TextField during the closing transition after the Future completes.
     // The controller is scoped to this sheet and becomes collectible with it.
   });
+}
+
+
+void _showPendingTradeDialog(
+  BuildContext context, {
+  required String symbol,
+  required String accountLogin,
+  required double sellPrice,
+  required double buyPrice,
+  required int digits,
+}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final priceDigits = digits.clamp(0, 10).toInt();
+  final volumeController = TextEditingController(text: '0.10');
+  final priceController = TextEditingController(
+    text: ((sellPrice > 0 && buyPrice > 0) ? (sellPrice + buyPrice) / 2 : 0)
+        .toStringAsFixed(priceDigits),
+  );
+  final slController = TextEditingController();
+  final tpController = TextEditingController();
+  const orderTypes = <String, String>{
+    'buy_limit': 'Buy Limit',
+    'sell_limit': 'Sell Limit',
+    'buy_stop': 'Buy Stop',
+    'sell_stop': 'Sell Stop',
+  };
+  var selectedType = 'buy_limit';
+  var submitting = false;
+  String? statusMessage;
+  bool? statusSuccess;
+
+  Future<void> submit(StateSetter setSheetState) async {
+    if (accountLogin.trim().isEmpty) {
+      setSheetState(() {
+        statusSuccess = false;
+        statusMessage = 'A trading account is not linked to this market symbol.';
+      });
+      return;
+    }
+    final volume = double.tryParse(volumeController.text.trim());
+    final price = double.tryParse(priceController.text.trim());
+    final sl = slController.text.trim().isEmpty ? 0.0 : double.tryParse(slController.text.trim());
+    final tp = tpController.text.trim().isEmpty ? 0.0 : double.tryParse(tpController.text.trim());
+    if (volume == null || !volume.isFinite || volume <= 0 ||
+        price == null || !price.isFinite || price <= 0 ||
+        sl == null || !sl.isFinite || sl < 0 ||
+        tp == null || !tp.isFinite || tp < 0) {
+      setSheetState(() {
+        statusSuccess = false;
+        statusMessage = 'Enter valid positive volume and entry price. SL/TP must be positive or blank.';
+      });
+      return;
+    }
+    setSheetState(() {
+      submitting = true;
+      statusMessage = null;
+      statusSuccess = null;
+    });
+    try {
+      final response = await AuthApi.instance.placePendingOrder(
+        accountId: accountLogin,
+        symbol: symbol,
+        orderType: selectedType,
+        volume: volume,
+        price: price,
+        stopLoss: sl,
+        takeProfit: tp,
+      );
+      final data = response['data'] is Map
+          ? (response['data'] as Map).cast<String, dynamic>()
+          : response;
+      final accepted = response['success'] != false && data['success'] != false;
+      final message = (data['message'] ?? response['message'] ??
+          (accepted ? 'Pending-order request accepted.' : 'MT5 rejected the order.')).toString();
+      setSheetState(() {
+        submitting = false;
+        statusSuccess = accepted;
+        statusMessage = accepted
+            ? '${orderTypes[selectedType]} · ${volume.toStringAsFixed(2)} lots at ${price.toStringAsFixed(priceDigits)}\n$message'
+            : message;
+      });
+      if (accepted) {
+        try {
+          await AppNotificationCenter.instance.refreshFromBackend();
+        } catch (_) {}
+      }
+    } catch (error) {
+      setSheetState(() {
+        submitting = false;
+        statusSuccess = false;
+        statusMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: isDark ? const Color(0xFF101D31) : Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (sheetContext, setSheetState) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20, 16, 20, 20 + MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40, height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF334B6E) : const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Pending order · $symbol',
+                        style: TextStyle(
+                          color: Theme.of(sheetContext).colorScheme.onSurface,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: submitting ? null : () => Navigator.pop(sheetContext),
+                      icon: const Icon(LucideIcons.x, size: 20),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: selectedType,
+                  decoration: const InputDecoration(
+                    labelText: 'Order type',
+                    prefixIcon: Icon(LucideIcons.gitBranch, size: 18),
+                    border: OutlineInputBorder(),
+                  ),
+                  items: orderTypes.entries.map((entry) => DropdownMenuItem(
+                    value: entry.key,
+                    child: Text(entry.value),
+                  )).toList(),
+                  onChanged: submitting ? null : (value) {
+                    if (value != null) setSheetState(() => selectedType = value);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: volumeController,
+                  enabled: !submitting,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  decoration: const InputDecoration(
+                    labelText: 'Volume (lots)',
+                    hintText: '0.10',
+                    prefixIcon: Icon(LucideIcons.slidersHorizontal, size: 18),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: priceController,
+                  enabled: !submitting,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  decoration: InputDecoration(
+                    labelText: 'Entry price',
+                    hintText: 'Price for $symbol',
+                    prefixIcon: const Icon(LucideIcons.target, size: 18),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: slController,
+                        enabled: !submitting,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                        decoration: const InputDecoration(
+                          labelText: 'Stop Loss (optional)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: tpController,
+                        enabled: !submitting,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                        decoration: const InputDecoration(
+                          labelText: 'Take Profit (optional)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Account: $accountLogin · MT5 will validate entry price, trading rules and available margin.',
+                  style: TextStyle(
+                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                    height: 1.35,
+                  ),
+                ),
+                if (statusMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: statusSuccess == true
+                          ? (isDark ? const Color(0xFF123B2B) : const Color(0xFFE8F7EF))
+                          : (isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: statusSuccess == true ? const Color(0xFF22A06B) : const Color(0xFFDC2626),
+                      ),
+                    ),
+                    child: Text(
+                      statusMessage!,
+                      style: TextStyle(
+                        color: statusSuccess == true
+                            ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534))
+                            : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B)),
+                        fontSize: 12,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 15),
+                FilledButton(
+                  onPressed: submitting ? null : () => unawaited(submit(setSheetState)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _brokerBlue,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                  ),
+                  child: Text(
+                    submitting ? 'Submitting to MT5…' : 'Place pending order',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class ActivityOpenPosition {

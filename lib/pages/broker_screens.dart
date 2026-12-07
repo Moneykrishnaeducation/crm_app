@@ -889,7 +889,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
     final pnlRatio = balance.abs() > 0.000001
         ? (pnl / balance.abs()) * 100
         : null;
-    final hidden = '••••••••';
+    final hidden = '********';
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -1060,7 +1060,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
                             child: Text(
                               visible
                                   ? '${pnlRatio >= 0 ? '+' : ''}${pnlRatio.toStringAsFixed(2)}% of balance'
-                                  : '•••',
+                                  : '***',
                               style: TextStyle(
                                 color: pnlColor,
                                 fontSize: 10.5,

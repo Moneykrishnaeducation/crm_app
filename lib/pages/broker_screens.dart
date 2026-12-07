@@ -28,7 +28,7 @@ class BrokerDashboardPage extends StatefulWidget {
 }
 
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
-  int _selectedMarketTabIndex = 7;
+  int _selectedMarketTabIndex = 0;
   final Set<String> _favoriteMarketSymbols = <String>{};
   static const String _favoriteMarketStorageKey = 'dashboard_market_favorites_v1';
   bool _loadingDetails = false;

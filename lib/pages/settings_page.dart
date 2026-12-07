@@ -431,13 +431,30 @@ class _BrokerVersionManagementPageState
       );
       final metadataClient = io.HttpClient();
       try {
-        final metadataRequest = await metadataClient
+        var metadataRequest = await metadataClient
             .getUrl(metadataUri)
             .timeout(const Duration(seconds: 12));
         metadataRequest.headers.set('Cache-Control', 'no-cache');
-        final metadataResponse = await metadataRequest
+        var metadataResponse = await metadataRequest
             .close()
             .timeout(const Duration(seconds: 12));
+
+        // Some deployments/proxies expose the client-prefixed API alias.
+        // Retry that route on a missing primary metadata endpoint before
+        // falling back to the large APK download.
+        if (metadataResponse.statusCode == io.HttpStatus.notFound) {
+          await metadataResponse.drain<void>();
+          final fallbackUri = metadataUri.replace(
+            path: '/client/api/pub/apk/version/',
+          );
+          metadataRequest = await metadataClient
+              .getUrl(fallbackUri)
+              .timeout(const Duration(seconds: 12));
+          metadataRequest.headers.set('Cache-Control', 'no-cache');
+          metadataResponse = await metadataRequest
+              .close()
+              .timeout(const Duration(seconds: 12));
+        }
         if (metadataResponse.statusCode == io.HttpStatus.ok) {
           final metadataText = await utf8.decoder
               .bind(metadataResponse)

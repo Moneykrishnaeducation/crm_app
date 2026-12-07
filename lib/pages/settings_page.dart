@@ -223,7 +223,6 @@ class _SettingsTile extends StatelessWidget {
     this.subtitle,
     this.value,
     this.onTap,
-    this.showChevron = true,
   });
 
   final IconData icon;
@@ -231,7 +230,6 @@ class _SettingsTile extends StatelessWidget {
   final String? subtitle;
   final String? value;
   final VoidCallback? onTap;
-  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
@@ -309,14 +307,12 @@ class _SettingsTile extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (showChevron) ...[
                       if (value != null) const SizedBox(width: 7),
                       Icon(
                         LucideIcons.chevronRight,
                         size: 16,
                         color: colors.onSurfaceVariant.withValues(alpha: .7),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -474,10 +470,7 @@ class _BrokerVersionManagementPageState
               ? serverBuild <= installedBuild
               : serverVersion.isNotEmpty && serverVersion == installedInfo.version;
           debugPrint(
-            '[VersionManagement] Release metadata: installed=' +
-                installedInfo.version + ' (' + installedInfo.buildNumber +
-                '), server=' + serverVersion + ' (' +
-                (serverBuild?.toString() ?? 'unknown') + ')',
+            '[VersionManagement] Release metadata: installed=${installedInfo.version} (${installedInfo.buildNumber}), server=$serverVersion (${serverBuild?.toString() ?? 'unknown'})',
           );
           if (metadata['available'] == true && metadataSaysCurrent) {
             if (mounted) {
@@ -486,16 +479,14 @@ class _BrokerVersionManagementPageState
                 _downloadProgress = null;
               });
               showAppMessage(
-                'You have the latest version (' + installedInfo.version + ').',
+                'You have the latest version (${installedInfo.version}).',
               );
             }
             return;
           }
         } else {
           debugPrint(
-            '[VersionManagement] Version metadata unavailable: HTTP ' +
-                metadataResponse.statusCode.toString() +
-                '; continuing with APK verification.',
+            '[VersionManagement] Version metadata unavailable: HTTP ${metadataResponse.statusCode}; continuing with APK verification.',
           );
         }
       } finally {
@@ -532,7 +523,7 @@ class _BrokerVersionManagementPageState
       reservedFileName = null;
       _DownloadLifecycleObserver.attach(transfer, fileName);
 
-      final listener = () {
+      void listener() {
         final progress = transfer.progressNotifier.value;
         if (!mounted) return;
         setState(() {
@@ -541,7 +532,7 @@ class _BrokerVersionManagementPageState
               ? 'Downloading the latest APK…'
               : 'Downloading the latest APK (${(progress * 100).round()}%)';
         });
-      };
+      }
       progressListener = listener;
       transfer.progressNotifier.addListener(listener);
       listener();
@@ -579,11 +570,11 @@ class _BrokerVersionManagementPageState
       if (availableBuild <= installedBuild) {
         final metadataAdvertisesNewer =
             advertisedReleaseVersion != null &&
-            advertisedReleaseVersion!.isNotEmpty &&
+            advertisedReleaseVersion.isNotEmpty &&
             advertisedReleaseVersion != installedInfo.version;
         if (metadataAdvertisesNewer) {
           final message =
-              'Release metadata advertises ${advertisedReleaseVersion}, but the downloaded APK is ${availableName} (build ${availableBuild}). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
+              'Release metadata advertises $advertisedReleaseVersion, but the downloaded APK is $availableName (build $availableBuild). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
           debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
           if (mounted) {
             setState(() {

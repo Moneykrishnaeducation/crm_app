@@ -590,7 +590,6 @@ class PammEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = PammColors.isDark(context);
     final muted = PammColors.muted(context);
     final buttonAccent = PammColors.deepBlue;
 

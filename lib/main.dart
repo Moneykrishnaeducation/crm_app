@@ -6,8 +6,8 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:background_downloader/background_downloader.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'app_notifications.dart';
@@ -67,70 +67,448 @@ const _gold = Color(0xFFD8A82E);
 /// independent catalogue.
 class AppNavigationRegistry {
   static const List<AppSearchAction> _curatedDestinations = [
-AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and performance', keywords: 'home overview balance equity profit loss pnl', icon: Icons.dashboard_outlined, page: 'Dashboard'),
-    AppSearchAction(title: 'More', subtitle: 'Open additional application features and settings', keywords: 'menu more features tools services', icon: Icons.grid_view_outlined, page: 'More'),
-    AppSearchAction(title: 'Transactions', subtitle: 'Funding activity, deposits and withdrawals', keywords: 'activity history transaction deposits withdrawal money', icon: Icons.receipt_long_outlined, page: 'Transactions'),
-    AppSearchAction(title: 'Trading Accounts', subtitle: 'Manage your live MT5 accounts', keywords: 'live account mt5 login balance equity', icon: Icons.account_balance_wallet_outlined, page: 'Trading Accounts'),
-    AppSearchAction(title: 'Demo Accounts', subtitle: 'Manage practice and simulated accounts', keywords: 'demo practice simulated paper account', icon: Icons.science_outlined, page: 'Demo Accounts'),
-    AppSearchAction(title: 'Deposit', subtitle: 'Add funds to a trading account', keywords: 'add money funding payment deposit', icon: Icons.south_west, page: 'Deposit'),
-    AppSearchAction(title: 'Withdraw', subtitle: 'Request a withdrawal', keywords: 'cash out payout withdraw money bank', icon: Icons.north_east, page: 'Withdraw'),
-    AppSearchAction(title: 'Internal Transfer', subtitle: 'Move funds between your own accounts', keywords: 'transfer move funds between account wallet', icon: Icons.swap_horiz, page: 'Internal Transfer'),
-    AppSearchAction(title: 'Trade Report', subtitle: 'Review trading history and performance reports', keywords: 'report statement profit loss trades performance', icon: Icons.analytics_outlined, page: 'Trade Report'),
-    AppSearchAction(title: 'Trade Pattern Analysis', subtitle: 'Review trading patterns and behaviour', keywords: 'analysis pattern trading behaviour analytics', icon: Icons.query_stats, page: 'Trade Pattern Analysis'),
-    AppSearchAction(title: 'Support Tickets', subtitle: 'View and manage your support requests', keywords: 'help support ticket request replies contact', icon: Icons.confirmation_number_outlined, page: 'Tickets'),
-    AppSearchAction(title: 'Profile', subtitle: 'Personal information and client profile', keywords: 'user details personal information email client id', icon: Icons.person_outline, page: 'Profile'),
-    AppSearchAction(title: 'Verification Documents', subtitle: 'Identity verification and proof of residence documents', keywords: 'profile account verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
-    AppSearchAction(title: 'Security Center', subtitle: 'Password, biometrics and trusted devices', keywords: 'password biometric fingerprint trusted device security login', icon: Icons.security_outlined, page: 'Security Center'),
-    AppSearchAction(title: 'Settings', subtitle: 'Application preferences and configuration', keywords: 'preferences app settings configuration', icon: Icons.settings_outlined, page: 'Settings'),
-    AppSearchAction(title: 'Theme Mode', subtitle: 'Change light, dark or system appearance', keywords: 'dark light theme appearance mode', icon: Icons.palette_outlined, page: 'Theme Mode'),
-    AppSearchAction(title: 'Download Center', subtitle: 'Trading platforms and downloadable files', keywords: 'platform mt5 install windows mac download center', icon: Icons.download_outlined, page: 'Platform'),
-    AppSearchAction(title: 'Partnership', subtitle: 'Partner and introducing broker information', keywords: 'ib affiliate partner referral commission', icon: Icons.people_alt_outlined, page: 'Partnership'),
-    AppSearchAction(title: 'MAM / Social Trading', subtitle: 'Managed accounts, investors and social trading', keywords: 'mam pamm investor manager copy social trading portfolio', icon: Icons.groups_outlined, page: 'MAM'),
-    AppSearchAction(title: 'PAMM Account', subtitle: 'Explore PAMM investment accounts', keywords: 'pamm pool investment portfolio manager', icon: Icons.account_tree_outlined, page: 'PAMM Account'),
-    AppSearchAction(title: 'Open Live Account', subtitle: 'Start a new live trading account application', keywords: 'create open live account registration', icon: Icons.person_add_alt_1, page: 'Open Account'),
-    AppSearchAction(title: 'Create Demo Account', subtitle: 'Open a new practice account', keywords: 'new demo account create practice', page: 'Create Demo Account', icon: Icons.add_circle_outline),
-    AppSearchAction(title: 'Privacy Policy', subtitle: 'Read the application privacy policy', keywords: 'privacy data protection policy legal', icon: Icons.privacy_tip_outlined, page: 'Privacy Policy'),
-    AppSearchAction(title: 'Create Support Ticket', subtitle: 'Open a new support request', keywords: 'contact help submit issue ticket new request create raise open inquiry', icon: Icons.confirmation_number_outlined, action: 'create_ticket'),
-    AppSearchAction(title: 'Customer Support', subtitle: 'Support tickets, email and help options', keywords: 'contact support email help desk', icon: LucideIcons.headset, action: 'support'),
-    AppSearchAction(title: 'Notifications', subtitle: 'View app alerts and updates', keywords: 'alerts messages notification center', icon: LucideIcons.bell, action: 'notifications'),
-    AppSearchAction(title: 'Personal Details', subtitle: 'Edit your personal and contact information', keywords: 'profile personal name email phone date of birth dob contact details', icon: Icons.person_outline, page: 'Profile Personal'),
-    AppSearchAction(title: 'Payment Methods', subtitle: 'View bank and crypto payout settings', keywords: 'payment payments payout method bank crypto wallet withdrawal', icon: Icons.account_balance_outlined, page: 'Profile Payments'),
-    AppSearchAction(title: 'Identity Verification', subtitle: 'Submit identity proof for account verification', keywords: 'kyc identity verify verification id proof aadhaar pan passport driving licence document upload', icon: Icons.verified_user_outlined, page: 'Profile Verification'),
-    AppSearchAction(title: 'Address Verification', subtitle: 'Submit proof of residence or address', keywords: 'residence address proof utility bill bank statement verification verify document', icon: Icons.home_outlined, page: 'Profile Verification'),
-    AppSearchAction(title: 'Bank Account Details', subtitle: 'Review bank payout details', keywords: 'bank account name account number ifsc branch fiat payout', icon: Icons.account_balance_outlined, page: 'Profile Payments'),
-    AppSearchAction(title: 'Crypto Wallet', subtitle: 'Review your digital asset payout wallet', keywords: 'crypto cryptocurrency wallet address digital asset blockchain payout', icon: Icons.account_balance_wallet_outlined, page: 'Profile Payments'),
-    AppSearchAction(title: 'Change Login Password', subtitle: 'Update your account sign-in password', keywords: 'change reset update login sign in password credential', icon: Icons.lock_outline, page: 'Security Center'),
-    AppSearchAction(title: 'Biometric Sign-in', subtitle: 'Configure fingerprint or Face ID sign-in', keywords: 'biometric fingerprint face id faceid touch id authentication login unlock', icon: Icons.fingerprint, page: 'Security Center'),
-    AppSearchAction(title: 'Device Management', subtitle: 'Review trusted devices and revoke access', keywords: 'trusted device devices remove revoke sign in installation security', icon: Icons.devices_outlined, page: 'Security Center'),
-    AppSearchAction(title: 'Trusted Devices', subtitle: 'View devices linked to your account', keywords: 'trusted device devices active device session phone computer', icon: Icons.devices_outlined, page: 'Security Center'),
-    AppSearchAction(title: 'Account Management', subtitle: 'Manage account status and closure requests', keywords: 'account management deactivate delete close suspend account status', icon: Icons.manage_accounts_outlined, page: 'Security Center'),
-    AppSearchAction(title: 'Active Sessions', subtitle: 'Review and revoke account sessions', keywords: 'active session sessions login history logged in revoke sign out logout', icon: Icons.history, page: 'Security Center'),
-    AppSearchAction(title: 'Email OTP', subtitle: 'Configure one-time sign-in codes sent by email', keywords: 'mail email otp one time passcode two factor 2fa verification code', icon: Icons.mark_email_read_outlined, page: 'Security Center'),
-    AppSearchAction(title: 'Captcha Protection', subtitle: 'Configure additional sign-in verification', keywords: 'captcha robot human challenge login protection security', icon: Icons.verified_user_outlined, page: 'Security Center'),
-    AppSearchAction(title: 'Deactivate Account', subtitle: 'Temporarily suspend account access', keywords: 'deactivate disable suspend temporary account access', icon: Icons.pause_circle_outline, page: 'Security Center'),
-    AppSearchAction(title: 'Delete Account', subtitle: 'Review permanent account closure options', keywords: 'delete close permanently remove account closure', icon: Icons.delete_outline, page: 'Security Center'),
-    AppSearchAction(title: 'Revoke Devices', subtitle: 'Remove trusted device access', keywords: 'revoke remove unlink trusted device all devices', icon: Icons.remove_circle_outline, page: 'Security Center'),
-    AppSearchAction(title: 'Light Mode', subtitle: 'Use the light application theme', keywords: 'light theme appearance brightness white mode', icon: Icons.light_mode_outlined, page: 'Theme Mode'),
-    AppSearchAction(title: 'Dark Mode', subtitle: 'Use the dark application theme', keywords: 'dark theme appearance brightness night mode', icon: Icons.dark_mode_outlined, page: 'Theme Mode'),
-    AppSearchAction(title: 'MT5 Platform Downloads', subtitle: 'Download MetaTrader 5 for supported devices', keywords: 'mt5 metatrader meta trader windows mac android ios platform installer setup', icon: Icons.download_outlined, page: 'Platform'),
-    AppSearchAction(title: 'IB Referrals & Commissions', subtitle: 'Review partnership referrals and commissions', keywords: 'introducing broker ib referral referrals commission affiliate partner', icon: Icons.people_alt_outlined, page: 'Partnership'),
-    AppSearchAction(title: 'MAM Manager', subtitle: 'Open managed account manager tools', keywords: 'mam money manager managed account allocation manager portfolio', icon: Icons.groups_outlined, page: 'MAM Manager'),
-    AppSearchAction(title: 'MAM Investor', subtitle: 'Open investor and allocation tools', keywords: 'mam investor invest allocation copy trading portfolio', icon: Icons.groups_outlined, page: 'MAM Investor'),
-    AppSearchAction(title: 'Available MAM Accounts', subtitle: 'Browse available managed account portfolios', keywords: 'mam available manager portfolios discover browse invest', icon: Icons.search_outlined, page: 'Available MAM'),
-    AppSearchAction(title: 'PAMM Investments', subtitle: 'Open PAMM account and investment options', keywords: 'pamm pooled managed investment funds portfolio', icon: Icons.account_tree_outlined, page: 'PAMM Account'),
-    AppSearchAction(title: 'Trading History', subtitle: 'Review closed trades and account activity', keywords: 'closed trades history statement deal order execution', icon: Icons.receipt_long_outlined, page: 'Trade Report'),
-    AppSearchAction(title: 'Trading Performance', subtitle: 'Analyze profit, loss and trading behaviour', keywords: 'performance pnl profit loss win rate analytics statistics pattern', icon: Icons.analytics_outlined, page: 'Trade Pattern Analysis'),
-    AppSearchAction(title: 'Open Live Trading Account', subtitle: 'Apply for a new live trading account', keywords: 'new open create real live account application', icon: Icons.person_add_alt_1, page: 'Open Account'),
-    AppSearchAction(title: 'Open Practice Account', subtitle: 'Create a demo trading account', keywords: 'demo practice simulated paper account new', icon: Icons.science_outlined, page: 'Create Demo Account'),
-    AppSearchAction(title: 'Account Overview', subtitle: 'View combined balances and account performance', keywords: 'overview total balance equity floating pnl profit loss dashboard', icon: Icons.dashboard_outlined, page: 'Dashboard'),
-    AppSearchAction(title: 'Deposit History', subtitle: 'Review funding and deposit transactions', keywords: 'deposit history funding add funds payment transaction', icon: Icons.south_west, page: 'Transactions'),
-    AppSearchAction(title: 'Withdrawal History', subtitle: 'Review withdrawal and payout transactions', keywords: 'withdrawal withdraw cash out payout history transaction', icon: Icons.north_east, page: 'Transactions'),
-    AppSearchAction(title: 'Internal Account Transfer', subtitle: 'Transfer funds between your trading accounts', keywords: 'internal transfer move funds between account accounts', icon: Icons.swap_horiz, page: 'Internal Transfer'),
-    AppSearchAction(title: 'App Preferences', subtitle: 'Configure application settings', keywords: 'settings preferences configuration application app', icon: Icons.settings_outlined, page: 'Settings'),
-    AppSearchAction(title: 'App Notifications', subtitle: 'View alerts, notices and updates', keywords: 'notification notifications alert alerts push message update', icon: Icons.notifications_outlined, action: 'notifications'),
-    AppSearchAction(title: 'Support Center', subtitle: 'Find support options and submit requests', keywords: 'support help contact service desk ticket email assistance', icon: Icons.support_agent, action: 'support'),
+    AppSearchAction(
+      title: 'Dashboard',
+      subtitle: 'Account overview, balance and performance',
+      keywords: 'home overview balance equity profit loss pnl',
+      icon: Icons.dashboard_outlined,
+      page: 'Dashboard',
+    ),
+    AppSearchAction(
+      title: 'More',
+      subtitle: 'Open additional application features and settings',
+      keywords: 'menu more features tools services',
+      icon: Icons.grid_view_outlined,
+      page: 'More',
+    ),
+    AppSearchAction(
+      title: 'Transactions',
+      subtitle: 'Funding activity, deposits and withdrawals',
+      keywords: 'activity history transaction deposits withdrawal money',
+      icon: Icons.receipt_long_outlined,
+      page: 'Transactions',
+    ),
+    AppSearchAction(
+      title: 'Trading Accounts',
+      subtitle: 'Manage your live MT5 accounts',
+      keywords: 'live account mt5 login balance equity',
+      icon: Icons.account_balance_wallet_outlined,
+      page: 'Trading Accounts',
+    ),
+    AppSearchAction(
+      title: 'Demo Accounts',
+      subtitle: 'Manage practice and simulated accounts',
+      keywords: 'demo practice simulated paper account',
+      icon: Icons.science_outlined,
+      page: 'Demo Accounts',
+    ),
+    AppSearchAction(
+      title: 'Deposit',
+      subtitle: 'Add funds to a trading account',
+      keywords: 'add money funding payment deposit',
+      icon: Icons.south_west,
+      page: 'Deposit',
+    ),
+    AppSearchAction(
+      title: 'Withdraw',
+      subtitle: 'Request a withdrawal',
+      keywords: 'cash out payout withdraw money bank',
+      icon: Icons.north_east,
+      page: 'Withdraw',
+    ),
+    AppSearchAction(
+      title: 'Internal Transfer',
+      subtitle: 'Move funds between your own accounts',
+      keywords: 'transfer move funds between account wallet',
+      icon: Icons.swap_horiz,
+      page: 'Internal Transfer',
+    ),
+    AppSearchAction(
+      title: 'Trade Report',
+      subtitle: 'Review trading history and performance reports',
+      keywords: 'report statement profit loss trades performance',
+      icon: Icons.analytics_outlined,
+      page: 'Trade Report',
+    ),
+    AppSearchAction(
+      title: 'Trade Pattern Analysis',
+      subtitle: 'Review trading patterns and behaviour',
+      keywords: 'analysis pattern trading behaviour analytics',
+      icon: Icons.query_stats,
+      page: 'Trade Pattern Analysis',
+    ),
+    AppSearchAction(
+      title: 'Support Tickets',
+      subtitle: 'View and manage your support requests',
+      keywords: 'help support ticket request replies contact',
+      icon: Icons.confirmation_number_outlined,
+      page: 'Tickets',
+    ),
+    AppSearchAction(
+      title: 'Profile',
+      subtitle: 'Personal information and client profile',
+      keywords: 'user details personal information email client id',
+      icon: Icons.person_outline,
+      page: 'Profile',
+    ),
+    AppSearchAction(
+      title: 'Verification Documents',
+      subtitle: 'Identity verification and proof of residence documents',
+      keywords: 'profile account verification verify identity kyc know your customer document documents id proof residence address passport aadhaar driving licence upload status',
+      icon: Icons.verified_user_outlined,
+      page: 'Profile Verification',
+    ),
+    AppSearchAction(
+      title: 'Security Center',
+      subtitle: 'Password, biometrics and trusted devices',
+      keywords: 'password biometric fingerprint trusted device security login',
+      icon: Icons.security_outlined,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Settings',
+      subtitle: 'Application preferences and configuration',
+      keywords: 'preferences app settings configuration',
+      icon: Icons.settings_outlined,
+      page: 'Settings',
+    ),
+    AppSearchAction(
+      title: 'Theme Mode',
+      subtitle: 'Change light, dark or system appearance',
+      keywords: 'dark light theme appearance mode',
+      icon: Icons.palette_outlined,
+      page: 'Theme Mode',
+    ),
+    AppSearchAction(
+      title: 'Download Center',
+      subtitle: 'Trading platforms and downloadable files',
+      keywords: 'platform mt5 install windows mac download center',
+      icon: Icons.download_outlined,
+      page: 'Platform',
+    ),
+    AppSearchAction(
+      title: 'Partnership',
+      subtitle: 'Partner and introducing broker information',
+      keywords: 'ib affiliate partner referral commission',
+      icon: Icons.people_alt_outlined,
+      page: 'Partnership',
+    ),
+    AppSearchAction(
+      title: 'MAM / Social Trading',
+      subtitle: 'Managed accounts, investors and social trading',
+      keywords: 'mam pamm investor manager copy social trading portfolio',
+      icon: Icons.groups_outlined,
+      page: 'MAM',
+    ),
+    AppSearchAction(
+      title: 'PAMM Account',
+      subtitle: 'Explore PAMM investment accounts',
+      keywords: 'pamm pool investment portfolio manager',
+      icon: Icons.account_tree_outlined,
+      page: 'PAMM Account',
+    ),
+    AppSearchAction(
+      title: 'Open Live Account',
+      subtitle: 'Start a new live trading account application',
+      keywords: 'create open live account registration',
+      icon: Icons.person_add_alt_1,
+      page: 'Open Account',
+    ),
+    AppSearchAction(
+      title: 'Create Demo Account',
+      subtitle: 'Open a new practice account',
+      keywords: 'new demo account create practice',
+      page: 'Create Demo Account',
+      icon: Icons.add_circle_outline,
+    ),
+    AppSearchAction(
+      title: 'Privacy Policy',
+      subtitle: 'Read the application privacy policy',
+      keywords: 'privacy data protection policy legal',
+      icon: Icons.privacy_tip_outlined,
+      page: 'Privacy Policy',
+    ),
+    AppSearchAction(
+      title: 'Create Support Ticket',
+      subtitle: 'Open a new support request',
+      keywords: 'contact help submit issue ticket new request create raise open inquiry',
+      icon: Icons.confirmation_number_outlined,
+      action: 'create_ticket',
+    ),
+    AppSearchAction(
+      title: 'Customer Support',
+      subtitle: 'Support tickets, email and help options',
+      keywords: 'contact support email help desk',
+      icon: LucideIcons.headset,
+      action: 'support',
+    ),
+    AppSearchAction(
+      title: 'Notifications',
+      subtitle: 'View app alerts and updates',
+      keywords: 'alerts messages notification center',
+      icon: LucideIcons.bell,
+      action: 'notifications',
+    ),
+    AppSearchAction(
+      title: 'Personal Details',
+      subtitle: 'Edit your personal and contact information',
+      keywords:
+          'profile personal name email phone date of birth dob contact details',
+      icon: Icons.person_outline,
+      page: 'Profile Personal',
+    ),
+    AppSearchAction(
+      title: 'Payment Methods',
+      subtitle: 'View bank and crypto payout settings',
+      keywords: 'payment payments payout method bank crypto wallet withdrawal',
+      icon: Icons.account_balance_outlined,
+      page: 'Profile Payments',
+    ),
+    AppSearchAction(
+      title: 'Identity Verification',
+      subtitle: 'Submit identity proof for account verification',
+      keywords: 'kyc identity verify verification id proof aadhaar pan passport driving licence document upload',
+      icon: Icons.verified_user_outlined,
+      page: 'Profile Verification',
+    ),
+    AppSearchAction(
+      title: 'Address Verification',
+      subtitle: 'Submit proof of residence or address',
+      keywords: 'residence address proof utility bill bank statement verification verify document',
+      icon: Icons.home_outlined,
+      page: 'Profile Verification',
+    ),
+    AppSearchAction(
+      title: 'Bank Account Details',
+      subtitle: 'Review bank payout details',
+      keywords: 'bank account name account number ifsc branch fiat payout',
+      icon: Icons.account_balance_outlined,
+      page: 'Profile Payments',
+    ),
+    AppSearchAction(
+      title: 'Crypto Wallet',
+      subtitle: 'Review your digital asset payout wallet',
+      keywords: 'crypto cryptocurrency wallet address digital asset blockchain payout',
+      icon: Icons.account_balance_wallet_outlined,
+      page: 'Profile Payments',
+    ),
+    AppSearchAction(
+      title: 'Change Login Password',
+      subtitle: 'Update your account sign-in password',
+      keywords: 'change reset update login sign in password credential',
+      icon: Icons.lock_outline,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Biometric Sign-in',
+      subtitle: 'Configure fingerprint or Face ID sign-in',
+      keywords: 'biometric fingerprint face id faceid touch id authentication login unlock',
+      icon: Icons.fingerprint,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Device Management',
+      subtitle: 'Review trusted devices and revoke access',
+      keywords:
+          'trusted device devices remove revoke sign in installation security',
+      icon: Icons.devices_outlined,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Trusted Devices',
+      subtitle: 'View devices linked to your account',
+      keywords: 'trusted device devices active device session phone computer',
+      icon: Icons.devices_outlined,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Account Management',
+      subtitle: 'Manage account status and closure requests',
+      keywords:
+          'account management deactivate delete close suspend account status',
+      icon: Icons.manage_accounts_outlined,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Active Sessions',
+      subtitle: 'Review and revoke account sessions',
+      keywords: 'active session sessions login history logged in revoke sign out logout',
+      icon: Icons.history,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Email OTP',
+      subtitle: 'Configure one-time sign-in codes sent by email',
+      keywords:
+          'mail email otp one time passcode two factor 2fa verification code',
+      icon: Icons.mark_email_read_outlined,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Captcha Protection',
+      subtitle: 'Configure additional sign-in verification',
+      keywords: 'captcha robot human challenge login protection security',
+      icon: Icons.verified_user_outlined,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Deactivate Account',
+      subtitle: 'Temporarily suspend account access',
+      keywords: 'deactivate disable suspend temporary account access',
+      icon: Icons.pause_circle_outline,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Delete Account',
+      subtitle: 'Review permanent account closure options',
+      keywords: 'delete close permanently remove account closure',
+      icon: Icons.delete_outline,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Revoke Devices',
+      subtitle: 'Remove trusted device access',
+      keywords: 'revoke remove unlink trusted device all devices',
+      icon: Icons.remove_circle_outline,
+      page: 'Security Center',
+    ),
+    AppSearchAction(
+      title: 'Light Mode',
+      subtitle: 'Use the light application theme',
+      keywords: 'light theme appearance brightness white mode',
+      icon: Icons.light_mode_outlined,
+      page: 'Theme Mode',
+    ),
+    AppSearchAction(
+      title: 'Dark Mode',
+      subtitle: 'Use the dark application theme',
+      keywords: 'dark theme appearance brightness night mode',
+      icon: Icons.dark_mode_outlined,
+      page: 'Theme Mode',
+    ),
+    AppSearchAction(
+      title: 'MT5 Platform Downloads',
+      subtitle: 'Download MetaTrader 5 for supported devices',
+      keywords: 'mt5 metatrader meta trader windows mac android ios platform installer setup',
+      icon: Icons.download_outlined,
+      page: 'Platform',
+    ),
+    AppSearchAction(
+      title: 'IB Referrals & Commissions',
+      subtitle: 'Review partnership referrals and commissions',
+      keywords: 'introducing broker ib referral referrals commission affiliate partner',
+      icon: Icons.people_alt_outlined,
+      page: 'Partnership',
+    ),
+    AppSearchAction(
+      title: 'MAM Manager',
+      subtitle: 'Open managed account manager tools',
+      keywords:
+          'mam money manager managed account allocation manager portfolio',
+      icon: Icons.groups_outlined,
+      page: 'MAM Manager',
+    ),
+    AppSearchAction(
+      title: 'MAM Investor',
+      subtitle: 'Open investor and allocation tools',
+      keywords: 'mam investor invest allocation copy trading portfolio',
+      icon: Icons.groups_outlined,
+      page: 'MAM Investor',
+    ),
+    AppSearchAction(
+      title: 'Available MAM Accounts',
+      subtitle: 'Browse available managed account portfolios',
+      keywords: 'mam available manager portfolios discover browse invest',
+      icon: Icons.search_outlined,
+      page: 'Available MAM',
+    ),
+    AppSearchAction(
+      title: 'PAMM Investments',
+      subtitle: 'Open PAMM account and investment options',
+      keywords: 'pamm pooled managed investment funds portfolio',
+      icon: Icons.account_tree_outlined,
+      page: 'PAMM Account',
+    ),
+    AppSearchAction(
+      title: 'Trading History',
+      subtitle: 'Review closed trades and account activity',
+      keywords: 'closed trades history statement deal order execution',
+      icon: Icons.receipt_long_outlined,
+      page: 'Trade Report',
+    ),
+    AppSearchAction(
+      title: 'Trading Performance',
+      subtitle: 'Analyze profit, loss and trading behaviour',
+      keywords:
+          'performance pnl profit loss win rate analytics statistics pattern',
+      icon: Icons.analytics_outlined,
+      page: 'Trade Pattern Analysis',
+    ),
+    AppSearchAction(
+      title: 'Open Live Trading Account',
+      subtitle: 'Apply for a new live trading account',
+      keywords: 'new open create real live account application',
+      icon: Icons.person_add_alt_1,
+      page: 'Open Account',
+    ),
+    AppSearchAction(
+      title: 'Open Practice Account',
+      subtitle: 'Create a demo trading account',
+      keywords: 'demo practice simulated paper account new',
+      icon: Icons.science_outlined,
+      page: 'Create Demo Account',
+    ),
+    AppSearchAction(
+      title: 'Account Overview',
+      subtitle: 'View combined balances and account performance',
+      keywords:
+          'overview total balance equity floating pnl profit loss dashboard',
+      icon: Icons.dashboard_outlined,
+      page: 'Dashboard',
+    ),
+    AppSearchAction(
+      title: 'Deposit History',
+      subtitle: 'Review funding and deposit transactions',
+      keywords: 'deposit history funding add funds payment transaction',
+      icon: Icons.south_west,
+      page: 'Transactions',
+    ),
+    AppSearchAction(
+      title: 'Withdrawal History',
+      subtitle: 'Review withdrawal and payout transactions',
+      keywords: 'withdrawal withdraw cash out payout history transaction',
+      icon: Icons.north_east,
+      page: 'Transactions',
+    ),
+    AppSearchAction(
+      title: 'Internal Account Transfer',
+      subtitle: 'Transfer funds between your trading accounts',
+      keywords: 'internal transfer move funds between account accounts',
+      icon: Icons.swap_horiz,
+      page: 'Internal Transfer',
+    ),
+    AppSearchAction(
+      title: 'App Preferences',
+      subtitle: 'Configure application settings',
+      keywords: 'settings preferences configuration application app',
+      icon: Icons.settings_outlined,
+      page: 'Settings',
+    ),
+    AppSearchAction(
+      title: 'App Notifications',
+      subtitle: 'View alerts, notices and updates',
+      keywords: 'notification notifications alert alerts push message update',
+      icon: Icons.notifications_outlined,
+      action: 'notifications',
+    ),
+    AppSearchAction(
+      title: 'Support Center',
+      subtitle: 'Find support options and submit requests',
+      keywords: 'support help contact service desk ticket email assistance',
+      icon: Icons.support_agent,
+      action: 'support',
+    ),
   ];
-  
 
   /// Search is assembled from curated feature actions plus page routes
   /// generated from AppShell's secondary-route switch.
@@ -143,13 +521,15 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
         .toSet();
     final generated = generatedAppRouteNames
         .where((page) => !registeredPages.contains(page))
-        .map((page) => AppSearchAction(
-              title: page,
-              subtitle: 'Open $page',
-              keywords: _routeKeywords(page),
-              icon: Icons.apps_outlined,
-              page: page,
-            ));
+        .map(
+          (page) => AppSearchAction(
+            title: page,
+            subtitle: 'Open $page',
+            keywords: _routeKeywords(page),
+            icon: Icons.apps_outlined,
+            page: page,
+          ),
+        );
     return List<AppSearchAction>.unmodifiable([
       ..._curatedDestinations,
       ...generated,
@@ -157,13 +537,18 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
   }
 
   static String _routeKeywords(String page) {
-    final normalized = page.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    final normalized = page
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
     final terms = normalized.split(RegExp(r'\s+')).toSet();
     if (terms.contains('account')) terms.add('accounts');
     if (terms.contains('accounts')) terms.add('account');
     if (terms.contains('ticket')) terms.addAll(['tickets', 'support', 'help']);
     if (terms.contains('trade')) terms.addAll(['trading', 'trades']);
-    if (terms.contains('pamm') || terms.contains('mam')) terms.addAll(['investment', 'managed']);
+    if (terms.contains('pamm') || terms.contains('mam')) {
+      terms.addAll(['investment', 'managed']);
+    }
     if (terms.contains('profile')) terms.addAll(['personal', 'details']);
     return terms.join(' ');
   }
@@ -172,7 +557,11 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
     for (final destination in destinations)
       if (destination.page != null) destination.page!,
     ...generatedAppRouteNames,
-    'Dashboard', 'Transactions', 'Trading Accounts', 'Demo Accounts', 'More',
+    'Dashboard',
+    'Transactions',
+    'Trading Accounts',
+    'Demo Accounts',
+    'More',
   };
 
   /// Search destinations by relevance. Every token must match, while
@@ -183,22 +572,37 @@ AppSearchAction(title: 'Dashboard', subtitle: 'Account overview, balance and per
       return List<AppSearchAction>.unmodifiable(destinations);
     }
 
-    final queryTerms = normalizedQuery.split(' ').where((term) => term.isNotEmpty).toList();
+    final queryTerms = normalizedQuery
+        .split(' ')
+        .where((term) => term.isNotEmpty)
+        .toList();
     final scored = <({AppSearchAction action, int score, int order})>[];
     for (var i = 0; i < destinations.length; i++) {
       final item = destinations[i];
       final title = _normalizeSearchText(item.title);
       final subtitle = _normalizeSearchText(item.subtitle);
       final keywords = _normalizeSearchText(item.keywords);
-      final titleWords = title.split(' ').where((word) => word.isNotEmpty).toSet();
-      final subtitleWords = subtitle.split(' ').where((word) => word.isNotEmpty).toSet();
-      final keywordWords = keywords.split(' ').where((word) => word.isNotEmpty).toSet();
+      final titleWords = title
+          .split(' ')
+          .where((word) => word.isNotEmpty)
+          .toSet();
+      final subtitleWords = subtitle
+          .split(' ')
+          .where((word) => word.isNotEmpty)
+          .toSet();
+      final keywordWords = keywords
+          .split(' ')
+          .where((word) => word.isNotEmpty)
+          .toSet();
       final allWords = {...titleWords, ...subtitleWords, ...keywordWords};
 
       // Match whole tokens or token prefixes, never arbitrary substrings.
       // This prevents short queries such as "pan" matching unrelated words.
-      if (!queryTerms.every((term) => allWords.any((word) =>
-          word == term || (term.length >= 2 && word.startsWith(term))))) {
+      if (!queryTerms.every(
+        (term) => allWords.any(
+          (word) => word == term || (term.length >= 2 && word.startsWith(term)),
+        ),
+      )) {
         continue;
       }
 
@@ -265,17 +669,26 @@ Future<void> main() async {
   try {
     await FileDownloader().start(autoCleanDatabase: true);
     FileDownloader().configureNotification(
-      running: const TaskNotification('VTIndex download', '{filename} · {progress}'),
-      complete: const TaskNotification('Download complete', '{filename} is ready'),
-      error: const TaskNotification('Download failed', 'Could not download {filename}'),
+      running: const TaskNotification(
+        'VTIndex download',
+        '{filename} · {progress}',
+      ),
+      complete: const TaskNotification(
+        'Download complete',
+        '{filename} is ready',
+      ),
+      error: const TaskNotification(
+        'Download failed',
+        'Could not download {filename}',
+      ),
       paused: const TaskNotification('Download paused', '{filename}'),
       progressBar: true,
       tapOpensFile: false,
     );
     // Reconnect persisted native transfers after configuration so resumed
     // task updates use the same notification policy as newly started tasks.
-    final restoredTransfers =
-        await FileDownloader().transfers.rehydrateFromDatabase();
+    final restoredTransfers = await FileDownloader().transfers
+        .rehydrateFromDatabase();
     for (final transfer in restoredTransfers) {
       final status = transfer.statusNotifier.value;
       if (status == TaskStatus.enqueued ||
@@ -354,33 +767,35 @@ class _MyAppState extends State<MyApp> {
     const gold = _gold;
     const brandBlue = _blue;
     final surface = dark ? const Color(0xFF17243A) : Colors.white;
-    final pageBackground =
-        dark ? const Color(0xFF0B1424) : const Color(0xFFF4F7FC);
+    final pageBackground = dark
+        ? const Color(0xFF0B1424)
+        : const Color(0xFFF4F7FC);
     final textColor = dark ? const Color(0xFFF2F5FA) : _sidebar;
     final primary = dark ? const Color(0xFF6DA2F5) : brandBlue;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: brandBlue,
-      brightness: brightness,
-      primary: primary,
-      secondary: gold,
-      surface: surface,
-    ).copyWith(
-      primary: primary,
-      onPrimary: Colors.white,
-      secondary: gold,
-      onSecondary: _sidebar,
-      surface: surface,
-      onSurface: textColor,
-      onSurfaceVariant: dark
-          ? const Color(0xFFB9C8DF)
-          : const Color(0xFF536987),
-      outline: dark ? const Color(0xFF536987) : const Color(0xFFCBD5E1),
-      outlineVariant: dark
-          ? const Color(0xFF2A3A53)
-          : const Color(0xFFE2E8F0),
-      error: const Color(0xFFDC2626),
-      onError: Colors.white,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: brandBlue,
+          brightness: brightness,
+          primary: primary,
+          secondary: gold,
+          surface: surface,
+        ).copyWith(
+          primary: primary,
+          onPrimary: Colors.white,
+          secondary: gold,
+          onSecondary: _sidebar,
+          surface: surface,
+          onSurface: textColor,
+          onSurfaceVariant: dark
+              ? const Color(0xFFB9C8DF)
+              : const Color(0xFF536987),
+          outline: dark ? const Color(0xFF536987) : const Color(0xFFCBD5E1),
+          outlineVariant: dark
+              ? const Color(0xFF2A3A53)
+              : const Color(0xFFE2E8F0),
+          error: const Color(0xFFDC2626),
+          onError: Colors.white,
+        );
 
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(13),
@@ -813,12 +1228,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_handleFocusChange);
-    PushMessagingService.instance.pendingActionUrl.addListener(_handlePushAction);
+    PushMessagingService.instance.pendingActionUrl.addListener(
+      _handlePushAction,
+    );
     _unauthorizedSubscription = AuthApi.instance.onUnauthorizedSession.listen(
       _handleUnauthorizedSession,
     );
     _currentThemeMode = widget.themeMode;
-    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePortfolioPnl);
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(
+      _applyLivePortfolioPnl,
+    );
     unawaited(PushMessagingService.instance.initializeAndRegister());
     _loadFavoriteAccounts();
     unawaited(_loadTradingAccounts());
@@ -845,7 +1264,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _selectPage('Internal Transfer');
     } else if (value.contains('transaction') || value.contains('history')) {
       _selectPage('Transactions');
-    } else if (value.contains('account') || value.contains('trade') || value.contains('position')) {
+    } else if (value.contains('account') ||
+        value.contains('trade') ||
+        value.contains('position')) {
       _selectPage('Trading Accounts');
     } else {
       _selectPage('Dashboard');
@@ -882,7 +1303,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _favoriteAccountLogins.toList(),
       );
     } catch (_) {
-      if (mounted) showAppMessage('Could not save account favorites on this device.');
+      if (mounted) {
+        showAppMessage('Could not save account favorites on this device.');
+      }
     }
   }
 
@@ -912,13 +1335,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLivePortfolioPnl);
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(
+      _applyLivePortfolioPnl,
+    );
     _unauthorizedSubscription?.cancel();
     _notificationRefreshTimer?.cancel();
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_handleFocusChange);
-    PushMessagingService.instance.pendingActionUrl.removeListener(_handlePushAction);
+    PushMessagingService.instance.pendingActionUrl.removeListener(
+      _handlePushAction,
+    );
     _dashboardScrollController.dispose();
     _transactionsScrollController.dispose();
     _accountsScrollController.dispose();
@@ -1030,7 +1457,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     for (final row in center.portfolioPositionsNotifier.value) {
       final login = (row['_accountId'] ?? '').toString();
       if (login.isEmpty) continue;
-      pnlByAccount[login] = (pnlByAccount[login] ?? 0) +
+      pnlByAccount[login] =
+          (pnlByAccount[login] ?? 0) +
           _accountNumber(row['profit'] ?? row['pnl'] ?? row['floating_pnl']);
     }
 
@@ -1071,17 +1499,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   BrokerAccount _mapApiAccount(Map<String, dynamic> item) {
-    final login = (item['account_id'] ?? item['login'] ?? item['account'] ?? '').toString();
-    final rawAccountType = (item['account_type'] ?? item['accountType'] ?? item['type'] ?? '').toString().trim();
+    final login = (item['account_id'] ?? item['login'] ?? item['account'] ?? '')
+        .toString();
+    final rawAccountType =
+        (item['account_type'] ?? item['accountType'] ?? item['type'] ?? '')
+            .toString()
+            .trim();
     final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
     final group = (item['group_name'] ?? item['group_alias'] ?? '').toString();
-    final isDemo = item['is_demo'] == true ||
+    final isDemo =
+        item['is_demo'] == true ||
         rawAccountType.toLowerCase() == 'demo' ||
         group.toLowerCase().contains('demo');
     final currency = (item['currency'] ?? 'USD').toString();
     final balance = _accountNumber(item['balance']);
     final credit = _accountNumber(item['credit']);
-    final profitRaw = item['profit'] ??
+    final profitRaw =
+        item['profit'] ??
         item['floating_pnl'] ??
         item['floatingPnl'] ??
         item['floating_profit'] ??
@@ -1093,14 +1527,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // Some account-list responses include equity=0 while balance is valid.
     // In that case show the account's balance + credit + floating P/L instead
     // of presenting a stale zero as the live equity.
-    final equity = suppliedEquity == null ||
-            (suppliedEquity == 0 && calculatedEquity != 0)
+    final equity =
+        suppliedEquity == null || (suppliedEquity == 0 && calculatedEquity != 0)
         ? calculatedEquity
         : suppliedEquity;
     final server = item['server'] ?? item['server_name'] ?? item['serverName'];
     final leverage = (item['leverage'] ?? 100).toString();
     return BrokerAccount(
-      (item['account_name'] ?? item['name'] ?? (isDemo ? 'Demo Account' : 'Trading Account')).toString(),
+      (item['account_name'] ??
+              item['name'] ??
+              (isDemo ? 'Demo Account' : 'Trading Account'))
+          .toString(),
       login,
       leverage.startsWith('1:') ? leverage : '1:$leverage',
       _accountMoney(balance, currency),
@@ -1111,19 +1548,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       floatingPnl: item['is_active'] == false || item['is_enabled'] == false
           ? null
           : profit ?? (equity - balance - credit),
-      margin: _accountNumber(item['margin'] ?? item['used_margin'] ?? item['usedMargin']),
+      margin: _accountNumber(
+        item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
+      ),
       freeMargin: item['free_margin'] != null
           ? _accountNumber(item['free_margin'])
           : item['freeMargin'] != null
-              ? _accountNumber(item['freeMargin'])
-              : equity - _accountNumber(
+          ? _accountNumber(item['freeMargin'])
+          : equity -
+                _accountNumber(
                   item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
                 ),
       marginLevel: _accountNumber(item['margin_level'] ?? item['marginLevel']),
       credit: credit,
       groupName: group,
       accountType: accountType,
-      isMt5Connected: item['is_mt5_connected'] == true || item['mt5_connected'] == true,
+      isMt5Connected:
+          item['is_mt5_connected'] == true || item['mt5_connected'] == true,
       isPrimary: item['is_primary'] == true,
     );
   }
@@ -1153,12 +1594,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           statusCode: 401,
         );
       }
-      final accountResponse = await AuthApi.instance.getUserTradingAccounts(fresh: refresh);
+      final accountResponse = await AuthApi.instance.getUserTradingAccounts(
+        fresh: refresh,
+      );
       final rawAccounts = accountResponse['accounts'];
       final records = rawAccounts is List
-          ? rawAccounts.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList(growable: false)
+          ? rawAccounts
+                .whereType<Map>()
+                .map((row) => row.cast<String, dynamic>())
+                .toList(growable: false)
           : const <Map<String, dynamic>>[];
-      final mapped = records.map(_mapApiAccount)
+      final mapped = records
+          .map(_mapApiAccount)
           .where((account) => account.login.isNotEmpty)
           .toList(growable: false);
       final liveAccounts = mapped
@@ -1188,7 +1635,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ..clear()
           ..addAll(demoAccounts);
         if (selectedAccountWasRemoved) {
-          _selectedAccount = liveAccounts.isNotEmpty ? liveAccounts.first : null;
+          _selectedAccount = liveAccounts.isNotEmpty
+              ? liveAccounts.first
+              : null;
           if (_selectedPage == 'Account Details') {
             _selectedPage = 'Trading Accounts';
             _navigationHistory.clear();
@@ -1290,9 +1739,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!mounted) return;
 
     final accounts = List<BrokerAccount>.unmodifiable(_accounts);
-    final selectedLogin = accounts.any(
-      (account) => account.login == _selectedAccount?.login,
-    )
+    final selectedLogin =
+        accounts.any((account) => account.login == _selectedAccount?.login)
         ? _selectedAccount!.login
         : (accounts.isNotEmpty ? accounts.first.login : null);
 
@@ -1337,7 +1785,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _openTradingAccount(BrokerAccount account) {
-    final isDemo = account.type.toLowerCase().contains('demo') ||
+    final isDemo =
+        account.type.toLowerCase().contains('demo') ||
         account.accountType.toLowerCase() == 'demo';
     if (isDemo) {
       _openDemoAccount(account);
@@ -1612,7 +2061,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               onToggleFavorite: () =>
                   _toggleFavoriteAccount(_selectedAccount!.login),
             ),
-          'Profile' || 'Profile Verification' || 'Profile Personal' || 'Profile Payments' => BrokerProfilePage(
+          'Profile' ||
+          'Profile Verification' ||
+          'Profile Personal' ||
+          'Profile Payments' => BrokerProfilePage(
             initialTabIndex: switch (page) {
               'Profile Personal' => 1,
               'Profile Verification' => 2,
@@ -1632,7 +2084,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             themeMode: _effectiveThemeMode,
             onThemeModeChanged: _changeThemeMode,
           ),
-          'Version Management' => BrokerVersionManagementPage(onBack: _handleBack),
+          'Version Management' => BrokerVersionManagementPage(
+            onBack: _handleBack,
+          ),
           'Tickets' => const BrokerTicketsPage(),
           'Privacy Policy' => const BrokerPrivacyPolicyPage(),
           'MAM' || 'MAM Account' => MamPage(
@@ -1770,8 +2224,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       index: 0,
                                       activeIndex: primaryIndex,
                                       child: BrokerDashboardPage(
-                                        accounts: List<BrokerAccount>.unmodifiable(_accounts),
-                                        onRefreshAccounts: () => _loadTradingAccounts(refresh: true),
+                                        accounts:
+                                            List<BrokerAccount>.unmodifiable(
+                                              _accounts,
+                                            ),
+                                        onRefreshAccounts: () =>
+                                            _loadTradingAccounts(refresh: true),
                                         balanceVisible: _balanceVisible,
                                         onToggleBalance: () => setState(
                                           () => _balanceVisible =
@@ -1789,7 +2247,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       child: BrokerTransactionsPage(
                                         isActive: primaryIndex == 1,
                                         refreshToken: _activityRefreshToken,
-                                        accounts: [..._accounts, ..._demoAccounts],
+                                        accounts: [
+                                          ..._accounts,
+                                          ..._demoAccounts,
+                                        ],
                                         externalFundTransactions:
                                             _appFundTransactions,
                                         scrollController:
@@ -1801,7 +2262,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                       activeIndex: primaryIndex,
                                       child: BrokerAccountsPage(
                                         onSelectPage: _selectPage,
-                                        accounts: [..._accounts, ..._demoAccounts],
+                                        accounts: [
+                                          ..._accounts,
+                                          ..._demoAccounts,
+                                        ],
                                         onAccountCreated: _addAccount,
                                         onDemoAccountCreated: _addDemoAccount,
                                         onAccountSelected: _openTradingAccount,
@@ -1812,8 +2276,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                             _accountsScrollController,
                                         isLoading: _accountsLoading,
                                         loadError: _accountsError,
-                                        onRetry: () => _loadTradingAccounts(refresh: true),
-                                        onRefresh: () => _loadTradingAccounts(refresh: true),
+                                        onRetry: () =>
+                                            _loadTradingAccounts(refresh: true),
+                                        onRefresh: () =>
+                                            _loadTradingAccounts(refresh: true),
                                       ),
                                     ),
                                     _buildPrimaryTabLayer(

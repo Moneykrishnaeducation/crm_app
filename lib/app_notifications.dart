@@ -139,7 +139,6 @@ class AppNotificationCenter {
   String? _trackedAccountId;
   int _nextNotificationId = 1000;
   Timer? _portfolioMonitorTimer;
-  bool _portfolioPollInFlight = false;
   Future<bool>? _portfolioStartFuture;
   bool _portfolioNativeServiceActive = false;
   bool _portfolioMonitorEnabled = false;
@@ -172,7 +171,6 @@ class AppNotificationCenter {
   final Map<String, int> _accountOpenPositionCounts = <String, int>{};
   final Map<String, List<Map<String, dynamic>>> _accountCachedPositions =
       <String, List<Map<String, dynamic>>>{};
-  bool _hasBuiltInitialLiveUpdate = false;
   bool _hasActiveLiveUpdateNotification = false;
 
   /// Whether a Live Update notification is currently active (true only when >=1 open position exists).
@@ -570,7 +568,6 @@ class AppNotificationCenter {
         _portfolioNativeServiceActive = false;
         try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
       }
-      _hasBuiltInitialLiveUpdate = true;
       return;
     }
 
@@ -618,7 +615,6 @@ class AppNotificationCenter {
       usesChronometer: false,
     );
     _hasActiveLiveUpdateNotification = true;
-    _hasBuiltInitialLiveUpdate = true;
 
     // Keep a native foreground WebSocket listener alive after Android backgrounds
     // the Flutter Activity. It receives the same server-pushed snapshots; no REST polling.
@@ -720,7 +716,6 @@ class AppNotificationCenter {
     _accountCachedPositions.clear();
     portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
     hasPortfolioSnapshot = false;
-    _hasBuiltInitialLiveUpdate = false;
     _hasActiveLiveUpdateNotification = false;
     if (defaultTargetPlatform == TargetPlatform.android) {
       try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
@@ -1200,7 +1195,6 @@ class AppNotificationCenter {
     _portfolioMonitorRevision++;
     _portfolioMonitorTimer?.cancel();
     _portfolioMonitorTimer = null;
-    _portfolioPollInFlight = false;
     _portfolioStartFuture = null;
     _portfolioNativeServiceActive = false;
     _portfolioMonitorEnabled = false;
@@ -1213,7 +1207,6 @@ class AppNotificationCenter {
     _accountCachedPositions.clear();
     portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
     hasPortfolioSnapshot = false;
-    _hasBuiltInitialLiveUpdate = false;
     _hasActiveLiveUpdateNotification = false;
   }
 }

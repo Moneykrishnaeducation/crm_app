@@ -870,11 +870,11 @@ String mamRequestError(Object error, String fallback) {
           return '${entry.key}: $value';
         })
         .join(' · ');
-    if (fields.isNotEmpty) combined = '${combined}: $fields';
+    if (fields.isNotEmpty) combined = '$combined: $fields';
   } else if (details is String &&
       details.trim().isNotEmpty &&
       details != error.message) {
-    combined = '${combined}: ${details.trim()}';
+    combined = '$combined: ${details.trim()}';
   }
   return AppErrorMessage.sanitize(combined, fallback: fallback);
 }

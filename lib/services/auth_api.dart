@@ -16,7 +16,6 @@ import '../biometric_sign_in.dart';
 import '../utils/app_error_message.dart';
 import 'auth_http_client.dart';
 import 'flutter_app_websocket_service.dart';
-import 'flutter_app_websocket_service.dart';
 
 typedef _RawKeyPairData = ({
   String publicKey,

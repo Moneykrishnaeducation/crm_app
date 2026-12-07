@@ -480,6 +480,7 @@ class _LoginPageState extends State<LoginPage> {
           );
           return;
         }
+        if (!mounted) return;
         final result = await showModalBottomSheet<Map<String, dynamic>>(
           context: context,
           isScrollControlled: true,
@@ -572,6 +573,7 @@ class _LoginPageState extends State<LoginPage> {
         if (captchaId.isEmpty || !configured) {
           throw AuthApiException(_captchaRequiredMessage(response));
         }
+        if (!mounted) return;
         final result = await showModalBottomSheet<Map<String, dynamic>>(
           context: context,
           isScrollControlled: true,
@@ -776,6 +778,7 @@ class _LoginPageState extends State<LoginPage> {
           return;
         }
 
+        if (!mounted) return;
         final captchaResult =
             await showModalBottomSheet<Map<String, dynamic>>(
           context: context,

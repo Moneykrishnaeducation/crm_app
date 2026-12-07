@@ -28,35 +28,6 @@ Future<bool> _hasExpectedDownloadSignature(io.File file, String fileName) async 
   }
 }
 
-String _downloadPlatformForFileName(String fileName) {
-  final name = fileName.toLowerCase();
-  if (name.contains('windows') || name.endsWith('.exe')) return 'Windows';
-  if (name.contains('macos') || name.contains('mac') || name.endsWith('.pkg')) return 'macOS';
-  if (name.endsWith('.apk')) return 'Android';
-  if (name.endsWith('.zip') && name.toLowerCase().contains('metatrader')) return 'macOS';
-  if (name.endsWith('.ipa')) return 'iOS';
-  return 'Unknown';
-}
-
-final Map<String, Future<int?>> _downloadFileSizeCache = <String, Future<int?>>{};
-
-Future<int?> _cachedDownloadFileSize(Transfer transfer) {
-  final taskId = transfer.task.taskId;
-  if (!_downloadFileSizeCache.containsKey(taskId) &&
-      _downloadFileSizeCache.length >= 100) {
-    _downloadFileSizeCache.remove(_downloadFileSizeCache.keys.first);
-  }
-  return _downloadFileSizeCache.putIfAbsent(taskId, () async {
-    try {
-      final file = await transfer.file;
-      if (!await file.exists()) return null;
-      return await file.length();
-    } catch (_) {
-      return null;
-    }
-  });
-}
-
 Future<void> _downloadNameQueue = Future<void>.value();
 final Set<String> _reservedDownloadFileNames = <String>{};
 

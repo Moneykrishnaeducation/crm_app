@@ -535,9 +535,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   _DashboardVerificationNotice(
                     onComplete: () => widget.onSelectPage('Profile Personal'),
                   ),
-                  const SizedBox(height: 12),
-                  const _DashboardWelcomeCard(),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
+                  const _DashboardPromoCarousel(),
+                  const SizedBox(height: 20),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,
@@ -1023,27 +1023,15 @@ class _DashboardVerificationNoticeState
     extends State<_DashboardVerificationNotice> {
   bool _loading = true;
   bool _visible = false;
-  int _slide = 0;
+  bool _dismissed = false;
   int _completed = 1;
-  int _remaining = 3;
-  int _minutes = 6;
   int _days = 14;
   String _deadline = '';
-  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(milliseconds: 5500), (_) {
-      if (mounted && _visible) setState(() => _slide = 1 - _slide);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
   }
 
   bool _approved(dynamic value) =>
@@ -1080,7 +1068,6 @@ class _DashboardVerificationNoticeState
         if (type == 'identity') identity = approved;
         if (type == 'residence') residence = approved;
       }
-
       final phone = (profile['phone'] ?? profile['phone_number'] ?? '').toString().trim();
       final dob = (profile['dob'] ?? '').toString().trim();
       final address = (profile['address'] ?? '').toString().trim();
@@ -1088,7 +1075,6 @@ class _DashboardVerificationNoticeState
       final country = (profile['country'] ?? '').toString().trim();
       final personal = phone.isNotEmpty && dob.isNotEmpty &&
           (address.isNotEmpty || city.isNotEmpty || country.isNotEmpty);
-
       var completed = 1 + (personal ? 1 : 0) +
           (identity ? 1 : 0) + (residence ? 1 : 0);
       final verified = profile['user_verified'] == true ||
@@ -1099,9 +1085,7 @@ class _DashboardVerificationNoticeState
       var deadline = DateTime(today.year, today.month, today.day)
           .add(const Duration(days: 14));
       var days = 14;
-      final joined = DateTime.tryParse(
-        (profile['date_joined'] ?? '').toString(),
-      );
+      final joined = DateTime.tryParse((profile['date_joined'] ?? '').toString());
       if (joined != null) {
         final target = DateTime(joined.year, joined.month, joined.day)
             .add(const Duration(days: 14));
@@ -1111,20 +1095,20 @@ class _DashboardVerificationNoticeState
         if (diff > 0) {
           deadline = target;
           days = diff;
+        } else {
+          deadline = target;
+          days = 0;
         }
       }
-      final dateLabel =
+      final label =
           '${deadline.year.toString().padLeft(4, '0')}-'
           '${deadline.month.toString().padLeft(2, '0')}-'
           '${deadline.day.toString().padLeft(2, '0')}';
-
       if (!mounted) return;
       setState(() {
         _completed = completed;
-        _remaining = (4 - completed).clamp(0, 4).toInt();
-        _minutes = _remaining * 2;
-        _deadline = dateLabel;
         _days = days;
+        _deadline = label;
         _visible = !verified;
         _loading = false;
       });
@@ -1136,151 +1120,393 @@ class _DashboardVerificationNoticeState
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || !_visible) return const SizedBox.shrink();
+    if (_loading || !_visible || _dismissed) return const SizedBox.shrink();
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final foreground = dark ? const Color(0xFFE7EAF0) : const Color(0xFF34302A);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 13, 9, 13),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF242B36) : const Color(0xFFFEF8ED),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(
-          color: dark ? const Color(0xFF655044) : const Color(0xFFF0DFA8),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFFCF3), Color(0xFFFFF0D2), Color(0xFFFFD45A)],
+          stops: [0, .72, 1],
         ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFFFE4A0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFE9B94D).withValues(alpha: .16),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 21,
-                height: 21,
-                margin: const EdgeInsets.only(right: 9, top: 1),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF5A400),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  '!',
+          SizedBox(
+            width: 66,
+            height: 78,
+            child: CustomPaint(painter: _KycDocumentArtworkPainter()),
+          ),
+          Container(
+            width: 1,
+            height: 82,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            color: const Color(0xFFEBCB82),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Complete Your KYC',
                   style: TextStyle(
-                    color: Color(0xFF382400),
-                    fontSize: 13,
+                    color: Color(0xFF092449),
+                    fontSize: 16,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-              ),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: _slide == 0
-                      ? _deadlineSlide(foreground)
-                      : _progressSlide(foreground, dark),
+                const SizedBox(height: 4),
+                Text(
+                  'You’ve opened a real trading account. Please complete KYC verification before',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: const Color(0xFF142B49).withValues(alpha: .92),
+                    fontSize: 10.5,
+                    height: 1.28,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 5),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 5,
+                  children: [
+                    const Icon(Icons.calendar_month_rounded,
+                        color: Color(0xFFB87916), size: 16),
+                    Text(
+                      _deadline,
+                      style: const TextStyle(
+                        color: Color(0xFF96500D),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      '($_days days remaining)',
+                      style: const TextStyle(
+                        color: Color(0xFF243A58),
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 31,
+                  child: FilledButton(
+                    onPressed: widget.onComplete,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF082A56),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 15),
+                      shape: const StadiumBorder(),
+                      elevation: 2,
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Complete Now',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        SizedBox(width: 8),
+                        Icon(Icons.arrow_forward_rounded, size: 16),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [_indicator(0, dark), const SizedBox(width: 6), _indicator(1, dark)],
+          Align(
+            alignment: Alignment.topRight,
+            child: InkWell(
+              onTap: () => setState(() => _dismissed = true),
+              borderRadius: BorderRadius.circular(20),
+              child: const Padding(
+                padding: EdgeInsets.all(3),
+                child: Icon(Icons.close_rounded, color: Color(0xFF746A58), size: 19),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _deadlineSlide(Color foreground) => Wrap(
-    key: const ValueKey('kyc-deadline'),
-    crossAxisAlignment: WrapCrossAlignment.center,
-    spacing: 5,
-    runSpacing: 4,
-    children: [
-      Text(
-        'You have opened a real trading account. Please complete KYC verification before',
-        style: TextStyle(color: foreground, fontSize: 11.5, height: 1.35),
+class _KycDocumentArtworkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = Paint()
+      ..color = const Color(0xFFF3B51D)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeJoin = StrokeJoin.round;
+    final shield = Path()
+      ..moveTo(size.width * .50, size.height * .08)
+      ..lineTo(size.width * .88, size.height * .20)
+      ..lineTo(size.width * .86, size.height * .66)
+      ..quadraticBezierTo(size.width * .80, size.height * .83, size.width * .50, size.height * .94)
+      ..quadraticBezierTo(size.width * .20, size.height * .83, size.width * .14, size.height * .66)
+      ..lineTo(size.width * .12, size.height * .20)
+      ..close();
+    canvas.drawPath(shield, gold);
+    final fill = Paint()..color = const Color(0xFFFFD45A).withValues(alpha: .13);
+    canvas.drawPath(shield, fill);
+    final center = Paint()..color = const Color(0xFFC88B2B);
+    canvas.drawCircle(Offset(size.width * .50, size.height * .34), size.width * .105, center);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width * .50, size.height * .57),
+        width: size.width * .29,
+        height: size.height * .19,
       ),
-      Text(
-        _deadline,
-        style: const TextStyle(
-          color: Color(0xFFE0A126),
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
+      center,
+    );
+    final line = Paint()
+      ..color = const Color(0xFFD59B35)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 3; i++) {
+      final y = size.height * (.70 + i * .075);
+      canvas.drawLine(Offset(size.width * .31, y), Offset(size.width * .69, y), line);
+    }
+    final badge = Offset(size.width * .82, size.height * .78);
+    canvas.drawCircle(badge, size.width * .19, Paint()..color = const Color(0xFFFFB300));
+    final exclamation = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(badge.dx, badge.dy - size.height * .075),
+      Offset(badge.dx, badge.dy + size.height * .015),
+      exclamation,
+    );
+    canvas.drawCircle(Offset(badge.dx, badge.dy + size.height * .075), 1.8, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _KycDocumentArtworkPainter oldDelegate) => false;
+}
+
+class _DashboardPromoCarousel extends StatefulWidget {
+  const _DashboardPromoCarousel();
+
+  @override
+  State<_DashboardPromoCarousel> createState() => _DashboardPromoCarouselState();
+}
+
+class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
+  final PageController _controller = PageController();
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      final next = (_index + 1) % 3;
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const slides = [
+      ('Trade Smarter', 'Grow Faster', Icons.trending_up_rounded),
+      ('Discover Markets', 'Find Opportunities', Icons.insights_rounded),
+      ('Build Your Future', 'Trade With Confidence', Icons.layers_rounded),
+    ];
+    return Column(
+      children: [
+        SizedBox(
+          height: 166,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: slides.length,
+            onPageChanged: (value) => setState(() => _index = value),
+            itemBuilder: (context, index) => _PromoBanner(slide: index, data: slides[index]),
+          ),
         ),
-      ),
-      Text(
-        '(remaining $_days days) to ensure normal account usage.',
-        style: TextStyle(color: foreground, fontSize: 11.5, height: 1.35),
-      ),
-      _completeLink(),
-    ],
-  );
+        const SizedBox(height: 9),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(3, (index) => AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: _index == index ? 10 : 8,
+            height: _index == index ? 10 : 8,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              color: _index == index ? const Color(0xFF1267D6) : const Color(0xFFB7D2F5),
+              shape: BoxShape.circle,
+            ),
+          )),
+        ),
+      ],
+    );
+  }
+}
 
-  Widget _progressSlide(Color foreground, bool dark) => Column(
-    key: const ValueKey('kyc-progress'),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 5,
-        runSpacing: 3,
+class _PromoBanner extends StatelessWidget {
+  const _PromoBanner({required this.slide, required this.data});
+  final int slide;
+  final (String, String, IconData) data;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 1),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(24),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF06182F), Color(0xFF07376E), Color(0xFF041D42)],
+      ),
+      boxShadow: const [
+        BoxShadow(color: Color(0x24204C7D), blurRadius: 16, offset: Offset(0, 6)),
+      ],
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Stack(
         children: [
-          Text('$_remaining', style: const TextStyle(color: Color(0xFFE0A126), fontWeight: FontWeight.w800, fontSize: 12)),
-          Text('steps remaining, estimated', style: TextStyle(color: foreground, fontSize: 11.5)),
-          Text('$_minutes', style: const TextStyle(color: Color(0xFFE0A126), fontWeight: FontWeight.w800, fontSize: 12)),
-          Text('minutes to complete verification.', style: TextStyle(color: foreground, fontSize: 11.5)),
-          _completeLink(),
+          Positioned.fill(child: CustomPaint(painter: _PromoWavePainter())),
+          Positioned(
+            left: 20,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Icon(data.$3, color: const Color(0xFFBCEBFF), size: 43),
+            ),
+          ),
+          Positioned(
+            left: 78,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: SizedBox(
+                width: 1,
+                height: 84,
+                child: ColoredBox(color: Colors.white24),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 98,
+            right: 12,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(data.$1,
+                    style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.0)),
+                  const SizedBox(height: 5),
+                  Text(data.$2,
+                    style: const TextStyle(color: Color(0xFFFFC928), fontSize: 23, fontWeight: FontWeight.w900, height: 1.0)),
+                  const SizedBox(height: 10),
+                  Container(width: 50, height: 4,
+                    decoration: BoxDecoration(color: const Color(0xFFFFC928), borderRadius: BorderRadius.circular(4))),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            right: 12,
+            bottom: 8,
+            child: CustomPaint(size: const Size(118, 112), painter: _PromoPhonePainter(variant: slide)),
+          ),
         ],
       ),
-      const SizedBox(height: 7),
-      Row(
-        children: List.generate(4, (index) => Container(
-          width: 32,
-          height: 4,
-          margin: EdgeInsets.only(right: index == 3 ? 0 : 4),
-          decoration: BoxDecoration(
-            color: index < _completed
-                ? const Color(0xFF10B981)
-                : (dark ? const Color(0xFF647184) : const Color(0xFFD6D0C5)),
-            borderRadius: BorderRadius.circular(5),
-          ),
-        )),
-      ),
-    ],
-  );
-
-  Widget _completeLink() => InkWell(
-    onTap: widget.onComplete,
-    borderRadius: BorderRadius.circular(5),
-    child: const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-      child: Text(
-        'Complete Now →',
-        style: TextStyle(
-          color: Color(0xFFE0A126),
-          fontSize: 11.5,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
     ),
   );
+}
 
-  Widget _indicator(int index, bool dark) => GestureDetector(
-    onTap: () => setState(() => _slide = index),
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      width: _slide == index ? 24 : 12,
-      height: 4,
-      decoration: BoxDecoration(
-        color: _slide == index
-            ? (dark ? Colors.white : const Color(0xFF9B927F))
-            : (dark ? Colors.white38 : const Color(0xFFBDB5A8)),
-        borderRadius: BorderRadius.circular(5),
-      ),
-    ),
-  );
+class _PromoWavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final glow = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0x6645D7FF), Color(0x0045D7FF)],
+      ).createShader(Rect.fromCircle(center: Offset(size.width * .86, size.height * .65), radius: size.width * .46));
+    canvas.drawRect(Offset.zero & size, glow);
+    final wave = Path()
+      ..moveTo(size.width * .36, size.height)
+      ..cubicTo(size.width * .58, size.height * .78, size.width * .70, size.height * 1.08, size.width, size.height * .48);
+    canvas.drawPath(wave, Paint()
+      ..color = const Color(0xFF17C7F4).withValues(alpha: .58)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PromoWavePainter oldDelegate) => false;
+}
+
+class _PromoPhonePainter extends CustomPainter {
+  const _PromoPhonePainter({required this.variant});
+  final int variant;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(size.width * .18, size.height * .05);
+    canvas.rotate(.18);
+    final phone = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, size.width * .62, size.height * .88),
+      const Radius.circular(13),
+    );
+    canvas.drawRRect(phone, Paint()..color = const Color(0xFF07152C));
+    canvas.drawRRect(phone, Paint()
+      ..color = const Color(0xFF36CFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5);
+    final bars = [(.22, .62), (.36, .49), (.50, .38), (.64, .28), (.78, .18)];
+    for (var i = 0; i < bars.length; i++) {
+      final x = size.width * .62 * bars[i].$1;
+      final y = size.height * .88 * bars[i].$2;
+      final color = i.isEven ? const Color(0xFFFF5364) : const Color(0xFF13D89A);
+      canvas.drawLine(Offset(x, y - 9), Offset(x, y + 12), Paint()..color = color..strokeWidth = 2);
+      canvas.drawRect(Rect.fromCenter(center: Offset(x, y), width: 5, height: 11), Paint()..color = color);
+    }
+    canvas.restore();
+    final orbit = Path()
+      ..moveTo(size.width * .02, size.height * .78)
+      ..cubicTo(size.width * .14, size.height * 1.02, size.width * .84, size.height * .96, size.width * .98, size.height * .45);
+    canvas.drawPath(orbit, Paint()
+      ..shader = const LinearGradient(colors: [Color(0xFFFFC94A), Color(0xFF2CD7FF), Color(0xFF6B75FF)]).createShader(Offset.zero & size)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PromoPhonePainter oldDelegate) => oldDelegate.variant != variant;
 }
 
 class _DashboardWelcomeCard extends StatelessWidget {

@@ -29,8 +29,6 @@ class BrokerDashboardPage extends StatefulWidget {
 
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
-  final Set<String> _favoriteMarketSymbols = <String>{};
-  static const String _favoriteMarketStorageKey = 'dashboard_market_favorites_v1';
   bool _loadingDetails = false;
   bool _loadingPerformance = false;
   String? _positionsError;
@@ -61,7 +59,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
     _flutterWs.connectionState.addListener(_requestDashboardSymbols);
     _applyPortfolioSnapshot();
-    unawaited(_loadFavoriteMarketSymbols());
     unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _loadDashboardDetails(),
@@ -77,31 +74,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _detailsRequestId++;
     _symbolsRequestId++;
     super.dispose();
-  }
-
-  Future<void> _loadFavoriteMarketSymbols() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getStringList(_favoriteMarketStorageKey) ?? const <String>[];
-      if (!mounted) return;
-      setState(() => _favoriteMarketSymbols
-        ..clear()
-        ..addAll(stored.map((symbol) => symbol.trim().toUpperCase()).where((symbol) => symbol.isNotEmpty)));
-    } catch (_) {}
-  }
-
-  Future<void> _toggleFavoriteMarketSymbol(String symbol) async {
-    final normalized = symbol.trim().toUpperCase();
-    if (normalized.isEmpty) return;
-    setState(() {
-      if (!_favoriteMarketSymbols.add(normalized)) {
-        _favoriteMarketSymbols.remove(normalized);
-      }
-    });
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_favoriteMarketStorageKey, _favoriteMarketSymbols.toList()..sort());
-    } catch (_) {}
   }
 
   BrokerAccount? _primaryLiveAccount() =>
@@ -296,20 +268,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       if (item.symbol != symbol) return item;
       changed = true;
       final digits = item.digits.clamp(0, 10).toInt();
-      final sellColor = item.sellPrice <= 0
-          ? null
-          : bid > item.sellPrice
-              ? const Color(0xFF16A34A)
-              : bid < item.sellPrice
-                  ? const Color(0xFFDC2626)
-                  : item.sellColor;
-      final buyColor = item.buyPrice <= 0
-          ? null
-          : ask > item.buyPrice
-              ? const Color(0xFF16A34A)
-              : ask < item.buyPrice
-                  ? const Color(0xFFDC2626)
-                  : item.buyColor;
       return _DashboardMarketItem(
         badge: item.badge,
         symbol: item.symbol,
@@ -320,8 +278,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         buy: ask.toStringAsFixed(digits),
         sellPrice: bid,
         buyPrice: ask,
-        sellColor: sellColor,
-        buyColor: buyColor,
+        sellColor: item.sellColor,
+        buyColor: item.buyColor,
         categories: item.categories,
         digits: item.digits,
         accountLogin: item.accountLogin,
@@ -377,12 +335,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   Future<void> _refreshDashboard() async {
     final requestBeforeRefresh = _detailsRequestId;
-    unawaited(
-      _flutterWs.reconnect().catchError((Object error) {
-        debugPrint('[Dashboard] WebSocket reconnect failed: $error');
-        return false;
-      }),
-    );
     await widget.onRefreshAccounts();
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
@@ -439,7 +391,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
       final tradeResults = await tradesFuture;
       if (!mounted || requestId != _detailsRequestId) return;
-      final weekly = <String, double>{};
+      final daily = <String, double>{};
       for (final trades in tradeResults) {
         for (final row in trades) {
           final rawDate =
@@ -456,28 +408,22 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           );
           final parsedDate =
               normalizedDate == null ? null : DateTime.tryParse(normalizedDate);
-          if (parsedDate == null) continue;
-          final utcDate = parsedDate.toUtc();
-          final weekStart = DateTime.utc(
-            utcDate.year,
-            utcDate.month,
-            utcDate.day - (utcDate.weekday - 1),
-          );
-          final date = weekStart.toIso8601String().substring(0, 10);
+          final date = parsedDate?.toUtc().toIso8601String().substring(0, 10);
+          if (date == null) continue;
           final value = _number(
             row['profit'] ??
                 row['net_profit'] ??
                 row['pnl'] ??
                 row['closed_profit'],
           );
-          weekly[date] = (weekly[date] ?? 0) + value;
+          daily[date] = (daily[date] ?? 0) + value;
         }
       }
       var cumulative = 0.0;
-      final series = weekly.keys.toList()..sort();
+      final series = daily.keys.toList()..sort();
       final points = <double>[];
       for (final key in series) {
-        cumulative += weekly[key]!;
+        cumulative += daily[key]!;
         points.add(cumulative);
       }
       var chartPoints = points.length > 40
@@ -509,12 +455,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final marketItems = _getDashboardMarketItemsForTab(
-      _selectedMarketTabIndex,
-      _marketItems,
-      _favoriteMarketSymbols,
-    );
-    final quickTradeItem = marketItems.isNotEmpty ? marketItems.first : null;
+    final marketItems = _getDashboardMarketItemsForTab(_selectedMarketTabIndex, _marketItems);
+    final quickTradeItem = _marketItems.isNotEmpty ? _marketItems.first : null;
     final accounts = widget.accounts;
     final balance = accounts.fold<double>(
       0,
@@ -542,6 +484,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       (sum, account) => sum + (account.floatingPnl ??
           (_number(account.equity) - _number(account.balance))),
     );
+    final margin = accounts.fold<double>(
+      0,
+      (sum, account) => sum + account.margin,
+    );
+    final freeMargin = accounts.fold<double>(
+      0,
+      (sum, account) =>
+          sum +
+          account.freeMargin,
+    );
     final currencyCodes = accounts
         .map((account) => account.currency.trim().toUpperCase())
         .toSet();
@@ -566,14 +518,41 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 112),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _DashboardVerificationNotice(
-                    onComplete: () => widget.onSelectPage('Profile Personal'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _dashboardGreeting(),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.7,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Your combined trading portfolio',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 18),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,
@@ -608,6 +587,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       balance: balance,
                       equity: equity,
                       pnl: pnl,
+                      margin: margin,
+                      freeMargin: freeMargin,
                       currency: currency,
                       accountCount: accounts.length,
                       visible: widget.balanceVisible,
@@ -669,8 +650,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     selectedTabIndex: _selectedMarketTabIndex,
                     onTabSelected: (index) =>
                         setState(() => _selectedMarketTabIndex = index),
-                    favoriteSymbols: _favoriteMarketSymbols,
-                    onToggleFavorite: _toggleFavoriteMarketSymbol,
                   ),
                 ],
               ),
@@ -862,243 +841,135 @@ class _PortfolioSummaryCard extends StatelessWidget {
     required this.balance,
     required this.equity,
     required this.pnl,
+    required this.margin,
+    required this.freeMargin,
     required this.currency,
     required this.accountCount,
     required this.visible,
     required this.onToggle,
   });
-
-  final double balance, equity, pnl;
+  final double balance, equity, pnl, margin, freeMargin;
   final String currency;
   final int accountCount;
   final bool visible;
   final VoidCallback onToggle;
 
   String _money(double value) {
-    final code = currency.trim().toUpperCase();
-    final prefix = code == 'USD' ? r'$' : code.isEmpty ? '' : '$code ';
-    return '${value < 0 ? '-' : ''}$prefix${value.abs().toStringAsFixed(2)}';
+    final prefix = currency.toUpperCase() == 'USD' ? '\$' : '$currency ';
+    final sign = value < 0 ? '-' : '';
+    return '$sign$prefix${value.abs().toStringAsFixed(2)}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final positive = pnl >= 0;
-    final pnlColor = positive
-        ? const Color(0xFF7CE3B5)
-        : const Color(0xFFFFA0A4);
-    final pnlRatio = balance.abs() > 0.000001
-        ? (pnl / balance.abs()) * 100
-        : null;
-    final hidden = '********';
+    final pnlColor = pnl >= 0
+        ? const Color(0xFF70E2B0)
+        : const Color(0xFFFFA4A4);
     return Container(
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(22),
         gradient: const LinearGradient(
+          colors: [Color(0xFF10264B), Color(0xFF1D559B)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF174A8B), Color(0xFF0B2347), Color(0xFF07172F)],
         ),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x2410244B),
+            color: Color(0x220A1D45),
             blurRadius: 18,
             offset: Offset(0, 7),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .10),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: .13),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          color: Color(0xFFFFD166),
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 11),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Portfolio overview',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Combined trading accounts',
-                              style: TextStyle(
-                                color: Color(0xFFB9CBE0),
-                                fontSize: 10.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: visible ? 'Hide balances' : 'Show balances',
-                        onPressed: onToggle,
-                        visualDensity: VisualDensity.compact,
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: .10),
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: Icon(
-                          visible
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 19,
-                        ),
-                      ),
-                    ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'TOTAL TRADING PORTFOLIO',
+                  style: TextStyle(
+                    color: Color(0xFFBBD1F4),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
                   ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'TOTAL BALANCE',
-                    style: TextStyle(
-                      color: Color(0xFFB9CBE0),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    visible ? _money(balance) : hidden,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      color: Colors.white,
-                      fontSize: 34,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .075),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: .10),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          positive
-                              ? Icons.trending_up_rounded
-                              : Icons.trending_down_rounded,
-                          color: pnlColor,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Floating P&L',
-                                style: TextStyle(
-                                  color: Color(0xFFB9CBE0),
-                                  fontSize: 10,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                visible
-                                    ? '${positive ? '+' : '-'}${_money(pnl.abs())}'
-                                    : hidden,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: pnlColor,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (pnlRatio != null) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: pnlColor.withValues(alpha: .12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              visible
-                                  ? '${pnlRatio >= 0 ? '+' : ''}${pnlRatio.toStringAsFixed(2)}% of balance'
-                                  : '***',
-                              style: TextStyle(
-                                color: pnlColor,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _PortfolioMetric(
-                          label: 'EQUITY',
-                          value: visible ? _money(equity) : hidden,
-                          color: Colors.white,
-                          icon: Icons.account_balance_rounded,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _PortfolioMetric(
-                          label: 'ACCOUNTS',
-                          value: '$accountCount',
-                          color: const Color(0xFFFFD166),
-                          icon: Icons.layers_outlined,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
+              IconButton(
+                onPressed: onToggle,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  visible ? LucideIcons.eye : LucideIcons.eyeOff,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            visible ? _money(balance) : '••••••••',
+            style: GoogleFonts.inter(
+              color: Colors.white,
+              fontSize: 29,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.8,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$accountCount trading accounts · combined balance',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .68),
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 17),
+          Row(
+            children: [
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Total equity',
+                  value: visible ? _money(equity) : '••••••',
+                  color: Colors.white,
+                ),
+              ),
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Total floating P&L',
+                  value: visible
+                      ? '${pnl >= 0 ? '+' : ''}${_money(pnl)}'
+                      : '••••••',
+                  color: pnlColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(height: 1, color: Colors.white.withValues(alpha: .18)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Used margin',
+                  value: visible ? _money(margin) : '••••',
+                  color: Colors.white,
+                ),
+              ),
+              Expanded(
+                child: _PortfolioMetric(
+                  label: 'Free margin',
+                  value: visible ? _money(freeMargin) : '••••',
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1109,752 +980,34 @@ class _PortfolioMetric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
-    required this.icon,
   });
-
   final String label, value;
   final Color color;
-  final IconData icon;
-
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .065),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white.withValues(alpha: .09)),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, color: const Color(0xFFD9E7F8), size: 19),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFFB9CBE0),
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: .4,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: .68),
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
         ),
-      ],
-    ),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: color,
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ],
   );
-}
-
-class _DashboardVerificationNotice extends StatefulWidget {
-  const _DashboardVerificationNotice({required this.onComplete});
-  final VoidCallback onComplete;
-
-  @override
-  State<_DashboardVerificationNotice> createState() =>
-      _DashboardVerificationNoticeState();
-}
-
-class _DashboardVerificationNoticeState
-    extends State<_DashboardVerificationNotice> {
-  bool _loading = true;
-  bool _visible = false;
-  bool _dismissed = false;
-  int _days = 14;
-  String _deadline = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  bool _approved(dynamic value) =>
-      const {'approved', 'verified'}.contains(
-        (value ?? '').toString().trim().toLowerCase(),
-      );
-
-  List<dynamic> _rows(Map<String, dynamic> response) {
-    for (final key in const ['documents', 'results', 'data', 'items']) {
-      final value = response[key];
-      if (value is List) return value;
-      if (value is Map<String, dynamic>) {
-        final nested = _rows(value);
-        if (nested.isNotEmpty) return nested;
-      }
-    }
-    return const [];
-  }
-
-  Future<void> _load() async {
-    try {
-      final result = await Future.wait([
-        AuthApi.instance.getProfile(),
-        AuthApi.instance.getProfileDocuments(),
-      ]);
-      final profile = result[0];
-      var identity = _approved(profile['id_status']);
-      var residence = _approved(profile['address_status']);
-      for (final raw in _rows(result[1]).whereType<Map>()) {
-        final row = Map<String, dynamic>.from(raw);
-        final type = (row['document_type'] ?? '').toString().toLowerCase();
-        final approved = _approved(row['status']) ||
-            _approved(row['verification_status']);
-        if (type == 'identity') identity = approved;
-        if (type == 'residence') residence = approved;
-      }
-      final phone = (profile['phone'] ?? profile['phone_number'] ?? '').toString().trim();
-      final dob = (profile['dob'] ?? '').toString().trim();
-      final address = (profile['address'] ?? '').toString().trim();
-      final city = (profile['city'] ?? '').toString().trim();
-      final country = (profile['country'] ?? '').toString().trim();
-      final personal = phone.isNotEmpty && dob.isNotEmpty &&
-          (address.isNotEmpty || city.isNotEmpty || country.isNotEmpty);
-      var completed = 1 + (personal ? 1 : 0) +
-          (identity ? 1 : 0) + (residence ? 1 : 0);
-      final verified = profile['user_verified'] == true ||
-          profile['is_approved_by_admin'] == true || completed == 4;
-      if (verified) completed = 4;
-
-      final today = DateTime.now();
-      var deadline = DateTime(today.year, today.month, today.day)
-          .add(const Duration(days: 14));
-      var days = 14;
-      final joined = DateTime.tryParse((profile['date_joined'] ?? '').toString());
-      if (joined != null) {
-        final target = DateTime(joined.year, joined.month, joined.day)
-            .add(const Duration(days: 14));
-        final diff = target.difference(
-          DateTime(today.year, today.month, today.day),
-        ).inDays;
-        if (diff > 0) {
-          deadline = target;
-          days = diff;
-        } else {
-          deadline = target;
-          days = 0;
-        }
-      }
-      final label =
-          '${deadline.year.toString().padLeft(4, '0')}-'
-          '${deadline.month.toString().padLeft(2, '0')}-'
-          '${deadline.day.toString().padLeft(2, '0')}';
-      if (!mounted) return;
-      setState(() {
-        _days = days;
-        _deadline = label;
-        _visible = !verified;
-        _loading = false;
-      });
-    } catch (error) {
-      debugPrint('[VerificationNotice] Progress load failed: $error');
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_loading || !_visible || _dismissed) return const SizedBox.shrink();
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 13, 9, 13),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFFFCF3), Color(0xFFFFF0D2), Color(0xFFFFD45A)],
-          stops: [0, .72, 1],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFFFE4A0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFE9B94D).withValues(alpha: .16),
-            blurRadius: 16,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 66,
-            height: 78,
-            child: CustomPaint(painter: _KycDocumentArtworkPainter()),
-          ),
-          Container(
-            width: 1,
-            height: 82,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-            color: const Color(0xFFEBCB82),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Complete Your KYC',
-                  style: TextStyle(
-                    color: Color(0xFF092449),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'You’ve opened a real trading account. Please complete KYC verification to keep your account active.',
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: const Color(0xFF142B49).withValues(alpha: .92),
-                    fontSize: 10.5,
-                    height: 1.28,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 31,
-                  child: FilledButton(
-                    onPressed: widget.onComplete,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF082A56),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 15),
-                      shape: const StadiumBorder(),
-                      elevation: 2,
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('Complete Now',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded, size: 16),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-        ],
-      ),
-    );
-  }
-}
-
-class _KycDocumentArtworkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final gold = Paint()
-      ..color = const Color(0xFFF3B51D)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeJoin = StrokeJoin.round;
-    final shield = Path()
-      ..moveTo(size.width * .50, size.height * .08)
-      ..lineTo(size.width * .88, size.height * .20)
-      ..lineTo(size.width * .86, size.height * .66)
-      ..quadraticBezierTo(size.width * .80, size.height * .83, size.width * .50, size.height * .94)
-      ..quadraticBezierTo(size.width * .20, size.height * .83, size.width * .14, size.height * .66)
-      ..lineTo(size.width * .12, size.height * .20)
-      ..close();
-    canvas.drawPath(shield, gold);
-    final fill = Paint()..color = const Color(0xFFFFD45A).withValues(alpha: .13);
-    canvas.drawPath(shield, fill);
-    final center = Paint()..color = const Color(0xFFC88B2B);
-    canvas.drawCircle(Offset(size.width * .50, size.height * .34), size.width * .105, center);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width * .50, size.height * .57),
-        width: size.width * .29,
-        height: size.height * .19,
-      ),
-      center,
-    );
-    final line = Paint()
-      ..color = const Color(0xFFD59B35)
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 3; i++) {
-      final y = size.height * (.70 + i * .075);
-      canvas.drawLine(Offset(size.width * .31, y), Offset(size.width * .69, y), line);
-    }
-    final badge = Offset(size.width * .82, size.height * .78);
-    canvas.drawCircle(badge, size.width * .19, Paint()..color = const Color(0xFFFFB300));
-    final exclamation = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(badge.dx, badge.dy - size.height * .075),
-      Offset(badge.dx, badge.dy + size.height * .015),
-      exclamation,
-    );
-    canvas.drawCircle(Offset(badge.dx, badge.dy + size.height * .075), 1.8, Paint()..color = Colors.white);
-  }
-
-  @override
-  bool shouldRepaint(covariant _KycDocumentArtworkPainter oldDelegate) => false;
-}
-
-class _DashboardPromoCarousel extends StatefulWidget {
-  const _DashboardPromoCarousel();
-
-  @override
-  State<_DashboardPromoCarousel> createState() => _DashboardPromoCarouselState();
-}
-
-class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
-  final PageController _controller = PageController();
-  Timer? _timer;
-  int _index = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted) return;
-      final next = (_index + 1) % 3;
-      _controller.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeInOut,
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const slides = [
-      ('Trade Smarter', 'Grow Faster', Icons.query_stats_rounded),
-      ('Explore Markets', 'Trade Better', Icons.public_rounded),
-      ('Unlock Potential', 'Go Beyond Limits', Icons.bolt_rounded),
-    ];
-    return Column(
-      children: [
-        SizedBox(
-          height: 108,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: slides.length,
-            onPageChanged: (value) => setState(() => _index = value),
-            itemBuilder: (context, index) => _PromoBanner(slide: index, data: slides[index]),
-          ),
-        ),
-        const SizedBox(height: 0),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(3, (index) => AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            width: _index == index ? 10 : 8,
-            height: _index == index ? 10 : 8,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              color: _index == index ? const Color(0xFF1267D6) : const Color(0xFFB7D2F5),
-              shape: BoxShape.circle,
-            ),
-          )),
-        ),
-      ],
-    );
-  }
-}
-
-class _PromoBanner extends StatelessWidget {
-  const _PromoBanner({required this.slide, required this.data});
-  final int slide;
-  final (String, String, IconData) data;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(horizontal: 1),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF06182F), Color(0xFF07376E), Color(0xFF041D42)],
-      ),
-      boxShadow: const [
-        BoxShadow(color: Color(0x24204C7D), blurRadius: 16, offset: Offset(0, 6)),
-      ],
-    ),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _PromoSlideArtworkPainter(slide: slide),
-            ),
-          ),
-          Positioned(
-            left: 22,
-            right: 126,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(data.$1,
-                    style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.0)),
-                  const SizedBox(height: 5),
-                  Text(data.$2,
-                    style: const TextStyle(color: Color(0xFFFFC928), fontSize: 23, fontWeight: FontWeight.w900, height: 1.0)),
-                  const SizedBox(height: 10),
-                  Container(width: 50, height: 4,
-                    decoration: BoxDecoration(color: const Color(0xFFFFC928), borderRadius: BorderRadius.circular(4))),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _PromoSlideArtworkPainter extends CustomPainter {
-  const _PromoSlideArtworkPainter({required this.slide});
-  final int slide;
-
-  static const _cyan = Color(0xFF39D9FF);
-  static const _blue = Color(0xFF147BC0);
-  static const _gold = Color(0xFFFFC94A);
-  static const _mint = Color(0xFF20E0B5);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width * .79, size.height * .53);
-    final glowColor = slide == 1 ? _cyan : _mint;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [glowColor.withValues(alpha: .22), Colors.transparent],
-        ).createShader(Rect.fromCircle(center: center, radius: size.height * .9)),
-    );
-
-    if (slide == 0) {
-      _drawPhone(canvas, size, center);
-    } else if (slide == 1) {
-      _drawGlobe(canvas, size, center);
-    } else {
-      _drawGrowthScene(canvas, size, center);
-    }
-  }
-
-  void _drawPhone(Canvas canvas, Size size, Offset center) {
-    final scale = size.height / 120;
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-.19);
-
-    final phone = Rect.fromCenter(center: Offset.zero, width: 76 * scale, height: 112 * scale);
-    final body = RRect.fromRectAndRadius(phone, Radius.circular(13 * scale));
-    canvas.drawRRect(body.shift(Offset(5 * scale, 7 * scale)),
-      Paint()..color = Colors.black.withValues(alpha: .48)..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * scale));
-    canvas.drawRRect(body, Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFB7F5FF), Color(0xFF176B9B), Color(0xFF07182F)],
-      ).createShader(phone));
-    final inner = RRect.fromRectAndRadius(
-      phone.deflate(3 * scale), Radius.circular(10 * scale));
-    canvas.drawRRect(inner, Paint()..color = const Color(0xFF07152B));
-    final screen = phone.deflate(6 * scale);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(screen, Radius.circular(8 * scale)),
-      Paint()..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF0D3458), Color(0xFF061326), Color(0xFF0B2945)],
-      ).createShader(screen),
-    );
-
-    final chartArea = Rect.fromLTWH(phone.left + 11 * scale, phone.top + 24 * scale, 54 * scale, 65 * scale);
-    final grid = Paint()..color = const Color(0xFF6EA7C8).withValues(alpha: .18)..strokeWidth = .55 * scale;
-    for (var i = 0; i < 4; i++) {
-      final y = chartArea.top + i * chartArea.height / 3;
-      canvas.drawLine(Offset(chartArea.left, y), Offset(chartArea.right, y), grid);
-    }
-    final candles = <(double, double, double, Color)>[
-      (.10, .58, .35, const Color(0xFFFF5C65)),
-      (.27, .46, .22, _mint),
-      (.44, .39, .16, _mint),
-      (.61, .30, .12, const Color(0xFFFF5C65)),
-      (.78, .21, .06, _mint),
-      (.94, .14, .02, _mint),
-    ];
-    for (final candle in candles) {
-      final x = chartArea.left + chartArea.width * candle.$1;
-      final top = chartArea.top + chartArea.height * candle.$3;
-      final bottom = chartArea.top + chartArea.height * candle.$2;
-      final color = candle.$4;
-      canvas.drawLine(Offset(x, top - 4 * scale), Offset(x, bottom + 4 * scale),
-        Paint()..color = color..strokeWidth = 1.4 * scale);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTRB(x - 2.1 * scale, top, x + 2.1 * scale, bottom), Radius.circular(1 * scale)),
-        Paint()..color = color,
-      );
-    }
-    final trend = Path()
-      ..moveTo(chartArea.left, chartArea.bottom - 5 * scale)
-      ..cubicTo(chartArea.left + 18 * scale, chartArea.top + 35 * scale,
-        chartArea.left + 31 * scale, chartArea.top + 29 * scale,
-        chartArea.right, chartArea.top + 4 * scale);
-    canvas.drawPath(trend, Paint()..color = _cyan.withValues(alpha: .8)
-      ..style = PaintingStyle.stroke..strokeWidth = 1.6 * scale..strokeCap = StrokeCap.round);
-
-    final speaker = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(0, phone.top + 8 * scale), width: 18 * scale, height: 2.2 * scale),
-      Radius.circular(2 * scale));
-    canvas.drawRRect(speaker, Paint()..color = const Color(0xFF8FB8D2));
-    canvas.drawCircle(Offset(15 * scale, phone.top + 8 * scale), 1.5 * scale, Paint()..color = const Color(0xFF6EDFFF));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(phone.right - 1 * scale, -14 * scale, 2.5 * scale, 24 * scale), Radius.circular(2 * scale)),
-      Paint()..color = const Color(0xFF3D91B9));
-    canvas.restore();
-
-    final orbit = Path()
-      ..moveTo(center.dx - 52 * scale, center.dy + 30 * scale)
-      ..cubicTo(center.dx - 12 * scale, center.dy + 58 * scale,
-        center.dx + 48 * scale, center.dy + 49 * scale,
-        center.dx + 52 * scale, center.dy + 2 * scale);
-    canvas.drawPath(orbit, Paint()..color = _gold..style = PaintingStyle.stroke
-      ..strokeWidth = 2.7 * scale..strokeCap = StrokeCap.round);
-    canvas.drawPath(orbit, Paint()..color = _gold.withValues(alpha: .18)
-      ..style = PaintingStyle.stroke..strokeWidth = 7 * scale..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale));
-  }
-
-  void _drawGlobe(Canvas canvas, Size size, Offset center) {
-    final r = size.height * .36;
-    final globeRect = Rect.fromCircle(center: center, radius: r);
-    canvas.drawCircle(center.translate(3, 5), r,
-      Paint()..color = Colors.black.withValues(alpha: .28)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
-    canvas.drawCircle(center, r, Paint()..shader = const RadialGradient(
-      center: Alignment(-.35, -.4),
-      colors: [Color(0xFF2B8DBA), Color(0xFF105078), Color(0xFF061A35)],
-    ).createShader(globeRect));
-    final outline = Paint()..color = _cyan.withValues(alpha: .8)
-      ..style = PaintingStyle.stroke..strokeWidth = 1.4;
-    canvas.drawCircle(center, r, outline);
-
-    // Stylised raised continent silhouettes, shaded to give the globe depth.
-    final landPaint = Paint()..shader = const LinearGradient(
-      colors: [Color(0xFF63E6D0), Color(0xFF168B91), Color(0xFF0A536C)],
-      begin: Alignment.topLeft, end: Alignment.bottomRight,
-    ).createShader(globeRect);
-    final continent = Path()
-      ..moveTo(center.dx - r * .72, center.dy - r * .35)
-      ..lineTo(center.dx - r * .38, center.dy - r * .62)
-      ..lineTo(center.dx - r * .12, center.dy - r * .48)
-      ..lineTo(center.dx - r * .18, center.dy - r * .18)
-      ..lineTo(center.dx - r * .42, center.dy - r * .05)
-      ..lineTo(center.dx - r * .48, center.dy + r * .28)
-      ..lineTo(center.dx - r * .68, center.dy + r * .18)
-      ..close();
-    final asia = Path()
-      ..moveTo(center.dx + r * .02, center.dy - r * .57)
-      ..lineTo(center.dx + r * .48, center.dy - r * .55)
-      ..lineTo(center.dx + r * .76, center.dy - r * .22)
-      ..lineTo(center.dx + r * .55, center.dy + r * .02)
-      ..lineTo(center.dx + r * .28, center.dy - r * .04)
-      ..lineTo(center.dx + r * .18, center.dy + r * .24)
-      ..lineTo(center.dx - r * .04, center.dy + r * .10)
-      ..lineTo(center.dx - r * .10, center.dy - r * .18)
-      ..close();
-    final africa = Path()
-      ..moveTo(center.dx - r * .08, center.dy + r * .06)
-      ..lineTo(center.dx + r * .20, center.dy + r * .12)
-      ..lineTo(center.dx + r * .12, center.dy + r * .65)
-      ..lineTo(center.dx - r * .06, center.dy + r * .78)
-      ..lineTo(center.dx - r * .22, center.dy + r * .36)
-      ..close();
-    canvas.save();
-    canvas.clipPath(Path()..addOval(globeRect));
-    canvas.drawPath(continent, landPaint);
-    canvas.drawPath(asia, landPaint);
-    canvas.drawPath(africa, landPaint);
-    final latPaint = Paint()..color = _cyan.withValues(alpha: .38)
-      ..style = PaintingStyle.stroke..strokeWidth = 1;
-    canvas.drawOval(Rect.fromCenter(center: center, width: r * 1.9, height: r * .65), latPaint);
-    canvas.drawOval(Rect.fromCenter(center: center, width: r * .95, height: r * 1.95), latPaint);
-    canvas.restore();
-
-    final orbit = Path()
-      ..addOval(Rect.fromCenter(center: center, width: r * 2.65, height: r * .82));
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-.28);
-    canvas.translate(-center.dx, -center.dy);
-    canvas.drawPath(orbit, Paint()..color = _gold.withValues(alpha: .9)
-      ..style = PaintingStyle.stroke..strokeWidth = 2.3);
-    canvas.drawCircle(Offset(center.dx + r * 1.25, center.dy - r * .20), 4,
-      Paint()..color = _gold);
-    canvas.drawCircle(Offset(center.dx - r * 1.18, center.dy + r * .20), 3,
-      Paint()..color = _cyan);
-    canvas.restore();
-  }
-
-  void _drawGrowthScene(Canvas canvas, Size size, Offset center) {
-    final scale = size.height / 120;
-    final baseY = size.height * .82;
-    final left = center.dx - 48 * scale;
-    final barW = 13 * scale;
-    final gap = 5 * scale;
-    final heights = [22, 34, 47, 60, 76];
-    for (var i = 0; i < heights.length; i++) {
-      final h = heights[i] * scale;
-      final x = left + i * (barW + gap);
-      final front = Rect.fromLTWH(x, baseY - h, barW, h);
-      final depth = 5 * scale;
-      final side = Path()
-        ..moveTo(front.right, front.top)
-        ..lineTo(front.right + depth, front.top - depth * .55)
-        ..lineTo(front.right + depth, baseY - depth * .55)
-        ..lineTo(front.right, baseY)
-        ..close();
-      final top = Path()
-        ..moveTo(front.left, front.top)
-        ..lineTo(front.left + depth, front.top - depth * .55)
-        ..lineTo(front.right + depth, front.top - depth * .55)
-        ..lineTo(front.right, front.top)
-        ..close();
-      canvas.drawRect(front, Paint()..shader = LinearGradient(
-        colors: [const Color(0xFF5BE7FF).withValues(alpha: .95 - i * .07), const Color(0xFF0872B4)],
-        begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      ).createShader(front));
-      canvas.drawPath(side, Paint()..color = const Color(0xFF075080));
-      canvas.drawPath(top, Paint()..color = const Color(0xFF9CF4FF));
-      canvas.drawRect(Rect.fromLTWH(front.left + 2 * scale, front.top + 2 * scale, 2 * scale, h - 4 * scale),
-        Paint()..color = Colors.white.withValues(alpha: .18));
-    }
-
-    final trend = Path()
-      ..moveTo(left - 4 * scale, baseY - 12 * scale)
-      ..cubicTo(left + 20 * scale, baseY - 35 * scale, left + 28 * scale, baseY - 19 * scale, left + 45 * scale, baseY - 43 * scale)
-      ..cubicTo(left + 60 * scale, baseY - 64 * scale, left + 72 * scale, baseY - 48 * scale, left + 91 * scale, baseY - 83 * scale);
-    canvas.drawPath(trend, Paint()..color = _mint.withValues(alpha: .2)
-      ..style = PaintingStyle.stroke..strokeWidth = 8 * scale..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale));
-    canvas.drawPath(trend, Paint()..color = _mint
-      ..style = PaintingStyle.stroke..strokeWidth = 2.5 * scale
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-    final tip = Offset(left + 91 * scale, baseY - 83 * scale);
-    final arrow = Path()
-      ..moveTo(tip.dx - 12 * scale, tip.dy + 2 * scale)
-      ..lineTo(tip.dx, tip.dy)
-      ..lineTo(tip.dx - 2 * scale, tip.dy + 12 * scale);
-    canvas.drawPath(arrow, Paint()..color = _mint
-      ..style = PaintingStyle.stroke..strokeWidth = 2.5 * scale
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-    canvas.drawCircle(Offset(center.dx + 36 * scale, size.height * .20), 10 * scale,
-      Paint()..color = _blue.withValues(alpha: .38)..style = PaintingStyle.fill);
-    canvas.drawCircle(Offset(center.dx + 36 * scale, size.height * .20), 10 * scale,
-      Paint()..color = _cyan.withValues(alpha: .65)..style = PaintingStyle.stroke..strokeWidth = 1.4);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PromoSlideArtworkPainter oldDelegate) => oldDelegate.slide != slide;
-}
-
-class _PromoWavePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final glow = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x6645D7FF), Color(0x0045D7FF)],
-      ).createShader(Rect.fromCircle(center: Offset(size.width * .86, size.height * .65), radius: size.width * .46));
-    canvas.drawRect(Offset.zero & size, glow);
-    final wave = Path()
-      ..moveTo(size.width * .36, size.height)
-      ..cubicTo(size.width * .58, size.height * .78, size.width * .70, size.height * 1.08, size.width, size.height * .48);
-    canvas.drawPath(wave, Paint()
-      ..color = const Color(0xFF17C7F4).withValues(alpha: .58)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PromoWavePainter oldDelegate) => false;
-}
-
-class _PortfolioMarketPainter extends CustomPainter {
-  const _PortfolioMarketPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final glowPath = Path()
-      ..moveTo(size.width * .48, size.height * .66)
-      ..cubicTo(size.width * .58, size.height * .57, size.width * .62, size.height * .84, size.width * .70, size.height * .62)
-      ..cubicTo(size.width * .78, size.height * .38, size.width * .82, size.height * .66, size.width * .88, size.height * .48)
-      ..cubicTo(size.width * .93, size.height * .31, size.width * .96, size.height * .47, size.width, size.height * .30);
-    final area = Path.from(glowPath)
-      ..lineTo(size.width, size.height * .82)
-      ..lineTo(size.width * .48, size.height * .82)
-      ..close();
-    canvas.drawPath(
-      area,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x5530E7CF), Color(0x0015BDEB)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      glowPath,
-      Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFF19C8F2), Color(0xFF00F0B7)],
-        ).createShader(Offset.zero & size)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round,
-    );
-    final gold = Path()
-      ..moveTo(size.width * .42, size.height)
-      ..cubicTo(size.width * .68, size.height * .98, size.width * .82, size.height * .92, size.width, size.height * .78);
-    canvas.drawPath(
-      gold,
-      Paint()
-        ..color = const Color(0xFFFFC94A).withValues(alpha: .82)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PortfolioMarketPainter oldDelegate) => false;
 }
 
 class _DashboardPositionSummary extends StatelessWidget {
@@ -2205,7 +1358,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 Icon(Icons.circle, size: 7, color: pnlColor),
                 const SizedBox(width: 6),
                 Text(
-                  '$uniqueDateCount ${uniqueDateCount == 1 ? 'week' : 'weeks'} plotted',
+                  '$uniqueDateCount ${uniqueDateCount == 1 ? 'trading day' : 'trading days'} plotted',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 9,
@@ -2213,7 +1366,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  'Weekly totals',
+                  'Daily totals',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 9,
@@ -2261,12 +1414,11 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     Offset offset, {
     double maxWidth = 52,
     TextAlign textAlign = TextAlign.left,
-    double fontSize = 9,
   }) {
     final textPainter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: labelColor, fontSize: fontSize),
+        style: TextStyle(color: labelColor, fontSize: 9),
       ),
       textDirection: textDirection,
       maxLines: 1,
@@ -2279,7 +1431,21 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
   String _formatDate(String value) {
     final date = DateTime.tryParse(value);
     if (date == null) return value;
-    return '${date.day}/${date.month}';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}';
   }
 
   String _formatTick(double value) {
@@ -2375,27 +1541,34 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     canvas.drawCircle(points.last, 3.5, Paint()..color = lineColor);
 
     if (dates.isNotEmpty) {
-      for (var i = 0; i < dates.length; i++) {
-        final x = dates.length == 1
-            ? plot.center.dx
-            : plot.left + plot.width * i / (dates.length - 1);
-        final label = _formatDate(dates[i]);
-        final labelWidth = _measureLabel(label, fontSize: 8);
+      final startDate = _formatDate(dates.first);
+      final endDate = _formatDate(dates.last);
+      if (startDate == endDate) {
+        final labelWidth = _measureLabel(startDate);
         _drawLabel(
           canvas,
-          label,
-          Offset(x - labelWidth / 2, plot.bottom + 6),
+          startDate,
+          Offset(plot.center.dx - labelWidth / 2, plot.bottom + 6),
           maxWidth: labelWidth,
           textAlign: TextAlign.center,
-          fontSize: 8,
+        );
+      } else {
+        _drawLabel(canvas, startDate, Offset(plot.left, plot.bottom + 6));
+        final endWidth = _measureLabel(endDate);
+        _drawLabel(
+          canvas,
+          endDate,
+          Offset(plot.right - endWidth, plot.bottom + 6),
+          maxWidth: endWidth,
+          textAlign: TextAlign.right,
         );
       }
     }
   }
 
-  double _measureLabel(String text, {double fontSize = 9}) {
+  double _measureLabel(String text) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: TextStyle(fontSize: fontSize)),
+      text: TextSpan(text: text, style: const TextStyle(fontSize: 9)),
       textDirection: textDirection,
     )..layout();
     return painter.width;
@@ -2609,7 +1782,7 @@ class _DualFeatureCards extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 360;
     final item = quickTradeItem ?? _DashboardMarketItem(
       badge: Icon(LucideIcons.barChart2, size: 16, color: Theme.of(context).colorScheme.primary),
-      symbol: 'No symbol in category',
+      symbol: 'No MT5 symbols',
       change: '—',
       isChangePositive: true,
       time: 'MT5',
@@ -3018,14 +2191,10 @@ class _DashboardMarketItem {
 List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
   int tabIndex,
   List<_DashboardMarketItem> source,
-  Set<String> favoriteSymbols,
 ) {
   if (tabIndex < 0 || tabIndex >= _MarketsSection._tabs.length) return source;
   final tabName = _MarketsSection._tabs[tabIndex];
   if (tabName == 'All') return source;
-  if (tabName == 'Favorites') {
-    return source.where((item) => favoriteSymbols.contains(item.symbol.toUpperCase())).toList();
-  }
   return source.where((item) => item.categories.contains(tabName)).toList();
 }
 
@@ -3070,8 +2239,6 @@ class _MarketsSection extends StatefulWidget {
     required this.onSelectPage,
     this.selectedTabIndex,
     this.onTabSelected,
-    required this.favoriteSymbols,
-    required this.onToggleFavorite,
   });
   final List<_DashboardMarketItem> items;
   final bool loading;
@@ -3081,18 +2248,15 @@ class _MarketsSection extends StatefulWidget {
   final ValueChanged<String> onSelectPage;
   final int? selectedTabIndex;
   final ValueChanged<int>? onTabSelected;
-  final Set<String> favoriteSymbols;
-  final ValueChanged<String> onToggleFavorite;
 
   static const List<String> _tabs = [
-    'Favorites',
+    'All',
     'Metals',
     'Energy',
     'Forex',
     'Index',
     'Cryptos',
     'Other',
-    'All',
   ];
 
   @override
@@ -3110,7 +2274,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
     final compactLayout = MediaQuery.sizeOf(context).width < 380;
     final quoteColumnWidth = compactLayout ? 64.0 : 72.0;
     final quoteColumnGap = compactLayout ? 6.0 : 10.0;
-    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items, widget.favoriteSymbols);
+    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items);
     final hasQuotes = items.isNotEmpty;
 
     return Column(
@@ -3292,19 +2456,11 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       buyPrice: item.buyPrice,
                       sellDisplay: item.sell,
                       buyDisplay: item.buy,
-                      digits: item.digits,
                       accountLogin: item.accountLogin.isNotEmpty
                           ? item.accountLogin
                           : widget.accountLogin,
                     )
                   : null,
-              onLongPress: () => _showMarketSymbolActions(
-                context,
-                item: item,
-                accountLogin: item.accountLogin.isNotEmpty ? item.accountLogin : widget.accountLogin,
-                isFavorite: widget.favoriteSymbols.contains(item.symbol.toUpperCase()),
-                onToggleFavorite: widget.onToggleFavorite,
-              ),
             ),
           )
         else
@@ -3407,151 +2563,6 @@ class _MarketsSectionState extends State<_MarketsSection> {
   }
 }
 
-void _showMarketSymbolActions(
-  BuildContext context, {
-  required _DashboardMarketItem item,
-  required String accountLogin,
-  required bool isFavorite,
-  required ValueChanged<String> onToggleFavorite,
-}) {
-  final colors = Theme.of(context).colorScheme;
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Theme.of(context).cardColor,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.outlineVariant,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.symbol, style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      )),
-                      const SizedBox(height: 3),
-                      Text('Sell ${item.sell}  ·  Buy ${item.buy}',
-                        style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.pop(sheetContext),
-                  icon: const Icon(Icons.close_rounded),
-                  tooltip: 'Close',
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            _MarketSymbolActionTile(
-              icon: isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
-              title: isFavorite ? 'Remove from favorites' : 'Add to favorites',
-              subtitle: 'Keep this symbol in your Favorites category',
-              onTap: () {
-                onToggleFavorite(item.symbol);
-                Navigator.pop(sheetContext);
-              },
-            ),
-            _MarketSymbolActionTile(
-              icon: Icons.bolt_rounded,
-              title: 'Place trade',
-              subtitle: 'Open Quick Trade with live bid and ask',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                if (item.sellPrice > 0 && item.buyPrice > 0) {
-                  _showQuickTradeDialog(
-                    context,
-                    symbol: item.symbol,
-                    sellPrice: item.sellPrice,
-                    buyPrice: item.buyPrice,
-                    sellDisplay: item.sell,
-                    buyDisplay: item.buy,
-                    digits: item.digits,
-                    accountLogin: accountLogin,
-                  );
-                } else {
-                  showAppMessage('Live prices are not available for this symbol yet.');
-                }
-              },
-            ),
-            _MarketSymbolActionTile(
-              icon: Icons.pending_actions_rounded,
-              title: 'Pending trade',
-              subtitle: 'Create a limit or stop order',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showPendingTradeDialog(
-                  context,
-                  symbol: item.symbol,
-                  accountLogin: accountLogin,
-                  sellPrice: item.sellPrice,
-                  buyPrice: item.buyPrice,
-                  digits: item.digits,
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _MarketSymbolActionTile extends StatelessWidget {
-  const _MarketSymbolActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      leading: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: colors.primary.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Icon(icon, color: colors.primary),
-      ),
-      title: Text(title, style: TextStyle(
-        fontSize: 13, fontWeight: FontWeight.w800, color: colors.onSurface,
-      )),
-      subtitle: Text(subtitle, style: TextStyle(
-        fontSize: 10.5, color: colors.onSurfaceVariant,
-      )),
-      onTap: onTap,
-    );
-  }
-}
-
 class _MarketQuoteRow extends StatelessWidget {
   const _MarketQuoteRow({
     required this.badge,
@@ -3564,7 +2575,6 @@ class _MarketQuoteRow extends StatelessWidget {
     this.sellColor,
     this.buyColor,
     required this.onTap,
-    this.onLongPress,
   });
 
   final Widget badge;
@@ -3577,7 +2587,6 @@ class _MarketQuoteRow extends StatelessWidget {
   final Color? sellColor;
   final Color? buyColor;
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -3596,7 +2605,6 @@ class _MarketQuoteRow extends StatelessWidget {
           label: '$symbol, change $change, sell $sell, buy $buy',
           child: InkWell(
             onTap: onTap,
-            onLongPress: onLongPress,
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               decoration: const BoxDecoration(
@@ -3870,7 +2878,6 @@ void _showQuickTradeDialog(
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
-  final volumeController = TextEditingController(text: '0.10');
   var currentSellDisplay = sellDisplay ??
       (sellPrice >= 100 ? sellPrice.toStringAsFixed(2) : sellPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
   var currentBuyDisplay = buyDisplay ??
@@ -3884,12 +2891,6 @@ void _showQuickTradeDialog(
       showAppMessage('The account linked to this symbol is unavailable. Reload the market symbols and try again.');
       return;
     }
-    final parsedVolume = double.tryParse(volumeController.text.trim());
-    if (parsedVolume == null || !parsedVolume.isFinite || parsedVolume <= 0) {
-      showAppMessage('Enter a valid volume greater than 0.');
-      return;
-    }
-    lotSize = parsedVolume;
     // Execute immediately when the user taps Buy or Sell; no extra confirmation.
     setModalState(() => submitting = true);
     try {
@@ -3905,6 +2906,95 @@ void _showQuickTradeDialog(
       final accepted = response['success'] != false && orderData['success'] != false;
       final resultMessage = (orderData['message'] ?? response['message'] ??
           (accepted ? 'Order request accepted by MT5.' : 'MT5 rejected the order.')).toString();
+
+      if (accepted) {
+        await AppHaptics.heavyImpact();
+        if (sheetContext.mounted) {
+          showModalBottomSheet<void>(
+            context: sheetContext,
+            isScrollControlled: true,
+            backgroundColor: isDark ? const Color(0xFF101D31) : Colors.white,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            builder: (bottomSheetCtx) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF334B6E)
+                              : const Color(0xFFE2E8F0),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    SvgPicture.asset(
+                      'assets/icons/Done1.svg',
+                      width: 88,
+                      height: 88,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Order Successful!',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(bottomSheetCtx).colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots of $symbol\n$resultMessage',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: Theme.of(bottomSheetCtx).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(bottomSheetCtx).pop(); // Close bottom sheet
+                          Navigator.of(sheetContext).pop(); // Close trade sheet
+                        },
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+      } else {
+        await AppHaptics.lightImpact();
+      }
+
       setModalState(() {
         submitting = false;
         orderStatusSuccess = accepted;
@@ -3918,6 +3008,7 @@ void _showQuickTradeDialog(
         } catch (_) {}
       }
     } catch (error) {
+      await AppHaptics.lightImpact();
       final errorText = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
       setModalState(() {
         submitting = false;
@@ -4028,7 +3119,7 @@ void _showQuickTradeDialog(
               const SizedBox(height: 8),
               Row(
                 children: [0.01, 0.05, 0.10, 0.50, 1.00].map((val) {
-                  final active = (lotSize - val).abs() < 0.000001;
+                  final active = (lotSize - val).abs() < 0.001;
                   return Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -4052,10 +3143,7 @@ void _showQuickTradeDialog(
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        onPressed: () => setModalState(() {
-                          lotSize = val;
-                          volumeController.text = val.toStringAsFixed(2);
-                        }),
+                        onPressed: () => setModalState(() => lotSize = val),
                         child: Text(
                           val.toStringAsFixed(2),
                           style: const TextStyle(
@@ -4067,30 +3155,6 @@ void _showQuickTradeDialog(
                     ),
                   );
                 }).toList(),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: volumeController,
-                enabled: !submitting,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                onChanged: (value) {
-                  final parsed = double.tryParse(value.trim());
-                  setModalState(() {
-                    if (parsed != null && parsed.isFinite && parsed > 0) {
-                      lotSize = parsed;
-                    } else {
-                      lotSize = 0;
-                    }
-                  });
-                },
-                decoration: InputDecoration(
-                  labelText: 'Custom volume (lots)',
-                  hintText: 'Enter lot size, e.g. 0.25',
-                  prefixIcon: const Icon(LucideIcons.slidersHorizontal, size: 18),
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
               ),
               const SizedBox(height: 12),
               Container(
@@ -4154,11 +3218,17 @@ void _showQuickTradeDialog(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        orderStatusSuccess == true ? LucideIcons.checkCircle2 : LucideIcons.alertCircle,
-                        size: 18,
-                        color: orderStatusSuccess == true ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                      ),
+                      orderStatusSuccess == true
+                          ? SvgPicture.asset(
+                              'assets/icons/Done1.svg',
+                              width: 18,
+                              height: 18,
+                            )
+                          : const Icon(
+                              Icons.error_rounded,
+                              size: 18,
+                              color: Color(0xFFDC2626),
+                            ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -4257,300 +3327,6 @@ void _showQuickTradeDialog(
     ),
   ).whenComplete(() {
     quoteSubscription?.cancel();
-    // Do not dispose the controller here: the modal route can still rebuild
-    // its TextField during the closing transition after the Future completes.
-    // The controller is scoped to this sheet and becomes collectible with it.
-  });
-}
-
-
-void _showPendingTradeDialog(
-  BuildContext context, {
-  required String symbol,
-  required String accountLogin,
-  required double sellPrice,
-  required double buyPrice,
-  required int digits,
-}) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  final priceDigits = digits.clamp(0, 10).toInt();
-  final volumeController = TextEditingController(text: '0.10');
-  final spread = (buyPrice - sellPrice).abs();
-  double suggestedEntry(String type) {
-    if (sellPrice <= 0 || buyPrice <= 0) return 0;
-    switch (type) {
-      case 'sell_limit':
-        return buyPrice;
-      case 'buy_stop':
-        return buyPrice + spread;
-      case 'sell_stop':
-        return sellPrice - spread;
-      default:
-        return sellPrice;
-    }
-  }
-  final priceController = TextEditingController(
-    text: suggestedEntry('buy_limit').toStringAsFixed(priceDigits),
-  );
-  final slController = TextEditingController();
-  final tpController = TextEditingController();
-  const orderTypes = <String, String>{
-    'buy_limit': 'Buy Limit',
-    'sell_limit': 'Sell Limit',
-    'buy_stop': 'Buy Stop',
-    'sell_stop': 'Sell Stop',
-  };
-  var selectedType = 'buy_limit';
-  var submitting = false;
-  var sheetMounted = true;
-  String? statusMessage;
-  bool? statusSuccess;
-
-  Future<void> submit(StateSetter setSheetState) async {
-    if (accountLogin.trim().isEmpty) {
-      setSheetState(() {
-        statusSuccess = false;
-        statusMessage = 'A trading account is not linked to this market symbol.';
-      });
-      return;
-    }
-    final volume = double.tryParse(volumeController.text.trim());
-    final price = double.tryParse(priceController.text.trim());
-    final sl = slController.text.trim().isEmpty ? 0.0 : double.tryParse(slController.text.trim());
-    final tp = tpController.text.trim().isEmpty ? 0.0 : double.tryParse(tpController.text.trim());
-    if (volume == null || !volume.isFinite || volume <= 0 ||
-        price == null || !price.isFinite || price <= 0 ||
-        sl == null || !sl.isFinite || sl < 0 ||
-        tp == null || !tp.isFinite || tp < 0) {
-      setSheetState(() {
-        statusSuccess = false;
-        statusMessage = 'Enter valid positive volume and entry price. SL/TP must be positive or blank.';
-      });
-      return;
-    }
-    setSheetState(() {
-      submitting = true;
-      statusMessage = null;
-      statusSuccess = null;
-    });
-    try {
-      final response = await AuthApi.instance.placePendingOrder(
-        accountId: accountLogin,
-        symbol: symbol,
-        orderType: selectedType,
-        volume: volume,
-        price: price,
-        stopLoss: sl,
-        takeProfit: tp,
-      );
-      if (!sheetMounted) return;
-      final data = response['data'] is Map
-          ? (response['data'] as Map).cast<String, dynamic>()
-          : response;
-      final accepted = response['success'] != false && data['success'] != false;
-      final message = (data['message'] ?? response['message'] ??
-          (accepted ? 'Pending-order request accepted.' : 'MT5 rejected the order.')).toString();
-      setSheetState(() {
-        submitting = false;
-        statusSuccess = accepted;
-        statusMessage = accepted
-            ? '${orderTypes[selectedType]} · ${volume.toStringAsFixed(2)} lots at ${price.toStringAsFixed(priceDigits)}\n$message'
-            : message;
-      });
-      if (accepted) {
-        try {
-          await AppNotificationCenter.instance.refreshFromBackend();
-        } catch (_) {}
-      }
-    } catch (error) {
-      if (!sheetMounted) return;
-      setSheetState(() {
-        submitting = false;
-        statusSuccess = false;
-        statusMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
-      });
-    }
-  }
-
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: isDark ? const Color(0xFF101D31) : Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (sheetContext) => StatefulBuilder(
-      builder: (sheetContext, setSheetState) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20, 16, 20, 20 + MediaQuery.of(sheetContext).viewInsets.bottom,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40, height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF334B6E) : const Color(0xFFE2E8F0),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Pending order · $symbol',
-                        style: TextStyle(
-                          color: Theme.of(sheetContext).colorScheme.onSurface,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: submitting ? null : () => Navigator.pop(sheetContext),
-                      icon: const Icon(LucideIcons.x, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: selectedType,
-                  decoration: const InputDecoration(
-                    labelText: 'Order type',
-                    prefixIcon: Icon(LucideIcons.gitBranch, size: 18),
-                    border: OutlineInputBorder(),
-                  ),
-                  items: orderTypes.entries.map((entry) => DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value),
-                  )).toList(),
-                  onChanged: submitting ? null : (value) {
-                    if (value != null) {
-                    setSheetState(() {
-                      selectedType = value;
-                      priceController.text = suggestedEntry(value).toStringAsFixed(priceDigits);
-                    });
-                  }
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: volumeController,
-                  enabled: !submitting,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                  decoration: const InputDecoration(
-                    labelText: 'Volume (lots)',
-                    hintText: '0.10',
-                    prefixIcon: Icon(LucideIcons.slidersHorizontal, size: 18),
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: priceController,
-                  enabled: !submitting,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                  decoration: InputDecoration(
-                    labelText: 'Entry price',
-                    hintText: 'Price for $symbol',
-                    prefixIcon: const Icon(Icons.price_change_rounded, size: 18),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: slController,
-                        enabled: !submitting,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                        decoration: const InputDecoration(
-                          labelText: 'Stop Loss (optional)',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: tpController,
-                        enabled: !submitting,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                        decoration: const InputDecoration(
-                          labelText: 'Take Profit (optional)',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Account: $accountLogin · MT5 will validate entry price, trading rules and available margin.',
-                  style: TextStyle(
-                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                    fontSize: 11,
-                    height: 1.35,
-                  ),
-                ),
-                if (statusMessage != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: statusSuccess == true
-                          ? (isDark ? const Color(0xFF123B2B) : const Color(0xFFE8F7EF))
-                          : (isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE)),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: statusSuccess == true ? const Color(0xFF22A06B) : const Color(0xFFDC2626),
-                      ),
-                    ),
-                    child: Text(
-                      statusMessage!,
-                      style: TextStyle(
-                        color: statusSuccess == true
-                            ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534))
-                            : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B)),
-                        fontSize: 12,
-                        height: 1.4,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 15),
-                FilledButton(
-                  onPressed: submitting ? null : () => unawaited(submit(setSheetState)),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _brokerBlue,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                  ),
-                  child: Text(
-                    submitting ? 'Submitting to MT5…' : 'Place pending order',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  ).whenComplete(() {
-    sheetMounted = false;
   });
 }
 

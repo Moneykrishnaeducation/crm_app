@@ -85,6 +85,7 @@ flutter:
 
   assets:
     - assets/icons/google_logo.svg
+    - assets/icons/Done1.svg
     - assets/images/
     - assets/images/vtindex_logo.png
     - assets/images/vtindex_logo_img.png

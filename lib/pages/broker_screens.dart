@@ -4732,6 +4732,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   final Set<String> _closingPositionTickets = <String>{};
   final Set<String> _modifyingPositionTickets = <String>{};
   final Set<String> _cancellingOrderTickets = <String>{};
+  final Set<String> _modifyingPendingOrderTickets = <String>{};
   int _accountsRequestId = 0;
   int _transactionsRequestId = 0;
   List<ActivityClosedPosition>? _remoteClosedPositions;
@@ -5810,6 +5811,85 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       if (mounted) {
         setState(() => _closingPositionTickets.remove(closingKey));
       }
+    }
+  }
+
+  Future<void> _modifyPendingOrder(ActivityPendingOrder order) async {
+    final accountId = _selectedLogin.trim();
+    final ticket = order.id.trim();
+    if (accountId.isEmpty || ticket.isEmpty) {
+      showAppMessage('This pending order is missing its account or MT5 ticket.');
+      return;
+    }
+    final key = '$accountId:$ticket';
+    if (_modifyingPendingOrderTickets.contains(key)) return;
+    final rawSl = order.rawData['sl'] ?? order.rawData['stop_loss'] ?? order.rawData['PriceSL'];
+    final rawTp = order.rawData['tp'] ?? order.rawData['take_profit'] ?? order.rawData['PriceTP'];
+    final slController = TextEditingController(text: _asDouble(rawSl) > 0 ? _asDouble(rawSl).toString() : '');
+    final tpController = TextEditingController(text: _asDouble(rawTp) > 0 ? _asDouble(rawTp).toString() : '');
+    Map<String, double>? values;
+    try {
+      values = await showDialog<Map<String, double>>(
+        context: context, barrierDismissible: false,
+        builder: (dialogContext) {
+          final scheme = Theme.of(dialogContext).colorScheme;
+          return AlertDialog(
+            title: Text('Modify ${order.symbol}'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Pending order #$ticket · ${order.orderType}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+              const SizedBox(height: 15),
+              TextField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss')),
+              const SizedBox(height: 12),
+              TextField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit')),
+              const SizedBox(height: 8),
+              Text('Entry price and volume remain unchanged. Blank or 0 removes a protection level.',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+              FilledButton(onPressed: () {
+                final slText = slController.text.trim();
+                final tpText = tpController.text.trim();
+                final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
+                final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
+                if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                  showAppMessage('Enter valid non-negative S/L and T/P prices.');
+                  return;
+                }
+                Navigator.of(dialogContext).pop(<String, double>{'sl': sl, 'tp': tp});
+              }, child: const Text('Update')),
+            ],
+          );
+        },
+      );
+    } finally {
+      slController.dispose();
+      tpController.dispose();
+    }
+    if (values == null || !mounted) return;
+    if (_selectedLogin != accountId) {
+      showAppMessage('The selected trading account changed. Review the order again.');
+      return;
+    }
+    setState(() => _modifyingPendingOrderTickets.add(key));
+    try {
+      final result = await AuthApi.instance.modifyPendingOrder(
+        accountId: accountId, ticket: ticket,
+        stopLoss: values['sl']!, takeProfit: values['tp']!,
+      );
+      if (!mounted || _selectedLogin != accountId) return;
+      if (result['success'] == false) {
+        throw AuthApiException((result['message'] ?? 'MT5 rejected the pending order modification.').toString());
+      }
+      showAppMessage((result['message'] ?? 'Pending order S/L and T/P updated on MT5.').toString());
+      await _loadPendingOrders(accountId);
+    } catch (error) {
+      if (!mounted) return;
+      showAppMessage(error is AuthApiException ? error.message : 'Failed to modify pending order: $error');
+    } finally {
+      if (mounted) setState(() => _modifyingPendingOrderTickets.remove(key));
     }
   }
 
@@ -8574,6 +8654,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final isCancelling = _cancellingOrderTickets.contains(
       '$_selectedLogin:${order.id.trim()}',
     );
+    final isModifying = _modifyingPendingOrderTickets.contains('$_selectedLogin:${order.id.trim()}');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
@@ -8777,35 +8858,27 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           ),
           const SizedBox(height: 14),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              InkWell(
-                onTap: isCancelling ? null : () => _cancelPendingOrder(order),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    isCancelling ? 'Cancelling…' : 'Cancel order',
-                    style: TextStyle(
-                      color: isCancelling
-                          ? Theme.of(context).colorScheme.onSurfaceVariant
-                          : const Color(0xFFDC2626),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+              Expanded(child: OutlinedButton.icon(
+                onPressed: isCancelling || isModifying ? null : () => _modifyPendingOrder(order),
+                icon: const Icon(LucideIcons.slidersHorizontal, size: 14),
+                label: Text(isModifying ? 'Updating…' : 'Modify S/L · T/P', maxLines: 1,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.primary,
+                  side: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                  padding: const EdgeInsets.symmetric(horizontal: 6)),
+              )),
+              const SizedBox(width: 9),
+              Expanded(child: FilledButton(
+                onPressed: isCancelling || isModifying ? null : () => _cancelPendingOrder(order),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                  foregroundColor: const Color(0xFFDC2626), elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                  padding: const EdgeInsets.symmetric(horizontal: 6)),
+                child: Text(isCancelling ? 'Cancelling…' : 'Cancel order', maxLines: 1,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+              )),
             ],
           ),
         ],

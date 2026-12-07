@@ -414,8 +414,18 @@ class AppNotificationCenter {
     if (!AuthApi.instance.hasToken) await AuthApi.instance.restoreSession();
     if (!AuthApi.instance.hasToken) return false;
     final revision = ++_portfolioMonitorRevision;
+    final startupWatch = Stopwatch()..start();
+
+    // Begin the WebSocket handshake while account-monitor configuration is
+    // being loaded. The subscription is sent once the account IDs are ready.
+    _ensureFlutterMonitorSocket();
+    debugPrint('[PortfolioMonitor] Socket/config startup started.');
+
     try {
       final config = await AuthApi.instance.getNativePortfolioMonitorConfig();
+      debugPrint(
+        '[PortfolioMonitor] Monitor config loaded in ${startupWatch.elapsedMilliseconds}ms.',
+      );
       if (revision != _portfolioMonitorRevision) return false;
       if (config == null) {
         await stopPortfolioMonitoring();
@@ -432,7 +442,8 @@ class AppNotificationCenter {
       _portfolioMonitorConfig = Map<String, String>.from(config);
       _portfolioMonitorEnabled = true;
       _monitorSubscriptionSent = false;
-      _ensureFlutterMonitorSocket();
+      // If the socket connected during config loading, subscribe immediately.
+      _sendPortfolioMonitorSubscription();
       // On foreground return, refresh the native service's account list and JWT.
       if (_hasActiveLiveUpdateNotification && defaultTargetPlatform == TargetPlatform.android) {
         await _startNativePortfolioService();

@@ -1061,7 +1061,6 @@ class _DashboardVerificationNoticeState
   bool _loading = true;
   bool _visible = false;
   bool _dismissed = false;
-  int _completed = 1;
   int _days = 14;
   String _deadline = '';
 
@@ -1143,7 +1142,6 @@ class _DashboardVerificationNoticeState
           '${deadline.day.toString().padLeft(2, '0')}';
       if (!mounted) return;
       setState(() {
-        _completed = completed;
         _days = days;
         _deadline = label;
         _visible = !verified;
@@ -1158,7 +1156,6 @@ class _DashboardVerificationNoticeState
   @override
   Widget build(BuildContext context) {
     if (_loading || !_visible || _dismissed) return const SizedBox.shrink();
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 13, 9, 13),

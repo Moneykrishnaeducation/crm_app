@@ -15,6 +15,7 @@ const List<String> generatedAppRouteNames = <String>[
   'Platform',
   'Settings',
   'Theme Mode',
+  'Version Management',
   'Tickets',
   'Privacy Policy',
   'MAM',

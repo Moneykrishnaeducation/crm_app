@@ -3321,6 +3321,144 @@ class _MarketsSectionState extends State<_MarketsSection> {
   }
 }
 
+void _showMarketSymbolActions(
+  BuildContext context, {
+  required _DashboardMarketItem item,
+  required String accountLogin,
+  required bool isFavorite,
+  required ValueChanged<String> onToggleFavorite,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Theme.of(context).cardColor,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colors.outlineVariant,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.symbol, style: TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800,
+                        color: colors.onSurface,
+                      )),
+                      const SizedBox(height: 3),
+                      Text('Sell ${item.sell}  ·  Buy ${item.buy}',
+                        style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Close',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _MarketSymbolActionTile(
+              icon: isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+              title: isFavorite ? 'Remove from favorites' : 'Add to favorites',
+              subtitle: 'Keep this symbol in your Favorites category',
+              onTap: () {
+                onToggleFavorite(item.symbol);
+                Navigator.pop(sheetContext);
+              },
+            ),
+            _MarketSymbolActionTile(
+              icon: Icons.bolt_rounded,
+              title: 'Place trade',
+              subtitle: 'Open Quick Trade with live bid and ask',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                if (item.sellPrice > 0 && item.buyPrice > 0) {
+                  _showQuickTradeDialog(
+                    context,
+                    symbol: item.symbol,
+                    sellPrice: item.sellPrice,
+                    buyPrice: item.buyPrice,
+                    sellDisplay: item.sell,
+                    buyDisplay: item.buy,
+                    digits: item.digits,
+                    accountLogin: accountLogin,
+                  );
+                } else {
+                  showAppMessage('Live prices are not available for this symbol yet.');
+                }
+              },
+            ),
+            _MarketSymbolActionTile(
+              icon: Icons.pending_actions_rounded,
+              title: 'Pending trade',
+              subtitle: 'Create a limit or stop order',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showAppMessage('Pending-order placement is not connected to the mobile trading API yet.');
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _MarketSymbolActionTile extends StatelessWidget {
+  const _MarketSymbolActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Icon(icon, color: colors.primary),
+      ),
+      title: Text(title, style: TextStyle(
+        fontSize: 13, fontWeight: FontWeight.w800, color: colors.onSurface,
+      )),
+      subtitle: Text(subtitle, style: TextStyle(
+        fontSize: 10.5, color: colors.onSurfaceVariant,
+      )),
+      onTap: onTap,
+    );
+  }
+}
+
 class _MarketQuoteRow extends StatelessWidget {
   const _MarketQuoteRow({
     required this.badge,
@@ -3333,6 +3471,7 @@ class _MarketQuoteRow extends StatelessWidget {
     this.sellColor,
     this.buyColor,
     required this.onTap,
+    this.onLongPress,
   });
 
   final Widget badge;
@@ -3345,6 +3484,7 @@ class _MarketQuoteRow extends StatelessWidget {
   final Color? sellColor;
   final Color? buyColor;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -3363,6 +3503,7 @@ class _MarketQuoteRow extends StatelessWidget {
           label: '$symbol, change $change, sell $sell, buy $buy',
           child: InkWell(
             onTap: onTap,
+            onLongPress: onLongPress,
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               decoration: const BoxDecoration(

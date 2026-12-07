@@ -4199,9 +4199,22 @@ void _showPendingTradeDialog(
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final priceDigits = digits.clamp(0, 10).toInt();
   final volumeController = TextEditingController(text: '0.10');
+  final spread = (buyPrice - sellPrice).abs();
+  double suggestedEntry(String type) {
+    if (sellPrice <= 0 || buyPrice <= 0) return 0;
+    switch (type) {
+      case 'sell_limit':
+        return buyPrice;
+      case 'buy_stop':
+        return buyPrice + spread;
+      case 'sell_stop':
+        return sellPrice - spread;
+      default:
+        return sellPrice;
+    }
+  }
   final priceController = TextEditingController(
-    text: ((sellPrice > 0 && buyPrice > 0) ? (sellPrice + buyPrice) / 2 : 0)
-        .toStringAsFixed(priceDigits),
+    text: suggestedEntry('buy_limit').toStringAsFixed(priceDigits),
   );
   final slController = TextEditingController();
   final tpController = TextEditingController();
@@ -4342,7 +4355,12 @@ void _showPendingTradeDialog(
                     child: Text(entry.value),
                   )).toList(),
                   onChanged: submitting ? null : (value) {
-                    if (value != null) setSheetState(() => selectedType = value);
+                    if (value != null) {
+                    setSheetState(() {
+                      selectedType = value;
+                      priceController.text = suggestedEntry(value).toStringAsFixed(priceDigits);
+                    });
+                  }
                   },
                 ),
                 const SizedBox(height: 10),

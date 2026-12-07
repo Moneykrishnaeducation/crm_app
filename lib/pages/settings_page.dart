@@ -414,7 +414,7 @@ class _BrokerVersionManagementPageState
     setState(() {
       _checkingForUpdates = true;
       _downloadProgress = null;
-      _updateMessage = 'Downloading the latest APK…';
+      _updateMessage = 'Checking for updates…';
     });
 
     String? reservedFileName;
@@ -422,6 +422,69 @@ class _BrokerVersionManagementPageState
     VoidCallback? progressListener;
     try {
       final installedInfo = await PackageInfo.fromPlatform();
+
+      // Read release metadata before creating a downloader task.
+      final metadataUri = AuthApi.instance.baseUri.replace(
+        path: '/api/pub/apk/version/',
+        query: null,
+        fragment: null,
+      );
+      final metadataClient = io.HttpClient();
+      try {
+        final metadataRequest = await metadataClient
+            .getUrl(metadataUri)
+            .timeout(const Duration(seconds: 12));
+        metadataRequest.headers.set('Cache-Control', 'no-cache');
+        final metadataResponse = await metadataRequest
+            .close()
+            .timeout(const Duration(seconds: 12));
+        if (metadataResponse.statusCode == io.HttpStatus.ok) {
+          final metadataText = await utf8.decoder
+              .bind(metadataResponse)
+              .join()
+              .timeout(const Duration(seconds: 12));
+          final metadata = jsonDecode(metadataText) as Map<String, dynamic>;
+          final serverVersion = (metadata['version'] ?? '').toString().trim();
+          final serverBuildRaw = metadata['versionCode'];
+          final serverBuild = serverBuildRaw is num
+              ? serverBuildRaw.toInt()
+              : int.tryParse(serverBuildRaw?.toString() ?? '');
+          final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
+          final metadataSaysCurrent = serverBuild != null && installedBuild >= 0
+              ? serverBuild <= installedBuild
+              : serverVersion.isNotEmpty && serverVersion == installedInfo.version;
+          debugPrint(
+            '[VersionManagement] Release metadata: installed=' +
+                installedInfo.version + ' (' + installedInfo.buildNumber +
+                '), server=' + serverVersion + ' (' +
+                (serverBuild?.toString() ?? 'unknown') + ')',
+          );
+          if (metadata['available'] == true && metadataSaysCurrent) {
+            if (mounted) {
+              setState(() {
+                _updateMessage = 'You have the latest version.';
+                _downloadProgress = null;
+              });
+              showAppMessage(
+                'You have the latest version (' + installedInfo.version + ').',
+              );
+            }
+            return;
+          }
+        } else {
+          debugPrint(
+            '[VersionManagement] Version metadata unavailable: HTTP ' +
+                metadataResponse.statusCode.toString() +
+                '; continuing with APK verification.',
+          );
+        }
+      } finally {
+        metadataClient.close(force: true);
+      }
+
+      if (mounted) {
+        setState(() => _updateMessage = 'Downloading the latest APK…');
+      }
       final downloadUri = AuthApi.instance.baseUri.replace(
         path: '/api/pub/apk/download/',
         query: null,

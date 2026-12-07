@@ -37,24 +37,15 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val storeFilePathValue = System.getenv("VTINDEX_RELEASE_STORE_FILE")
-                ?: findProperty("VTINDEX_RELEASE_STORE_FILE") as String?
-            val storePasswordValue = System.getenv("VTINDEX_RELEASE_STORE_PASSWORD")
-                ?: findProperty("VTINDEX_RELEASE_STORE_PASSWORD") as String?
-            val keyAliasValue = System.getenv("VTINDEX_RELEASE_KEY_ALIAS")
-                ?: findProperty("VTINDEX_RELEASE_KEY_ALIAS") as String?
-            val keyPasswordValue = System.getenv("VTINDEX_RELEASE_KEY_PASSWORD")
-                ?: findProperty("VTINDEX_RELEASE_KEY_PASSWORD") as String?
-
-            if (storeFilePathValue != null) {
-                storeFile = file(storeFilePathValue)
-                storePassword = storePasswordValue
-                keyAlias = keyAliasValue
-                keyPassword = keyPasswordValue
-            }
-        }
+    create("release") {
+        storeFile = file(
+            System.getenv("VTINDEX_RELEASE_STORE_FILE")
+        )
+        storePassword = System.getenv("VTINDEX_RELEASE_STORE_PASSWORD")
+        keyAlias = System.getenv("VTINDEX_RELEASE_KEY_ALIAS")
+        keyPassword = System.getenv("VTINDEX_RELEASE_KEY_PASSWORD")
     }
+}
 
     buildTypes {
         release {
@@ -113,6 +104,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.google.android.play:core:1.10.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 

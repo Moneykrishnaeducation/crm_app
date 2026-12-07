@@ -8303,7 +8303,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ],
                   )),
                   Text(
-                    '${position.profit >= 0 ? '+' : '−'}$${position.profit.abs().toStringAsFixed(2)}',
+                    '${position.profit >= 0 ? '+' : '−'}\${position.profit.abs().toStringAsFixed(2)}',
                     style: TextStyle(
                       color: position.profit >= 0
                           ? const Color(0xFF0D9B6C)

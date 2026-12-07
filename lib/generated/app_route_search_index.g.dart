@@ -28,4 +28,5 @@ const List<String> generatedAppRouteNames = <String>[
   'Security Center',
   'Trade Report',
   'Trade Pattern Analysis',
+  'Quotes',
 ];

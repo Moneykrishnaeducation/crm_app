@@ -1276,18 +1276,23 @@ class AuthApi {
     required String symbol,
     required String side,
     required double volume,
-  }) {
-    final id = Uri.encodeComponent(accountId);
-    return _request(
-      'POST',
-      'place-market-order/$id/',
-      body: <String, dynamic>{
+  }) async {
+    final response = await FlutterAppWebSocketService.instance.request(
+      <String, dynamic>{
+        'type': 'place_market_order',
         'account_id': accountId,
         'symbol': symbol,
         'side': side.toLowerCase(),
         'volume': volume,
       },
+      responseType: 'place_market_order_result',
     );
+    if (response['success'] == false) {
+      throw AuthApiException(
+        response['message']?.toString() ?? 'Failed to place market order.',
+      );
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> placePendingOrder({

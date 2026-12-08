@@ -1516,13 +1516,6 @@ class _LoginPageState extends State<LoginPage> {
           busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
         ),
-        Align(
-          alignment: Alignment.center,
-          child: TextButton(
-            onPressed: (_loginBusy || _biometricBusy) ? null : _submit,
-            child: const Text('Tap to login instead'),
-          ),
-        ),
         const SizedBox(height: 12),
         _buildGoogleContinueSection(
           isDark: isDark,

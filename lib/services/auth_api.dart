@@ -1147,8 +1147,20 @@ class AuthApi {
   );
 
   Future<List<Map<String, dynamic>>> getOpenPositions(String accountId) async {
-    final id = Uri.encodeComponent(accountId);
-    final response = await _request('GET', 'open-positions/$id/');
+    final response = await FlutterAppWebSocketService.instance.request(
+      <String, dynamic>{
+        'type': 'open_positions_request',
+        'account_id': accountId,
+      },
+      responseType: 'open_positions_response',
+    );
+    if (response['success'] == false) {
+      throw AuthApiException(
+        response['error']?.toString() ??
+            response['message']?.toString() ??
+            'Unable to load open positions.',
+      );
+    }
     dynamic payload = response;
     for (var depth = 0; depth < 4 && payload is Map; depth++) {
       final map = payload.cast<String, dynamic>();

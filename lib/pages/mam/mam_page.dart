@@ -94,11 +94,9 @@ class MamPageState extends State<MamPage> {
     super.initState();
     _tab = widget.initialTab.clamp(0, 2);
 
-    _loadMamAccounts();
-    _loadMamInvestments();
-    if (_tab == 2) {
-      _loadAvailableManagers();
-    }
+    // Load only the selected MAM tab. Other tab APIs are deferred until
+    // the user opens those tabs.
+    _loadTabDataIfNeeded(_tab);
 
     _managerSearchController.addListener(() {
       _managerSearchDebounce?.cancel();
@@ -127,6 +125,22 @@ class MamPageState extends State<MamPage> {
     });
   }
 
+  void _loadTabDataIfNeeded(int tab) {
+    switch (tab) {
+      case 0:
+        if (_mamAccountsRequestId == 0) unawaited(_loadMamAccounts());
+        break;
+      case 1:
+        if (_investorAccountsRequestId == 0) {
+          unawaited(_loadMamInvestments());
+        }
+        break;
+      case 2:
+        if (_availableRequestId == 0) unawaited(_loadAvailableManagers());
+        break;
+    }
+  }
+
   @override
   void didUpdateWidget(covariant MamPage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -135,9 +149,7 @@ class MamPageState extends State<MamPage> {
       setState(() {
         _tab = nextTab;
       });
-      if (nextTab == 2) {
-        _loadAvailableManagers();
-      }
+      _loadTabDataIfNeeded(nextTab);
     }
   }
 
@@ -192,9 +204,7 @@ class MamPageState extends State<MamPage> {
       _selectedInvestorAccountId = null;
       _tab = nextTab;
     });
-    if (nextTab == 2) {
-      _loadAvailableManagers();
-    }
+    _loadTabDataIfNeeded(nextTab);
   }
 
   Map<String, dynamic>? _investorAccountDetails(String accountId) {

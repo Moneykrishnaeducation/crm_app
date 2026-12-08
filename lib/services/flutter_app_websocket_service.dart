@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'app_attestation_headers.dart';
 import 'auth_api.dart';
 
 /// Authenticated WebSocket client for the Flutter application.
@@ -103,6 +104,7 @@ class FlutterAppWebSocketService {
         protocols: const <String>[],
         headers: <String, dynamic>{
           'Authorization': 'Bearer $token',
+          ...AppAttestationHeaders.build(method: 'WS', path: wsUri.path),
         },
       );
       candidate = socket;

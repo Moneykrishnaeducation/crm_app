@@ -14,6 +14,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../biometric_sign_in.dart';
 import '../utils/app_error_message.dart';
+import 'app_attestation_headers.dart';
 import 'auth_http_client.dart';
 import 'flutter_app_websocket_service.dart';
 
@@ -507,9 +508,13 @@ class AuthApi {
 
     http.Response response;
     try {
+      final uri = useRootApi ? _rootApiUri(path) : _uri(path);
+      headers.addAll(
+        AppAttestationHeaders.build(method: method, path: uri.path),
+      );
       final request = http.Request(
         method,
-        useRootApi ? _rootApiUri(path) : _uri(path),
+        uri,
       )..headers.addAll(headers);
       if (wireBody != null) request.body = jsonEncode(wireBody);
       final streamed = await _httpClient.send(request).timeout(timeout);

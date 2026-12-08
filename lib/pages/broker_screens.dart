@@ -61,6 +61,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
     _flutterWs.connectionState.addListener(_requestDashboardSymbols);
     _applyPortfolioSnapshot();
+    // Start portfolio monitoring only when the Dashboard tab is mounted.
+    unawaited(_portfolioCenter.startPortfolioMonitoring());
     unawaited(_loadFavoriteMarketSymbols());
     unawaited(_loadDashboardSymbols());
     WidgetsBinding.instance.addPostFrameCallback(

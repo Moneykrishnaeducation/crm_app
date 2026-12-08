@@ -870,7 +870,6 @@ class _LoginPageState extends State<LoginPage> {
       showAppMessage(
         'Your account may have been created, but automatic sign-in could not be confirmed. Please sign in.',
       );
-    }
     } finally {
       if (mounted) setState(() => _signUpBusy = false);
     }

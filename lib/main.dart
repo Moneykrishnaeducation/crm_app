@@ -1908,7 +1908,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Future<void> _logoutAndReturnToEntry() async {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
-    _notificationRefreshTimer?.cancel();
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
     AppNotificationCenter.instance.resetToDefault();
     try {

@@ -113,6 +113,7 @@ class QuotesPage extends StatefulWidget {
     this.initialSelectedCategory,
     this.onRefreshAccounts,
     this.onOpenTrade,
+    this.onOpenPendingTrade,
   });
 
   final List<QuotesAccountSource> initialAccounts;
@@ -120,6 +121,7 @@ class QuotesPage extends StatefulWidget {
   final String? initialSelectedCategory;
   final Future<void> Function()? onRefreshAccounts;
   final QuotesTradeCallback? onOpenTrade;
+  final QuotesTradeCallback? onOpenPendingTrade;
 
   @override
   State<QuotesPage> createState() => _QuotesPageState();
@@ -419,7 +421,12 @@ class _QuotesPageState extends State<QuotesPage> {
 
     void addAccount(QuotesAccountSource account) {
       final login = account.login.trim();
-      if (login.isEmpty) return;
+      if (login.isEmpty ||
+          account.category.toLowerCase() == 'demo' ||
+          account.groupName.toLowerCase().contains('demo') ||
+          account.groupAlias.toLowerCase().contains('demo')) {
+        return;
+      }
       final resolvedAlias = _resolveGroupAlias(
         explicitAlias: account.groupAlias,
         groupName: account.groupName,
@@ -461,14 +468,22 @@ class _QuotesPageState extends State<QuotesPage> {
           'type',
           'mode',
         ]).toLowerCase();
-        final isDemo = accountType.contains('demo');
-        final category = isDemo ? 'Demo' : 'Trading';
+        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
+        final server = _pickString(row, const ['server', 'mt5_server']);
+        final isDemo =
+            row['is_demo'] == true ||
+            accountType.contains('demo') ||
+            groupInfo.groupName.toLowerCase().contains('demo') ||
+            groupInfo.groupAlias.toLowerCase().contains('demo') ||
+            server.toLowerCase().contains('demo');
+        if (isDemo) continue;
+        const category = 'Trading';
         final label = _pickString(row, const [
           'account_name',
           'name',
+          'alias',
           'account_type',
         ]);
-        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
@@ -1147,6 +1162,18 @@ class _QuotesPageState extends State<QuotesPage> {
                                   accountLogin: item.accountLogin,
                                 )
                             : null,
+                        onPendingTrade:
+                            item.hasLivePrices && widget.onOpenPendingTrade != null
+                                ? () => widget.onOpenPendingTrade!(
+                                      symbol: item.symbol,
+                                      sellPrice: item.sellPrice,
+                                      buyPrice: item.buyPrice,
+                                      sellDisplay: item.sell,
+                                      buyDisplay: item.buy,
+                                      digits: item.digits,
+                                      accountLogin: item.accountLogin,
+                                    )
+                                : null,
                       ),
                       onTap: canTrade
                           ? () {
@@ -2174,6 +2201,7 @@ Future<void> _showQuoteActionsSheet(
   required bool canTrade,
   required VoidCallback onToggleFavorite,
   VoidCallback? onTrade,
+  VoidCallback? onPendingTrade,
 }) async {
   AppHaptics.selectionClick();
   await showModalBottomSheet<void>(
@@ -2245,6 +2273,21 @@ Future<void> _showQuoteActionsSheet(
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     onTrade();
+                  },
+                ),
+              if (item.hasLivePrices && onPendingTrade != null)
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(
+                    LucideIcons.clock,
+                    color: scheme.primary,
+                  ),
+                  title: Text('Place Pending Order (${item.symbol})'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onPendingTrade();
                   },
                 ),
             ],

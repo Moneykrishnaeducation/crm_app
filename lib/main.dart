@@ -1952,8 +1952,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _openQuotesForAccount(BrokerAccount account) {
     final isDemo = account.type.toLowerCase().contains('demo') ||
-        account.accountType.toLowerCase() == 'demo';
-    _openQuotesForLogin(account.login, category: isDemo ? 'Demo' : 'Trading');
+        account.accountType.toLowerCase() == 'demo' ||
+        account.groupName.toLowerCase().contains('demo');
+    if (isDemo) return;
+    _openQuotesForLogin(account.login, category: 'Trading');
   }
 
   int get _primaryTabIndex => switch (_selectedPage) {
@@ -2225,6 +2227,25 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 buyDisplay: buyDisplay,
                 digits: digits,
                 accountLogin: accountLogin,
+              );
+            },
+            onOpenPendingTrade: ({
+              required String symbol,
+              required double sellPrice,
+              required double buyPrice,
+              required String sellDisplay,
+              required String buyDisplay,
+              required int digits,
+              required String accountLogin,
+            }) {
+              AppHaptics.mediumImpact();
+              _showPendingTradeDialog(
+                context,
+                symbol: symbol,
+                accountLogin: accountLogin,
+                sellPrice: sellPrice,
+                buyPrice: buyPrice,
+                digits: digits,
               );
             },
           ),

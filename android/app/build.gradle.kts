@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -8,6 +10,21 @@ plugins {
 // private/local google-services.json file. The repository intentionally omits it.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+}
+
+val keystoreProperties = Properties().apply {
+    val keystorePropertiesFile = rootProject.file("key.properties")
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun resolveSigningProp(envName: String, keyPropName: String): String? {
+    val raw = System.getenv(envName)
+        ?: findProperty(envName) as String?
+        ?: keystoreProperties.getProperty(envName)
+        ?: keystoreProperties.getProperty(keyPropName)
+    return raw?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 android {
@@ -36,27 +53,24 @@ android {
         versionName = flutter.versionName
     }
 
-    fun signingProp(name: String): String? =
-        System.getenv(name) ?: findProperty(name) as String?
-
     signingConfigs {
         create("release") {
-            val storeFilePath = signingProp("VTINDEX_RELEASE_STORE_FILE")
+            val storeFilePath = resolveSigningProp("VTINDEX_RELEASE_STORE_FILE", "storeFile")
             if (storeFilePath != null) {
                 storeFile = file(storeFilePath)
             }
-            storePassword = signingProp("VTINDEX_RELEASE_STORE_PASSWORD")
-            keyAlias = signingProp("VTINDEX_RELEASE_KEY_ALIAS")
-            keyPassword = signingProp("VTINDEX_RELEASE_KEY_PASSWORD")
+            storePassword = resolveSigningProp("VTINDEX_RELEASE_STORE_PASSWORD", "storePassword")
+            keyAlias = resolveSigningProp("VTINDEX_RELEASE_KEY_ALIAS", "keyAlias")
+            keyPassword = resolveSigningProp("VTINDEX_RELEASE_KEY_PASSWORD", "keyPassword")
         }
     }
 
     buildTypes {
         release {
-            val storeFilePath = signingProp("VTINDEX_RELEASE_STORE_FILE")
-            val storePassword = signingProp("VTINDEX_RELEASE_STORE_PASSWORD")
-            val keyAliasValue = signingProp("VTINDEX_RELEASE_KEY_ALIAS")
-            val keyPassword = signingProp("VTINDEX_RELEASE_KEY_PASSWORD")
+            val storeFilePath = resolveSigningProp("VTINDEX_RELEASE_STORE_FILE", "storeFile")
+            val storePassword = resolveSigningProp("VTINDEX_RELEASE_STORE_PASSWORD", "storePassword")
+            val keyAliasValue = resolveSigningProp("VTINDEX_RELEASE_KEY_ALIAS", "keyAlias")
+            val keyPassword = resolveSigningProp("VTINDEX_RELEASE_KEY_PASSWORD", "keyPassword")
             if (storeFilePath != null && storePassword != null &&
                 keyAliasValue != null && keyPassword != null) {
                 signingConfig = signingConfigs.getByName("release")
@@ -77,18 +91,19 @@ gradle.taskGraph.whenReady {
         taskName.contains("release")
     }
     if (isReleaseBuild) {
-        val missingSigningConfig = listOf(
-            "VTINDEX_RELEASE_STORE_FILE",
-            "VTINDEX_RELEASE_STORE_PASSWORD",
-            "VTINDEX_RELEASE_KEY_ALIAS",
-            "VTINDEX_RELEASE_KEY_PASSWORD",
-        ).filter { name ->
-            (System.getenv(name)
-                ?: findProperty(name) as String?) == null
-        }
+        val requiredProps = listOf(
+            "VTINDEX_RELEASE_STORE_FILE" to "storeFile",
+            "VTINDEX_RELEASE_STORE_PASSWORD" to "storePassword",
+            "VTINDEX_RELEASE_KEY_ALIAS" to "keyAlias",
+            "VTINDEX_RELEASE_KEY_PASSWORD" to "keyPassword",
+        )
+        val missingSigningConfig = requiredProps
+            .filter { (envName, keyPropName) -> resolveSigningProp(envName, keyPropName) == null }
+            .map { (envName, _) -> envName }
         if (missingSigningConfig.isNotEmpty()) {
             throw GradleException(
-                "Release signing requires: ${missingSigningConfig.joinToString(", ")}"
+                "Release signing requires: ${missingSigningConfig.joinToString(", ")}. " +
+                    "Set them as environment variables, in ~/.gradle/gradle.properties, or in android/key.properties."
             )
         }
     }

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../app_notifications.dart';
 import '../services/auth_api.dart';
+import 'payment_checkout_page.dart';
 
 const _fundInk = Color(0xFF10213E);
 const _fundSurface = Color(0xFFF7FAFF);
@@ -2312,6 +2312,8 @@ return Container(
     final accId = _activeTradingAccount['id']?.toString() ?? '';
     String refId = 'VTX-DEP-${100000 + DateTime.now().millisecondsSinceEpoch % 900000}';
     String? redirectUrl;
+    final returnUrls = <String>[];
+    final failureUrls = <String>[];
 
     try {
       if (_method == 0) {
@@ -2347,6 +2349,12 @@ return Container(
         if (res['checkout_url'] != null) {
           redirectUrl = res['checkout_url'].toString();
         }
+        if (res['success_url'] != null) {
+          returnUrls.add(res['success_url'].toString());
+        }
+        if (res['failure_url'] != null) {
+          failureUrls.add(res['failure_url'].toString());
+        }
         if (res['transaction_id'] != null) {
           refId = 'VTX-DEP-${res['transaction_id']}';
         }
@@ -2373,12 +2381,24 @@ return Container(
       sendToMobilePanel: true,
     ));
 
-    if (widget.onCompleted != null) {
-      widget.onCompleted!(parsedAmount);
+    PaymentCheckoutResult? checkoutResult;
+    if (redirectUrl != null && redirectUrl.isNotEmpty) {
+      checkoutResult = await Navigator.of(context).push<PaymentCheckoutResult>(
+        MaterialPageRoute<PaymentCheckoutResult>(
+          builder: (_) => PaymentCheckoutPage(
+            initialUrl: redirectUrl!,
+            title: _method == 0 ? 'CheezePay Checkout' : 'USDT Checkout',
+            returnUrls: returnUrls,
+            failureUrls: failureUrls,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      unawaited(AppNotificationCenter.instance.refreshFromBackend());
     }
 
-    if (redirectUrl != null && redirectUrl.isNotEmpty) {
-      unawaited(launchUrl(Uri.parse(redirectUrl), mode: LaunchMode.externalApplication));
+    if (widget.onCompleted != null) {
+      widget.onCompleted!(parsedAmount);
     }
 
     _showDepositResponseModal(
@@ -2390,7 +2410,11 @@ return Container(
       method: methodName,
     );
 
-    showAppMessage('Deposit request submitted successfully.');
+    if (checkoutResult?.outcome == PaymentCheckoutOutcome.cancelled) {
+      showAppMessage('Payment was cancelled.');
+    } else {
+      showAppMessage('Deposit request submitted successfully.');
+    }
   }
 
   void _showDepositResponseModal(

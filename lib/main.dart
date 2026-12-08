@@ -2080,7 +2080,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             accounts: [..._accounts, ..._demoAccounts],
             onAccountCreated: _addDemoAccount,
             onLiveAccountCreated: _addAccount,
-            onOpenQuotes: _openQuotesForAccount,
             onRefresh: () => _loadTradingAccounts(refresh: true),
             onOpenLiveAccounts: () => _selectPage('Trading Accounts'),
             onAccountSelected: _openTradingAccount,
@@ -2183,14 +2182,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   login: a.login,
                   label: a.name,
                   category: 'Trading',
-                  groupName: a.groupName,
-                ),
-              ),
-              ..._demoAccounts.map(
-                (a) => QuotesAccountSource(
-                  login: a.login,
-                  label: a.name,
-                  category: 'Demo',
                   groupName: a.groupName,
                 ),
               ),

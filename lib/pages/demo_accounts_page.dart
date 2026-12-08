@@ -10,7 +10,6 @@ class BrokerDemoAccountsPage extends StatefulWidget {
     this.onAccountCreated,
     this.onLiveAccountCreated,
     this.onRefresh,
-    this.onOpenQuotes,
   })  : onOpenLiveAccounts = onOpenLiveAccounts ?? onOpenTradingAccounts ?? _noop;
 
   static void _noop() {}
@@ -21,7 +20,6 @@ class BrokerDemoAccountsPage extends StatefulWidget {
   final ValueChanged<BrokerAccount>? onAccountCreated;
   final ValueChanged<BrokerAccount>? onLiveAccountCreated;
   final Future<void> Function()? onRefresh;
-  final ValueChanged<BrokerAccount>? onOpenQuotes;
   @override
   State<BrokerDemoAccountsPage> createState() => _BrokerDemoAccountsPageState();
 }
@@ -251,9 +249,6 @@ class _BrokerDemoAccountsPageState extends State<BrokerDemoAccountsPage> {
                   AppHaptics.selectionClick();
                   widget.onAccountSelected(account);
                 },
-                onOpenQuotes: widget.onOpenQuotes == null
-                    ? null
-                    : () => widget.onOpenQuotes!(account),
                 accentColor: visibleColor,
                 statusLabel: _isDemoAccount(account) ? 'Demo' : 'Live',
               )),

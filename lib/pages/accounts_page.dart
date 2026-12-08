@@ -294,7 +294,9 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                         isFavorite: widget.favoriteLogins.contains(account.login),
                         onToggleFavorite: () => widget.onToggleFavorite(account.login),
                         onTap: () => widget.onAccountSelected(account),
-                        onOpenQuotes: !loadingSkeleton && widget.onOpenQuotes != null
+                        onOpenQuotes: !loadingSkeleton &&
+                                !_isDemoAccount(account) &&
+                                widget.onOpenQuotes != null
                             ? () => widget.onOpenQuotes!(account)
                             : null,
                         accentColor: blue,

@@ -831,6 +831,7 @@ class _LoginPageState extends State<LoginPage> {
     if (!_signUpBusy) {
       setState(() => _signUpBusy = true);
     }
+    var signupAccepted = false;
     try {
       final encryptedPassword = await AuthApi.instance
           .encryptPasswordForPasswordFlow(password);
@@ -845,6 +846,7 @@ class _LoginPageState extends State<LoginPage> {
         if (captcha.isNotEmpty) 'captcha': captcha,
       };
       await AuthApi.instance.signup(signupPayload);
+      signupAccepted = true;
 
       // Signup sets the authenticated access/refresh cookies. Confirm that
       // the newly issued session can access the protected profile endpoint
@@ -854,30 +856,32 @@ class _LoginPageState extends State<LoginPage> {
       AppHaptics.selectionClick();
       widget.onLogin?.call();
     } on AuthApiException catch (error) {
-      if (mounted) {
-        // The signup endpoint may have created the account even if profile
-        // confirmation failed. Move to login with the email prefilled to
-        // prevent a duplicate signup attempt.
-        setState(() {
-          _isSignUp = false;
-          _emailController.text = email;
-        });
-        showAppMessage(
-          error.statusCode == 401
-              ? 'Your account was created. Sign in with your new password to continue.'
-              : 'Your account was created, but automatic sign-in could not be confirmed. Please sign in.',
-        );
+      if (!mounted) return;
+      if (!signupAccepted) {
+        showAppMessage(error.message);
+        return;
       }
+      setState(() {
+        _isSignUp = false;
+        _emailController.text = email;
+      });
+      showAppMessage(
+        'Your account was created, but automatic sign-in could not be confirmed. Please sign in.',
+      );
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isSignUp = false;
-          _emailController.text = email;
-        });
-        showAppMessage(
-          'Your account may have been created. Sign in with your new credentials to continue.',
-        );
+      if (!mounted) return;
+      if (!signupAccepted) {
+        showAppMessage('Account creation failed. Please check your details and try again.');
+        return;
       }
+      setState(() {
+        _isSignUp = false;
+        _emailController.text = email;
+      });
+      showAppMessage(
+        'Your account may have been created, but automatic sign-in could not be confirmed. Please sign in.',
+      );
+    }
     } finally {
       if (mounted) setState(() => _signUpBusy = false);
     }

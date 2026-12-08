@@ -141,21 +141,9 @@ class _LoginPageState extends State<LoginPage> {
     await _loadBiometricSignIn();
     if (!mounted) return;
 
-    if (_biometricEnabled && _biometricAvailable && !_isSignUp) {
-      // Trigger the native biometric prompt automatically on the login
-      // screen. The platform still requires explicit user biometric
-      // authentication; this removes the extra in-app fingerprint-button tap.
-      await _signInWithBiometrics();
-      if (!mounted) return;
-      // A cancelled or unavailable biometric prompt should not prevent
-      // restoring an already-valid cookie session.
-      if (await AuthApi.instance.tryCookieAutoLogin()) {
-        if (mounted) widget.onLogin?.call();
-      }
-      return;
-    }
-
-    if (!_biometricEnabled && await AuthApi.instance.tryCookieAutoLogin()) {
+    // Restore a valid cookie session silently. Biometric authentication
+    // remains available through the explicit biometric button.
+    if (await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
     }
   }
@@ -452,7 +440,6 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     AppHaptics.selectionClick();
-    unawaited(_saveRememberedLogin());
     setState(() => _loginBusy = true);
     try {
       // Ensure security configuration is available before deciding whether
@@ -633,7 +620,9 @@ class _LoginPageState extends State<LoginPage> {
           );
         }
       }
-      // Account passwords are never retained for biometric authentication.
+      // Store only the identifier, and only after successful authentication.
+      if (!mounted) return;
+      await _saveRememberedLogin();
       if (!mounted) return;
       AppHaptics.selectionClick();
       widget.onLogin?.call();

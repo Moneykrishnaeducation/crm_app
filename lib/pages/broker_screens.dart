@@ -4955,6 +4955,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             : '');
     AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePositionSnapshot);
     _applyLivePositionSnapshot();
+    if (widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.isActive) {
+          unawaited(_loadTradingAccounts());
+        }
+      });
+    }
   }
 
   void _invalidateActivityRequests() {
@@ -5311,10 +5318,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       _accountsLoading = true;
       _accountsError = null;
       final hasSelectedAccount = _selectedLogin.isNotEmpty;
-      _positionsLoading = hasSelectedAccount;
-      _pendingLoading = hasSelectedAccount;
-      _closedPositionsLoading = hasSelectedAccount;
-      _transactionsLoading = hasSelectedAccount;
+      _positionsLoading = hasSelectedAccount && _activeTab == 0;
+      _pendingLoading = hasSelectedAccount && _activeTab == 1;
+      _closedPositionsLoading = hasSelectedAccount && _activeTab == 2;
+      _transactionsLoading = hasSelectedAccount && _activeTab == 3;
       _positionsError = null;
       _pendingError = null;
       _closedPositionsError = null;
@@ -5478,13 +5485,22 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   Future<void> _loadActivityTab(String accountId) async {
     if (accountId.isEmpty) return;
 
-    // Fetch all tab datasets together so every tab count is ready on entry.
-    await Future.wait([
-      _loadOpenPositions(accountId),
-      _loadPendingOrders(accountId),
-      _loadClosedPositions(accountId),
-      _loadUserTransactions(),
-    ]);
+    // Only request the dataset for the currently selected Activity tab.
+    // Other tabs load on first selection, avoiding four API groups on entry.
+    switch (_activeTab) {
+      case 0:
+        await _loadOpenPositions(accountId);
+        break;
+      case 1:
+        await _loadPendingOrders(accountId);
+        break;
+      case 2:
+        await _loadClosedPositions(accountId);
+        break;
+      case 3:
+        await _loadUserTransactions();
+        break;
+    }
   }
 
   double _parseCurrency(String value) =>
@@ -8010,9 +8026,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         onTap: () {
-                          if (_activeTab != index) {
-                            setState(() => _activeTab = index);
-                          }
+                          if (_activeTab == index) return;
+                          setState(() => _activeTab = index);
                           if (_selectedLogin.isEmpty) return;
                           if (index == 0) {
                             unawaited(_loadOpenPositions(_selectedLogin));

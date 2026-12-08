@@ -1514,7 +1514,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             .toString()
             .trim();
     final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
-    final group = (item['group_name'] ?? item['group_alias'] ?? '').toString();
+    final groupMap = item['group'] is Map
+        ? (item['group'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final groupAlias = (item['group_alias'] ??
+            item['group_alias_name'] ??
+            item['trading_group_alias'] ??
+            item['group_display_name'] ??
+            groupMap['alias'] ??
+            groupMap['group_alias'] ??
+            '')
+        .toString()
+        .trim();
+    final group = (item['group_name'] ??
+            groupMap['name'] ??
+            item['group_alias'] ??
+            '')
+        .toString();
     final isDemo =
         item['is_demo'] == true ||
         rawAccountType.toLowerCase() == 'demo' ||
@@ -1570,6 +1586,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       marginLevel: _accountNumber(item['margin_level'] ?? item['marginLevel']),
       credit: credit,
       groupName: group,
+      groupAlias: groupAlias,
       accountType: accountType,
       isMt5Connected:
           item['is_mt5_connected'] == true || item['mt5_connected'] == true,
@@ -2183,6 +2200,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   label: a.name,
                   category: 'Trading',
                   groupName: a.groupName,
+                  groupAlias: a.groupAlias,
                 ),
               ),
             ],

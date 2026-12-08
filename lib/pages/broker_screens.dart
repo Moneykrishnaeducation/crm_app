@@ -136,7 +136,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
     if (!force &&
         account.login == _symbolsAccountLogin &&
-        account.groupName == _symbolsGroupName &&
+        account.groupAlias == _symbolsGroupName &&
         _marketItems.isNotEmpty) {
       _sendDashboardSymbolSubscription();
       return;
@@ -150,7 +150,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         _symbolsLoading = true;
         _symbolsError = null;
         _symbolsAccountLogin = account.login;
-        _symbolsGroupName = account.groupName;
+        _symbolsGroupName = account.groupAlias;
       });
     }
 
@@ -179,6 +179,25 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     } else {
       debugPrint('[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.');
     }
+  }
+
+  bool _isDashboardMarketOfflinePayload(Map<String, dynamic> payload) {
+    if (payload['market_closed'] == true ||
+        payload['is_closed'] == true ||
+        payload['is_offline'] == true ||
+        payload['offline'] == true ||
+        payload['is_market_open'] == false ||
+        payload['market_open'] == false) {
+      return true;
+    }
+    final status = (payload['market_status'] ??
+            payload['session_status'] ??
+            payload['status'] ??
+            '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return const {'offline', 'closed', 'market_closed'}.contains(status);
   }
 
   void _applyDashboardSymbolList(Map<String, dynamic> message) {
@@ -213,13 +232,14 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           'cfd' => 'Other',
           _ => 'Other',
         };
+        final isOffline = _isDashboardMarketOfflinePayload(row);
         items.add(_DashboardMarketItem(
           badge: _DashboardSymbolBadge(symbol: symbol, category: category),
           accountLogin: symbolsAccountLogin,
           symbol: symbol,
-          change: '—',
-          isChangePositive: true,
-          time: 'MT5',
+          change: 'Offline',
+          isChangePositive: false,
+          time: isOffline ? 'OFFLINE' : 'MT5',
           sell: '—',
           buy: '—',
           sellPrice: 0,
@@ -231,9 +251,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     }
 
     if (!mounted) return;
+    final rawWsAlias = (message['group_alias'] ??
+            message['trading_group_alias'] ??
+            message['group_display_name'] ??
+            '')
+        .toString()
+        .trim();
     setState(() {
       _symbolsAccountLogin = symbolsAccountLogin;
-      _symbolsGroupName = (message['group'] ?? account.groupName).toString();
+      _symbolsGroupName =
+          rawWsAlias.isNotEmpty ? rawWsAlias : account.groupAlias;
       _marketItems = items;
       _symbolsLoading = false;
       _symbolsError = items.isEmpty
@@ -290,11 +317,32 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     final symbol = (message['symbol'] ?? '').toString();
     final bid = (message['bid'] as num?)?.toDouble() ?? 0;
     final ask = (message['ask'] as num?)?.toDouble() ?? 0;
-    if (symbol.isEmpty || bid <= 0 || ask <= 0 || !mounted) return;
+    final marketClosed = _isDashboardMarketOfflinePayload(message);
+    if (symbol.isEmpty || (!marketClosed && (bid <= 0 || ask <= 0)) || !mounted) {
+      return;
+    }
     var changed = false;
     final updated = _marketItems.map((item) {
       if (item.symbol != symbol) return item;
       changed = true;
+      if (marketClosed) {
+        return _DashboardMarketItem(
+          badge: item.badge,
+          symbol: item.symbol,
+          change: 'Offline',
+          isChangePositive: false,
+          time: 'OFFLINE',
+          sell: item.sell,
+          buy: item.buy,
+          sellPrice: item.sellPrice,
+          buyPrice: item.buyPrice,
+          sellColor: item.sellColor,
+          buyColor: item.buyColor,
+          categories: item.categories,
+          digits: item.digits,
+          accountLogin: item.accountLogin,
+        );
+      }
       final digits = item.digits.clamp(0, 10).toInt();
       final sellColor = item.sellPrice <= 0
           ? null
@@ -3136,7 +3184,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   Text(
                     widget.accountGroup.isEmpty
                           ? 'Symbols from your primary live MT5 account'
-                          : 'MT5 group · ${widget.accountGroup}',
+                          : 'Group · ${widget.accountGroup}',
                     style: TextStyle(
                       fontSize: 11,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -3273,38 +3321,52 @@ class _MarketsSectionState extends State<_MarketsSection> {
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )
         else if (hasQuotes)
-          ...items.map(
-            (item) => _MarketQuoteRow(
-              badge: item.badge,
-              symbol: item.symbol,
-              change: item.change,
-              isChangePositive: item.isChangePositive,
-              time: item.time,
-              sell: item.sell,
-              buy: item.buy,
-              sellColor: item.sellColor,
-              buyColor: item.buyColor,
-              onTap: item.sellPrice > 0 && item.buyPrice > 0
-                  ? () => _showQuickTradeDialog(
+          ValueListenableBuilder<bool>(
+            valueListenable: FlutterAppWebSocketService.instance.connectionState,
+            builder: (context, isFeedConnected, _) => Column(
+              children: items.map(
+                (item) {
+                  final isLive = isFeedConnected &&
+                      item.time == 'LIVE' &&
+                      item.sellPrice > 0 &&
+                      item.buyPrice > 0;
+                  return _MarketQuoteRow(
+                    badge: item.badge,
+                    symbol: item.symbol,
+                    change: isLive ? 'LIVE' : 'Offline',
+                    isChangePositive: isLive,
+                    time: '',
+                    sell: item.sell,
+                    buy: item.buy,
+                    sellColor: item.sellColor,
+                    buyColor: item.buyColor,
+                    onTap: item.sellPrice > 0 && item.buyPrice > 0
+                        ? () => _showQuickTradeDialog(
+                            context,
+                            symbol: item.symbol,
+                            sellPrice: item.sellPrice,
+                            buyPrice: item.buyPrice,
+                            sellDisplay: item.sell,
+                            buyDisplay: item.buy,
+                            digits: item.digits,
+                            accountLogin: item.accountLogin.isNotEmpty
+                                ? item.accountLogin
+                                : widget.accountLogin,
+                          )
+                        : null,
+                    onLongPress: () => _showMarketSymbolActions(
                       context,
-                      symbol: item.symbol,
-                      sellPrice: item.sellPrice,
-                      buyPrice: item.buyPrice,
-                      sellDisplay: item.sell,
-                      buyDisplay: item.buy,
-                      digits: item.digits,
+                      item: item,
                       accountLogin: item.accountLogin.isNotEmpty
                           ? item.accountLogin
                           : widget.accountLogin,
-                    )
-                  : null,
-              onLongPress: () => _showMarketSymbolActions(
-                context,
-                item: item,
-                accountLogin: item.accountLogin.isNotEmpty ? item.accountLogin : widget.accountLogin,
-                isFavorite: widget.favoriteSymbols.contains(item.symbol.toUpperCase()),
-                onToggleFavorite: widget.onToggleFavorite,
-              ),
+                      isFavorite: widget.favoriteSymbols
+                          .contains(item.symbol.toUpperCase()),
+                      onToggleFavorite: widget.onToggleFavorite,
+                    ),
+                  );
+                },
+              ).toList(growable: false),
             ),
           )
         else
@@ -3582,9 +3644,12 @@ class _MarketQuoteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onSurface = Theme.of(context).colorScheme.onSurface;
-    final changeColor = isChangePositive
-        ? const Color(0xFF16A34A)
-        : const Color(0xFFDC2626);
+    final isOfflineStatus = change.toLowerCase() == 'offline';
+    final changeColor = isOfflineStatus
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : (isChangePositive
+            ? const Color(0xFF16A34A)
+            : const Color(0xFFDC2626));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -3607,50 +3672,40 @@ class _MarketQuoteRow extends StatelessWidget {
                   badge,
                   SizedBox(width: compact ? 6 : 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Flexible(
-                              child: Text(
-                                symbol,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: compact ? 12 : 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: onSurface,
-                                ),
+                            Text(
+                              symbol,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontSize: compact ? 12 : 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: onSurface,
                               ),
                             ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
+                            if (change.isNotEmpty) ...[
+                              const SizedBox(width: 5),
+                              Text(
                                 change,
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                softWrap: false,
                                 style: TextStyle(
                                   fontSize: compact ? 9.5 : 11,
                                   fontWeight: FontWeight.w700,
                                   color: changeColor,
                                 ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          time,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                   SizedBox(

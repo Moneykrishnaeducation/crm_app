@@ -1230,13 +1230,13 @@ class BrokerAccount {
   const BrokerAccount(this.name, this.login, this.leverage, this.balance, this.equity, this.type, {
     this.server, this.currency = 'USD', this.floatingPnl,
     this.margin = 0, this.freeMargin = 0, this.marginLevel = 0, this.credit = 0,
-    this.groupName = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false, this.isPrimary = false,
+    this.groupName = '', this.groupAlias = '', this.accountType = 'Standard', this.accountStatus = 'active', this.isMt5Connected = false, this.isPrimary = false,
     this.algoTradingEnabled = false, this.isCentAccount = false,
     this.equityHistory = const [], this.openPositions = const [], this.recentTrades = const [],
   });
   final String name, login, leverage, balance, equity, type;
   final String? server;
-  final String currency, groupName, accountType, accountStatus;
+  final String currency, groupName, groupAlias, accountType, accountStatus;
   final double? floatingPnl;
   final bool isMt5Connected, isPrimary;
   final double margin, freeMargin, marginLevel, credit;
@@ -1260,6 +1260,7 @@ class BrokerAccount {
     double? marginLevel,
     double? credit,
     String? groupName,
+    String? groupAlias,
     String? accountType,
     String? accountStatus,
     bool? isMt5Connected,
@@ -1285,6 +1286,7 @@ class BrokerAccount {
       marginLevel: marginLevel ?? this.marginLevel,
       credit: credit ?? this.credit,
       groupName: groupName ?? this.groupName,
+      groupAlias: groupAlias ?? this.groupAlias,
       accountType: accountType ?? this.accountType,
       accountStatus: accountStatus ?? this.accountStatus,
       isMt5Connected: isMt5Connected ?? this.isMt5Connected,

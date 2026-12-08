@@ -280,6 +280,81 @@ class _QuotesPageState extends State<QuotesPage> {
     return const [];
   }
 
+  String _normalizeGroupKey(String raw) =>
+      raw.trim().replaceAll(r'\', '/').toLowerCase();
+
+  String _pickScalarString(Map<String, dynamic> map, List<String> keys) {
+    for (final key in keys) {
+      final raw = map[key];
+      if (raw is Map || raw is List) continue;
+      final value = (raw ?? '').toString().trim();
+      if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+    }
+    return '';
+  }
+
+  ({String groupName, String groupAlias}) _extractGroupInfo(
+    Map<String, dynamic> row, {
+    Map<String, String> aliasById = const {},
+  }) {
+    var groupName = _pickScalarString(row, const [
+      'group_name',
+      'trading_group_name',
+      'mt5_group',
+      'group',
+      'trading_group',
+    ]);
+    var groupAlias = _pickScalarString(row, const [
+      'group_alias',
+      'group_alias_name',
+      'trading_group_alias',
+      'group_display_name',
+      'alias_name',
+      'alias',
+    ]);
+
+    for (final nestedKey in const ['group', 'trading_group']) {
+      final nestedRaw = row[nestedKey];
+      if (nestedRaw is Map) {
+        final nested = nestedRaw.cast<String, dynamic>();
+        if (groupName.isEmpty) {
+          groupName = _pickScalarString(nested, const [
+            'name',
+            'group_name',
+            'group',
+          ]);
+        }
+        if (groupAlias.isEmpty) {
+          groupAlias = _pickScalarString(nested, const [
+            'alias',
+            'group_alias',
+            'alias_name',
+            'display_name',
+            'label',
+          ]);
+        }
+        if (groupAlias.isEmpty) {
+          final nestedId = _pickScalarString(nested, const ['id', 'group_id']);
+          if (nestedId.isNotEmpty && aliasById.containsKey(nestedId)) {
+            groupAlias = aliasById[nestedId]!;
+          }
+        }
+      }
+    }
+
+    if (groupAlias.isEmpty) {
+      final groupId = _pickScalarString(row, const [
+        'group_id',
+        'trading_group_id',
+      ]);
+      if (groupId.isNotEmpty && aliasById.containsKey(groupId)) {
+        groupAlias = aliasById[groupId]!;
+      }
+    }
+
+    return (groupName: groupName, groupAlias: groupAlias);
+  }
+
   String _resolveGroupAlias({
     String explicitAlias = '',
     String groupName = '',
@@ -288,7 +363,7 @@ class _QuotesPageState extends State<QuotesPage> {
     final trimmedAlias = explicitAlias.trim();
     if (trimmedAlias.isNotEmpty) return trimmedAlias;
     final map = aliasMap ?? _groupAliasesByName;
-    final key = groupName.trim().toLowerCase();
+    final key = _normalizeGroupKey(groupName);
     if (key.isEmpty) return '';
     return map[key] ?? '';
   }
@@ -299,6 +374,7 @@ class _QuotesPageState extends State<QuotesPage> {
     final collected = <QuotesAccountSource>[];
     final seen = <String>{};
     final aliasByName = <String, String>{};
+    final aliasById = <String, String>{};
 
     // Fetch configured trading group aliases for real & demo groups.
     try {
@@ -311,19 +387,31 @@ class _QuotesPageState extends State<QuotesPage> {
             .catchError((_) => <String, dynamic>{}),
       ]);
       for (final res in groupResponses) {
-        for (final g in _extractList(res, const ['groups', 'results', 'data'])) {
-          final name = _pickString(g, const ['name', 'group_name', 'group']);
-          final alias = _pickString(g, const [
+        for (final g in _extractList(res, const [
+          'groups',
+          'trading_groups',
+          'results',
+          'data',
+          'items',
+        ])) {
+          final id = _pickScalarString(g, const ['id', 'group_id']);
+          final name = _pickScalarString(g, const ['name', 'group_name', 'group']);
+          final alias = _pickScalarString(g, const [
             'alias',
             'group_alias',
+            'alias_name',
+            'group_alias_name',
             'display_name',
             'label',
           ]);
           if (alias.isNotEmpty) {
-            if (name.isNotEmpty) {
-              aliasByName[name.toLowerCase()] = alias;
+            if (id.isNotEmpty) {
+              aliasById[id] = alias;
             }
-            aliasByName[alias.toLowerCase()] = alias;
+            if (name.isNotEmpty) {
+              aliasByName[_normalizeGroupKey(name)] = alias;
+            }
+            aliasByName[_normalizeGroupKey(alias)] = alias;
           }
         }
       }
@@ -378,26 +466,16 @@ class _QuotesPageState extends State<QuotesPage> {
         final label = _pickString(row, const [
           'account_name',
           'name',
-          'alias',
           'account_type',
         ]);
-        final group = _pickString(row, const [
-          'group_name',
-          'group',
-          'mt5_group',
-        ]);
-        final explicitAlias = _pickString(row, const [
-          'group_alias',
-          'trading_group_alias',
-          'group_display_name',
-        ]);
+        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
             label: label.isEmpty ? '$category #$login' : label,
             category: category,
-            groupName: group,
-            groupAlias: explicitAlias,
+            groupName: groupInfo.groupName,
+            groupAlias: groupInfo.groupAlias,
           ),
         );
       }
@@ -433,19 +511,14 @@ class _QuotesPageState extends State<QuotesPage> {
           'account_id',
         ]);
         final label = _pickString(row, const ['name', 'pool_name', 'title']);
-        final group = _pickString(row, const ['group_name', 'group']);
-        final explicitAlias = _pickString(row, const [
-          'group_alias',
-          'trading_group_alias',
-          'group_display_name',
-        ]);
+        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
             label: label.isEmpty ? 'PAMM #$login' : label,
             category: 'PAMM',
-            groupName: group,
-            groupAlias: explicitAlias,
+            groupName: groupInfo.groupName,
+            groupAlias: groupInfo.groupAlias,
           ),
         );
       }
@@ -475,19 +548,14 @@ class _QuotesPageState extends State<QuotesPage> {
           'pool_name',
           'investor_name',
         ]);
-        final group = _pickString(row, const ['group_name', 'group']);
-        final explicitAlias = _pickString(row, const [
-          'group_alias',
-          'trading_group_alias',
-          'group_display_name',
-        ]);
+        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
             label: label.isEmpty ? 'PAMM #$login' : label,
             category: 'PAMM',
-            groupName: group,
-            groupAlias: explicitAlias,
+            groupName: groupInfo.groupName,
+            groupAlias: groupInfo.groupAlias,
           ),
         );
       }
@@ -515,19 +583,14 @@ class _QuotesPageState extends State<QuotesPage> {
           'name',
           'mam_name',
         ]);
-        final group = _pickString(row, const ['group_name', 'group']);
-        final explicitAlias = _pickString(row, const [
-          'group_alias',
-          'trading_group_alias',
-          'group_display_name',
-        ]);
+        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
             label: label.isEmpty ? 'MAM #$login' : label,
             category: 'MAM',
-            groupName: group,
-            groupAlias: explicitAlias,
+            groupName: groupInfo.groupName,
+            groupAlias: groupInfo.groupAlias,
           ),
         );
       }
@@ -547,19 +610,14 @@ class _QuotesPageState extends State<QuotesPage> {
           'account_name',
           'name',
         ]);
-        final group = _pickString(row, const ['group_name', 'group']);
-        final explicitAlias = _pickString(row, const [
-          'group_alias',
-          'trading_group_alias',
-          'group_display_name',
-        ]);
+        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
             label: label.isEmpty ? 'MAM #$login' : label,
             category: 'MAM',
-            groupName: group,
-            groupAlias: explicitAlias,
+            groupName: groupInfo.groupName,
+            groupAlias: groupInfo.groupAlias,
           ),
         );
       }
@@ -700,6 +758,25 @@ class _QuotesPageState extends State<QuotesPage> {
     });
   }
 
+  bool _isMarketOfflinePayload(Map<String, dynamic> payload) {
+    if (payload['market_closed'] == true ||
+        payload['is_closed'] == true ||
+        payload['is_offline'] == true ||
+        payload['offline'] == true ||
+        payload['is_market_open'] == false ||
+        payload['market_open'] == false) {
+      return true;
+    }
+    final status = (payload['market_status'] ??
+            payload['session_status'] ??
+            payload['status'] ??
+            '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return const {'offline', 'closed', 'market_closed'}.contains(status);
+  }
+
   void _handleWsMessage(Map<String, dynamic> message) {
     final type = (message['type'] ?? '').toString();
     if (type == 'symbols_list') {
@@ -723,14 +800,7 @@ class _QuotesPageState extends State<QuotesPage> {
     final symbol = (message['symbol'] ?? '').toString();
     final bid = (message['bid'] as num?)?.toDouble() ?? 0;
     final ask = (message['ask'] as num?)?.toDouble() ?? 0;
-    final marketClosed = message['market_closed'] == true ||
-        message['is_closed'] == true ||
-        const {'offline', 'closed'}.contains(
-          (message['market_status'] ?? message['status'] ?? '')
-              .toString()
-              .trim()
-              .toLowerCase(),
-        );
+    final marketClosed = _isMarketOfflinePayload(message);
     if (symbol.isEmpty || (!marketClosed && (bid <= 0 || ask <= 0)) || !mounted) {
       return;
     }
@@ -801,14 +871,7 @@ class _QuotesPageState extends State<QuotesPage> {
           'commodities' => 'Metals',
           _ => 'Other',
         };
-        final marketClosed = row['market_closed'] == true ||
-            row['is_closed'] == true ||
-            const {'offline', 'closed'}.contains(
-              (row['market_status'] ?? row['status'] ?? '')
-                  .toString()
-                  .trim()
-                  .toLowerCase(),
-            );
+        final marketClosed = _isMarketOfflinePayload(row);
         items.add(
           _QuoteItem(
             symbol: symbol,
@@ -823,10 +886,13 @@ class _QuotesPageState extends State<QuotesPage> {
     }
 
     if (!mounted) return;
-    final explicitWsAlias = _pickString(message, const [
+    final explicitWsAlias = _pickScalarString(message, const [
       'group_alias',
+      'group_alias_name',
       'trading_group_alias',
       'group_display_name',
+      'alias_name',
+      'alias',
     ]);
     final rawWsGroup = (message['group'] ?? '').toString().trim();
     final resolvedAlias = _resolveGroupAlias(

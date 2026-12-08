@@ -13,7 +13,10 @@ const _loginErrorColor = Color(0xFFE53935);
 Future<void>? _googleSignInInitialization;
 
 Future<void> _ensureGoogleSignInInitialized() {
-  final serverClientId = '760127199296-k3e75oafhgbtf39c1ucakdsnme9boju9.apps.googleusercontent.com';
+  const serverClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue: '240178505448-5a07860jqdludkcfe7riival6018cgv6.apps.googleusercontent.com',
+  );
   return _googleSignInInitialization ??= GoogleSignIn.instance.initialize(
     serverClientId: serverClientId.isEmpty ? null : serverClientId,
   );
@@ -152,8 +155,7 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    if (!_biometricEnabled &&
-        await AuthApi.instance.tryCookieAutoLogin()) {
+    if (!_biometricEnabled && await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
     }
   }
@@ -245,7 +247,9 @@ class _LoginPageState extends State<LoginPage> {
 
     final identifier = _emailController.text.trim();
     if (identifier.isEmpty) {
-      showAppMessage('Enter your email address before using biometric sign-in.');
+      showAppMessage(
+        'Enter your email address before using biometric sign-in.',
+      );
       return;
     }
 
@@ -319,8 +323,10 @@ class _LoginPageState extends State<LoginPage> {
     if (_googleBusy || _loginBusy || _signUpBusy || _biometricBusy) return;
     final isSigningUp = _isSignUp;
     if (isSigningUp && !_acceptedTerms) {
-      setState(() => _signUpTermsError =
-          'Please accept the Terms & Conditions and Privacy Policy.');
+      setState(
+        () => _signUpTermsError =
+            'Please accept the Terms & Conditions and Privacy Policy.',
+      );
       showAppMessage(
         'Please accept the Terms & Conditions and Privacy Policy to continue.',
       );
@@ -370,12 +376,12 @@ class _LoginPageState extends State<LoginPage> {
 
       final response = await AuthApi.instance.googleOAuth(
         idToken: idToken,
-        referralCode:
-            isSigningUp ? _referralController.text.trim() : null,
+        referralCode: isSigningUp ? _referralController.text.trim() : null,
       );
       final maps = _responseMaps(response);
-      if (maps.any((map) =>
-          map['success'] == false || map['authenticated'] == false)) {
+      if (maps.any(
+        (map) => map['success'] == false || map['authenticated'] == false,
+      )) {
         throw AuthApiException(_apiResponseMessage(response));
       }
       if (!AuthApi.instance.hasToken ||
@@ -393,17 +399,18 @@ class _LoginPageState extends State<LoginPage> {
       AppHaptics.selectionClick();
       widget.onLogin?.call();
     } catch (error) {
+      debugPrint('[GoogleAuth] Sign-in error: $error');
       final message = error.toString().toLowerCase();
-      final cancelled = message.contains('cancelled') ||
+      final cancelled =
+          message.contains('cancelled') ||
           message.contains('canceled') ||
           message.contains('sign_in_canceled') ||
           message.contains('user_cancelled');
       if (!cancelled && mounted) {
-        showAppMessage(
-          error is AuthApiException
-              ? error.message
-              : 'Google sign-in failed. Check your Google OAuth configuration and try again.',
-        );
+        final detail = error is GoogleSignInException
+            ? 'Google sign-in failed (${error.code.name}): ${error.description ?? 'check Firebase SHA-1 / OAuth client config.'}'
+            : 'Google sign-in failed. Check your Google OAuth configuration and try again.';
+        showAppMessage(error is AuthApiException ? error.message : detail);
       }
     } finally {
       if (mounted) {
@@ -466,7 +473,8 @@ class _LoginPageState extends State<LoginPage> {
       if (_captchaEnabled) {
         final config = _captchaConfig ?? const <String, dynamic>{};
         final captchaId = (config['captcha_id'] ?? '').toString().trim();
-        final configured = config['configured'] == true ||
+        final configured =
+            config['configured'] == true ||
             config['captcha_configured'] == true;
         if (captchaId.isEmpty || !configured) {
           showAppMessage(
@@ -568,7 +576,8 @@ class _LoginPageState extends State<LoginPage> {
         final rawConfig = await AuthApi.instance.getCaptchaConfig();
         final config = _flattenAuthResponse(rawConfig);
         final captchaId = (config['captcha_id'] ?? '').toString().trim();
-        final configured = config['configured'] == true ||
+        final configured =
+            config['configured'] == true ||
             config['captcha_configured'] == true;
         if (captchaId.isEmpty || !configured) {
           throw AuthApiException(_captchaRequiredMessage(response));
@@ -757,7 +766,8 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       final deviceInfo = await AuthApi.instance.getDeviceInfo();
-      final isNativeMobileApp = !kIsWeb &&
+      final isNativeMobileApp =
+          !kIsWeb &&
           deviceInfo['client_type'] == 'app' &&
           deviceInfo['device_type'] == 'mobile';
 
@@ -767,9 +777,9 @@ class _LoginPageState extends State<LoginPage> {
       if (!isNativeMobileApp) {
         final rawConfig = await AuthApi.instance.getCaptchaConfig();
         final captchaConfig = _flattenAuthResponse(rawConfig);
-        final captchaId =
-            (captchaConfig['captcha_id'] ?? '').toString().trim();
-        final configured = captchaConfig['configured'] == true ||
+        final captchaId = (captchaConfig['captcha_id'] ?? '').toString().trim();
+        final configured =
+            captchaConfig['configured'] == true ||
             captchaConfig['captcha_configured'] == true;
         if (captchaId.isEmpty || !configured) {
           showAppMessage(
@@ -779,8 +789,7 @@ class _LoginPageState extends State<LoginPage> {
         }
 
         if (!mounted) return;
-        final captchaResult =
-            await showModalBottomSheet<Map<String, dynamic>>(
+        final captchaResult = await showModalBottomSheet<Map<String, dynamic>>(
           context: context,
           isScrollControlled: true,
           backgroundColor: Colors.transparent,
@@ -803,7 +812,9 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) showAppMessage(error.message);
     } catch (_) {
       if (mounted) {
-        showAppMessage('Could not load the security verification. Please try again.');
+        showAppMessage(
+          'Could not load the security verification. Please try again.',
+        );
       }
     } finally {
       if (mounted) setState(() => _signUpBusy = false);
@@ -1712,13 +1723,13 @@ class _LoginPageState extends State<LoginPage> {
                     },
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                errorBorder: InputBorder.none,
-                focusedErrorBorder: InputBorder.none,
-                filled: false,
-                fillColor: Colors.transparent,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      filled: false,
+                      fillColor: Colors.transparent,
                       isDense: true,
                       hintText: 'Email Address',
                       hintStyle: TextStyle(
@@ -2060,14 +2071,16 @@ class _LoginPageState extends State<LoginPage> {
     required bool isDark,
     required Color subtitleColor,
   }) {
-    final buttonText =
-        isDark ? Colors.white : const Color(0xFF24364B);
-    final borderColor =
-        isDark ? const Color(0x55D6B65C) : const Color(0x99D7B64F);
-    final surfaceTop =
-        isDark ? const Color(0xFF1D2D45) : const Color(0xFFF4F8FF);
-    final surfaceBottom =
-        isDark ? const Color(0xFF172338) : const Color(0xFFE5EEFC);
+    final buttonText = isDark ? Colors.white : const Color(0xFF24364B);
+    final borderColor = isDark
+        ? const Color(0x55D6B65C)
+        : const Color(0x99D7B64F);
+    final surfaceTop = isDark
+        ? const Color(0xFF1D2D45)
+        : const Color(0xFFF4F8FF);
+    final surfaceBottom = isDark
+        ? const Color(0xFF172338)
+        : const Color(0xFFE5EEFC);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3055,8 +3068,8 @@ class _ForgotPasswordFlowModalState extends State<_ForgotPasswordFlowModal> {
           label: _submitting
               ? 'Sending OTP…'
               : _resendCountdown > 0
-                  ? 'Wait ${_formatCooldown(_resendCountdown)}'
-                  : 'Send OTP',
+              ? 'Wait ${_formatCooldown(_resendCountdown)}'
+              : 'Send OTP',
           onPressed: (_submitting || _resendCountdown > 0)
               ? null
               : _submitStep1,
@@ -3639,8 +3652,8 @@ class _SignUpEmailVerificationModalState
   int _retryAfterSeconds(AuthApiException error) {
     final data = error.data;
     final nested = data?['data'];
-    final value = data?['retry_after'] ??
-        (nested is Map ? nested['retry_after'] : null);
+    final value =
+        data?['retry_after'] ?? (nested is Map ? nested['retry_after'] : null);
     if (value is num) return value.toInt();
     if (value is String) return int.tryParse(value) ?? 60;
     return 60;
@@ -4020,8 +4033,8 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
   int _retryAfterSeconds(AuthApiException error) {
     final root = error.data;
     final nested = root?['data'];
-    final value = root?['retry_after'] ??
-        (nested is Map ? nested['retry_after'] : null);
+    final value =
+        root?['retry_after'] ?? (nested is Map ? nested['retry_after'] : null);
     if (value is num) return value.toInt();
     if (value is String) return int.tryParse(value) ?? 60;
     return 60;
@@ -4110,8 +4123,8 @@ class _LoginOtpDialogState extends State<_LoginOtpDialog> {
             _resending
                 ? 'Sending…'
                 : _resendCountdown > 0
-                    ? 'Resend in ${_resendCountdown}s'
-                    : 'Resend code',
+                ? 'Resend in ${_resendCountdown}s'
+                : 'Resend code',
           ),
         ),
         TextButton(
@@ -4595,7 +4608,8 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
                         widthFactor: _progress,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD4AF37).withValues(alpha: 0.32),
+                            color: const Color(0xFFD4AF37)
+                                .withValues(alpha: 0.32),
                             borderRadius: BorderRadius.circular(28),
                           ),
                         ),
@@ -4669,7 +4683,6 @@ class RegisterPage extends StatelessWidget {
   Widget build(BuildContext context) => const LoginPage(initialSignUp: true);
 }
 
-
 // GeeTest v4 is shown inside the signup bottom sheet. The WebView only
 // collects the public validation payload; the backend verifies it using the
 // private GeeTest key before creating the account.
@@ -4683,8 +4696,7 @@ class _SignupCaptchaBottomSheet extends StatefulWidget {
       _SignupCaptchaBottomSheetState();
 }
 
-class _SignupCaptchaBottomSheetState
-    extends State<_SignupCaptchaBottomSheet> {
+class _SignupCaptchaBottomSheetState extends State<_SignupCaptchaBottomSheet> {
   late final WebViewController _controller;
   bool _loading = true;
   bool _ready = false;
@@ -4724,9 +4736,7 @@ class _SignupCaptchaBottomSheetState
                 'web server is down',
               ];
               if (infrastructurePhrases.any(pageText.contains)) {
-                _setError(
-                  'Temporarily unavailable. Please try again.',
-                );
+                _setError('Temporarily unavailable. Please try again.');
               }
             } catch (_) {
               // The CAPTCHA bridge remains responsible for readiness/errors.
@@ -4759,7 +4769,8 @@ class _SignupCaptchaBottomSheetState
     });
 
     final captchaIdJson = jsonEncode(widget.captchaId);
-    final html = '''
+    final html =
+        '''
 <!DOCTYPE html>
 <html>
 <head>
@@ -4862,8 +4873,10 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
           'pass_token',
           'gen_time',
         ];
-        if (!requiredKeys.every((key) =>
-            payload[key] != null && payload[key].toString().trim().isNotEmpty)) {
+        if (!requiredKeys.every(
+          (key) =>
+              payload[key] != null && payload[key].toString().trim().isNotEmpty,
+        )) {
           _setError('Verification data was incomplete. Reload and try again.');
           return;
         }
@@ -4871,7 +4884,8 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
         Navigator.of(context).pop(payload);
       } else if (type == 'error') {
         _setError(
-          (decoded['message'] ?? 'Verification failed. Please retry.').toString(),
+          (decoded['message'] ?? 'Verification failed. Please retry.')
+              .toString(),
         );
       }
     } catch (_) {
@@ -4962,7 +4976,10 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
               const SizedBox(height: 18),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF7F9FC),
                   borderRadius: BorderRadius.circular(18),
@@ -5045,7 +5062,9 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
                   Icon(
                     _ready ? LucideIcons.checkCircle2 : LucideIcons.lockKeyhole,
                     size: 14,
-                    color: _ready ? const Color(0xFF248653) : _loginMutedBlueText,
+                    color: _ready
+                        ? const Color(0xFF248653)
+                        : _loginMutedBlueText,
                   ),
                   const SizedBox(width: 6),
                   Text(

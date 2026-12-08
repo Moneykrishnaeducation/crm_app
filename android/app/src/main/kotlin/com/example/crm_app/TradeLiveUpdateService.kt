@@ -16,11 +16,14 @@ import android.util.Log
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.net.URI
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -43,6 +46,16 @@ class TradeLiveUpdateService : Service() {
         private const val NOTIFICATION_ID = 7777
         private const val CHANNEL_ID = "vt_live_updates_channel"
         private const val PREFS = "vt_trade_live_service"
+        private const val APP_ID = "com.vtindex.crm"
+        private const val APP_SIGNING_SECRET = "vti-flutter-app-gate-2026-hmac-v1"
+
+        private fun computeAppSignature(timestamp: String, method: String, path: String): String {
+            val payload = "$APP_ID:$timestamp:${method.uppercase(Locale.US)}:$path"
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(APP_SIGNING_SECRET.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            return mac.doFinal(payload.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
     }
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
@@ -133,7 +146,17 @@ class TradeLiveUpdateService : Service() {
         val endpoint = wsUrl ?: return
         val token = accessToken ?: return
         val request = try {
-            Request.Builder().url(endpoint).header("Authorization", "Bearer $token").build()
+            val wsPath = URI(endpoint).path?.takeIf { it.isNotBlank() } ?: "/ws/flutter/"
+            val timestamp = (System.currentTimeMillis() / 1000L).toString()
+            val signature = computeAppSignature(timestamp, "WS", wsPath)
+            Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $token")
+                .header("User-Agent", "VTIndex-Flutter/android-bg")
+                .header("X-VT-App-Id", APP_ID)
+                .header("X-VT-App-Timestamp", timestamp)
+                .header("X-VT-App-Signature", signature)
+                .build()
         } catch (e: Exception) {
             Log.e(TAG, "Invalid WebSocket endpoint", e)
             scheduleReconnect()

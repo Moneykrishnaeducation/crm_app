@@ -1306,17 +1306,22 @@ class AuthApi {
   Future<Map<String, dynamic>> closePosition({
     required String accountId,
     required String ticket,
-  }) {
-    final id = Uri.encodeComponent(accountId);
-    return _request(
-      'POST',
-      'close-position/$id/',
-      body: <String, dynamic>{
+  }) async {
+    final response = await FlutterAppWebSocketService.instance.request(
+      <String, dynamic>{
+        'type': 'close_position',
         'account_id': accountId,
         'ticket': ticket,
         'comment': 'Closed from VTIndex client',
       },
+      responseType: 'close_position_result',
     );
+    if (response['success'] == false) {
+      throw AuthApiException(
+        response['message']?.toString() ?? 'Failed to close position.',
+      );
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> modifyPosition({

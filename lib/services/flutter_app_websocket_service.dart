@@ -32,6 +32,7 @@ class FlutterAppWebSocketService {
   int _connectionGeneration = 0;
   DateTime? _socketReadyAt;
   bool _disposed = false;
+  int _requestCounter = 0;
 
   final ValueNotifier<bool> connectionState = ValueNotifier<bool>(false);
   final StreamController<Map<String, dynamic>> _messages =
@@ -41,6 +42,51 @@ class FlutterAppWebSocketService {
   Stream<Map<String, dynamic>> get messages => _messages.stream;
 
   bool get isConnected => _connected;
+
+  /// Sends a correlated JSON request over `/ws/flutter/` and awaits its response frame.
+  Future<Map<String, dynamic>> request(
+    Map<String, dynamic> payload, {
+    required String responseType,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (_disposed) {
+      throw StateError('FlutterAppWebSocketService is disposed.');
+    }
+    if (!_connected) {
+      final ok = await connect();
+      if (!ok || !_connected) {
+        throw StateError('Unable to connect to Flutter WebSocket.');
+      }
+    }
+    final requestId =
+        'ws_${DateTime.now().microsecondsSinceEpoch}_${++_requestCounter}';
+    final completer = Completer<Map<String, dynamic>>();
+    late final StreamSubscription<Map<String, dynamic>> sub;
+    sub = messages.listen((Map<String, dynamic> msg) {
+      if (completer.isCompleted) return;
+      if (msg['request_id'] == requestId && msg['type'] == responseType) {
+        completer.complete(msg);
+        unawaited(sub.cancel());
+      }
+    });
+
+    final sent = sendJson(<String, dynamic>{
+      ...payload,
+      'request_id': requestId,
+    });
+    if (!sent) {
+      await sub.cancel();
+      throw StateError('Failed to send WebSocket request.');
+    }
+
+    try {
+      return await completer.future.timeout(timeout);
+    } finally {
+      if (!completer.isCompleted) {
+        await sub.cancel();
+      }
+    }
+  }
 
   /// Sends a JSON application frame over the authenticated Flutter socket.
   /// Returns false when the socket is not currently connected.

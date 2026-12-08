@@ -141,8 +141,16 @@ class _LoginPageState extends State<LoginPage> {
     await _loadBiometricSignIn();
     if (!mounted) return;
 
-    // Restore a valid cookie session silently. Biometric authentication
-    // remains available through the explicit biometric button.
+    // If biometric sign-in is enabled, it is the required authentication
+    // step after app restart. Do not fall through to cookie auto-login when
+    // the native prompt is cancelled, dismissed, or verification fails.
+    if (_biometricEnabled) {
+      await _signInWithBiometrics();
+      return;
+    }
+
+    // Cookie-session restoration is allowed only when biometric sign-in is
+    // not enabled for this device.
     if (await AuthApi.instance.tryCookieAutoLogin()) {
       if (mounted) widget.onLogin?.call();
     }

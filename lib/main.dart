@@ -2337,7 +2337,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                     _buildPrimaryTabLayer(
                                       index: 0,
                                       activeIndex: primaryIndex,
-                                      child: BrokerDashboardPage(
+                                      builder: () => BrokerDashboardPage(
                                         accounts:
                                             List<BrokerAccount>.unmodifiable(
                                               _accounts,
@@ -2358,7 +2358,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                     _buildPrimaryTabLayer(
                                       index: 1,
                                       activeIndex: primaryIndex,
-                                      child: BrokerTransactionsPage(
+                                      builder: () => BrokerTransactionsPage(
                                         isActive: primaryIndex == 1,
                                         refreshToken: _activityRefreshToken,
                                         accounts: [
@@ -2374,7 +2374,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                     _buildPrimaryTabLayer(
                                       index: 2,
                                       activeIndex: primaryIndex,
-                                      child: BrokerAccountsPage(
+                                      builder: () => BrokerAccountsPage(
                                         onSelectPage: _selectPage,
                                         accounts: [
                                           ..._accounts,
@@ -2400,7 +2400,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                     _buildPrimaryTabLayer(
                                       index: 3,
                                       activeIndex: primaryIndex,
-                                      child: BrokerMorePage(
+                                      builder: () => BrokerMorePage(
                                         onSelectPage: _selectPage,
                                         scrollController: _moreScrollController,
                                         isActive: primaryIndex == 3,

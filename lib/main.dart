@@ -1208,7 +1208,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ThemeMode get _effectiveThemeMode => _currentThemeMode ?? widget.themeMode;
   String _selectedPage = 'Dashboard';
   int _activityRefreshToken = 0;
-  Timer? _notificationRefreshTimer;
+  final Set<int> _visitedPrimaryTabs = <int>{0};
   StreamSubscription<int>? _unauthorizedSubscription;
   bool _isLoggingOut = false;
   final List<String> _navigationHistory = <String>[];
@@ -1249,12 +1249,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(PushMessagingService.instance.initializeAndRegister());
     _loadFavoriteAccounts();
     unawaited(_loadTradingAccounts());
-    unawaited(AppNotificationCenter.instance.refreshFromBackend());
-    unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
-    _notificationRefreshTimer = Timer.periodic(
-      const Duration(seconds: 90),
-      (_) => unawaited(AppNotificationCenter.instance.refreshFromBackend()),
-    );
+    // Portfolio monitoring is required by the active Dashboard. Notifications
+    // are fetched lazily when the notification center is opened.
   }
 
   void _handlePushAction() {
@@ -1347,7 +1343,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _applyLivePortfolioPnl,
     );
     _unauthorizedSubscription?.cancel();
-    _notificationRefreshTimer?.cancel();
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_handleFocusChange);
@@ -1371,18 +1366,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      _notificationRefreshTimer?.cancel();
-      _notificationRefreshTimer = Timer.periodic(
-        const Duration(seconds: 90),
-        (_) => unawaited(AppNotificationCenter.instance.refreshFromBackend()),
-      );
-      unawaited(AppNotificationCenter.instance.refreshFromBackend());
+      // Refresh the portfolio monitor only. Notification data is fetched when
+      // the user opens the notification center.
       unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
     } else if (state == AppLifecycleState.paused) {
       // `inactive` is transient (system UI, permission prompts, notification
       // shade). Keep the WebSocket alive until the app is actually backgrounded.
-      _notificationRefreshTimer?.cancel();
-      _notificationRefreshTimer = null;
       unawaited(AppNotificationCenter.instance.pausePositionMonitoring());
     }
   }
@@ -1822,6 +1811,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _selectPage(String rawPage) {
     final page = rawPage == 'activity' ? 'Transactions' : rawPage;
+    final primaryTab = switch (page) {
+      'Dashboard' => 0,
+      'Transactions' => 1,
+      'Trading Accounts' => 2,
+      'More' => 3,
+      _ => null,
+    };
+    if (primaryTab != null) _visitedPrimaryTabs.add(primaryTab);
     if (page == _selectedPage) {
       _resetScrollFor(page);
       if (page == 'Transactions') {
@@ -2258,9 +2255,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Widget _buildPrimaryTabLayer({
     required int index,
     required int activeIndex,
-    required Widget child,
+    required Widget Function() builder,
   }) {
     final active = activeIndex == index;
+    // Keep a tab alive after its first visit, but do not mount inactive tabs
+    // on app startup. Their initState API requests then run only on demand.
+    final child = _visitedPrimaryTabs.contains(index)
+        ? builder()
+        : const SizedBox.shrink();
     return Offstage(
       offstage: !active,
       child: TickerMode(

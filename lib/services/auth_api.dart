@@ -2961,20 +2961,26 @@ class AuthApi {
   );
 
   /// Upload a profile photo. Django expects multipart field "profile_pic".
-  Future<Map<String, dynamic>> uploadProfileImage(String filePath) =>
-      _uploadProfileImage(
-        filePath: filePath,
-        endpoint: 'profile/image/',
-        fieldName: 'profile_pic',
-      );
+  Future<Map<String, dynamic>> uploadProfileImage(
+    String filePath, {
+    String? mimeType,
+  }) => _uploadProfileImage(
+    filePath: filePath,
+    endpoint: 'profile/image/',
+    fieldName: 'profile_pic',
+    mimeType: mimeType,
+  );
 
   /// Upload a profile banner. Django expects multipart field "banner".
-  Future<Map<String, dynamic>> uploadProfileBanner(String filePath) =>
-      _uploadProfileImage(
-        filePath: filePath,
-        endpoint: 'profile/banner/',
-        fieldName: 'banner',
-      );
+  Future<Map<String, dynamic>> uploadProfileBanner(
+    String filePath, {
+    String? mimeType,
+  }) => _uploadProfileImage(
+    filePath: filePath,
+    endpoint: 'profile/banner/',
+    fieldName: 'banner',
+    mimeType: mimeType,
+  );
 
   /// Return the signed-in user's identity and residence document statuses.
   Future<Map<String, dynamic>> getProfileDocuments() =>
@@ -2984,6 +2990,7 @@ class AuthApi {
   Future<Map<String, dynamic>> uploadVerificationDocument({
     required String documentType,
     required String filePath,
+    String? mimeType,
   }) {
     if (documentType != 'identity' && documentType != 'residence') {
       throw ArgumentError.value(documentType, 'documentType');
@@ -2992,6 +2999,7 @@ class AuthApi {
       filePath: filePath,
       endpoint: 'profile/documents/$documentType/',
       fieldName: 'document',
+      mimeType: mimeType,
     );
   }
 
@@ -3049,10 +3057,39 @@ class AuthApi {
     );
   }
 
+  http.MediaType? _mediaTypeForUpload(String filePath, {String? mimeType}) {
+    final normalizedMime = mimeType?.trim().toLowerCase() ?? '';
+    if (normalizedMime.isNotEmpty) {
+      try {
+        return http.MediaType.parse(normalizedMime);
+      } catch (_) {
+        // Fall back to extension inspection if the platform mimeType is malformed.
+      }
+    }
+    final lower = filePath.trim().toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      return http.MediaType('image', 'jpeg');
+    }
+    if (lower.endsWith('.png')) {
+      return http.MediaType('image', 'png');
+    }
+    if (lower.endsWith('.webp')) {
+      return http.MediaType('image', 'webp');
+    }
+    if (lower.endsWith('.gif')) {
+      return http.MediaType('image', 'gif');
+    }
+    if (lower.endsWith('.pdf')) {
+      return http.MediaType('application', 'pdf');
+    }
+    return null;
+  }
+
   Future<Map<String, dynamic>> _uploadProfileImage({
     required String filePath,
     required String endpoint,
     required String fieldName,
+    String? mimeType,
   }) async {
     final requestGeneration = _sessionGeneration;
     await restoreSession();
@@ -3063,7 +3100,14 @@ class AuthApi {
     try {
       final request = http.MultipartRequest('POST', _uri(endpoint));
       request.headers.addAll(headers);
-      request.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
+      final contentType = _mediaTypeForUpload(filePath, mimeType: mimeType);
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          fieldName,
+          filePath,
+          contentType: contentType,
+        ),
+      );
 
       final streamed = await _httpClient
           .send(request)

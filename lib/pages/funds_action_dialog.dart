@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../app_notifications.dart';
 import '../services/auth_api.dart';
 import 'payment_checkout_page.dart';
@@ -370,44 +373,6 @@ return Container(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: InkWell(
-                        onTap: () {
-                          AppHaptics.selectionClick();
-                          widget.onBack();
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(LucideIcons.arrowLeft, size: 16, color: isDark ? Colors.white : _fundInk),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  'Back to Dashboard',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: isDark ? Colors.white : _fundInk,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _secureBadge(isDark, label: 'SSL Secured'),
-                  ],
-                ),
-                const SizedBox(height: 20),
                 Row(children: [
                   Container(
                     width: 54,
@@ -433,20 +398,6 @@ return Container(
       }),
     );
   }
-
-  Widget _secureBadge(bool isDark, {String label = 'Secure checkout'}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF172B49) : const Color(0xFFFFF3D2),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isDark ? const Color(0xFF3C5680) : const Color(0xFFEAD18F)),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(LucideIcons.shieldCheck, color: Color(0xFFC99A2E), size: 13),
-          const SizedBox(width: 5),
-          Text(label, style: TextStyle(color: isDark ? const Color(0xFFF1CF78) : const Color(0xFF785912), fontSize: 10, fontWeight: FontWeight.w800)),
-        ]),
-      );
 
   Widget _depositFormPanel(BuildContext context, bool isDark, Color panel, Color border, double width) => Container(
         padding: EdgeInsets.all(width < 440 ? 16 : 24),
@@ -646,8 +597,6 @@ return Container(
   }
 
   Widget _buildDepositForm(BuildContext context, bool isDark, BoxConstraints constraints) {
-    final isCompact = constraints.maxWidth < 440;
-    final textPrimary = isDark ? Colors.white : _fundInk;
     final textMuted = isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987);
     final badgeBg = isDark ? const Color(0xFF1D3557) : const Color(0xFFEAF0FF);
 
@@ -680,49 +629,6 @@ return Container(
       ),
     );
 
-    final exchangeRateCard = _infoCard(
-      'Live Exchange Rate',
-      isDark: isDark,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _usdInrRate > 0
-                ? '1 USD = ${_usdInrRate.toStringAsFixed(2)} INR'
-                : 'Exchange rate unavailable',
-            style: TextStyle(
-              color: textPrimary,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFC99A2E),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  'Latest available rate',
-                  style: TextStyle(
-                    color: textMuted,
-                    fontSize: 9.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -737,20 +643,7 @@ return Container(
         _accountSelect(_selectedAccount, isDark),
         const SizedBox(height: 16),
         if (_method == 0) ...[
-          if (isCompact) ...[
-            currencyCard,
-            const SizedBox(height: 10),
-            exchangeRateCard,
-          ] else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: currencyCard),
-                const SizedBox(width: 10),
-                Expanded(child: exchangeRateCard),
-              ],
-            ),
-          ],
+          currencyCard,
           const SizedBox(height: 16),
           _depositSectionHeading('03', 'Deposit amount', isDark),
           const SizedBox(height: 10),
@@ -815,19 +708,20 @@ return Container(
             isLoading: _isSubmitting,
           ),
         ] else if (_method == 1) ...[
-          _depositSectionHeading('03', 'Deposit amount', isDark),
+          currencyCard,
+          const SizedBox(height: 16),
+          _depositSectionHeading('03', 'UPI & QR Transfer', isDark),
           const SizedBox(height: 10),
-          _notice(
-            'INSTRUCTIONS\nContact support for verified bank details, then upload your transaction proof for review.',
-            icon: LucideIcons.info,
-            isDark: isDark,
-          ),
-          const SizedBox(height: 12),
           _buildManualBankDetails(isDark),
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _fieldLabel('DEPOSIT AMOUNT (INR)', isDark)),
+              Expanded(
+                child: _fieldLabel(
+                  'DEPOSIT AMOUNT (${_currency == 0 ? 'USD' : 'INR'})',
+                  isDark,
+                ),
+              ),
               Text(
                 'USD EQUIVALENT',
                 style: TextStyle(
@@ -841,11 +735,34 @@ return Container(
           const SizedBox(height: 7),
           Row(
             children: [
-              Expanded(child: _moneyInput('₹', isDark: isDark)),
+              Expanded(
+                child: _moneyInput(
+                  _currency == 0 ? '\$' : '₹',
+                  isDark: isDark,
+                ),
+              ),
               const SizedBox(width: 10),
               _valueBadge('\$ ${_getEstimatedUsd()}', isDark: isDark, badgeBg: badgeBg),
             ],
           ),
+          if (_amount.text.trim().isNotEmpty &&
+              (double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) > 0 &&
+              _usdInrRate > 0) ...[
+            const SizedBox(height: 5),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                _currency == 1
+                    ? '\$${((double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) / _usdInrRate).toStringAsFixed(2)} USD'
+                    : '₹${((double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) * _usdInrRate).toStringAsFixed(2)} INR',
+                style: TextStyle(
+                  color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (_uploadedProofName == null) ...[
             OutlinedButton.icon(
@@ -855,7 +772,7 @@ return Container(
                 try {
                   final files = await FilePicker.pickFiles(
                     type: FileType.custom,
-                    allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+                    allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
                   );
                   if (!mounted || files.isEmpty) return;
                   final file = files.first;
@@ -865,8 +782,8 @@ return Container(
                     showAppMessage('The selected proof file is empty.');
                     return;
                   }
-                  if (bytes.length > 5 * 1024 * 1024) {
-                    showAppMessage('Proof file must be 5 MB or smaller.');
+                  if (bytes.length > 10 * 1024 * 1024) {
+                    showAppMessage('Proof file must be 10 MB or smaller.');
                     return;
                   }
                   setState(() {
@@ -883,7 +800,7 @@ return Container(
                 }
               },
               icon: const Icon(LucideIcons.cloudUpload, size: 16),
-              label: const Text('Upload transaction proof (JPG, PNG or PDF)'),
+              label: const Text('Upload payment screenshot / UTR receipt (Max 10MB)'),
               style: _outlineStyle(isDark),
             ),
           ] else ...[
@@ -898,14 +815,28 @@ return Container(
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1658C9).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(LucideIcons.fileText, size: 16, color: Color(0xFF1658C9)),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: _proofBytes != null &&
+                            !_uploadedProofName!.toLowerCase().endsWith('.pdf')
+                        ? Image.memory(
+                            Uint8List.fromList(_proofBytes!),
+                            width: 40,
+                            height: 40,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 40,
+                              height: 40,
+                              color: const Color(0xFF1658C9).withValues(alpha: 0.15),
+                              child: const Icon(LucideIcons.fileText, size: 18, color: Color(0xFF1658C9)),
+                            ),
+                          )
+                        : Container(
+                            width: 40,
+                            height: 40,
+                            color: const Color(0xFF1658C9).withValues(alpha: 0.15),
+                            child: const Icon(LucideIcons.fileText, size: 18, color: Color(0xFF1658C9)),
+                          ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -924,8 +855,8 @@ return Container(
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${_proofBytes == null ? '0 KB' : '${(_proofBytes!.length / 1024).toStringAsFixed(1)} KB'} · Ready for review',
-                          style: TextStyle(
+                          '${_proofBytes == null ? '0 KB' : '${(_proofBytes!.length / 1024).toStringAsFixed(1)} KB'} · Receipt Attached',
+                          style: const TextStyle(
                             color: Color(0xFF16D994),
                             fontSize: 9.5,
                             fontWeight: FontWeight.w600,
@@ -947,6 +878,12 @@ return Container(
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          _notice(
+            'Transfer funds to VTMangement using the UPI ID or QR code, then submit your receipt.\nOur finance desk verifies manual deposits promptly during trading hours.',
+            icon: LucideIcons.info,
+            isDark: isDark,
+          ),
           const SizedBox(height: 16),
           _fundButton(
             'SUBMIT FOR VERIFICATION',
@@ -957,12 +894,10 @@ return Container(
           _depositSectionHeading('03', 'Deposit amount', isDark),
           const SizedBox(height: 10),
           _notice(
-            'USDT TRC20 PROTOCOL\nEnter the amount you wish to fund. You will be securely redirected to our payment gateway.',
+            'Minimum deposit is \$10 USDT. Instant blockchain crediting on TRC-20 protocol.',
             icon: LucideIcons.globe,
             isDark: isDark,
           ),
-          const SizedBox(height: 12),
-          _buildUsdtWalletBox(isDark),
           const SizedBox(height: 14),
           _fieldLabel('DEPOSIT AMOUNT (USDT)', isDark),
           const SizedBox(height: 7),
@@ -1051,44 +986,294 @@ return Container(
     ]);
   }
 
-  Widget _buildManualBankDetails(bool isDark) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF13223A) : const Color(0xFFF7FAFE),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark ? const Color(0xFF243B5E) : const Color(0xFFDEE7F4),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: const [
-                Icon(LucideIcons.shieldCheck, size: 14, color: Color(0xFFD8A82E)),
-                SizedBox(width: 6),
-                Text(
-                  'OFFICIAL BENEFICIARY ACCOUNT',
-                  style: TextStyle(
-                    color: Color(0xFFD8A82E),
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
+  double get _manualInrAmount {
+    final val = double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0.0;
+    if (val <= 0) return 0.0;
+    if (_currency == 1) return val;
+    return _usdInrRate > 0 ? val * _usdInrRate : 0.0;
+  }
+
+  Future<void> _launchUpiPayment(String upiUri) async {
+    AppHaptics.selectionClick();
+    final uri = Uri.tryParse(upiUri);
+    if (uri == null) {
+      showAppMessage('Unable to prepare the UPI payment link.', type: AppFeedbackType.warning);
+      return;
+    }
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        showAppMessage(
+          'No UPI app found on this device. Scan the QR code or copy the UPI ID instead.',
+          type: AppFeedbackType.warning,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          'Could not open a UPI app. Scan the QR code or copy the UPI ID instead.',
+          type: AppFeedbackType.warning,
+        );
+      }
+    }
+  }
+
+  void _showExpandedQrDialog(String upiUri, double inrAmount, bool isDark) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => Dialog(
+        backgroundColor: isDark ? const Color(0xFF0E1B30) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Icon(LucideIcons.qrCode, size: 18, color: Color(0xFF1658C9)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Scan & Pay via UPI',
+                      style: TextStyle(
+                        color: isDark ? Colors.white : _fundInk,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.x, size: 18),
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFDEE7F4)),
+                ),
+                child: QrImageView(
+                  data: upiUri,
+                  version: QrVersions.auto,
+                  size: 210,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (inrAmount > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1658C9).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '₹${inrAmount.toStringAsFixed(2)} Pre-filled',
+                    style: const TextStyle(
+                      color: Color(0xFF1658C9),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _copyableDetailRow('Beneficiary', 'VT Index Markets Ltd', isDark),
-            const SizedBox(height: 6),
-            _copyableDetailRow('Bank Name', 'HDFC Bank Ltd', isDark),
-            const SizedBox(height: 6),
-            _copyableDetailRow('Account No.', '5020 0084 9201 33', isDark),
-            const SizedBox(height: 6),
-            _copyableDetailRow('IFSC Code', 'HDFC0001048', isDark),
-          ],
+              const SizedBox(height: 10),
+              _copyableDetailRow('Official UPI ID', 'vtmanagement@indianbk', isDark),
+              const SizedBox(height: 6),
+              _copyableDetailRow('Payee Name', 'VTMangement', isDark),
+              const SizedBox(height: 6),
+              _copyableDetailRow('Bank Account', 'Indian Bank', isDark),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _launchUpiPayment(upiUri),
+                  icon: const Icon(LucideIcons.externalLink, size: 15),
+                  label: const Text('Pay via UPI App'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0052D4),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _buildManualBankDetails(bool isDark) {
+    final inrAmount = _manualInrAmount;
+    final upiUri =
+        'upi://pay?pa=vtmanagement@indianbk&pn=VTMangement${inrAmount > 0 ? '&am=${inrAmount.toStringAsFixed(2)}' : ''}&cu=INR';
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF13223A) : const Color(0xFFF4F8FF),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? const Color(0xFF243B5E) : const Color(0xFFCFE0FA),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0052D4),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(LucideIcons.qrCode, size: 15, color: Colors.white),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'UPI & QR Transfer',
+                      style: TextStyle(
+                        color: isDark ? Colors.white : _fundInk,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Scan to pay via GPay, PhonePe, Paytm, or BHIM',
+                      style: TextStyle(
+                        color: isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: const Text(
+                  'Instant UPI',
+                  style: TextStyle(
+                    color: Color(0xFF10B981),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: () => _showExpandedQrDialog(upiUri, inrAmount, isDark),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFDBEAFE), width: 1.5),
+                  ),
+                  child: Column(
+                    children: [
+                      QrImageView(
+                        data: upiUri,
+                        version: QrVersions.auto,
+                        size: 98,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        inrAmount > 0
+                            ? '₹${inrAmount.toStringAsFixed(0)} Pre-filled'
+                            : 'Tap to expand',
+                        style: const TextStyle(
+                          color: Color(0xFF1658C9),
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _copyableDetailRow('Official UPI ID', 'vtmanagement@indianbk', isDark),
+                    const SizedBox(height: 8),
+                    _copyableDetailRow('Payee Name', 'VTMangement', isDark),
+                    const SizedBox(height: 6),
+                    _copyableDetailRow('Bank Account', 'Indian Bank', isDark),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: const [
+                        _UpiAppChip(label: 'GPay', color: Color(0xFF4285F4)),
+                        _UpiAppChip(label: 'PhonePe', color: Color(0xFF5F259F)),
+                        _UpiAppChip(label: 'Paytm', color: Color(0xFF00B9F5)),
+                        _UpiAppChip(label: 'BHIM', color: Color(0xFF0052D4)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _launchUpiPayment(upiUri),
+              icon: const Icon(LucideIcons.externalLink, size: 15),
+              label: Text(
+                inrAmount > 0
+                    ? 'Pay ₹${inrAmount.toStringAsFixed(2)} via UPI App'
+                    : 'Open UPI App to Pay',
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: isDark ? const Color(0xFF8CCBFF) : const Color(0xFF0052D4),
+                side: BorderSide(
+                  color: (isDark ? const Color(0xFF8CCBFF) : const Color(0xFF0052D4))
+                      .withValues(alpha: 0.45),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _copyableDetailRow(String label, String value, bool isDark) => Row(
         children: [
@@ -1121,81 +1306,6 @@ return Container(
             color: isDark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9),
           ),
         ],
-      );
-
-  Widget _buildUsdtWalletBox(bool isDark) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF13223A) : const Color(0xFFF7FAFE),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark ? const Color(0xFF243B5E) : const Color(0xFFDEE7F4),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: const [
-                Icon(LucideIcons.coins, size: 14, color: Color(0xFFD8A82E)),
-                SizedBox(width: 6),
-                Text(
-                  'OFFICIAL TRC20 DEPOSIT ADDRESS',
-                  style: TextStyle(
-                    color: Color(0xFFD8A82E),
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1658C9).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(LucideIcons.qrCode, size: 16, color: Color(0xFF1658C9)),
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'TX8nQ9xR4bH2mP7vW1kL3s9zY6V4m2Pq',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Network: TRON (TRC20) · Instant Auto-Credit',
-                        style: TextStyle(
-                          color: Color(0xFF16D994),
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AppCopyButton(
-                  value: 'TX8nQ9xR4bH2mP7vW1kL3s9zY6V4m2Pq',
-                  label: 'TRC20 address',
-                  size: 14,
-                  color: const Color(0xFF1658C9),
-                ),
-              ],
-            ),
-          ],
-        ),
       );
 
   Widget _depositSectionHeading(String number, String title, bool isDark) => Row(children: [
@@ -2227,7 +2337,7 @@ return Container(
 
   String _getEstimatedUsd() {
     if (_amount.text.isEmpty) return '0.00';
-    if (_currency == 0 && _method != 1) return _amount.text;
+    if (_currency == 0 || _method == 2) return _amount.text;
     final val = double.tryParse(_amount.text.replaceAll(',', '')) ?? 0.0;
     if (_usdInrRate <= 0) return '--';
     return (val / _usdInrRate).toStringAsFixed(2);
@@ -2255,7 +2365,7 @@ return Container(
     }
 
     if (!withdrawal) {
-      final isInrDeposit = _method == 1 || (_method == 0 && _currency != 0);
+      final isInrDeposit = (_method == 0 || _method == 1) && _currency != 0;
       final minDeposit = isInrDeposit ? 1000.0 : 10.0;
       if (parsedAmount < minDeposit) {
         _amountShakeController.shake();
@@ -2302,7 +2412,7 @@ return Container(
     setState(() => _isSubmitting = true);
 
     final amountStr = parsedAmount.toStringAsFixed(2);
-    final currencyStr = _method == 1 ? 'INR' : (_method == 2 ? 'USDT' : (_currency == 0 ? 'USD' : 'INR'));
+    final currencyStr = _method == 2 ? 'USDT' : (_currency == 0 ? 'USD' : 'INR');
     final estimatedUsd = _getEstimatedUsd();
     final methodName = switch (_method) {
       0 => 'Cheese Pay (Instant UPI / Cards)',
@@ -2331,7 +2441,7 @@ return Container(
           refId = 'VTX-DEP-${res['transaction_id']}';
         }
       } else if (_method == 1) {
-        final amountUsd = parsedAmount / _usdInrRate; // Manual deposit amount is entered in INR.
+        final amountUsd = _currency == 1 ? parsedAmount / _usdInrRate : parsedAmount;
         final res = await AuthApi.instance.submitManualDeposit(
           accountId: accId,
           amountUsd: amountUsd,
@@ -3337,4 +3447,34 @@ Future<void> showFundsActionDialog(
       onCompleted: onCompleted,
     ),
   );
+}
+
+class _UpiAppChip extends StatelessWidget {
+  const _UpiAppChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1A2C4A) : Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: color.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 8.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
 }

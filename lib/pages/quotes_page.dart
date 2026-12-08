@@ -29,6 +29,15 @@ class QuotesAccountSource {
   final String groupAlias;
 }
 
+String _quotesGroupLabel(QuotesAccountSource account) {
+  if (account.groupAlias.trim().isNotEmpty) return account.groupAlias.trim();
+  if (account.groupName.trim().isNotEmpty) return account.groupName.trim();
+  if (account.category == 'PAMM' || account.category == 'MAM') {
+    return 'MT5 group unavailable';
+  }
+  return account.label;
+}
+
 class _QuoteItem {
   const _QuoteItem({
     required this.symbol,
@@ -60,12 +69,7 @@ class _QuoteItem {
 
   bool get hasLivePrices => sellPrice > 0 && buyPrice > 0;
 
-  int? get spreadPoints {
-    if (!hasLivePrices) return null;
-    final factor = math.pow(10, digits.clamp(0, 6)).toDouble();
-    final points = ((buyPrice - sellPrice) * factor).round();
-    return points < 0 ? 0 : points;
-  }
+  
 
   _QuoteItem copyWith({
     String? sell,
@@ -160,12 +164,14 @@ class _QuotesPageState extends State<QuotesPage> {
   String? _symbolsError;
   String _activeGroupAlias = '';
   Map<String, String> _groupAliasesByName = const {};
-  int _selectedMarketTabIndex = 3; // Default to 'Forex' matching market view
+  int _selectedMarketTabIndex = 0; // Default to Favorites
   String _searchQuery = '';
   final Set<String> _favoriteSymbols = <String>{};
 
   int _symbolsRequestId = 0;
   bool _symbolsRequestSent = false;
+  bool _usedTradingFallbackForSymbols = false;
+  String _symbolsRequestAccountLogin = '';
   StreamSubscription<Map<String, dynamic>>? _wsSubscription;
 
   @override
@@ -301,21 +307,32 @@ class _QuotesPageState extends State<QuotesPage> {
   }) {
     var groupName = _pickScalarString(row, const [
       'group_name',
+      'groupName',
       'trading_group_name',
+      'tradingGroupName',
+      'mt5_group_name',
       'mt5_group',
       'group',
       'trading_group',
     ]);
     var groupAlias = _pickScalarString(row, const [
       'group_alias',
+      'groupAlias',
       'group_alias_name',
+      'groupAliasName',
       'trading_group_alias',
+      'tradingGroupAlias',
       'group_display_name',
       'alias_name',
       'alias',
     ]);
 
-    for (final nestedKey in const ['group', 'trading_group']) {
+    for (final nestedKey in const [
+      'group',
+      'trading_group',
+      'mt5_account',
+      'account',
+    ]) {
       final nestedRaw = row[nestedKey];
       if (nestedRaw is Map) {
         final nested = nestedRaw.cast<String, dynamic>();
@@ -323,6 +340,9 @@ class _QuotesPageState extends State<QuotesPage> {
           groupName = _pickScalarString(nested, const [
             'name',
             'group_name',
+            'groupName',
+            'trading_group_name',
+            'mt5_group_name',
             'group',
           ]);
         }
@@ -330,6 +350,7 @@ class _QuotesPageState extends State<QuotesPage> {
           groupAlias = _pickScalarString(nested, const [
             'alias',
             'group_alias',
+            'groupAlias',
             'alias_name',
             'display_name',
             'label',
@@ -375,6 +396,8 @@ class _QuotesPageState extends State<QuotesPage> {
 
     final collected = <QuotesAccountSource>[];
     final seen = <String>{};
+    final mamLogins = <String>{};
+    final mamInvestorLogins = <String>{};
     final aliasByName = <String, String>{};
     final aliasById = <String, String>{};
 
@@ -421,24 +444,50 @@ class _QuotesPageState extends State<QuotesPage> {
 
     void addAccount(QuotesAccountSource account) {
       final login = account.login.trim();
+      if (mamInvestorLogins.contains(login) ||
+          (account.category == 'Trading' && mamLogins.contains(login))) {
+        return;
+      }
       if (login.isEmpty ||
+          login.toLowerCase() == 'pending' ||
+          int.tryParse(login) == null ||
           account.category.toLowerCase() == 'demo' ||
           account.groupName.toLowerCase().contains('demo') ||
           account.groupAlias.toLowerCase().contains('demo')) {
         return;
       }
+      var groupName = account.groupName;
+      var groupAlias = account.groupAlias;
+      if ((account.category == 'PAMM' || account.category == 'MAM') &&
+          groupName.isEmpty &&
+          groupAlias.isEmpty) {
+        QuotesAccountSource? tradingGroup;
+        for (final candidate in collected) {
+          if (candidate.category == 'Trading' &&
+              (candidate.groupAlias.isNotEmpty ||
+                  candidate.groupName.isNotEmpty)) {
+            tradingGroup = candidate;
+            break;
+          }
+        }
+        if (tradingGroup != null) {
+          groupName = tradingGroup.groupName;
+          groupAlias = tradingGroup.groupAlias;
+        }
+      }
       final resolvedAlias = _resolveGroupAlias(
-        explicitAlias: account.groupAlias,
-        groupName: account.groupName,
+        explicitAlias: groupAlias,
+        groupName: groupName,
         aliasMap: aliasByName,
       );
-      final normalized = resolvedAlias == account.groupAlias
+      final normalized = resolvedAlias == account.groupAlias &&
+              groupName == account.groupName
           ? account
           : QuotesAccountSource(
               login: account.login,
               label: account.label,
               category: account.category,
-              groupName: account.groupName,
+              groupName: groupName,
               groupAlias: resolvedAlias,
             );
       final key = '${normalized.category}:$login';
@@ -450,11 +499,22 @@ class _QuotesPageState extends State<QuotesPage> {
       final response = await AuthApi.instance.getUserTradingAccounts(
         fresh: refresh,
       );
-      final rows = _extractList(response, const [
-        'accounts',
-        'results',
-        'data',
-      ]);
+      final rows = List<Map<String, dynamic>>.of(
+        _extractList(response, const [
+          'accounts',
+          'results',
+          'data',
+        ]),
+      )..sort((a, b) {
+          final aCreated = DateTime.tryParse((a['created_at'] ?? '').toString());
+          final bCreated = DateTime.tryParse((b['created_at'] ?? '').toString());
+          if (aCreated != null && bCreated != null) {
+            return aCreated.compareTo(bCreated);
+          }
+          if (aCreated != null) return -1;
+          if (bCreated != null) return 1;
+          return 0;
+        });
       for (final row in rows) {
         final login = _pickString(row, const [
           'account_id',
@@ -465,9 +525,21 @@ class _QuotesPageState extends State<QuotesPage> {
         if (login.isEmpty) continue;
         final accountType = _pickString(row, const [
           'account_type',
+          'accountType',
+          'account_category',
+          'role',
           'type',
           'mode',
         ]).toLowerCase();
+        final isInvestorAccount = accountType.contains('investor') ||
+            accountType == 'mam_investment';
+        final isMamAccount = accountType.contains('mam');
+        final isPammAccount = accountType.contains('pamm');
+        if (isMamAccount) mamLogins.add(login);
+        if (isInvestorAccount && !isPammAccount) {
+          mamInvestorLogins.add(login);
+          continue;
+        }
         final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         final server = _pickString(row, const ['server', 'mt5_server']);
         final isDemo =
@@ -477,7 +549,11 @@ class _QuotesPageState extends State<QuotesPage> {
             groupInfo.groupAlias.toLowerCase().contains('demo') ||
             server.toLowerCase().contains('demo');
         if (isDemo) continue;
-        const category = 'Trading';
+        final category = isMamAccount
+            ? 'MAM'
+            : isPammAccount
+                ? 'PAMM'
+                : 'Trading'; 
         final label = _pickString(row, const [
           'account_name',
           'name',
@@ -500,22 +576,52 @@ class _QuotesPageState extends State<QuotesPage> {
       }
     }
 
+    // Exclude MAM investor logins that may also arrive through the generic
+    // trading-account list or the preloaded account list.
+    try {
+      final investmentsResponse = await AuthApi.instance
+          .getUserMamInvestments()
+          .catchError((_) => <String, dynamic>{});
+      for (final row in _extractList(investmentsResponse, const [
+        'investments',
+        'results',
+        'data',
+      ])) {
+        final investorLogin = _pickString(row, const [
+          'investor_mt5_account_id',
+          'investor_account_id',
+          'trading_account_id',
+          'account_id',
+          'accountId',
+          'mt5_account_id',
+          'login',
+        ]);
+        if (investorLogin.isNotEmpty) {
+          mamInvestorLogins.add(investorLogin);
+          collected.removeWhere(
+            (account) =>
+                account.login == investorLogin && account.category == 'Trading',
+          );
+          seen.remove('Trading:$investorLogin');
+        }
+      }
+    } catch (_) {}
+
     // Ensure initialAccounts are also present if API omitted any
     for (final acc in widget.initialAccounts) {
       addAccount(acc);
     }
 
-    // 2. PAMM (managed + investments)
+    // 2. PAMM Manager (managed pools only)
     try {
-      final results = await Future.wait([
-        AuthApi.instance.getPammManaged().catchError((_) => <String, dynamic>{}),
-        AuthApi.instance
-            .getPammInvestments()
-            .catchError((_) => <String, dynamic>{}),
-      ]);
-      for (final row in _extractList(results[0], const [
+      final managedResponse = await AuthApi.instance
+          .getPammManaged()
+          .catchError((_) => <String, dynamic>{});
+      for (final row in _extractList(managedResponse, const [
         'pools',
         'managed',
+        'accounts',
+        'pamm',
         'results',
         'data',
       ])) {
@@ -537,37 +643,38 @@ class _QuotesPageState extends State<QuotesPage> {
           ),
         );
       }
-      for (final row in _extractList(results[1], const [
+    } catch (_) {}
+
+    // 3. PAMM investor accounts. Use the investor's own MT5 login when the
+    // API provides one; the pool's pamm_mt5_account_id is the manager login
+    // and must not be submitted as the client's trading account.
+    try {
+      final investmentsResponse = await AuthApi.instance
+          .getPammInvestments()
+          .catchError((_) => <String, dynamic>{});
+      for (final row in _extractList(investmentsResponse, const [
         'investments',
         'results',
         'data',
       ])) {
-        final nested = row['pamm'] is Map
-            ? (row['pamm'] as Map).cast<String, dynamic>()
-            : const <String, dynamic>{};
-        var login = _pickString(row, const [
-          'pamm_mt5_account_id',
-          'mt5_account_id',
-          'login',
-          'account_id',
+        final login = _pickString(row, const [
+          'investor_mt5_account_id',
+          'investor_account_id',
+          'trading_account_id',
+          'investor_login',
         ]);
-        if (login.isEmpty && nested.isNotEmpty) {
-          login = _pickString(nested, const [
-            'mt5_account_id',
-            'pamm_mt5_account_id',
-            'login',
-          ]);
-        }
+        if (login.isEmpty) continue;
         final label = _pickString(row, const [
           'pamm_name',
           'pool_name',
           'investor_name',
+          'name',
         ]);
         final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
           QuotesAccountSource(
             login: login,
-            label: label.isEmpty ? 'PAMM #$login' : label,
+            label: label.isEmpty ? 'PAMM Investment #$login' : label,
             category: 'PAMM',
             groupName: groupInfo.groupName,
             groupAlias: groupInfo.groupAlias,
@@ -576,54 +683,28 @@ class _QuotesPageState extends State<QuotesPage> {
       }
     } catch (_) {}
 
-    // 3. MAM (master + investments)
+    // 4. MAM accounts. Investor logins are client-owned; master logins are
+    // manager accounts and may not be accepted by client trading endpoints.
     try {
-      final results = await Future.wait([
-        AuthApi.instance
-            .getUserMamAccounts()
-            .catchError((_) => <Map<String, dynamic>>[]),
-        AuthApi.instance
-            .getUserMamInvestments()
-            .catchError((_) => <String, dynamic>{}),
-      ]);
-      for (final row in (results[0] as List<Map<String, dynamic>>)) {
+      final masterAccounts = await AuthApi.instance
+          .getUserMamAccounts()
+          .catchError((_) => <Map<String, dynamic>>[]);
+      for (final row in masterAccounts) {
         final login = _pickString(row, const [
           'account_id',
           'login',
           'mt5_account_id',
           'id',
         ]);
-        final label = _pickString(row, const [
-          'account_name',
-          'name',
-          'mam_name',
-        ]);
-        final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
-        addAccount(
-          QuotesAccountSource(
-            login: login,
-            label: label.isEmpty ? 'MAM #$login' : label,
-            category: 'MAM',
-            groupName: groupInfo.groupName,
-            groupAlias: groupInfo.groupAlias,
-          ),
+        if (login.isNotEmpty) mamLogins.add(login);
+        collected.removeWhere(
+          (account) => account.login == login && account.category == 'Trading',
         );
-      }
-      for (final row in _extractList(results[1], const [
-        'investments',
-        'results',
-        'data',
-      ])) {
-        final login = _pickString(row, const [
-          'account_id',
-          'login',
-          'mt5_account_id',
-          'mam_account_id',
-        ]);
+        seen.remove('Trading:$login');
         final label = _pickString(row, const [
-          'mam_name',
           'account_name',
           'name',
+          'mam_name',
         ]);
         final groupInfo = _extractGroupInfo(row, aliasById: aliasById);
         addAccount(
@@ -667,7 +748,9 @@ class _QuotesPageState extends State<QuotesPage> {
       _groupAliasesByName = aliasByName;
       _accounts = collected;
       _selectedAccount = nextSelected;
-      _activeGroupAlias = nextSelected?.groupAlias ?? '';
+      _activeGroupAlias = nextSelected == null
+          ? ''
+          : _quotesGroupLabel(nextSelected);
       _accountsLoading = false;
     });
 
@@ -729,46 +812,80 @@ class _QuotesPageState extends State<QuotesPage> {
 
     _symbolsRequestId++;
     _symbolsRequestSent = false;
+    _usedTradingFallbackForSymbols = false;
+    _symbolsRequestAccountLogin = account.login;
     if (mounted) {
       setState(() {
         _items = const [];
         _symbolsLoading = true;
         _symbolsError = null;
-        _activeGroupAlias = _resolveGroupAlias(
-          explicitAlias: account.groupAlias,
-          groupName: account.groupName,
-        );
+        _activeGroupAlias = _quotesGroupLabel(account);
       });
     }
     _requestSymbols();
   }
 
-  void _requestSymbols() {
+  void _requestSymbols({String? overrideAccountId}) {
     if (!_flutterWs.isConnected) {
       _symbolsRequestSent = false;
+      unawaited(_flutterWs.connect());
       return;
     }
-    if (_symbolsRequestSent) return;
+    if (_symbolsRequestSent && overrideAccountId == null) return;
     final account = _selectedAccount;
     if (account == null) return;
+    final targetAccountId = overrideAccountId ?? account.login;
     final requestId = _symbolsRequestId;
     final sent = _flutterWs.sendJson(<String, dynamic>{
       'type': 'symbols_list_request',
-      'account_id': account.login,
+      'account_id': targetAccountId,
       'request_id': requestId,
     });
     if (sent) {
       _symbolsRequestSent = true;
+      _symbolsRequestAccountLogin = targetAccountId;
     }
+  }
+
+  QuotesAccountSource? _findTradingAccountForGroup(
+    QuotesAccountSource managedAccount,
+  ) {
+    final tradingAccounts = _accounts
+        .where((account) => account.category == 'Trading')
+        .toList(growable: false);
+    if (tradingAccounts.isEmpty) return null;
+
+    String normalize(String value) => _normalizeGroupKey(value);
+    final managedGroups = <String>{
+      normalize(managedAccount.groupAlias),
+      normalize(managedAccount.groupName),
+    }..removeWhere((group) => group.isEmpty);
+    if (managedGroups.isNotEmpty) {
+      for (final account in tradingAccounts) {
+        final accountGroups = <String>{
+          normalize(account.groupAlias),
+          normalize(account.groupName),
+        }..removeWhere((group) => group.isEmpty);
+        if (managedGroups.intersection(accountGroups).isNotEmpty) {
+          return account;
+        }
+      }
+      return null;
+    }
+
+    return tradingAccounts.first;
   }
 
   void _sendSymbolSubscription() {
     if (!_flutterWs.isConnected || _items.isEmpty) return;
     final account = _selectedAccount;
     if (account == null) return;
+    final subscriptionAccountId = _usedTradingFallbackForSymbols
+        ? _symbolsRequestAccountLogin
+        : account.login;
     _flutterWs.sendJson(<String, dynamic>{
       'type': 'symbols_subscribe',
-      'account_id': account.login,
+      'account_id': subscriptionAccountId,
       'symbols': _items.map((item) => item.symbol).toList(growable: false),
     });
   }
@@ -801,6 +918,19 @@ class _QuotesPageState extends State<QuotesPage> {
     if (type == 'symbols_list_error') {
       final responseId = (message['request_id'] as num?)?.toInt();
       if (responseId != null && responseId != _symbolsRequestId) return;
+      final account = _selectedAccount;
+      if (!_usedTradingFallbackForSymbols &&
+          account != null &&
+          (account.category == 'PAMM' || account.category == 'MAM')) {
+        final tradingAccount = _findTradingAccountForGroup(account);
+        if (tradingAccount != null && tradingAccount.login != account.login) {
+          _usedTradingFallbackForSymbols = true;
+          _symbolsRequestId++;
+          _symbolsRequestSent = false;
+          _requestSymbols(overrideAccountId: tradingAccount.login);
+          return;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _symbolsLoading = false;
@@ -862,12 +992,18 @@ class _QuotesPageState extends State<QuotesPage> {
     final account = _selectedAccount;
     final responseAccount = (message['account_id'] ?? '').toString().trim();
     if (account == null ||
-        (responseAccount.isNotEmpty && responseAccount != account.login)) {
+        (!_usedTradingFallbackForSymbols &&
+            responseAccount.isNotEmpty &&
+            responseAccount != account.login)) {
       return;
     }
 
     final rawSymbols = message['symbols'];
     final items = <_QuoteItem>[];
+    final managedOrderAccountLogin =
+        account.category == 'PAMM' || account.category == 'MAM'
+        ? _findTradingAccountForGroup(account)?.login ?? ''
+        : _symbolsRequestAccountLogin;
     if (rawSymbols is List) {
       for (final raw in rawSymbols.whereType<Map>()) {
         final row = raw.cast<String, dynamic>();
@@ -893,7 +1029,10 @@ class _QuotesPageState extends State<QuotesPage> {
             category: category,
             tab: tab,
             digits: (row['digits'] as num?)?.toInt() ?? 5,
-            accountLogin: account.login,
+            // Orders from managed accounts must use a client-owned Trading
+            // login from the same group. The MAM/PAMM login itself may not be
+            // authorized by the standard market-order endpoint.
+            accountLogin: managedOrderAccountLogin,
             time: marketClosed ? 'OFFLINE' : 'MT5',
           ),
         );
@@ -923,7 +1062,11 @@ class _QuotesPageState extends State<QuotesPage> {
       nextTabIndex = _marketTabs.indexOf('All');
     }
     setState(() {
-      _activeGroupAlias = resolvedAlias;
+      _activeGroupAlias = resolvedAlias.isNotEmpty
+          ? resolvedAlias
+          : rawWsGroup.isNotEmpty
+              ? rawWsGroup
+              : _quotesGroupLabel(account);
       _items = items;
       _selectedMarketTabIndex = nextTabIndex;
       _symbolsLoading = false;
@@ -1010,6 +1153,7 @@ class _QuotesPageState extends State<QuotesPage> {
                   _AccountSelectorStrip(
                     accounts: visibleAccounts,
                     selectedAccount: _selectedAccount,
+                    selectedGroupLabel: _activeGroupAlias,
                     selectedCategory: _selectedSourceCategory,
                     loading: _accountsLoading && _accounts.isEmpty,
                     onSelect: _selectAccount,
@@ -1135,8 +1279,9 @@ class _QuotesPageState extends State<QuotesPage> {
                     final isFav = _favoriteSymbols.contains(
                       item.symbol.toUpperCase(),
                     );
-                    final canTrade =
-                        item.hasLivePrices && widget.onOpenTrade != null;
+                    final canTrade = item.hasLivePrices &&
+                        item.accountLogin.isNotEmpty &&
+                        widget.onOpenTrade != null;
                     final isLast = index == filtered.length - 1;
                     return _QuoteRow(
                       item: item,
@@ -1163,7 +1308,9 @@ class _QuotesPageState extends State<QuotesPage> {
                                 )
                             : null,
                         onPendingTrade:
-                            item.hasLivePrices && widget.onOpenPendingTrade != null
+                            item.hasLivePrices &&
+                                    item.accountLogin.isNotEmpty &&
+                                    widget.onOpenPendingTrade != null
                                 ? () => widget.onOpenPendingTrade!(
                                       symbol: item.symbol,
                                       sellPrice: item.sellPrice,
@@ -1532,6 +1679,7 @@ class _AccountSelectorStrip extends StatelessWidget {
   const _AccountSelectorStrip({
     required this.accounts,
     required this.selectedAccount,
+    this.selectedGroupLabel = '',
     required this.selectedCategory,
     required this.loading,
     required this.onSelect,
@@ -1539,6 +1687,7 @@ class _AccountSelectorStrip extends StatelessWidget {
 
   final List<QuotesAccountSource> accounts;
   final QuotesAccountSource? selectedAccount;
+  final String? selectedGroupLabel;
   final String selectedCategory;
   final bool loading;
   final ValueChanged<QuotesAccountSource> onSelect;
@@ -1639,9 +1788,10 @@ class _AccountSelectorStrip extends StatelessWidget {
           final selected = selectedAccount?.login == account.login &&
               selectedAccount?.category == account.category;
           final accent = _accountCategoryAccent(account.category);
-          final subtitle = account.groupAlias.isNotEmpty
-              ? account.groupAlias
-              : account.label;
+          final groupLabel = selectedGroupLabel?.trim() ?? '';
+          final subtitle = selected && groupLabel.isNotEmpty
+              ? groupLabel
+              : _quotesGroupLabel(account);
 
           return Material(
             color: Colors.transparent,

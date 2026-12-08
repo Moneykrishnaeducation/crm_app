@@ -4825,7 +4825,7 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
       await _controller.loadHtmlString(
         html,
         // Use the actual production API origin, not a placeholder host.
-        baseUrl: 'https://client.hi5trader.com/',
+        baseUrl: 'https://client.vtindex.com/',
       );
     } catch (_) {
       _setError('Unable to open verification. Please reload.');

@@ -153,7 +153,7 @@ class AuthApi {
   }
 
   static const _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
-  static const _productionBaseUrl = 'https://client.hi5trader.com';
+  static const _productionBaseUrl = 'https://client.vtindex.com';
   static const _apiPrefix = String.fromEnvironment(
     'API_PREFIX',
     defaultValue: '/client/api/',
@@ -162,7 +162,7 @@ class AuthApi {
   bool get isUsingLocalhost => false;
 
   void setUseLocalhost(bool useLocal) {
-    // No-op: Localhost API is removed; app routes exclusively to client.hi5trader.com
+    // No-op: Localhost API is removed; app routes exclusively to client.vtindex.com
   }
 
   Uri get baseUri => _baseUri;

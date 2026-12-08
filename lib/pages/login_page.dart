@@ -805,7 +805,8 @@ class _LoginPageState extends State<LoginPage> {
         showAppMessage(
           'Could not load the security verification. Please try again.',
         );
-      } finally {
+      }
+    } finally {
       if (mounted) setState(() => _signUpBusy = false);
     }
   }

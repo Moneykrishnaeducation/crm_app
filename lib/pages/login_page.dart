@@ -431,6 +431,7 @@ class _LoginPageState extends State<LoginPage> {
         _loginEmailError = emailErr;
         _loginPasswordError = passErr;
       });
+      AppHaptics.mediumImpact();
       return;
     }
 
@@ -1501,17 +1502,21 @@ class _LoginPageState extends State<LoginPage> {
 
         // Login button (Royal blue gradient pill with gold rim & arrow)
         _buildRaisedButton(
-          label: _loginBusy ? 'Connecting…' : 'Login',
-          // Keep the callback stable while authentication is in progress.
-          // The slider itself blocks gestures while busy, preserving its
-          // completed thumb position at the far-right edge.
+          label: _loginBusy ? 'Connecting…' : 'Slide to Login',
           onPressed: _submit,
           onSlideSubmit: _submit,
           isDark: isDark,
           busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
         ),
-        const SizedBox(height: 20),
+        Align(
+          alignment: Alignment.center,
+          child: TextButton(
+            onPressed: (_loginBusy || _biometricBusy) ? null : _submit,
+            child: const Text('Tap to login instead'),
+          ),
+        ),
+        const SizedBox(height: 12),
         _buildGoogleContinueSection(
           isDark: isDark,
           subtitleColor: subtitleColor,
@@ -4544,7 +4549,13 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
         final width = constraints.maxWidth;
         final thumbSize = 44.0;
         final left = 6.0 + (width - thumbSize - 12.0) * _progress;
-        return GestureDetector(
+        return Semantics(
+          button: true,
+          enabled: enabled,
+          label: widget.label,
+          hint: 'Slide right to submit. You can also use the Login button below.',
+          onTap: enabled ? () => widget.onSubmit?.call() : null,
+          child: GestureDetector(
           onHorizontalDragStart: enabled
               ? (_) {
                   if (_submitted) {
@@ -4662,6 +4673,7 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
                 ),
               ],
             ),
+          ),
           ),
         );
       },

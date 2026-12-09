@@ -256,9 +256,11 @@ class _BrokerReferralStudioPageState extends State<BrokerReferralStudioPage> {
                     );
                   },
                 )
-              : ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
+              : SafeArea(
+                  top: false,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   children: [
                     PartnershipSkeletonizer(
                       colors: colors,
@@ -431,165 +433,12 @@ class _BrokerReferralStudioPageState extends State<BrokerReferralStudioPage> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 22),
-                          Text(
-                            'ALL REFERRAL LINKS (${_loading ? 2 : _links.length})',
-                            style: TextStyle(color: colors.muted, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 0.8),
-                          ),
-                          const SizedBox(height: 10),
-                          ...List.generate(_loading ? 2 : _links.length, (i) {
-                            final item = _loading
-                                ? IbReferralLink.demoList()[i]
-                                : _links[i];
-                            final selected = !_loading && i == _selectedIndex;
-                            final itemUrl = item.effectiveUrl;
-                            return InkWell(
-                              onTap: _loading
-                                  ? null
-                                  : () {
-                                      AppHaptics.selectionClick();
-                                      setState(() => _selectedIndex = i);
-                                    },
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? colors.blue.withValues(alpha: 0.08)
-                                      : colors.card,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: selected ? colors.blue : colors.border,
-                                    width: selected ? 1.4 : 1.0,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 10,
-                                      height: 10,
-                                      decoration: BoxDecoration(
-                                        color: item.color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Flexible(
-                                                child: Text(
-                                                  item.profileName,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: colors.text,
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (item.isPrimary) ...[
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                                  decoration: BoxDecoration(
-                                                    color: colors.blue.withValues(alpha: 0.14),
-                                                    borderRadius: BorderRadius.circular(5),
-                                                  ),
-                                                  child: Text(
-                                                    'PRIMARY',
-                                                    style: TextStyle(
-                                                      color: colors.blue,
-                                                      fontSize: 8.5,
-                                                      fontWeight: FontWeight.w900,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            itemUrl,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(color: colors.muted, fontSize: 11),
-                                          ),
-                                          if (item.referralCode.isNotEmpty || item.clientsCount > 0)
-                                            Padding(
-                                              padding: const EdgeInsets.only(top: 2),
-                                              child: Text(
-                                                [
-                                                  if (item.referralCode.isNotEmpty) 'Code: ${item.referralCode}',
-                                                  if (item.clientsCount > 0) '${item.clientsCount} clients',
-                                                ].join(' · '),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: colors.blue,
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Builder(
-                                          builder: (itemShareContext) => IconButton(
-                                            tooltip: 'Share',
-                                            onPressed: _loading
-                                                ? null
-                                                : () => shareReferralLink(
-                                                      itemShareContext,
-                                                      url: itemUrl,
-                                                      profileName: item.profileName,
-                                                    ),
-                                            padding: const EdgeInsets.all(6),
-                                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                                            style: IconButton.styleFrom(
-                                              backgroundColor: colors.card,
-                                              side: BorderSide(color: colors.border),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                            ),
-                                            icon: Icon(LucideIcons.share2, size: 12, color: colors.text),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        AppCopyButton.outlined(
-                                          value: itemUrl,
-                                          label: 'Referral link',
-                                          buttonLabel: 'Copy',
-                                          size: 11,
-                                          buttonStyle: OutlinedButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                            side: BorderSide(color: colors.border),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }),
                         ],
                       ),
                     ),
                   ],
                 ),
+              ),
         ),
       ),
     );

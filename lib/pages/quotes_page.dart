@@ -1130,8 +1130,9 @@ class _QuotesPageState extends State<QuotesPage> {
     return _items
         .where((item) {
           if (tabName == 'Favorites') {
-            if (!_favoriteSymbols.contains(item.symbol.toUpperCase()))
+            if (!_favoriteSymbols.contains(item.symbol.toUpperCase())) {
               return false;
+            }
           } else if (tabName != 'All' && item.tab != tabName) {
             return false;
           }

@@ -1412,8 +1412,6 @@ class _DashboardVerificationNoticeState
   bool _loading = true;
   bool _visible = false;
   final bool _dismissed = false;
-  int _days = 14;
-  String _deadline = '';
 
   @override
   void initState() {

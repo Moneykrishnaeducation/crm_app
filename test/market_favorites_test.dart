@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../lib/services/market_favorites.dart';
+import 'package:crm_app/services/market_favorites.dart';
 
 void main() {
   test('isDefaultFavoriteSymbol matches symbols starting with default pairs', () {

@@ -86,7 +86,9 @@ class PushMessagingService {
       }
       try {
         await FirebaseMessaging.instance.register();
-      } catch (_) {}
+      } catch (error) {
+        debugPrint('PushMessagingService: register failed: $error');
+      }
       final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
       if (initialMessage != null) _handlePushOpen(initialMessage);
     } catch (error) {
@@ -109,6 +111,7 @@ class PushMessagingService {
     final platform = defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
     try {
       await AuthApi.instance.registerPushDeviceToken(token: token, platform: platform);
+      debugPrint('PushMessagingService: registered FCM device token ($platform)');
     } catch (error) {
       debugPrint('PushMessagingService: token registration failed: $error');
     }

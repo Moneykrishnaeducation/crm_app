@@ -6065,6 +6065,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Future<void> _modifyPosition(ActivityOpenPosition position) async {
+    if (_isSelectedInvestorAccount) {
+      showAppMessage(
+        'Investor accounts are view-only and cannot modify positions.',
+      );
+      return;
+    }
     final accountId = _selectedLogin.trim();
     final ticket = position.id.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
@@ -6124,6 +6130,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Future<void> _closePosition(ActivityOpenPosition position) async {
+    if (_isSelectedInvestorAccount) {
+      showAppMessage(
+        'Investor accounts are view-only and cannot close positions.',
+      );
+      return;
+    }
     final ticket = position.id.trim();
     final accountId = _selectedLogin.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
@@ -6334,6 +6346,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Future<void> _modifyPendingOrder(ActivityPendingOrder order) async {
+    if (_isSelectedInvestorAccount) {
+      showAppMessage(
+        'Investor accounts are view-only and cannot modify pending orders.',
+      );
+      return;
+    }
     final accountId = _selectedLogin.trim();
     final ticket = order.id.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
@@ -6606,6 +6624,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Future<void> _cancelPendingOrder(ActivityPendingOrder order) async {
+    if (_isSelectedInvestorAccount) {
+      showAppMessage(
+        'Investor accounts are view-only and cannot cancel pending orders.',
+      );
+      return;
+    }
     final accountId = _selectedLogin.trim();
     final ticket = order.id.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
@@ -7438,6 +7462,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (isMam) return 'MAM Manager';
     if (isPamm) return 'PAMM Manager';
     return 'Real Account';
+  }
+
+  bool get _isSelectedInvestorAccount {
+    final login = _selectedLogin.trim();
+    if (login.isEmpty) return false;
+    for (final account in _allAccounts) {
+      if (account.login == login) {
+        final category = _accountCategory(account);
+        return category == 'MAM Investor' || category == 'PAMM Investor';
+      }
+    }
+    return false;
   }
 
   void _openAccountSwitchSheet(BuildContext context) {
@@ -8453,8 +8489,29 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           const SizedBox(height: 18),
           Container(height: 1, color: Colors.white.withValues(alpha: 0.13)),
           const SizedBox(height: 14),
-          Row(
-            children: [
+          if (_isSelectedInvestorAccount)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                'Investor account (read-only · managed by fund manager)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          else
+            Row(
+              children: [
               metric(
                 icon: LucideIcons.activity,
                 label: 'OPEN P&L',
@@ -8960,6 +9017,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   }
 
   Future<void> _showOpenPositionActions(ActivityOpenPosition position) async {
+    if (_isSelectedInvestorAccount) {
+      showAppMessage(
+        'Investor accounts are view-only and cannot modify or close positions.',
+      );
+      return;
+    }
     final scheme = Theme.of(context).colorScheme;
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -9845,8 +9908,30 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ],
               const SizedBox(height: 10),
-              Row(
-                children: [
+              if (_isSelectedInvestorAccount)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Investor account (read-only · managed by fund manager)',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else
+                Row(
+                  children: [
                   Expanded(
                     child: SizedBox(
                       height: 38,
@@ -10147,8 +10232,29 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
+          if (_isSelectedInvestorAccount)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                'Investor account (read-only · managed by fund manager)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          else
+            Row(
+              children: [
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: isCancelling || isModifying

@@ -49,6 +49,7 @@ void main() {
         ),
       ];
 
+      String selectedLogin = '3503';
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(useMaterial3: true),
@@ -61,9 +62,9 @@ void main() {
                       context: context,
                       isScrollControlled: true,
                       useSafeArea: true,
-                      builder: (_) => const MarketSearchBottomSheet(
+                      builder: (_) => MarketSearchBottomSheet(
                         accounts: accounts,
-                        selectedAccountLogin: '3503',
+                        selectedAccountLogin: selectedLogin,
                       ),
                     );
                   },
@@ -211,6 +212,7 @@ void main() {
         ),
       ];
 
+      String selectedLogin = '3503';
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(useMaterial3: true),
@@ -223,9 +225,9 @@ void main() {
                       context: context,
                       isScrollControlled: true,
                       useSafeArea: true,
-                      builder: (_) => const MarketSearchBottomSheet(
+                      builder: (_) => MarketSearchBottomSheet(
                         accounts: accounts,
-                        selectedAccountLogin: '3503',
+                        selectedAccountLogin: selectedLogin,
                       ),
                     );
                   },
@@ -268,29 +270,27 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(find.text('Group: Standard'), findsOneWidget);
-      final verticalListScrollable = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('MARKETS · STANDARD'),
-        200,
-        scrollable: verticalListScrollable,
-      );
+      expect(find.text('Group: Standard'), findsNothing);
+      expect(find.text('Quotes'), findsNothing);
+      expect(find.text('Account'), findsNothing);
+      // On All with empty query, only Suggested Destinations show (no markets below).
+      expect(find.text('SUGGESTED DESTINATIONS'), findsOneWidget);
+      expect(find.text('MARKETS · STANDARD'), findsNothing);
+      expect(find.text('2654.12 / 2654.42'), findsNothing);
+
+      // Selecting a market category chip shows only that category's markets.
+      await tester.tap(find.text('Metals'));
+      await tester.pumpAndSettle();
+      expect(find.text('SUGGESTED DESTINATIONS'), findsNothing);
       expect(find.text('MARKETS · STANDARD'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('2654.12 / 2654.42'),
-        150,
-        scrollable: verticalListScrollable,
-      );
       expect(find.text('Gold Spot Standard'), findsOneWidget);
       expect(find.text('2654.12 / 2654.42'), findsOneWidget);
 
-      // Switch to Cent account (#3508) and inject Cent group symbols & quote.
-      await tester.tap(find.byType(DropdownButton<String>));
+      // Switch active account to Cent (#3508), reopen Search, and verify Cent symbols & quote.
+      Navigator.of(tester.element(find.text('MARKETS · STANDARD'))).pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('#3508 · Cent').last);
+      selectedLogin = '3508';
+      await tester.tap(find.text('Open Search'));
       await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 40)),
@@ -320,18 +320,13 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(find.text('Group: Cent'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('MARKETS · CENT'),
-        200,
-        scrollable: verticalListScrollable,
-      );
+      await tester.tap(find.text('Metals'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Group: Cent'), findsNothing);
+      expect(find.text('Account'), findsNothing);
+      expect(find.text('SUGGESTED DESTINATIONS'), findsNothing);
       expect(find.text('MARKETS · CENT'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('2655.00 / 2655.50'),
-        150,
-        scrollable: verticalListScrollable,
-      );
       expect(find.text('Gold Spot Cent'), findsOneWidget);
       expect(find.text('2655.00 / 2655.50'), findsOneWidget);
 
@@ -426,18 +421,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Quotes shortcut in Group bar navigates to Quotes page when tapped.
-      expect(find.text('Quotes'), findsOneWidget);
+      // Group, Account, and Quotes bar are all removed from the Search sheet.
+      expect(find.text('Quotes'), findsNothing);
+      expect(find.text('Account'), findsNothing);
 
-      final verticalListScrollable = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('1.08425 / 1.08440'),
-        150,
-        scrollable: verticalListScrollable,
-      );
+      await tester.tap(find.text('Forex'));
+      await tester.pumpAndSettle();
+      expect(find.text('SUGGESTED DESTINATIONS'), findsNothing);
       expect(find.text('1.08425 / 1.08440'), findsOneWidget);
 
       await tester.tap(find.text('Euro vs US Dollar'));
@@ -456,17 +446,6 @@ void main() {
       await tester.tap(find.text('Quotes Page'));
       await tester.pumpAndSettle();
       expect(selectedPages, ['Quotes']);
-
-      // Verify Quotes shortcut in Search Group bar also navigates to Quotes.
-      await tester.tap(find.text('Open Search'));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 40)),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Quotes'));
-      await tester.pumpAndSettle();
-      expect(selectedPages, ['Quotes', 'Quotes']);
     },
   );
 
@@ -504,6 +483,7 @@ void main() {
         ],
       );
 
+      String selectedLogin = '3503';
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(useMaterial3: true),
@@ -516,9 +496,9 @@ void main() {
                       context: context,
                       isScrollControlled: true,
                       useSafeArea: true,
-                      builder: (_) => const MarketSearchBottomSheet(
+                      builder: (_) => MarketSearchBottomSheet(
                         accounts: accounts,
-                        selectedAccountLogin: '3503',
+                        selectedAccountLogin: selectedLogin,
                       ),
                     );
                   },
@@ -569,6 +549,7 @@ void main() {
         ),
       ];
 
+      String selectedLogin = '3503';
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(useMaterial3: true),
@@ -581,9 +562,9 @@ void main() {
                       context: context,
                       isScrollControlled: true,
                       useSafeArea: true,
-                      builder: (_) => const MarketSearchBottomSheet(
+                      builder: (_) => MarketSearchBottomSheet(
                         accounts: accounts,
-                        selectedAccountLogin: '3503',
+                        selectedAccountLogin: selectedLogin,
                       ),
                     );
                   },
@@ -601,10 +582,13 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 40)),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Top 8'), findsOneWidget);
 
-      // Even before symbols_list arrives, live symbol_quote updates fallback Forex rows.
+      // Even before symbols_list arrives, live symbol_quote updates fallback Forex rows
+      // and market filter tabs do not show Suggested Destinations below.
       await tester.tap(find.text('Forex'));
       await tester.pumpAndSettle();
+      expect(find.text('SUGGESTED DESTINATIONS'), findsNothing);
       FlutterAppWebSocketService.instance.injectMessageForTesting({
         'type': 'symbol_quote',
         'symbol': 'EURUSD',
@@ -612,15 +596,6 @@ void main() {
         'ask': 1.09126,
       });
       await tester.pumpAndSettle();
-      final verticalListScrollable = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('1.09111 / 1.09126'),
-        150,
-        scrollable: verticalListScrollable,
-      );
       expect(find.text('1.09111 / 1.09126'), findsOneWidget);
 
       // Dashboard/QuotesPage symbols_list with request_id: 1 for same account is accepted.
@@ -635,9 +610,29 @@ void main() {
         ],
       });
       await tester.pumpAndSettle();
+      expect(find.text('SUGGESTED DESTINATIONS'), findsNothing);
       expect(find.text('MARKETS · STANDARD'), findsOneWidget);
       expect(find.text('EURGBP'), findsOneWidget);
       expect(find.text('1.09111 / 1.09126'), findsOneWidget);
+
+      // Switching back to All keeps all Top 8 Suggested Destinations intact and hides markets.
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      expect(find.text('Top 8'), findsOneWidget);
+      expect(find.text('MARKETS · STANDARD'), findsNothing);
+      expect(find.text('1.09111 / 1.09126'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Demo Accounts'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Demo Accounts'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Internal Transfer'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Internal Transfer'), findsOneWidget);
     },
   );
 }

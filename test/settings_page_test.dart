@@ -49,4 +49,69 @@ void main() {
     expect(selectedPages, ['Theme Mode', 'Privacy Policy']);
     expect(find.text('Log Out'), findsOneWidget);
   });
+
+  test('compareAppVersionStrings compares multi-segment versions numerically', () {
+    expect(compareAppVersionStrings('1.1.2.2026.12.08', '1.0.1'), greaterThan(0));
+    expect(compareAppVersionStrings('1.0.1', '1.1.2.2026.12.08'), lessThan(0));
+    expect(compareAppVersionStrings('1.1.2.2026.12.08', '1.1.2.2026.12.08'), 0);
+    expect(compareAppVersionStrings('1.0.10', '1.0.2'), greaterThan(0));
+    expect(compareAppVersionStrings('v1.0.1+1', '1.0.1.0'), 0);
+  });
+
+  test('isAppReleaseNewer detects newer versionName even when versionCode matches', () {
+    expect(
+      isAppReleaseNewer(
+        installedVersion: '1.0.1',
+        installedBuild: 1,
+        candidateVersion: '1.1.2.2026.12.08',
+        candidateBuild: 1,
+      ),
+      isTrue,
+    );
+    expect(
+      isAppReleaseNewer(
+        installedVersion: '1.1.2.2026.12.08',
+        installedBuild: 1,
+        candidateVersion: '1.1.2.2026.12.08',
+        candidateBuild: 1,
+      ),
+      isFalse,
+    );
+    expect(
+      isAppReleaseNewer(
+        installedVersion: '1.1.2.2026.12.08',
+        installedBuild: 1,
+        candidateVersion: '1.0.1',
+        candidateBuild: 1,
+      ),
+      isFalse,
+    );
+    expect(
+      isAppReleaseNewer(
+        installedVersion: '1.0.1',
+        installedBuild: 1,
+        candidateVersion: '1.0.1',
+        candidateBuild: 2,
+      ),
+      isTrue,
+    );
+    expect(
+      isAppReleaseNewer(
+        installedVersion: '1.0.1',
+        installedBuild: 2,
+        candidateVersion: '1.1.2.2026.12.08',
+        candidateBuild: 1,
+      ),
+      isFalse,
+    );
+    expect(
+      isAppReleaseNewer(
+        installedVersion: '1.0.1',
+        installedBuild: 1,
+        candidateVersion: '1.1.2.2026.12.08',
+        candidateBuild: null,
+      ),
+      isTrue,
+    );
+  });
 }

@@ -381,6 +381,65 @@ String _themeModeLabel(ThemeMode mode) => switch (mode) {
   ThemeMode.dark => 'Dark Mode',
 };
 
+/// Compares two dotted app version strings (e.g. `1.1.2.2026.12.08` vs `1.0.1`)
+/// numerically segment-by-segment, ignoring any leading `v` or `+build` suffix.
+int compareAppVersionStrings(String a, String b) {
+  List<int> parseSegments(String raw) {
+    var normalized = raw.trim();
+    if (normalized.startsWith('v') || normalized.startsWith('V')) {
+      normalized = normalized.substring(1);
+    }
+    final plusIndex = normalized.indexOf('+');
+    if (plusIndex >= 0) {
+      normalized = normalized.substring(0, plusIndex);
+    }
+    if (normalized.isEmpty) return const [];
+    return normalized.split('.').map((part) {
+      final match = RegExp(r'^\d+').firstMatch(part.trim());
+      return match != null ? int.parse(match.group(0)!) : 0;
+    }).toList();
+  }
+
+  final partsA = parseSegments(a);
+  final partsB = parseSegments(b);
+  final maxLen = partsA.length > partsB.length ? partsA.length : partsB.length;
+  for (var i = 0; i < maxLen; i++) {
+    final segA = i < partsA.length ? partsA[i] : 0;
+    final segB = i < partsB.length ? partsB[i] : 0;
+    if (segA != segB) return segA.compareTo(segB);
+  }
+  return 0;
+}
+
+/// Returns `true` when [candidateVersion]/[candidateBuild] represents a newer
+/// installable release than [installedVersion]/[installedBuild].
+///
+/// When both build numbers are present and equal (e.g. `versionCode` remained
+/// `1` across releases), falls back to comparing the version names numerically.
+bool isAppReleaseNewer({
+  required String installedVersion,
+  required int installedBuild,
+  required String candidateVersion,
+  int? candidateBuild,
+}) {
+  final hasValidInstalledBuild = installedBuild >= 0;
+  final hasValidCandidateBuild = candidateBuild != null && candidateBuild >= 0;
+  final cleanCandidate = candidateVersion.trim();
+  final cleanInstalled = installedVersion.trim();
+  final hasBothVersions =
+      cleanCandidate.isNotEmpty && cleanInstalled.isNotEmpty;
+  final versionCmp = hasBothVersions
+      ? compareAppVersionStrings(cleanCandidate, cleanInstalled)
+      : 0;
+
+  if (hasValidCandidateBuild && hasValidInstalledBuild) {
+    if (candidateBuild > installedBuild) return true;
+    if (candidateBuild < installedBuild) return false;
+    return versionCmp > 0;
+  }
+  return versionCmp > 0;
+}
+
 class BrokerVersionManagementPage extends StatefulWidget {
   const BrokerVersionManagementPage({super.key, this.onBack});
 
@@ -466,9 +525,12 @@ class _BrokerVersionManagementPageState
               ? serverBuildRaw.toInt()
               : int.tryParse(serverBuildRaw?.toString() ?? '');
           final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
-          final metadataSaysCurrent = serverBuild != null && installedBuild >= 0
-              ? serverBuild <= installedBuild
-              : serverVersion.isNotEmpty && serverVersion == installedInfo.version;
+          final metadataSaysCurrent = !isAppReleaseNewer(
+            installedVersion: installedInfo.version,
+            installedBuild: installedBuild,
+            candidateVersion: serverVersion,
+            candidateBuild: serverBuild,
+          );
           debugPrint(
             '[VersionManagement] Release metadata: installed=${installedInfo.version} (${installedInfo.buildNumber}), server=$serverVersion (${serverBuild?.toString() ?? 'unknown'})',
           );
@@ -567,11 +629,21 @@ class _BrokerVersionManagementPageState
       final availableName = (apkInfo['versionName'] ?? availableBuild)
           .toString();
       debugPrint('[VersionManagement] Version check: installed=${installedInfo.version} ($installedBuild), available=$availableName ($availableBuild)');
-      if (availableBuild <= installedBuild) {
+      final apkIsNewer = isAppReleaseNewer(
+        installedVersion: installedInfo.version,
+        installedBuild: installedBuild,
+        candidateVersion: availableName,
+        candidateBuild: availableBuild,
+      );
+      if (!apkIsNewer) {
         final metadataAdvertisesNewer =
             advertisedReleaseVersion != null &&
             advertisedReleaseVersion.isNotEmpty &&
-            advertisedReleaseVersion != installedInfo.version;
+            compareAppVersionStrings(
+                  advertisedReleaseVersion,
+                  installedInfo.version,
+                ) >
+                0;
         if (metadataAdvertisesNewer) {
           final message =
               'Release metadata advertises $advertisedReleaseVersion, but the downloaded APK is $availableName (build $availableBuild). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';

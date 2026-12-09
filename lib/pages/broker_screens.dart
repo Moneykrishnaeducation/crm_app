@@ -1226,7 +1226,7 @@ class _DashboardVerificationNoticeState
     extends State<_DashboardVerificationNotice> {
   bool _loading = true;
   bool _visible = false;
-  bool _dismissed = false;
+  final bool _dismissed = false;
   int _days = 14;
   String _deadline = '';
 
@@ -4618,7 +4618,7 @@ void _showPendingTradeDialog(
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: selectedType,
+                  initialValue: selectedType,
                   decoration: const InputDecoration(
                     labelText: 'Order type',
                     prefixIcon: Icon(LucideIcons.gitBranch, size: 18),
@@ -6105,7 +6105,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                 }
                                 Navigator.of(sheetContext).pop(<String, double>{
                                   'price': price,
-                                  if (trigger != null) 'trigger': trigger,
+                                  'trigger': ?trigger,
                                   'sl': sl,
                                   'tp': tp,
                                 });
@@ -9295,9 +9295,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             Row(
               children: [
                 Expanded(child: SizedBox(height: 38, child: OutlinedButton.icon(
-                  onPressed: isClosing || _modifyingPositionTickets.contains('${_selectedLogin}:${pos.id}') ? null : () => _modifyPosition(pos),
+                  onPressed: isClosing || _modifyingPositionTickets.contains('$_selectedLogin:${pos.id}') ? null : () => _modifyPosition(pos),
                   icon: const Icon(LucideIcons.slidersHorizontal, size: 15),
-                  label: Text(_modifyingPositionTickets.contains('${_selectedLogin}:${pos.id}') ? 'Updating…' : 'Modify S/L · T/P',
+                  label: Text(_modifyingPositionTickets.contains('$_selectedLogin:${pos.id}') ? 'Updating…' : 'Modify S/L · T/P',
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
                   style: OutlinedButton.styleFrom(foregroundColor: scheme.primary,

@@ -30,8 +30,6 @@ class BrokerDashboardPage extends StatefulWidget {
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   final Set<String> _favoriteMarketSymbols = <String>{};
-  static const String _favoriteMarketStorageKey =
-      'dashboard_market_favorites_v1';
   bool _loadingDetails = false;
   bool _loadingPerformance = false;
   String? _positionsError;
@@ -90,18 +88,31 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   Future<void> _loadFavoriteMarketSymbols() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored =
-          prefs.getStringList(_favoriteMarketStorageKey) ?? const <String>[];
+      final loaded = await loadMarketFavorites();
       if (!mounted) return;
       setState(
         () => _favoriteMarketSymbols
           ..clear()
-          ..addAll(
-            stored
-                .map((symbol) => symbol.trim().toUpperCase())
-                .where((symbol) => symbol.isNotEmpty),
-          ),
+          ..addAll(loaded),
+      );
+      if (_marketItems.isNotEmpty) {
+        await _seedDefaultMarketFavoritesIfNeeded(_marketItems);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _seedDefaultMarketFavoritesIfNeeded(
+    List<_DashboardMarketItem> items,
+  ) async {
+    try {
+      final seeded = await seedDefaultMarketFavoritesIfNeeded(
+        items.map((item) => item.symbol),
+      );
+      if (!mounted || seeded == null) return;
+      setState(
+        () => _favoriteMarketSymbols
+          ..clear()
+          ..addAll(seeded),
       );
     } catch (_) {}
   }
@@ -115,11 +126,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       }
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        _favoriteMarketStorageKey,
-        _favoriteMarketSymbols.toList()..sort(),
-      );
+      await saveMarketFavorites(_favoriteMarketSymbols);
     } catch (_) {}
   }
 
@@ -305,6 +312,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       'scanned=${message['symbols_scanned']} returned=${message['symbols_returned']}',
     );
     _syncDashboardQuotesSnapshot(symbolsAccountLogin);
+    if (items.isNotEmpty) {
+      unawaited(_seedDefaultMarketFavoritesIfNeeded(items));
+    }
     _sendDashboardSymbolSubscription();
   }
 
@@ -821,7 +831,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       ),
     );
   }
-
 }
 
 class _DashboardNoAccountsState extends StatelessWidget {
@@ -8526,9 +8535,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
@@ -8544,21 +8552,21 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           else
             Row(
               children: [
-              metric(
-                icon: LucideIcons.activity,
-                label: 'OPEN P&L',
-                value: plText,
-                valueColor: plColor,
-              ),
-              const SizedBox(width: 9),
-              metric(
-                icon: LucideIcons.wallet,
-                label: 'BALANCE',
-                value: balanceText,
-                valueColor: Colors.white,
-              ),
-            ],
-          ),
+                metric(
+                  icon: LucideIcons.activity,
+                  label: 'OPEN P&L',
+                  value: plText,
+                  valueColor: plColor,
+                ),
+                const SizedBox(width: 9),
+                metric(
+                  icon: LucideIcons.wallet,
+                  label: 'BALANCE',
+                  value: balanceText,
+                  valueColor: Colors.white,
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -9948,7 +9956,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.5,
+                    ),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -9964,81 +9974,81 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               else
                 Row(
                   children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 38,
-                      child: OutlinedButton.icon(
-                        onPressed:
-                            isClosing ||
-                                _modifyingPositionTickets.contains(
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: OutlinedButton.icon(
+                          onPressed:
+                              isClosing ||
+                                  _modifyingPositionTickets.contains(
+                                    '$_selectedLogin:${pos.id}',
+                                  )
+                              ? null
+                              : () => _modifyPosition(pos),
+                          icon: const Icon(
+                            LucideIcons.slidersHorizontal,
+                            size: 15,
+                          ),
+                          label: Text(
+                            _modifyingPositionTickets.contains(
                                   '$_selectedLogin:${pos.id}',
                                 )
-                            ? null
-                            : () => _modifyPosition(pos),
-                        icon: const Icon(
-                          LucideIcons.slidersHorizontal,
-                          size: 15,
-                        ),
-                        label: Text(
-                          _modifyingPositionTickets.contains(
-                                '$_selectedLogin:${pos.id}',
-                              )
-                              ? 'Updating…'
-                              : 'Modify S/L · T/P',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
+                                ? 'Updating…'
+                                : 'Modify S/L · T/P',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: scheme.primary,
-                          side: BorderSide(
-                            color: scheme.primary.withValues(alpha: 0.45),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(11),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: scheme.primary,
+                            side: BorderSide(
+                              color: scheme.primary.withValues(alpha: 0.45),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: SizedBox(
-                      height: 38,
-                      child: FilledButton(
-                        onPressed: isClosing || isModifying
-                            ? null
-                            : () => _closePosition(pos),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFFFEEEE),
-                          foregroundColor: const Color(0xFFD93645),
-                          disabledBackgroundColor:
-                              scheme.surfaceContainerHighest,
-                          disabledForegroundColor: scheme.onSurfaceVariant,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(11),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: FilledButton(
+                          onPressed: isClosing || isModifying
+                              ? null
+                              : () => _closePosition(pos),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFFFEEEE),
+                            foregroundColor: const Color(0xFFD93645),
+                            disabledBackgroundColor:
+                                scheme.surfaceContainerHighest,
+                            disabledForegroundColor: scheme.onSurfaceVariant,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          isClosing ? 'Closing…' : 'Close position',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
+                          child: Text(
+                            isClosing ? 'Closing…' : 'Close position',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -10269,9 +10279,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
@@ -10287,63 +10296,63 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           else
             Row(
               children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: isCancelling || isModifying
-                      ? null
-                      : () => _modifyPendingOrder(order),
-                  icon: const Icon(LucideIcons.slidersHorizontal, size: 14),
-                  label: Text(
-                    isModifying ? 'Updating…' : 'Modify S/L · T/P',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: isCancelling || isModifying
+                        ? null
+                        : () => _modifyPendingOrder(order),
+                    icon: const Icon(LucideIcons.slidersHorizontal, size: 14),
+                    label: Text(
+                      isModifying ? 'Updating…' : 'Modify S/L · T/P',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.primary,
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.primary
-                          .withValues(alpha: 0.4),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: FilledButton(
-                  onPressed: isCancelling || isModifying
-                      ? null
-                      : () => _cancelPendingOrder(order),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFEF4444)
-                        .withValues(alpha: 0.1),
-                    foregroundColor: const Color(0xFFDC2626),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                  child: Text(
-                    isCancelling ? 'Cancelling…' : 'Cancel order',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.primary,
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.primary
+                            .withValues(alpha: 0.4),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: isCancelling || isModifying
+                        ? null
+                        : () => _cancelPendingOrder(order),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFEF4444)
+                          .withValues(alpha: 0.1),
+                      foregroundColor: const Color(0xFFDC2626),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                    child: Text(
+                      isCancelling ? 'Cancelling…' : 'Cancel order',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );

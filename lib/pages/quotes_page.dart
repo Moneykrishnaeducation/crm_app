@@ -4,11 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_haptics.dart';
 import '../services/auth_api.dart';
 import '../services/flutter_app_websocket_service.dart';
+import '../services/market_favorites.dart';
 import '../widgets/app_error_state.dart';
 import '../widgets/app_skeletonizer.dart';
 
@@ -68,8 +68,6 @@ class _QuoteItem {
   final String time;
 
   bool get hasLivePrices => sellPrice > 0 && buyPrice > 0;
-
-  
 
   _QuoteItem copyWith({
     String? sell,
@@ -132,7 +130,6 @@ class QuotesPage extends StatefulWidget {
 }
 
 class _QuotesPageState extends State<QuotesPage> {
-  static const String _favoriteStorageKey = 'dashboard_market_favorites_v1';
   static const List<String> _sourceCategories = <String>[
     'All',
     'Trading',
@@ -196,8 +193,9 @@ class _QuotesPageState extends State<QuotesPage> {
               login: requestedLogin,
               label:
                   '${requestedCategory.isEmpty ? 'Trading' : requestedCategory} #$requestedLogin',
-              category:
-                  requestedCategory.isEmpty ? 'Trading' : requestedCategory,
+              category: requestedCategory.isEmpty
+                  ? 'Trading'
+                  : requestedCategory,
             );
     } else if (_accounts.isNotEmpty) {
       _selectedAccount = _accounts.first;
@@ -226,17 +224,29 @@ class _QuotesPageState extends State<QuotesPage> {
 
   Future<void> _loadFavorites() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getStringList(_favoriteStorageKey) ?? const [];
+      final loaded = await loadMarketFavorites();
       if (!mounted) return;
       setState(() {
         _favoriteSymbols
           ..clear()
-          ..addAll(
-            stored
-                .map((s) => s.trim().toUpperCase())
-                .where((s) => s.isNotEmpty),
-          );
+          ..addAll(loaded);
+      });
+      if (_items.isNotEmpty) {
+        await _seedDefaultFavoritesIfNeeded(_items);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _seedDefaultFavoritesIfNeeded(List<_QuoteItem> items) async {
+    try {
+      final seeded = await seedDefaultMarketFavoritesIfNeeded(
+        items.map((item) => item.symbol),
+      );
+      if (!mounted || seeded == null) return;
+      setState(() {
+        _favoriteSymbols
+          ..clear()
+          ..addAll(seeded);
       });
     } catch (_) {}
   }
@@ -251,11 +261,7 @@ class _QuotesPageState extends State<QuotesPage> {
       }
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        _favoriteStorageKey,
-        _favoriteSymbols.toList()..sort(),
-      );
+      await saveMarketFavorites(_favoriteSymbols);
     } catch (_) {}
   }
 
@@ -269,7 +275,10 @@ class _QuotesPageState extends State<QuotesPage> {
 
   List<Map<String, dynamic>> _extractList(dynamic raw, List<String> keys) {
     if (raw is List) {
-      return raw.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      return raw
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
     }
     if (raw is Map) {
       for (final key in keys) {
@@ -420,7 +429,11 @@ class _QuotesPageState extends State<QuotesPage> {
           'items',
         ])) {
           final id = _pickScalarString(g, const ['id', 'group_id']);
-          final name = _pickScalarString(g, const ['name', 'group_name', 'group']);
+          final name = _pickScalarString(g, const [
+            'name',
+            'group_name',
+            'group',
+          ]);
           final alias = _pickScalarString(g, const [
             'alias',
             'group_alias',
@@ -480,8 +493,8 @@ class _QuotesPageState extends State<QuotesPage> {
         groupName: groupName,
         aliasMap: aliasByName,
       );
-      final normalized = resolvedAlias == account.groupAlias &&
-              groupName == account.groupName
+      final normalized =
+          resolvedAlias == account.groupAlias && groupName == account.groupName
           ? account
           : QuotesAccountSource(
               login: account.login,
@@ -499,22 +512,23 @@ class _QuotesPageState extends State<QuotesPage> {
       final response = await AuthApi.instance.getUserTradingAccounts(
         fresh: refresh,
       );
-      final rows = List<Map<String, dynamic>>.of(
-        _extractList(response, const [
-          'accounts',
-          'results',
-          'data',
-        ]),
-      )..sort((a, b) {
-          final aCreated = DateTime.tryParse((a['created_at'] ?? '').toString());
-          final bCreated = DateTime.tryParse((b['created_at'] ?? '').toString());
-          if (aCreated != null && bCreated != null) {
-            return aCreated.compareTo(bCreated);
-          }
-          if (aCreated != null) return -1;
-          if (bCreated != null) return 1;
-          return 0;
-        });
+      final rows =
+          List<Map<String, dynamic>>.of(
+            _extractList(response, const ['accounts', 'results', 'data']),
+          )..sort((a, b) {
+            final aCreated = DateTime.tryParse(
+              (a['created_at'] ?? '').toString(),
+            );
+            final bCreated = DateTime.tryParse(
+              (b['created_at'] ?? '').toString(),
+            );
+            if (aCreated != null && bCreated != null) {
+              return aCreated.compareTo(bCreated);
+            }
+            if (aCreated != null) return -1;
+            if (bCreated != null) return 1;
+            return 0;
+          });
       for (final row in rows) {
         final login = _pickString(row, const [
           'account_id',
@@ -531,8 +545,8 @@ class _QuotesPageState extends State<QuotesPage> {
           'type',
           'mode',
         ]).toLowerCase();
-        final isInvestorAccount = accountType.contains('investor') ||
-            accountType == 'mam_investment';
+        final isInvestorAccount =
+            accountType.contains('investor') || accountType == 'mam_investment';
         final isMamAccount = accountType.contains('mam');
         final isPammAccount = accountType.contains('pamm');
         if (isMamAccount) mamLogins.add(login);
@@ -552,8 +566,8 @@ class _QuotesPageState extends State<QuotesPage> {
         final category = isMamAccount
             ? 'MAM'
             : isPammAccount
-                ? 'PAMM'
-                : 'Trading'; 
+            ? 'PAMM'
+            : 'Trading';
         final label = _pickString(row, const [
           'account_name',
           'name',
@@ -899,13 +913,14 @@ class _QuotesPageState extends State<QuotesPage> {
         payload['market_open'] == false) {
       return true;
     }
-    final status = (payload['market_status'] ??
-            payload['session_status'] ??
-            payload['status'] ??
-            '')
-        .toString()
-        .trim()
-        .toLowerCase();
+    final status =
+        (payload['market_status'] ??
+                payload['session_status'] ??
+                payload['status'] ??
+                '')
+            .toString()
+            .trim()
+            .toLowerCase();
     return const {'offline', 'closed', 'market_closed'}.contains(status);
   }
 
@@ -935,8 +950,8 @@ class _QuotesPageState extends State<QuotesPage> {
       setState(() {
         _symbolsLoading = false;
         _items = const [];
-        _symbolsError =
-            (message['message'] ?? 'Unable to load MT5 symbols.').toString();
+        _symbolsError = (message['message'] ?? 'Unable to load MT5 symbols.')
+            .toString();
       });
       return;
     }
@@ -946,42 +961,46 @@ class _QuotesPageState extends State<QuotesPage> {
     final bid = (message['bid'] as num?)?.toDouble() ?? 0;
     final ask = (message['ask'] as num?)?.toDouble() ?? 0;
     final marketClosed = _isMarketOfflinePayload(message);
-    if (symbol.isEmpty || (!marketClosed && (bid <= 0 || ask <= 0)) || !mounted) {
+    if (symbol.isEmpty ||
+        (!marketClosed && (bid <= 0 || ask <= 0)) ||
+        !mounted) {
       return;
     }
 
     var changed = false;
-    final updated = _items.map((item) {
-      if (item.symbol != symbol) return item;
-      changed = true;
-      final digits = item.digits.clamp(0, 10).toInt();
-      if (marketClosed) {
-        return item.copyWith(time: 'OFFLINE');
-      }
-      final sellDirection = item.sellPrice <= 0
-          ? 0
-          : bid > item.sellPrice
+    final updated = _items
+        .map((item) {
+          if (item.symbol != symbol) return item;
+          changed = true;
+          final digits = item.digits.clamp(0, 10).toInt();
+          if (marketClosed) {
+            return item.copyWith(time: 'OFFLINE');
+          }
+          final sellDirection = item.sellPrice <= 0
+              ? 0
+              : bid > item.sellPrice
               ? 1
               : bid < item.sellPrice
-                  ? -1
-                  : item.sellDirection;
-      final buyDirection = item.buyPrice <= 0
-          ? 0
-          : ask > item.buyPrice
+              ? -1
+              : item.sellDirection;
+          final buyDirection = item.buyPrice <= 0
+              ? 0
+              : ask > item.buyPrice
               ? 1
               : ask < item.buyPrice
-                  ? -1
-                  : item.buyDirection;
-      return item.copyWith(
-        sell: bid.toStringAsFixed(digits),
-        buy: ask.toStringAsFixed(digits),
-        sellPrice: bid,
-        buyPrice: ask,
-        sellDirection: sellDirection,
-        buyDirection: buyDirection,
-        time: 'LIVE',
-      );
-    }).toList(growable: false);
+              ? -1
+              : item.buyDirection;
+          return item.copyWith(
+            sell: bid.toStringAsFixed(digits),
+            buy: ask.toStringAsFixed(digits),
+            sellPrice: bid,
+            buyPrice: ask,
+            sellDirection: sellDirection,
+            buyDirection: buyDirection,
+            time: 'LIVE',
+          );
+        })
+        .toList(growable: false);
 
     if (changed) {
       setState(() => _items = updated);
@@ -1089,8 +1108,8 @@ class _QuotesPageState extends State<QuotesPage> {
       _activeGroupAlias = resolvedAlias.isNotEmpty
           ? resolvedAlias
           : rawWsGroup.isNotEmpty
-              ? rawWsGroup
-              : _quotesGroupLabel(account);
+          ? rawWsGroup
+          : _quotesGroupLabel(account);
       _items = items;
       _selectedMarketTabIndex = nextTabIndex;
       _symbolsLoading = false;
@@ -1099,23 +1118,29 @@ class _QuotesPageState extends State<QuotesPage> {
           : null;
     });
     _syncQuotesSnapshot();
+    if (items.isNotEmpty) {
+      unawaited(_seedDefaultFavoritesIfNeeded(items));
+    }
     _sendSymbolSubscription();
   }
 
   List<_QuoteItem> get _filteredItems {
     final tabName = _marketTabs[_selectedMarketTabIndex];
     final query = _searchQuery.trim().toLowerCase();
-    return _items.where((item) {
-      if (tabName == 'Favorites') {
-        if (!_favoriteSymbols.contains(item.symbol.toUpperCase())) return false;
-      } else if (tabName != 'All' && item.tab != tabName) {
-        return false;
-      }
-      if (query.isNotEmpty && !item.symbol.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList(growable: false);
+    return _items
+        .where((item) {
+          if (tabName == 'Favorites') {
+            if (!_favoriteSymbols.contains(item.symbol.toUpperCase()))
+              return false;
+          } else if (tabName != 'All' && item.tab != tabName) {
+            return false;
+          }
+          if (query.isNotEmpty && !item.symbol.toLowerCase().contains(query)) {
+            return false;
+          }
+          return true;
+        })
+        .toList(growable: false);
   }
 
   int _favoriteCountInLoadedItems() {
@@ -1147,12 +1172,7 @@ class _QuotesPageState extends State<QuotesPage> {
         ),
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              12,
-              horizontalPad,
-              0,
-            ),
+            padding: EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 0),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1232,8 +1252,7 @@ class _QuotesPageState extends State<QuotesPage> {
               ),
               sliver: SliverToBoxAdapter(
                 child: _QuotesNoAccountState(
-                  message: _symbolsError ??
-                      'No Trading, Demo, PAMM, or MAM account logins were found.',
+                  message: _symbolsError ?? 'No Trading, Demo, PAMM, or MAM account logins were found.',
                   onRetry: () => _loadAllAccounts(refresh: true),
                 ),
               ),
@@ -1304,7 +1323,8 @@ class _QuotesPageState extends State<QuotesPage> {
                     final isFav = _favoriteSymbols.contains(
                       item.symbol.toUpperCase(),
                     );
-                    final canTrade = item.hasLivePrices &&
+                    final canTrade =
+                        item.hasLivePrices &&
                         item.accountLogin.isNotEmpty &&
                         widget.onOpenTrade != null;
                     final isLast = index == filtered.length - 1;
@@ -1323,29 +1343,29 @@ class _QuotesPageState extends State<QuotesPage> {
                         onToggleFavorite: () => _toggleFavorite(item.symbol),
                         onTrade: canTrade
                             ? () => widget.onOpenTrade!(
-                                  symbol: item.symbol,
-                                  sellPrice: item.sellPrice,
-                                  buyPrice: item.buyPrice,
-                                  sellDisplay: item.sell,
-                                  buyDisplay: item.buy,
-                                  digits: item.digits,
-                                  accountLogin: item.accountLogin,
-                                )
+                                symbol: item.symbol,
+                                sellPrice: item.sellPrice,
+                                buyPrice: item.buyPrice,
+                                sellDisplay: item.sell,
+                                buyDisplay: item.buy,
+                                digits: item.digits,
+                                accountLogin: item.accountLogin,
+                              )
                             : null,
                         onPendingTrade:
                             item.hasLivePrices &&
-                                    item.accountLogin.isNotEmpty &&
-                                    widget.onOpenPendingTrade != null
-                                ? () => widget.onOpenPendingTrade!(
-                                      symbol: item.symbol,
-                                      sellPrice: item.sellPrice,
-                                      buyPrice: item.buyPrice,
-                                      sellDisplay: item.sell,
-                                      buyDisplay: item.buy,
-                                      digits: item.digits,
-                                      accountLogin: item.accountLogin,
-                                    )
-                                : null,
+                                item.accountLogin.isNotEmpty &&
+                                widget.onOpenPendingTrade != null
+                            ? () => widget.onOpenPendingTrade!(
+                                symbol: item.symbol,
+                                sellPrice: item.sellPrice,
+                                buyPrice: item.buyPrice,
+                                sellDisplay: item.sell,
+                                buyDisplay: item.buy,
+                                digits: item.digits,
+                                accountLogin: item.accountLogin,
+                              )
+                            : null,
                       ),
                       onTap: canTrade
                           ? () {
@@ -1374,55 +1394,34 @@ class _QuotesPageState extends State<QuotesPage> {
 }
 
 Color _accountCategoryAccent(String category) => switch (category) {
-      'Trading' => const Color(0xFF1D5AFF),
-      'Demo' => const Color(0xFF0EA5E9),
-      'PAMM' => const Color(0xFFD8A82E),
-      'MAM' => const Color(0xFF10B981),
-      _ => const Color(0xFF64748B),
-    };
+  'Trading' => const Color(0xFF1D5AFF),
+  'Demo' => const Color(0xFF0EA5E9),
+  'PAMM' => const Color(0xFFD8A82E),
+  'MAM' => const Color(0xFF10B981),
+  _ => const Color(0xFF64748B),
+};
 
 IconData _accountCategoryIcon(String category) => switch (category) {
-      'Trading' => LucideIcons.briefcaseBusiness,
-      'Demo' => LucideIcons.flaskConical,
-      'PAMM' => LucideIcons.users,
-      'MAM' => LucideIcons.layers,
-      _ => LucideIcons.layoutGrid,
-    };
+  'Trading' => LucideIcons.briefcaseBusiness,
+  'Demo' => LucideIcons.flaskConical,
+  'PAMM' => LucideIcons.users,
+  'MAM' => LucideIcons.layers,
+  _ => LucideIcons.layoutGrid,
+};
 
 ({IconData icon, Color color}) _marketTabVisual(String tab) => switch (tab) {
-      'Favorites' => (
-          icon: Icons.star_rounded,
-          color: const Color(0xFFFBBF24),
-        ),
-      'Metals' => (
-          icon: LucideIcons.coins,
-          color: const Color(0xFFFBBF24),
-        ),
-      'Energy' => (
-          icon: Icons.water_drop_rounded,
-          color: const Color(0xFF38BDF8),
-        ),
-      'Forex' => (
-          icon: Icons.bar_chart_rounded,
-          color: const Color(0xFF60A5FA),
-        ),
-      'Index' => (
-          icon: LucideIcons.trendingUp,
-          color: const Color(0xFF38BDF8),
-        ),
-      'Cryptos' => (
-          icon: Icons.currency_bitcoin_rounded,
-          color: const Color(0xFFFBBF24),
-        ),
-      'Other' => (
-          icon: Icons.more_horiz_rounded,
-          color: const Color(0xFF60A5FA),
-        ),
-      _ => (
-          icon: LucideIcons.layoutGrid,
-          color: const Color(0xFFCBD5E1),
-        ),
-    };
+  'Favorites' => (icon: Icons.star_rounded, color: const Color(0xFFFBBF24)),
+  'Metals' => (icon: LucideIcons.coins, color: const Color(0xFFFBBF24)),
+  'Energy' => (icon: Icons.water_drop_rounded, color: const Color(0xFF38BDF8)),
+  'Forex' => (icon: Icons.bar_chart_rounded, color: const Color(0xFF60A5FA)),
+  'Index' => (icon: LucideIcons.trendingUp, color: const Color(0xFF38BDF8)),
+  'Cryptos' => (
+    icon: Icons.currency_bitcoin_rounded,
+    color: const Color(0xFFFBBF24),
+  ),
+  'Other' => (icon: Icons.more_horiz_rounded, color: const Color(0xFF60A5FA)),
+  _ => (icon: LucideIcons.layoutGrid, color: const Color(0xFFCBD5E1)),
+};
 
 class _QuotesHeaderCard extends StatelessWidget {
   const _QuotesHeaderCard({
@@ -1444,12 +1443,13 @@ class _QuotesHeaderCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
-    final statusColor =
-        isConnected ? const Color(0xFF10B981) : const Color(0xFFD8A82E);
+    final statusColor = isConnected
+        ? const Color(0xFF10B981)
+        : const Color(0xFFD8A82E);
     final subtitle = selectedAccount == null
         ? 'Select Trading, Demo, PAMM, or MAM login'
         : '${selectedAccount!.category} #${selectedAccount!.login}'
-            '${activeGroupAlias.isEmpty ? '' : ' · $activeGroupAlias'}';
+              '${activeGroupAlias.isEmpty ? '' : ' · $activeGroupAlias'}';
 
     return Container(
       padding: EdgeInsets.all(compact ? 12 : 14),
@@ -1463,8 +1463,9 @@ class _QuotesHeaderCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF10264B))
-                .withValues(alpha: isDark ? 0.24 : 0.05),
+            color: (isDark ? Colors.black : const Color(0xFF10264B)).withValues(
+              alpha: isDark ? 0.24 : 0.05,
+            ),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -1559,11 +1560,11 @@ class _QuotesHeaderCard extends StatelessWidget {
                         letterSpacing: 0.5,
                         color: isConnected
                             ? (isDark
-                                ? const Color(0xFF4ADE80)
-                                : const Color(0xFF15803D))
+                                  ? const Color(0xFF4ADE80)
+                                  : const Color(0xFF15803D))
                             : (isDark
-                                ? const Color(0xFFFFD98A)
-                                : const Color(0xFF956300)),
+                                  ? const Color(0xFFFFD98A)
+                                  : const Color(0xFF956300)),
                       ),
                     ),
                   ],
@@ -1574,8 +1575,8 @@ class _QuotesHeaderCard extends StatelessWidget {
                 symbolCount > 0
                     ? '$symbolCount SYMBOLS'
                     : (activeGroupAlias.isNotEmpty
-                        ? activeGroupAlias.toUpperCase()
-                        : 'QUOTES'),
+                          ? activeGroupAlias.toUpperCase()
+                          : 'QUOTES'),
                 style: TextStyle(
                   fontSize: 9.5,
                   fontWeight: FontWeight.w700,
@@ -1613,88 +1614,96 @@ class _SourceCategoryStrip extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
-        children: categories.map((cat) {
-          final active = selectedCategory == cat;
-          final count = cat == 'All'
-              ? accounts.length
-              : accounts.where((a) => a.category == cat).length;
-          final activeBg =
-              isDark ? const Color(0xFF2563EB) : const Color(0xFF174A8B);
-          return Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => onSelect(cat),
-                borderRadius: BorderRadius.circular(11),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: active
-                        ? activeBg
-                        : (isDark
-                            ? const Color(0xFF121E32)
-                            : Colors.white),
+        children: categories
+            .map((cat) {
+              final active = selectedCategory == cat;
+              final count = cat == 'All'
+                  ? accounts.length
+                  : accounts.where((a) => a.category == cat).length;
+              final activeBg = isDark
+                  ? const Color(0xFF2563EB)
+                  : const Color(0xFF174A8B);
+              return Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onSelect(cat),
                     borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: active
-                          ? activeBg
-                          : scheme.outlineVariant.withValues(alpha: 0.65),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _accountCategoryIcon(cat),
-                        size: 13,
-                        color: active ? Colors.white : scheme.onSurfaceVariant,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 7,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        cat,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                          color: active ? Colors.white : scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5.5,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
+                      decoration: BoxDecoration(
+                        color: active
+                            ? activeBg
+                            : (isDark ? const Color(0xFF121E32) : Colors.white),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
                           color: active
-                              ? Colors.white.withValues(alpha: 0.20)
-                              : scheme.surfaceContainerHighest
-                                  .withValues(alpha: isDark ? 0.55 : 0.9),
-                          borderRadius: BorderRadius.circular(8),
+                              ? activeBg
+                              : scheme.outlineVariant.withValues(alpha: 0.65),
                         ),
-                        child: Text(
-                          '$count',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _accountCategoryIcon(cat),
+                            size: 13,
                             color: active
                                 ? Colors.white
                                 : scheme.onSurfaceVariant,
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          Text(
+                            cat,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: active ? Colors.white : scheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5.5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? Colors.white.withValues(alpha: 0.20)
+                                  : scheme.surfaceContainerHighest.withValues(
+                                      alpha: isDark ? 0.55 : 0.9,
+                                    ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '$count',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: active
+                                    ? Colors.white
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-          );
-        }).toList(growable: false),
+              );
+            })
+            .toList(growable: false),
       ),
     );
   }
@@ -1781,11 +1790,7 @@ class _AccountSelectorStrip extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              LucideIcons.info,
-              size: 16,
-              color: scheme.onSurfaceVariant,
-            ),
+            Icon(LucideIcons.info, size: 16, color: scheme.onSurfaceVariant),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -1810,7 +1815,8 @@ class _AccountSelectorStrip extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final account = accounts[index];
-          final selected = selectedAccount?.login == account.login &&
+          final selected =
+              selectedAccount?.login == account.login &&
               selectedAccount?.category == account.category;
           final accent = _accountCategoryAccent(account.category);
           final groupLabel = selectedGroupLabel?.trim() ?? '';
@@ -1878,7 +1884,9 @@ class _AccountSelectorStrip extends StatelessWidget {
                             style: GoogleFonts.inter(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                               color: scheme.onSurface,
                             ),
                           ),
@@ -1963,33 +1971,35 @@ class _QuotesSearchBar extends StatelessWidget {
                 onPressed: onClear,
               )
             : (resultCount != null
-                ? Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: UnconstrainedBox(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF1F304D)
-                              : const Color(0xFFEEF3FA),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '$resultCount',
-                          style: GoogleFonts.inter(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: scheme.onSurfaceVariant,
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: UnconstrainedBox(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1F304D)
+                                : const Color(0xFFEEF3FA),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '$resultCount',
+                            style: GoogleFonts.inter(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  )
-                : null),
+                    )
+                  : null),
         isDense: true,
         filled: true,
         fillColor: scheme.surface,
@@ -2090,9 +2100,7 @@ class _MarketCategoryStrip extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             height: pillHeight,
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 8 : 11,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 11),
             decoration: BoxDecoration(
               gradient: active
                   ? const LinearGradient(
@@ -2110,9 +2118,8 @@ class _MarketCategoryStrip extends StatelessWidget {
               boxShadow: active
                   ? [
                       BoxShadow(
-                        color: const Color(0xFFF59E0B).withValues(
-                          alpha: isDark ? 0.36 : 0.28,
-                        ),
+                        color: const Color(0xFFF59E0B)
+                            .withValues(alpha: isDark ? 0.36 : 0.28),
                         blurRadius: 12,
                         offset: const Offset(0, 3),
                       ),
@@ -2169,8 +2176,8 @@ class _MarketCategoryStrip extends StatelessWidget {
                           color: active
                               ? activeTextColor
                               : (isDark
-                                  ? const Color(0xFFFDE68A)
-                                  : const Color(0xFF956300)),
+                                    ? const Color(0xFFFDE68A)
+                                    : const Color(0xFF956300)),
                         ),
                       ),
                     ),
@@ -2455,10 +2462,7 @@ Future<void> _showQuoteActionsSheet(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  leading: Icon(
-                    LucideIcons.clock,
-                    color: scheme.primary,
-                  ),
+                  leading: Icon(LucideIcons.clock, color: scheme.primary),
                   title: Text('Place Pending Order (${item.symbol})'),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -2562,8 +2566,8 @@ class _QuoteRow extends StatelessWidget {
                               color: isOnlineLive
                                   ? const Color(0xFF22C55E)
                                   : (isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B)),
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B)),
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -2576,8 +2580,8 @@ class _QuoteRow extends StatelessWidget {
                               color: isOnlineLive
                                   ? const Color(0xFF22C55E)
                                   : (isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B)),
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B)),
                             ),
                           ),
                           if (isFavorite) ...[
@@ -2783,16 +2787,10 @@ class _InstrumentFlagBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: visual.color.withValues(alpha: isDark ? 0.18 : 0.12),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: visual.color.withValues(alpha: 0.30),
-        ),
+        border: Border.all(color: visual.color.withValues(alpha: 0.30)),
       ),
       child: Center(
-        child: Icon(
-          visual.icon,
-          size: compact ? 15 : 17,
-          color: visual.color,
-        ),
+        child: Icon(visual.icon, size: compact ? 15 : 17, color: visual.color),
       ),
     );
   }
@@ -2829,9 +2827,7 @@ class _CurrencyFlagTile extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(3.5),
-        child: CustomPaint(
-          painter: _CurrencyFlagPainter(currency),
-        ),
+        child: CustomPaint(painter: _CurrencyFlagPainter(currency)),
       ),
     );
   }
@@ -2854,10 +2850,7 @@ class _CurrencyFlagPainter extends CustomPainter {
         canvas.drawRect(Rect.fromLTWH(0, 0, w, h), p);
         p.color = const Color(0xFFB91C1C);
         for (var i = 0; i < 7; i += 2) {
-          canvas.drawRect(
-            Rect.fromLTWH(0, i * (h / 7), w, h / 7),
-            p,
-          );
+          canvas.drawRect(Rect.fromLTWH(0, i * (h / 7), w, h / 7), p);
         }
         p.color = const Color(0xFF1E3A8A);
         canvas.drawRect(Rect.fromLTWH(0, 0, w * 0.48, h * 0.54), p);
@@ -2944,14 +2937,8 @@ class _CurrencyFlagPainter extends CustomPainter {
         p.color = Colors.white;
         canvas.drawRect(Rect.fromLTWH(0, 0, w * 0.46, h * 0.50), p);
         p.color = const Color(0xFFCF142B);
-        canvas.drawRect(
-          Rect.fromLTWH(w * 0.17, 0, w * 0.12, h * 0.50),
-          p,
-        );
-        canvas.drawRect(
-          Rect.fromLTWH(0, h * 0.19, w * 0.46, h * 0.12),
-          p,
-        );
+        canvas.drawRect(Rect.fromLTWH(w * 0.17, 0, w * 0.12, h * 0.50), p);
+        canvas.drawRect(Rect.fromLTWH(0, h * 0.19, w * 0.46, h * 0.12), p);
         p.color = currency == 'NZD' ? const Color(0xFFEF4444) : Colors.white;
         canvas.drawCircle(Offset(w * 0.74, h * 0.34), 1.3, p);
         canvas.drawCircle(Offset(w * 0.68, h * 0.70), 1.3, p);
@@ -2986,10 +2973,7 @@ class _CurrencyFlagPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(
-          canvas,
-          Offset((w - tp.width) / 2, (h - tp.height) / 2),
-        );
+        tp.paint(canvas, Offset((w - tp.width) / 2, (h - tp.height) / 2));
         break;
     }
   }
@@ -3078,10 +3062,7 @@ class _QuotesSkeletonList extends StatelessWidget {
 }
 
 class _QuotesNoAccountState extends StatelessWidget {
-  const _QuotesNoAccountState({
-    required this.message,
-    required this.onRetry,
-  });
+  const _QuotesNoAccountState({required this.message, required this.onRetry});
 
   final String message;
   final VoidCallback onRetry;
@@ -3182,12 +3163,12 @@ class _QuotesEmptyState extends StatelessWidget {
     if (hasSearchQuery) {
       icon = LucideIcons.searchX;
       title = 'No symbols match "$searchQuery"';
-      description = 'Try another instrument ticker or clear your search filter.';
+      description =
+          'Try another instrument ticker or clear your search filter.';
     } else if (isFavoritesTab) {
       icon = Icons.star_border_rounded;
       title = 'No favorite symbols yet';
-      description =
-          'Tap the star icon next to any instrument to pin it to your watchlist.';
+      description = 'Tap the star icon next to any instrument to pin it to your watchlist.';
     } else {
       icon = LucideIcons.barChart2;
       title = 'No $categoryName symbols available';
@@ -3212,18 +3193,14 @@ class _QuotesEmptyState extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: (isFavoritesTab
-                      ? const Color(0xFFD8A82E)
-                      : scheme.primary)
+              color: (isFavoritesTab ? const Color(0xFFD8A82E) : scheme.primary)
                   .withValues(alpha: isDark ? 0.18 : 0.11),
               shape: BoxShape.circle,
             ),
             child: Icon(
               icon,
               size: 23,
-              color: isFavoritesTab
-                  ? const Color(0xFFD8A82E)
-                  : scheme.primary,
+              color: isFavoritesTab ? const Color(0xFFD8A82E) : scheme.primary,
             ),
           ),
           const SizedBox(height: 12),

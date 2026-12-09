@@ -30,8 +30,6 @@ class BrokerDashboardPage extends StatefulWidget {
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   final Set<String> _favoriteMarketSymbols = <String>{};
-  static const String _favoriteMarketStorageKey =
-      'dashboard_market_favorites_v1';
   bool _loadingDetails = false;
   bool _loadingPerformance = false;
   String? _positionsError;
@@ -90,18 +88,31 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   Future<void> _loadFavoriteMarketSymbols() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored =
-          prefs.getStringList(_favoriteMarketStorageKey) ?? const <String>[];
+      final loaded = await loadMarketFavorites();
       if (!mounted) return;
       setState(
         () => _favoriteMarketSymbols
           ..clear()
-          ..addAll(
-            stored
-                .map((symbol) => symbol.trim().toUpperCase())
-                .where((symbol) => symbol.isNotEmpty),
-          ),
+          ..addAll(loaded),
+      );
+      if (_marketItems.isNotEmpty) {
+        await _seedDefaultMarketFavoritesIfNeeded(_marketItems);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _seedDefaultMarketFavoritesIfNeeded(
+    List<_DashboardMarketItem> items,
+  ) async {
+    try {
+      final seeded = await seedDefaultMarketFavoritesIfNeeded(
+        items.map((item) => item.symbol),
+      );
+      if (!mounted || seeded == null) return;
+      setState(
+        () => _favoriteMarketSymbols
+          ..clear()
+          ..addAll(seeded),
       );
     } catch (_) {}
   }
@@ -115,11 +126,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       }
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        _favoriteMarketStorageKey,
-        _favoriteMarketSymbols.toList()..sort(),
-      );
+      await saveMarketFavorites(_favoriteMarketSymbols);
     } catch (_) {}
   }
 
@@ -304,6 +311,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       '[DashboardSymbols] group=$_symbolsGroupName total=${message['symbol_total']} '
       'scanned=${message['symbols_scanned']} returned=${message['symbols_returned']}',
     );
+    if (items.isNotEmpty) {
+      unawaited(_seedDefaultMarketFavoritesIfNeeded(items));
+    }
     _sendDashboardSymbolSubscription();
   }
 

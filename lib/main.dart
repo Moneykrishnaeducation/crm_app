@@ -40,6 +40,7 @@ import 'pages/trade_pattern_analysis_page.dart';
 import 'services/display_refresh_rate_service.dart';
 import 'services/auth_api.dart';
 import 'services/flutter_app_websocket_service.dart';
+import 'services/market_favorites.dart';
 import 'utils/financial_value_parser.dart';
 
 part 'widgets/app_header.dart';

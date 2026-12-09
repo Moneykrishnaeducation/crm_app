@@ -4,11 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_haptics.dart';
 import '../services/auth_api.dart';
 import '../services/flutter_app_websocket_service.dart';
+import '../services/market_favorites.dart';
 import '../widgets/app_error_state.dart';
 import '../widgets/app_skeletonizer.dart';
 
@@ -132,7 +132,6 @@ class QuotesPage extends StatefulWidget {
 }
 
 class _QuotesPageState extends State<QuotesPage> {
-  static const String _favoriteStorageKey = 'dashboard_market_favorites_v1';
   static const List<String> _sourceCategories = <String>[
     'All',
     'Trading',
@@ -226,17 +225,29 @@ class _QuotesPageState extends State<QuotesPage> {
 
   Future<void> _loadFavorites() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getStringList(_favoriteStorageKey) ?? const [];
+      final loaded = await loadMarketFavorites();
       if (!mounted) return;
       setState(() {
         _favoriteSymbols
           ..clear()
-          ..addAll(
-            stored
-                .map((s) => s.trim().toUpperCase())
-                .where((s) => s.isNotEmpty),
-          );
+          ..addAll(loaded);
+      });
+      if (_items.isNotEmpty) {
+        await _seedDefaultFavoritesIfNeeded(_items);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _seedDefaultFavoritesIfNeeded(List<_QuoteItem> items) async {
+    try {
+      final seeded = await seedDefaultMarketFavoritesIfNeeded(
+        items.map((item) => item.symbol),
+      );
+      if (!mounted || seeded == null) return;
+      setState(() {
+        _favoriteSymbols
+          ..clear()
+          ..addAll(seeded);
       });
     } catch (_) {}
   }
@@ -251,11 +262,7 @@ class _QuotesPageState extends State<QuotesPage> {
       }
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        _favoriteStorageKey,
-        _favoriteSymbols.toList()..sort(),
-      );
+      await saveMarketFavorites(_favoriteSymbols);
     } catch (_) {}
   }
 
@@ -1070,6 +1077,9 @@ class _QuotesPageState extends State<QuotesPage> {
           ? 'No tradable symbols were returned for login #${account.login}.'
           : null;
     });
+    if (items.isNotEmpty) {
+      unawaited(_seedDefaultFavoritesIfNeeded(items));
+    }
     _sendSymbolSubscription();
   }
 

@@ -30,7 +30,8 @@ class BrokerDashboardPage extends StatefulWidget {
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   final Set<String> _favoriteMarketSymbols = <String>{};
-  static const String _favoriteMarketStorageKey = 'dashboard_market_favorites_v1';
+  static const String _favoriteMarketStorageKey =
+      'dashboard_market_favorites_v1';
   bool _loadingDetails = false;
   bool _loadingPerformance = false;
   String? _positionsError;
@@ -49,16 +50,20 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   bool _symbolsRequestSent = false;
   final AppNotificationCenter _portfolioCenter = AppNotificationCenter.instance;
   StreamSubscription<Map<String, dynamic>>? _symbolWsSubscription;
-  final FlutterAppWebSocketService _flutterWs = FlutterAppWebSocketService.instance;
+  final FlutterAppWebSocketService _flutterWs =
+      FlutterAppWebSocketService.instance;
 
-  double _number(dynamic value) =>
-      parseFinancialNumber(value) ?? 0;
+  double _number(dynamic value) => parseFinancialNumber(value) ?? 0;
 
   @override
   void initState() {
     super.initState();
-    _portfolioCenter.portfolioPositionsNotifier.addListener(_applyPortfolioSnapshot);
-    _symbolWsSubscription = _flutterWs.messages.listen(_handleDashboardSymbolQuote);
+    _portfolioCenter.portfolioPositionsNotifier.addListener(
+      _applyPortfolioSnapshot,
+    );
+    _symbolWsSubscription = _flutterWs.messages.listen(
+      _handleDashboardSymbolQuote,
+    );
     _flutterWs.connectionState.addListener(_requestDashboardSymbols);
     _applyPortfolioSnapshot();
     // Start portfolio monitoring only when the Dashboard tab is mounted.
@@ -72,7 +77,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
   @override
   void dispose() {
-    _portfolioCenter.portfolioPositionsNotifier.removeListener(_applyPortfolioSnapshot);
+    _portfolioCenter.portfolioPositionsNotifier.removeListener(
+      _applyPortfolioSnapshot,
+    );
     _flutterWs.connectionState.removeListener(_requestDashboardSymbols);
     _symbolWsSubscription?.cancel();
     _flutterWs.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
@@ -84,11 +91,18 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   Future<void> _loadFavoriteMarketSymbols() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getStringList(_favoriteMarketStorageKey) ?? const <String>[];
+      final stored =
+          prefs.getStringList(_favoriteMarketStorageKey) ?? const <String>[];
       if (!mounted) return;
-      setState(() => _favoriteMarketSymbols
-        ..clear()
-        ..addAll(stored.map((symbol) => symbol.trim().toUpperCase()).where((symbol) => symbol.isNotEmpty)));
+      setState(
+        () => _favoriteMarketSymbols
+          ..clear()
+          ..addAll(
+            stored
+                .map((symbol) => symbol.trim().toUpperCase())
+                .where((symbol) => symbol.isNotEmpty),
+          ),
+      );
     } catch (_) {}
   }
 
@@ -102,7 +116,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     });
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_favoriteMarketStorageKey, _favoriteMarketSymbols.toList()..sort());
+      await prefs.setStringList(
+        _favoriteMarketStorageKey,
+        _favoriteMarketSymbols.toList()..sort(),
+      );
     } catch (_) {}
   }
 
@@ -110,10 +127,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       _selectPrimaryLiveAccount(widget.accounts);
 
   BrokerAccount? _selectPrimaryLiveAccount(List<BrokerAccount> accounts) {
-    final live = accounts.where((account) =>
-        account.type.toLowerCase().contains('live') &&
-        !account.type.toLowerCase().contains('demo') &&
-        account.accountType.toLowerCase() != 'demo');
+    final live = accounts.where(
+      (account) =>
+          account.type.toLowerCase().contains('live') &&
+          !account.type.toLowerCase().contains('demo') &&
+          account.accountType.toLowerCase() != 'demo',
+    );
     if (live.isEmpty) return null;
     for (final account in live) {
       if (account.isPrimary) return account;
@@ -177,9 +196,13 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     });
     if (sent) {
       _symbolsRequestSent = true;
-      debugPrint('[DashboardSymbols] Requested symbol list for account ${account.login} (request=$requestId).');
+      debugPrint(
+        '[DashboardSymbols] Requested symbol list for account ${account.login} (request=$requestId).',
+      );
     } else {
-      debugPrint('[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.');
+      debugPrint(
+        '[DashboardSymbols] WebSocket is not ready; request will retry on reconnect.',
+      );
     }
   }
 
@@ -192,13 +215,14 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         payload['market_open'] == false) {
       return true;
     }
-    final status = (payload['market_status'] ??
-            payload['session_status'] ??
-            payload['status'] ??
-            '')
-        .toString()
-        .trim()
-        .toLowerCase();
+    final status =
+        (payload['market_status'] ??
+                payload['session_status'] ??
+                payload['status'] ??
+                '')
+            .toString()
+            .trim()
+            .toLowerCase();
     return const {'offline', 'closed', 'market_closed'}.contains(status);
   }
 
@@ -229,40 +253,47 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           'forex' => 'Forex',
           'indices' => 'Index',
           'crypto' => 'Cryptos',
-          'commodities' when symbolPath.contains('oil') || symbolPath.contains('energy') => 'Energy',
+          'commodities'
+              when symbolPath.contains('oil') ||
+                  symbolPath.contains('energy') =>
+            'Energy',
           'commodities' => 'Metals',
           'cfd' => 'Other',
           _ => 'Other',
         };
         final isOffline = _isDashboardMarketOfflinePayload(row);
-        items.add(_DashboardMarketItem(
-          badge: _DashboardSymbolBadge(symbol: symbol, category: category),
-          accountLogin: symbolsAccountLogin,
-          symbol: symbol,
-          change: 'Offline',
-          isChangePositive: false,
-          time: isOffline ? 'OFFLINE' : 'MT5',
-          sell: '—',
-          buy: '—',
-          sellPrice: 0,
-          buyPrice: 0,
-          categories: [tab],
-          digits: (row['digits'] as num?)?.toInt() ?? 5,
-        ));
+        items.add(
+          _DashboardMarketItem(
+            badge: _DashboardSymbolBadge(symbol: symbol, category: category),
+            accountLogin: symbolsAccountLogin,
+            symbol: symbol,
+            change: 'Offline',
+            isChangePositive: false,
+            time: isOffline ? 'OFFLINE' : 'MT5',
+            sell: '—',
+            buy: '—',
+            sellPrice: 0,
+            buyPrice: 0,
+            categories: [tab],
+            digits: (row['digits'] as num?)?.toInt() ?? 5,
+          ),
+        );
       }
     }
 
     if (!mounted) return;
-    final rawWsAlias = (message['group_alias'] ??
-            message['trading_group_alias'] ??
-            message['group_display_name'] ??
-            '')
-        .toString()
-        .trim();
+    final rawWsAlias =
+        (message['group_alias'] ??
+                message['trading_group_alias'] ??
+                message['group_display_name'] ??
+                '')
+            .toString()
+            .trim();
     setState(() {
       _symbolsAccountLogin = symbolsAccountLogin;
-      _symbolsGroupName =
-          rawWsAlias.isNotEmpty ? rawWsAlias : account.groupAlias;
+      _symbolsGroupName = rawWsAlias.isNotEmpty
+          ? rawWsAlias
+          : account.groupAlias;
       _marketItems = items;
       _symbolsLoading = false;
       _symbolsError = items.isEmpty
@@ -276,7 +307,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _sendDashboardSymbolSubscription();
   }
 
-
   void _sendDashboardSymbolSubscription() {
     if (!_flutterWs.isConnected || _marketItems.isEmpty) return;
     final account = _primaryLiveAccount();
@@ -284,7 +314,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     _flutterWs.sendJson(<String, dynamic>{
       'type': 'symbols_subscribe',
       'account_id': account.login,
-      'symbols': _marketItems.map((item) => item.symbol).toList(growable: false),
+      'symbols': _marketItems
+          .map((item) => item.symbol)
+          .toList(growable: false),
     });
   }
 
@@ -320,63 +352,67 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     final bid = (message['bid'] as num?)?.toDouble() ?? 0;
     final ask = (message['ask'] as num?)?.toDouble() ?? 0;
     final marketClosed = _isDashboardMarketOfflinePayload(message);
-    if (symbol.isEmpty || (!marketClosed && (bid <= 0 || ask <= 0)) || !mounted) {
+    if (symbol.isEmpty ||
+        (!marketClosed && (bid <= 0 || ask <= 0)) ||
+        !mounted) {
       return;
     }
     var changed = false;
-    final updated = _marketItems.map((item) {
-      if (item.symbol != symbol) return item;
-      changed = true;
-      if (marketClosed) {
-        return _DashboardMarketItem(
-          badge: item.badge,
-          symbol: item.symbol,
-          change: 'Offline',
-          isChangePositive: false,
-          time: 'OFFLINE',
-          sell: item.sell,
-          buy: item.buy,
-          sellPrice: item.sellPrice,
-          buyPrice: item.buyPrice,
-          sellColor: item.sellColor,
-          buyColor: item.buyColor,
-          categories: item.categories,
-          digits: item.digits,
-          accountLogin: item.accountLogin,
-        );
-      }
-      final digits = item.digits.clamp(0, 10).toInt();
-      final sellColor = item.sellPrice <= 0
-          ? null
-          : bid > item.sellPrice
+    final updated = _marketItems
+        .map((item) {
+          if (item.symbol != symbol) return item;
+          changed = true;
+          if (marketClosed) {
+            return _DashboardMarketItem(
+              badge: item.badge,
+              symbol: item.symbol,
+              change: 'Offline',
+              isChangePositive: false,
+              time: 'OFFLINE',
+              sell: item.sell,
+              buy: item.buy,
+              sellPrice: item.sellPrice,
+              buyPrice: item.buyPrice,
+              sellColor: item.sellColor,
+              buyColor: item.buyColor,
+              categories: item.categories,
+              digits: item.digits,
+              accountLogin: item.accountLogin,
+            );
+          }
+          final digits = item.digits.clamp(0, 10).toInt();
+          final sellColor = item.sellPrice <= 0
+              ? null
+              : bid > item.sellPrice
               ? const Color(0xFF16A34A)
               : bid < item.sellPrice
-                  ? const Color(0xFFDC2626)
-                  : item.sellColor;
-      final buyColor = item.buyPrice <= 0
-          ? null
-          : ask > item.buyPrice
+              ? const Color(0xFFDC2626)
+              : item.sellColor;
+          final buyColor = item.buyPrice <= 0
+              ? null
+              : ask > item.buyPrice
               ? const Color(0xFF16A34A)
               : ask < item.buyPrice
-                  ? const Color(0xFFDC2626)
-                  : item.buyColor;
-      return _DashboardMarketItem(
-        badge: item.badge,
-        symbol: item.symbol,
-        change: 'LIVE',
-        isChangePositive: true,
-        time: 'LIVE',
-        sell: bid.toStringAsFixed(digits),
-        buy: ask.toStringAsFixed(digits),
-        sellPrice: bid,
-        buyPrice: ask,
-        sellColor: sellColor,
-        buyColor: buyColor,
-        categories: item.categories,
-        digits: item.digits,
-        accountLogin: item.accountLogin,
-      );
-    }).toList(growable: false);
+              ? const Color(0xFFDC2626)
+              : item.buyColor;
+          return _DashboardMarketItem(
+            badge: item.badge,
+            symbol: item.symbol,
+            change: 'LIVE',
+            isChangePositive: true,
+            time: 'LIVE',
+            sell: bid.toStringAsFixed(digits),
+            buy: ask.toStringAsFixed(digits),
+            sellPrice: bid,
+            buyPrice: ask,
+            sellColor: sellColor,
+            buyColor: buyColor,
+            categories: item.categories,
+            digits: item.digits,
+            accountLogin: item.accountLogin,
+          );
+        })
+        .toList(growable: false);
     if (changed) setState(() => _marketItems = updated);
   }
 
@@ -384,13 +420,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     if (!mounted) return;
     final accountIds = widget.accounts.map((account) => account.login).toSet();
     final rows = _portfolioCenter.portfolioPositionsNotifier.value
-        .where((row) => accountIds.contains((row['_accountId'] ?? '').toString()))
+        .where(
+          (row) => accountIds.contains((row['_accountId'] ?? '').toString()),
+        )
         .toList(growable: false);
     setState(() {
       _openPositionCount = rows.length;
       _openPositionPnl = rows.fold<double>(
         0,
-        (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+        (sum, row) =>
+            sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
       );
       _loadingDetails = false;
       _positionsError = _portfolioCenter.hasPortfolioSnapshot
@@ -404,9 +443,11 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     super.didUpdateWidget(oldWidget);
     final oldPrimary = _selectPrimaryLiveAccount(oldWidget.accounts);
     final newPrimary = _primaryLiveAccount();
-    final primaryChanged = oldPrimary?.login != newPrimary?.login ||
+    final primaryChanged =
+        oldPrimary?.login != newPrimary?.login ||
         oldPrimary?.groupName != newPrimary?.groupName;
-    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts) || primaryChanged) {
+    if (!_sameAccountLogins(oldWidget.accounts, widget.accounts) ||
+        primaryChanged) {
       _applyPortfolioSnapshot();
       unawaited(_loadDashboardSymbols());
       WidgetsBinding.instance.addPostFrameCallback(
@@ -477,14 +518,16 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       // Open positions are sourced from the authenticated Flutter WebSocket.
       // Avoid issuing one REST request per account from the dashboard.
       final tradesFuture = Future.wait(
-        accounts.map((account) => AuthApi.instance
-            .getClosedPositions(account.login, daysBack: 90)
-            .catchError((Object error) {
-              performanceError ??= error is AuthApiException
-                  ? error.message
-                  : 'Some account activity could not be refreshed.';
-              return <Map<String, dynamic>>[];
-            })),
+        accounts.map(
+          (account) => AuthApi.instance
+              .getClosedPositions(account.login, daysBack: 90)
+              .catchError((Object error) {
+                performanceError ??= error is AuthApiException
+                    ? error.message
+                    : 'Some account activity could not be refreshed.';
+                return <Map<String, dynamic>>[];
+              }),
+        ),
       );
 
       final tradeResults = await tradesFuture;
@@ -504,8 +547,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
             RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
             (match) => '${match[1]}-${match[2]}-${match[3]}',
           );
-          final parsedDate =
-              normalizedDate == null ? null : DateTime.tryParse(normalizedDate);
+          final parsedDate = normalizedDate == null
+              ? null
+              : DateTime.tryParse(normalizedDate);
           if (parsedDate == null) continue;
           final utcDate = parsedDate.toUtc();
           final weekStart = DateTime.utc(
@@ -578,27 +622,40 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     final accountLogins = accounts.map((account) => account.login).toSet();
     final livePortfolioPnl = liveCenter.hasPortfolioSnapshot
         ? liveCenter.portfolioPositionsNotifier.value
-            .where((row) => accountLogins.contains((row['_accountId'] ?? '').toString()))
-            .fold<double>(
-              0,
-              (sum, row) => sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
-            )
+              .where(
+                (row) => accountLogins.contains(
+                  (row['_accountId'] ?? '').toString(),
+                ),
+              )
+              .fold<double>(
+                0,
+                (sum, row) =>
+                    sum +
+                    _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+              )
         : null;
     final equity = livePortfolioPnl == null
-        ? accounts.fold<double>(0, (sum, account) => sum + _number(account.equity))
+        ? accounts.fold<double>(
+            0,
+            (sum, account) => sum + _number(account.equity),
+          )
         : balance + credit + livePortfolioPnl;
-    final pnl = livePortfolioPnl ?? accounts.fold<double>(
-      0,
-      (sum, account) => sum + (account.floatingPnl ??
-          (_number(account.equity) - _number(account.balance))),
-    );
+    final pnl =
+        livePortfolioPnl ??
+        accounts.fold<double>(
+          0,
+          (sum, account) =>
+              sum +
+              (account.floatingPnl ??
+                  (_number(account.equity) - _number(account.balance))),
+        );
     final currencyCodes = accounts
         .map((account) => account.currency.trim().toUpperCase())
         .toSet();
-    final hasUnknownCurrency =
-        accounts.any((account) => account.currency.trim().isEmpty);
-    final isMixedCurrency =
-        currencyCodes.length > 1 || hasUnknownCurrency;
+    final hasUnknownCurrency = accounts.any(
+      (account) => account.currency.trim().isEmpty,
+    );
+    final isMixedCurrency = currencyCodes.length > 1 || hasUnknownCurrency;
     final currency = accounts.isEmpty
         ? 'USD'
         : isMixedCurrency
@@ -627,7 +684,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,
-                      onOpenAccounts: () => widget.onSelectPage('Trading Accounts'),
+                      onOpenAccounts: () =>
+                          widget.onSelectPage('Trading Accounts'),
                     )
                   else if (isMixedCurrency) ...[
                     _MixedCurrencyPortfolioNotice(
@@ -652,8 +710,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       error: _positionsError,
                       onRetry: _loadDashboardDetails,
                     ),
-                  ]
-                  else ...[
+                  ] else ...[
                     _PortfolioSummaryCard(
                       balance: balance,
                       equity: equity,
@@ -666,7 +723,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     const SizedBox(height: 14),
                     _DashboardPerformanceCard(
                       values: isMixedCurrency ? const [] : _realizedPerformance,
-                      dates: isMixedCurrency ? const [] : _realizedPerformanceDates,
+                      dates: isMixedCurrency
+                          ? const []
+                          : _realizedPerformanceDates,
                       loading: _loadingPerformance && !isMixedCurrency,
                       currency: currency,
                       error: isMixedCurrency
@@ -731,12 +790,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     );
   }
 
-  String _dashboardGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  }
 }
 
 class _DashboardNoAccountsState extends StatelessWidget {
@@ -759,14 +812,29 @@ class _DashboardNoAccountsState extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(Icons.account_balance_wallet_outlined, size: 30, color: colors.onSurfaceVariant),
+          Icon(
+            Icons.account_balance_wallet_outlined,
+            size: 30,
+            color: colors.onSurfaceVariant,
+          ),
           const SizedBox(height: 10),
-          Text('No trading accounts available',
-              style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w800)),
+          Text(
+            'No trading accounts available',
+            style: TextStyle(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
           const SizedBox(height: 5),
-          Text('Connect or refresh a trading account to view your portfolio.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.35)),
+          Text(
+            'Connect or refresh a trading account to view your portfolio.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 12),
           Wrap(
             alignment: WrapAlignment.center,
@@ -803,7 +871,11 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
   String _money(dynamic value, String currency) {
     final amount = parseFinancialNumber(value) ?? 0;
     final code = currency.trim().toUpperCase();
-    final prefix = code == 'USD' ? r'$' : code.isEmpty ? '' : '$code ';
+    final prefix = code == 'USD'
+        ? r'$'
+        : code.isEmpty
+        ? ''
+        : '$code ';
     return '${amount < 0 ? '-' : ''}$prefix${amount.abs().toStringAsFixed(2)}';
   }
 
@@ -822,12 +894,18 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.currency_exchange_rounded, color: colors.onSurfaceVariant),
+              Icon(
+                Icons.currency_exchange_rounded,
+                color: colors.onSurfaceVariant,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Account balances by currency',
-                  style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
@@ -835,14 +913,19 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'Currencies are kept separate. No unsupported FX conversion is applied.',
-            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.35),
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.35,
+            ),
           ),
           const SizedBox(height: 12),
           ...accounts.map((account) {
             final accountCurrency = account.currency.trim().isEmpty
                 ? 'Currency not set'
                 : account.currency.trim().toUpperCase();
-            final pnl = account.floatingPnl ??
+            final pnl =
+                account.floatingPnl ??
                 ((parseFinancialNumber(account.equity) ?? 0) -
                     (parseFinancialNumber(account.balance) ?? 0));
             return Container(
@@ -858,26 +941,65 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w700)),
+                        child: Text(
+                          account.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                      Text(accountCurrency, style: TextStyle(color: colors.primary, fontSize: 11, fontWeight: FontWeight.w800)),
+                      Text(
+                        accountCurrency,
+                        style: TextStyle(
+                          color: colors.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Text('Account ${account.login}', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10)),
+                  Text(
+                    'Account ${account.login}',
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 10,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(child: _MixedCurrencyValue(label: 'Balance', value: visible ? _money(account.balance, accountCurrency) : '••••••')),
-                      Expanded(child: _MixedCurrencyValue(label: 'Equity', value: visible ? _money(account.equity, accountCurrency) : '••••••')),
+                      Expanded(
+                        child: _MixedCurrencyValue(
+                          label: 'Balance',
+                          value: visible
+                              ? _money(account.balance, accountCurrency)
+                              : '••••••',
+                        ),
+                      ),
+                      Expanded(
+                        child: _MixedCurrencyValue(
+                          label: 'Equity',
+                          value: visible
+                              ? _money(account.equity, accountCurrency)
+                              : '••••••',
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 7),
                   _MixedCurrencyValue(
                     label: 'Floating P&L',
-                    value: visible ? '${pnl >= 0 ? '+' : '-'}${_money(pnl.abs(), accountCurrency)}' : '••••••',
-                    valueColor: pnl >= 0 ? const Color(0xFF169B68) : colors.error,
+                    value: visible
+                        ? '${pnl >= 0 ? '+' : '-'}${_money(pnl.abs(), accountCurrency)}'
+                        : '••••••',
+                    valueColor: pnl >= 0
+                        ? const Color(0xFF169B68)
+                        : colors.error,
                   ),
                 ],
               ),
@@ -890,7 +1012,11 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
 }
 
 class _MixedCurrencyValue extends StatelessWidget {
-  const _MixedCurrencyValue({required this.label, required this.value, this.valueColor});
+  const _MixedCurrencyValue({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
   final String label;
   final String value;
   final Color? valueColor;
@@ -899,10 +1025,24 @@ class _MixedCurrencyValue extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
+      Text(
+        label,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 10,
+        ),
+      ),
       const SizedBox(height: 3),
-      Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: valueColor ?? Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.w800)),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: valueColor ?? Theme.of(context).colorScheme.onSurface,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
     ],
   );
 }
@@ -926,7 +1066,11 @@ class _PortfolioSummaryCard extends StatelessWidget {
 
   String _money(double value) {
     final code = currency.trim().toUpperCase();
-    final prefix = code == 'USD' ? r'$' : code.isEmpty ? '' : '$code ';
+    final prefix = code == 'USD'
+        ? r'$'
+        : code.isEmpty
+        ? ''
+        : '$code ';
     return '${value < 0 ? '-' : ''}$prefix${value.abs().toStringAsFixed(2)}';
   }
 
@@ -1236,10 +1380,10 @@ class _DashboardVerificationNoticeState
     _load();
   }
 
-  bool _approved(dynamic value) =>
-      const {'approved', 'verified'}.contains(
-        (value ?? '').toString().trim().toLowerCase(),
-      );
+  bool _approved(dynamic value) => const {
+    'approved',
+    'verified',
+  }.contains((value ?? '').toString().trim().toLowerCase());
 
   List<dynamic> _rows(Map<String, dynamic> response) {
     for (final key in const ['documents', 'results', 'data', 'items']) {
@@ -1265,51 +1409,32 @@ class _DashboardVerificationNoticeState
       for (final raw in _rows(result[1]).whereType<Map>()) {
         final row = Map<String, dynamic>.from(raw);
         final type = (row['document_type'] ?? '').toString().toLowerCase();
-        final approved = _approved(row['status']) ||
-            _approved(row['verification_status']);
+        final approved =
+            _approved(row['status']) || _approved(row['verification_status']);
         if (type == 'identity') identity = approved;
         if (type == 'residence') residence = approved;
       }
-      final phone = (profile['phone'] ?? profile['phone_number'] ?? '').toString().trim();
+      final phone = (profile['phone'] ?? profile['phone_number'] ?? '')
+          .toString()
+          .trim();
       final dob = (profile['dob'] ?? '').toString().trim();
       final address = (profile['address'] ?? '').toString().trim();
       final city = (profile['city'] ?? '').toString().trim();
       final country = (profile['country'] ?? '').toString().trim();
-      final personal = phone.isNotEmpty && dob.isNotEmpty &&
+      final personal =
+          phone.isNotEmpty &&
+          dob.isNotEmpty &&
           (address.isNotEmpty || city.isNotEmpty || country.isNotEmpty);
-      var completed = 1 + (personal ? 1 : 0) +
-          (identity ? 1 : 0) + (residence ? 1 : 0);
-      final verified = profile['user_verified'] == true ||
-          profile['is_approved_by_admin'] == true || completed == 4;
+      var completed =
+          1 + (personal ? 1 : 0) + (identity ? 1 : 0) + (residence ? 1 : 0);
+      final verified =
+          profile['user_verified'] == true ||
+          profile['is_approved_by_admin'] == true ||
+          completed == 4;
       if (verified) completed = 4;
 
-      final today = DateTime.now();
-      var deadline = DateTime(today.year, today.month, today.day)
-          .add(const Duration(days: 14));
-      var days = 14;
-      final joined = DateTime.tryParse((profile['date_joined'] ?? '').toString());
-      if (joined != null) {
-        final target = DateTime(joined.year, joined.month, joined.day)
-            .add(const Duration(days: 14));
-        final diff = target.difference(
-          DateTime(today.year, today.month, today.day),
-        ).inDays;
-        if (diff > 0) {
-          deadline = target;
-          days = diff;
-        } else {
-          deadline = target;
-          days = 0;
-        }
-      }
-      final label =
-          '${deadline.year.toString().padLeft(4, '0')}-'
-          '${deadline.month.toString().padLeft(2, '0')}-'
-          '${deadline.day.toString().padLeft(2, '0')}';
       if (!mounted) return;
       setState(() {
-        _days = days;
-        _deadline = label;
         _visible = !verified;
         _loading = false;
       });
@@ -1393,8 +1518,13 @@ class _DashboardVerificationNoticeState
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('Complete Now',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        Text(
+                          'Complete Now',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                         SizedBox(width: 8),
                         Icon(Icons.arrow_forward_rounded, size: 16),
                       ],
@@ -1404,7 +1534,6 @@ class _DashboardVerificationNoticeState
               ],
             ),
           ),
-
         ],
       ),
     );
@@ -1423,15 +1552,30 @@ class _KycDocumentArtworkPainter extends CustomPainter {
       ..moveTo(size.width * .50, size.height * .08)
       ..lineTo(size.width * .88, size.height * .20)
       ..lineTo(size.width * .86, size.height * .66)
-      ..quadraticBezierTo(size.width * .80, size.height * .83, size.width * .50, size.height * .94)
-      ..quadraticBezierTo(size.width * .20, size.height * .83, size.width * .14, size.height * .66)
+      ..quadraticBezierTo(
+        size.width * .80,
+        size.height * .83,
+        size.width * .50,
+        size.height * .94,
+      )
+      ..quadraticBezierTo(
+        size.width * .20,
+        size.height * .83,
+        size.width * .14,
+        size.height * .66,
+      )
       ..lineTo(size.width * .12, size.height * .20)
       ..close();
     canvas.drawPath(shield, gold);
-    final fill = Paint()..color = const Color(0xFFFFD45A).withValues(alpha: .13);
+    final fill = Paint()
+      ..color = const Color(0xFFFFD45A).withValues(alpha: .13);
     canvas.drawPath(shield, fill);
     final center = Paint()..color = const Color(0xFFC88B2B);
-    canvas.drawCircle(Offset(size.width * .50, size.height * .34), size.width * .105, center);
+    canvas.drawCircle(
+      Offset(size.width * .50, size.height * .34),
+      size.width * .105,
+      center,
+    );
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(size.width * .50, size.height * .57),
@@ -1446,10 +1590,18 @@ class _KycDocumentArtworkPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     for (var i = 0; i < 3; i++) {
       final y = size.height * (.70 + i * .075);
-      canvas.drawLine(Offset(size.width * .31, y), Offset(size.width * .69, y), line);
+      canvas.drawLine(
+        Offset(size.width * .31, y),
+        Offset(size.width * .69, y),
+        line,
+      );
     }
     final badge = Offset(size.width * .82, size.height * .78);
-    canvas.drawCircle(badge, size.width * .19, Paint()..color = const Color(0xFFFFB300));
+    canvas.drawCircle(
+      badge,
+      size.width * .19,
+      Paint()..color = const Color(0xFFFFB300),
+    );
     final exclamation = Paint()
       ..color = Colors.white
       ..strokeWidth = 3
@@ -1459,7 +1611,11 @@ class _KycDocumentArtworkPainter extends CustomPainter {
       Offset(badge.dx, badge.dy + size.height * .015),
       exclamation,
     );
-    canvas.drawCircle(Offset(badge.dx, badge.dy + size.height * .075), 1.8, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      Offset(badge.dx, badge.dy + size.height * .075),
+      1.8,
+      Paint()..color = Colors.white,
+    );
   }
 
   @override
@@ -1470,7 +1626,8 @@ class _DashboardPromoCarousel extends StatefulWidget {
   const _DashboardPromoCarousel();
 
   @override
-  State<_DashboardPromoCarousel> createState() => _DashboardPromoCarouselState();
+  State<_DashboardPromoCarousel> createState() =>
+      _DashboardPromoCarouselState();
 }
 
 class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
@@ -1514,22 +1671,28 @@ class _DashboardPromoCarouselState extends State<_DashboardPromoCarousel> {
             controller: _controller,
             itemCount: slides.length,
             onPageChanged: (value) => setState(() => _index = value),
-            itemBuilder: (context, index) => _PromoBanner(slide: index, data: slides[index]),
+            itemBuilder: (context, index) =>
+                _PromoBanner(slide: index, data: slides[index]),
           ),
         ),
         const SizedBox(height: 0),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(3, (index) => AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            width: _index == index ? 10 : 8,
-            height: _index == index ? 10 : 8,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              color: _index == index ? const Color(0xFF1267D6) : const Color(0xFFB7D2F5),
-              shape: BoxShape.circle,
+          children: List.generate(
+            3,
+            (index) => AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              width: _index == index ? 10 : 8,
+              height: _index == index ? 10 : 8,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                color: _index == index
+                    ? const Color(0xFF1267D6)
+                    : const Color(0xFFB7D2F5),
+                shape: BoxShape.circle,
+              ),
             ),
-          )),
+          ),
         ),
       ],
     );
@@ -1552,7 +1715,11 @@ class _PromoBanner extends StatelessWidget {
         colors: [Color(0xFF06182F), Color(0xFF07376E), Color(0xFF041D42)],
       ),
       boxShadow: const [
-        BoxShadow(color: Color(0x24204C7D), blurRadius: 16, offset: Offset(0, 6)),
+        BoxShadow(
+          color: Color(0x24204C7D),
+          blurRadius: 16,
+          offset: Offset(0, 6),
+        ),
       ],
     ),
     child: ClipRRect(
@@ -1574,14 +1741,34 @@ class _PromoBanner extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(data.$1,
-                    style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.0)),
+                  Text(
+                    data.$1,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                    ),
+                  ),
                   const SizedBox(height: 5),
-                  Text(data.$2,
-                    style: const TextStyle(color: Color(0xFFFFC928), fontSize: 23, fontWeight: FontWeight.w900, height: 1.0)),
+                  Text(
+                    data.$2,
+                    style: const TextStyle(
+                      color: Color(0xFFFFC928),
+                      fontSize: 23,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                    ),
+                  ),
                   const SizedBox(height: 10),
-                  Container(width: 50, height: 4,
-                    decoration: BoxDecoration(color: const Color(0xFFFFC928), borderRadius: BorderRadius.circular(4))),
+                  Container(
+                    width: 50,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFC928),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1608,9 +1795,12 @@ class _PromoSlideArtworkPainter extends CustomPainter {
     canvas.drawRect(
       Offset.zero & size,
       Paint()
-        ..shader = RadialGradient(
-          colors: [glowColor.withValues(alpha: .22), Colors.transparent],
-        ).createShader(Rect.fromCircle(center: center, radius: size.height * .9)),
+        ..shader =
+            RadialGradient(
+              colors: [glowColor.withValues(alpha: .22), Colors.transparent],
+            ).createShader(
+              Rect.fromCircle(center: center, radius: size.height * .9),
+            ),
     );
 
     if (slide == 0) {
@@ -1628,34 +1818,59 @@ class _PromoSlideArtworkPainter extends CustomPainter {
     canvas.translate(center.dx, center.dy);
     canvas.rotate(-.19);
 
-    final phone = Rect.fromCenter(center: Offset.zero, width: 76 * scale, height: 112 * scale);
+    final phone = Rect.fromCenter(
+      center: Offset.zero,
+      width: 76 * scale,
+      height: 112 * scale,
+    );
     final body = RRect.fromRectAndRadius(phone, Radius.circular(13 * scale));
-    canvas.drawRRect(body.shift(Offset(5 * scale, 7 * scale)),
-      Paint()..color = Colors.black.withValues(alpha: .48)..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * scale));
-    canvas.drawRRect(body, Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFB7F5FF), Color(0xFF176B9B), Color(0xFF07182F)],
-      ).createShader(phone));
+    canvas.drawRRect(
+      body.shift(Offset(5 * scale, 7 * scale)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: .48)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * scale),
+    );
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFB7F5FF), Color(0xFF176B9B), Color(0xFF07182F)],
+        ).createShader(phone),
+    );
     final inner = RRect.fromRectAndRadius(
-      phone.deflate(3 * scale), Radius.circular(10 * scale));
+      phone.deflate(3 * scale),
+      Radius.circular(10 * scale),
+    );
     canvas.drawRRect(inner, Paint()..color = const Color(0xFF07152B));
     final screen = phone.deflate(6 * scale);
     canvas.drawRRect(
       RRect.fromRectAndRadius(screen, Radius.circular(8 * scale)),
-      Paint()..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF0D3458), Color(0xFF061326), Color(0xFF0B2945)],
-      ).createShader(screen),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0D3458), Color(0xFF061326), Color(0xFF0B2945)],
+        ).createShader(screen),
     );
 
-    final chartArea = Rect.fromLTWH(phone.left + 11 * scale, phone.top + 24 * scale, 54 * scale, 65 * scale);
-    final grid = Paint()..color = const Color(0xFF6EA7C8).withValues(alpha: .18)..strokeWidth = .55 * scale;
+    final chartArea = Rect.fromLTWH(
+      phone.left + 11 * scale,
+      phone.top + 24 * scale,
+      54 * scale,
+      65 * scale,
+    );
+    final grid = Paint()
+      ..color = const Color(0xFF6EA7C8).withValues(alpha: .18)
+      ..strokeWidth = .55 * scale;
     for (var i = 0; i < 4; i++) {
       final y = chartArea.top + i * chartArea.height / 3;
-      canvas.drawLine(Offset(chartArea.left, y), Offset(chartArea.right, y), grid);
+      canvas.drawLine(
+        Offset(chartArea.left, y),
+        Offset(chartArea.right, y),
+        grid,
+      );
     }
     final candles = <(double, double, double, Color)>[
       (.10, .58, .35, const Color(0xFFFF5C65)),
@@ -1670,60 +1885,128 @@ class _PromoSlideArtworkPainter extends CustomPainter {
       final top = chartArea.top + chartArea.height * candle.$3;
       final bottom = chartArea.top + chartArea.height * candle.$2;
       final color = candle.$4;
-      canvas.drawLine(Offset(x, top - 4 * scale), Offset(x, bottom + 4 * scale),
-        Paint()..color = color..strokeWidth = 1.4 * scale);
+      canvas.drawLine(
+        Offset(x, top - 4 * scale),
+        Offset(x, bottom + 4 * scale),
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.4 * scale,
+      );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTRB(x - 2.1 * scale, top, x + 2.1 * scale, bottom), Radius.circular(1 * scale)),
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(x - 2.1 * scale, top, x + 2.1 * scale, bottom),
+          Radius.circular(1 * scale),
+        ),
         Paint()..color = color,
       );
     }
     final trend = Path()
       ..moveTo(chartArea.left, chartArea.bottom - 5 * scale)
-      ..cubicTo(chartArea.left + 18 * scale, chartArea.top + 35 * scale,
-        chartArea.left + 31 * scale, chartArea.top + 29 * scale,
-        chartArea.right, chartArea.top + 4 * scale);
-    canvas.drawPath(trend, Paint()..color = _cyan.withValues(alpha: .8)
-      ..style = PaintingStyle.stroke..strokeWidth = 1.6 * scale..strokeCap = StrokeCap.round);
+      ..cubicTo(
+        chartArea.left + 18 * scale,
+        chartArea.top + 35 * scale,
+        chartArea.left + 31 * scale,
+        chartArea.top + 29 * scale,
+        chartArea.right,
+        chartArea.top + 4 * scale,
+      );
+    canvas.drawPath(
+      trend,
+      Paint()
+        ..color = _cyan.withValues(alpha: .8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6 * scale
+        ..strokeCap = StrokeCap.round,
+    );
 
     final speaker = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(0, phone.top + 8 * scale), width: 18 * scale, height: 2.2 * scale),
-      Radius.circular(2 * scale));
+      Rect.fromCenter(
+        center: Offset(0, phone.top + 8 * scale),
+        width: 18 * scale,
+        height: 2.2 * scale,
+      ),
+      Radius.circular(2 * scale),
+    );
     canvas.drawRRect(speaker, Paint()..color = const Color(0xFF8FB8D2));
-    canvas.drawCircle(Offset(15 * scale, phone.top + 8 * scale), 1.5 * scale, Paint()..color = const Color(0xFF6EDFFF));
+    canvas.drawCircle(
+      Offset(15 * scale, phone.top + 8 * scale),
+      1.5 * scale,
+      Paint()..color = const Color(0xFF6EDFFF),
+    );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(phone.right - 1 * scale, -14 * scale, 2.5 * scale, 24 * scale), Radius.circular(2 * scale)),
-      Paint()..color = const Color(0xFF3D91B9));
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          phone.right - 1 * scale,
+          -14 * scale,
+          2.5 * scale,
+          24 * scale,
+        ),
+        Radius.circular(2 * scale),
+      ),
+      Paint()..color = const Color(0xFF3D91B9),
+    );
     canvas.restore();
 
     final orbit = Path()
       ..moveTo(center.dx - 52 * scale, center.dy + 30 * scale)
-      ..cubicTo(center.dx - 12 * scale, center.dy + 58 * scale,
-        center.dx + 48 * scale, center.dy + 49 * scale,
-        center.dx + 52 * scale, center.dy + 2 * scale);
-    canvas.drawPath(orbit, Paint()..color = _gold..style = PaintingStyle.stroke
-      ..strokeWidth = 2.7 * scale..strokeCap = StrokeCap.round);
-    canvas.drawPath(orbit, Paint()..color = _gold.withValues(alpha: .18)
-      ..style = PaintingStyle.stroke..strokeWidth = 7 * scale..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale));
+      ..cubicTo(
+        center.dx - 12 * scale,
+        center.dy + 58 * scale,
+        center.dx + 48 * scale,
+        center.dy + 49 * scale,
+        center.dx + 52 * scale,
+        center.dy + 2 * scale,
+      );
+    canvas.drawPath(
+      orbit,
+      Paint()
+        ..color = _gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.7 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawPath(
+      orbit,
+      Paint()
+        ..color = _gold.withValues(alpha: .18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7 * scale
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale),
+    );
   }
 
   void _drawGlobe(Canvas canvas, Size size, Offset center) {
     final r = size.height * .36;
     final globeRect = Rect.fromCircle(center: center, radius: r);
-    canvas.drawCircle(center.translate(3, 5), r,
-      Paint()..color = Colors.black.withValues(alpha: .28)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
-    canvas.drawCircle(center, r, Paint()..shader = const RadialGradient(
-      center: Alignment(-.35, -.4),
-      colors: [Color(0xFF2B8DBA), Color(0xFF105078), Color(0xFF061A35)],
-    ).createShader(globeRect));
-    final outline = Paint()..color = _cyan.withValues(alpha: .8)
-      ..style = PaintingStyle.stroke..strokeWidth = 1.4;
+    canvas.drawCircle(
+      center.translate(3, 5),
+      r,
+      Paint()
+        ..color = Colors.black.withValues(alpha: .28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+    );
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-.35, -.4),
+          colors: [Color(0xFF2B8DBA), Color(0xFF105078), Color(0xFF061A35)],
+        ).createShader(globeRect),
+    );
+    final outline = Paint()
+      ..color = _cyan.withValues(alpha: .8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
     canvas.drawCircle(center, r, outline);
 
     // Stylised raised continent silhouettes, shaded to give the globe depth.
-    final landPaint = Paint()..shader = const LinearGradient(
-      colors: [Color(0xFF63E6D0), Color(0xFF168B91), Color(0xFF0A536C)],
-      begin: Alignment.topLeft, end: Alignment.bottomRight,
-    ).createShader(globeRect);
+    final landPaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFF63E6D0), Color(0xFF168B91), Color(0xFF0A536C)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(globeRect);
     final continent = Path()
       ..moveTo(center.dx - r * .72, center.dy - r * .35)
       ..lineTo(center.dx - r * .38, center.dy - r * .62)
@@ -1755,24 +2038,45 @@ class _PromoSlideArtworkPainter extends CustomPainter {
     canvas.drawPath(continent, landPaint);
     canvas.drawPath(asia, landPaint);
     canvas.drawPath(africa, landPaint);
-    final latPaint = Paint()..color = _cyan.withValues(alpha: .38)
-      ..style = PaintingStyle.stroke..strokeWidth = 1;
-    canvas.drawOval(Rect.fromCenter(center: center, width: r * 1.9, height: r * .65), latPaint);
-    canvas.drawOval(Rect.fromCenter(center: center, width: r * .95, height: r * 1.95), latPaint);
+    final latPaint = Paint()
+      ..color = _cyan.withValues(alpha: .38)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawOval(
+      Rect.fromCenter(center: center, width: r * 1.9, height: r * .65),
+      latPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: center, width: r * .95, height: r * 1.95),
+      latPaint,
+    );
     canvas.restore();
 
     final orbit = Path()
-      ..addOval(Rect.fromCenter(center: center, width: r * 2.65, height: r * .82));
+      ..addOval(
+        Rect.fromCenter(center: center, width: r * 2.65, height: r * .82),
+      );
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(-.28);
     canvas.translate(-center.dx, -center.dy);
-    canvas.drawPath(orbit, Paint()..color = _gold.withValues(alpha: .9)
-      ..style = PaintingStyle.stroke..strokeWidth = 2.3);
-    canvas.drawCircle(Offset(center.dx + r * 1.25, center.dy - r * .20), 4,
-      Paint()..color = _gold);
-    canvas.drawCircle(Offset(center.dx - r * 1.18, center.dy + r * .20), 3,
-      Paint()..color = _cyan);
+    canvas.drawPath(
+      orbit,
+      Paint()
+        ..color = _gold.withValues(alpha: .9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.3,
+    );
+    canvas.drawCircle(
+      Offset(center.dx + r * 1.25, center.dy - r * .20),
+      4,
+      Paint()..color = _gold,
+    );
+    canvas.drawCircle(
+      Offset(center.dx - r * 1.18, center.dy + r * .20),
+      3,
+      Paint()..color = _cyan,
+    );
     canvas.restore();
   }
 
@@ -1800,111 +2104,100 @@ class _PromoSlideArtworkPainter extends CustomPainter {
         ..lineTo(front.right + depth, front.top - depth * .55)
         ..lineTo(front.right, front.top)
         ..close();
-      canvas.drawRect(front, Paint()..shader = LinearGradient(
-        colors: [const Color(0xFF5BE7FF).withValues(alpha: .95 - i * .07), const Color(0xFF0872B4)],
-        begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      ).createShader(front));
+      canvas.drawRect(
+        front,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              const Color(0xFF5BE7FF).withValues(alpha: .95 - i * .07),
+              const Color(0xFF0872B4),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ).createShader(front),
+      );
       canvas.drawPath(side, Paint()..color = const Color(0xFF075080));
       canvas.drawPath(top, Paint()..color = const Color(0xFF9CF4FF));
-      canvas.drawRect(Rect.fromLTWH(front.left + 2 * scale, front.top + 2 * scale, 2 * scale, h - 4 * scale),
-        Paint()..color = Colors.white.withValues(alpha: .18));
+      canvas.drawRect(
+        Rect.fromLTWH(
+          front.left + 2 * scale,
+          front.top + 2 * scale,
+          2 * scale,
+          h - 4 * scale,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: .18),
+      );
     }
 
     final trend = Path()
       ..moveTo(left - 4 * scale, baseY - 12 * scale)
-      ..cubicTo(left + 20 * scale, baseY - 35 * scale, left + 28 * scale, baseY - 19 * scale, left + 45 * scale, baseY - 43 * scale)
-      ..cubicTo(left + 60 * scale, baseY - 64 * scale, left + 72 * scale, baseY - 48 * scale, left + 91 * scale, baseY - 83 * scale);
-    canvas.drawPath(trend, Paint()..color = _mint.withValues(alpha: .2)
-      ..style = PaintingStyle.stroke..strokeWidth = 8 * scale..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale));
-    canvas.drawPath(trend, Paint()..color = _mint
-      ..style = PaintingStyle.stroke..strokeWidth = 2.5 * scale
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+      ..cubicTo(
+        left + 20 * scale,
+        baseY - 35 * scale,
+        left + 28 * scale,
+        baseY - 19 * scale,
+        left + 45 * scale,
+        baseY - 43 * scale,
+      )
+      ..cubicTo(
+        left + 60 * scale,
+        baseY - 64 * scale,
+        left + 72 * scale,
+        baseY - 48 * scale,
+        left + 91 * scale,
+        baseY - 83 * scale,
+      );
+    canvas.drawPath(
+      trend,
+      Paint()
+        ..color = _mint.withValues(alpha: .2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8 * scale
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
+    );
+    canvas.drawPath(
+      trend,
+      Paint()
+        ..color = _mint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5 * scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
     final tip = Offset(left + 91 * scale, baseY - 83 * scale);
     final arrow = Path()
       ..moveTo(tip.dx - 12 * scale, tip.dy + 2 * scale)
       ..lineTo(tip.dx, tip.dy)
       ..lineTo(tip.dx - 2 * scale, tip.dy + 12 * scale);
-    canvas.drawPath(arrow, Paint()..color = _mint
-      ..style = PaintingStyle.stroke..strokeWidth = 2.5 * scale
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-    canvas.drawCircle(Offset(center.dx + 36 * scale, size.height * .20), 10 * scale,
-      Paint()..color = _blue.withValues(alpha: .38)..style = PaintingStyle.fill);
-    canvas.drawCircle(Offset(center.dx + 36 * scale, size.height * .20), 10 * scale,
-      Paint()..color = _cyan.withValues(alpha: .65)..style = PaintingStyle.stroke..strokeWidth = 1.4);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PromoSlideArtworkPainter oldDelegate) => oldDelegate.slide != slide;
-}
-
-class _PromoWavePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final glow = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x6645D7FF), Color(0x0045D7FF)],
-      ).createShader(Rect.fromCircle(center: Offset(size.width * .86, size.height * .65), radius: size.width * .46));
-    canvas.drawRect(Offset.zero & size, glow);
-    final wave = Path()
-      ..moveTo(size.width * .36, size.height)
-      ..cubicTo(size.width * .58, size.height * .78, size.width * .70, size.height * 1.08, size.width, size.height * .48);
-    canvas.drawPath(wave, Paint()
-      ..color = const Color(0xFF17C7F4).withValues(alpha: .58)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PromoWavePainter oldDelegate) => false;
-}
-
-class _PortfolioMarketPainter extends CustomPainter {
-  const _PortfolioMarketPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final glowPath = Path()
-      ..moveTo(size.width * .48, size.height * .66)
-      ..cubicTo(size.width * .58, size.height * .57, size.width * .62, size.height * .84, size.width * .70, size.height * .62)
-      ..cubicTo(size.width * .78, size.height * .38, size.width * .82, size.height * .66, size.width * .88, size.height * .48)
-      ..cubicTo(size.width * .93, size.height * .31, size.width * .96, size.height * .47, size.width, size.height * .30);
-    final area = Path.from(glowPath)
-      ..lineTo(size.width, size.height * .82)
-      ..lineTo(size.width * .48, size.height * .82)
-      ..close();
     canvas.drawPath(
-      area,
+      arrow,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x5530E7CF), Color(0x0015BDEB)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      glowPath,
-      Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFF19C8F2), Color(0xFF00F0B7)],
-        ).createShader(Offset.zero & size)
+        ..color = _mint
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round,
+        ..strokeWidth = 2.5 * scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
-    final gold = Path()
-      ..moveTo(size.width * .42, size.height)
-      ..cubicTo(size.width * .68, size.height * .98, size.width * .82, size.height * .92, size.width, size.height * .78);
-    canvas.drawPath(
-      gold,
+    canvas.drawCircle(
+      Offset(center.dx + 36 * scale, size.height * .20),
+      10 * scale,
       Paint()
-        ..color = const Color(0xFFFFC94A).withValues(alpha: .82)
+        ..color = _blue.withValues(alpha: .38)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawCircle(
+      Offset(center.dx + 36 * scale, size.height * .20),
+      10 * scale,
+      Paint()
+        ..color = _cyan.withValues(alpha: .65)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+        ..strokeWidth = 1.4,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _PortfolioMarketPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PromoSlideArtworkPainter oldDelegate) =>
+      oldDelegate.slide != slide;
 }
 
 class _DashboardPositionSummary extends StatelessWidget {
@@ -1955,13 +2248,19 @@ class _DashboardPositionSummary extends StatelessWidget {
                 Expanded(
                   child: _PositionStat(
                     label: 'Active trades',
-                    value: loading ? '—' : error != null ? '—' : '$count',
+                    value: loading
+                        ? '—'
+                        : error != null
+                        ? '—'
+                        : '$count',
                     icon: LucideIcons.layers,
                   ),
                 ),
                 Expanded(
                   child: _PositionStat(
-                    label: mixedCurrency ? 'Open P&L · by account currency' : 'Open P&L',
+                    label: mixedCurrency
+                        ? 'Open P&L · by account currency'
+                        : 'Open P&L',
                     value: mixedCurrency
                         ? 'See account currencies above'
                         : loading
@@ -1994,7 +2293,10 @@ class _DashboardPositionSummary extends StatelessWidget {
                     InkWell(
                       onTap: onRetry,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         child: Text(
                           'Retry',
                           style: TextStyle(
@@ -2240,10 +2542,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                     ),
                   ),
                   if (error != null && onRetry != null)
-                    TextButton(
-                      onPressed: onRetry,
-                      child: const Text('Retry'),
-                    ),
+                    TextButton(onPressed: onRetry, child: const Text('Retry')),
                 ],
               ),
             )
@@ -2280,7 +2579,15 @@ class _DashboardPerformanceCard extends StatelessWidget {
 
 String _dashboardPnlLabel(double value, String currency) {
   final code = currency.trim().toUpperCase();
-  final symbol = code == 'USD' ? r'$' : code == 'EUR' ? '€' : code == 'GBP' ? '£' : code == 'INR' ? '₹' : '$code ';
+  final symbol = code == 'USD'
+      ? r'$'
+      : code == 'EUR'
+      ? '€'
+      : code == 'GBP'
+      ? '£'
+      : code == 'INR'
+      ? '₹'
+      : '$code ';
   return '${value < 0 ? '-' : '+'}$symbol${value.abs().toStringAsFixed(2)}';
 }
 
@@ -2335,11 +2642,25 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
   String _formatTick(double value) {
     final absolute = value.abs();
     final code = currency.trim().toUpperCase();
-    final symbol = code == 'USD' ? r'$' : code == 'EUR' ? '€' : code == 'GBP' ? '£' : code == 'INR' ? '₹' : '$code ';
+    final symbol = code == 'USD'
+        ? r'$'
+        : code == 'EUR'
+        ? '€'
+        : code == 'GBP'
+        ? '£'
+        : code == 'INR'
+        ? '₹'
+        : '$code ';
     final sign = value < 0 ? '-$symbol' : symbol;
-    if (absolute >= 1000000) return '$sign${(absolute / 1000000).toStringAsFixed(1)}M';
-    if (absolute >= 10000) return '$sign${(absolute / 1000).toStringAsFixed(0)}k';
-    if (absolute >= 1000) return '$sign${(absolute / 1000).toStringAsFixed(1)}k';
+    if (absolute >= 1000000) {
+      return '$sign${(absolute / 1000000).toStringAsFixed(1)}M';
+    }
+    if (absolute >= 10000) {
+      return '$sign${(absolute / 1000).toStringAsFixed(0)}k';
+    }
+    if (absolute >= 1000) {
+      return '$sign${(absolute / 1000).toStringAsFixed(1)}k';
+    }
     return '$sign${absolute.toStringAsFixed(absolute < 100 ? 2 : 0)}';
   }
 
@@ -2445,7 +2766,10 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
 
   double _measureLabel(String text, {double fontSize = 9}) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: TextStyle(fontSize: fontSize)),
+      text: TextSpan(
+        text: text,
+        style: TextStyle(fontSize: fontSize),
+      ),
       textDirection: textDirection,
     )..layout();
     return painter.width;
@@ -2657,36 +2981,44 @@ class _DualFeatureCards extends StatelessWidget {
         : const Color(0xFFE5EBF5);
     final shadowColor = Colors.black.withValues(alpha: isDark ? 0.2 : 0.035);
     final compact = MediaQuery.sizeOf(context).width < 360;
-    final item = quickTradeItem ?? _DashboardMarketItem(
-      badge: Icon(LucideIcons.barChart2, size: 16, color: Theme.of(context).colorScheme.primary),
-      symbol: 'No symbol in category',
-      change: '—',
-      isChangePositive: true,
-      time: 'MT5',
-      sell: '—',
-      buy: '—',
-      sellPrice: 0,
-      buyPrice: 0,
-      categories: const [],
-    );
+    final item =
+        quickTradeItem ??
+        _DashboardMarketItem(
+          badge: Icon(
+            LucideIcons.barChart2,
+            size: 16,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          symbol: 'No symbol in category',
+          change: '—',
+          isChangePositive: true,
+          time: 'MT5',
+          sell: '—',
+          buy: '—',
+          sellPrice: 0,
+          buyPrice: 0,
+          categories: const [],
+        );
 
     return Row(
       children: [
         // Quick Trade Card
         Expanded(
           child: InkWell(
-            onTap: item.sellPrice <= 0 || item.buyPrice <= 0 ? null : () => _showQuickTradeDialog(
-              context,
-              symbol: item.symbol,
-              sellPrice: item.sellPrice,
-              buyPrice: item.buyPrice,
-              sellDisplay: item.sell,
-              buyDisplay: item.buy,
-              digits: item.digits,
-              accountLogin: item.accountLogin.isNotEmpty
-                  ? item.accountLogin
-                  : symbolsAccountLogin,
-            ),
+            onTap: item.sellPrice <= 0 || item.buyPrice <= 0
+                ? null
+                : () => _showQuickTradeDialog(
+                    context,
+                    symbol: item.symbol,
+                    sellPrice: item.sellPrice,
+                    buyPrice: item.buyPrice,
+                    sellDisplay: item.sell,
+                    buyDisplay: item.buy,
+                    digits: item.digits,
+                    accountLogin: item.accountLogin.isNotEmpty
+                        ? item.accountLogin
+                        : symbolsAccountLogin,
+                  ),
             borderRadius: BorderRadius.circular(18),
             child: Container(
               height: compact ? 148 : 140,
@@ -3074,7 +3406,9 @@ List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
   final tabName = _MarketsSection._tabs[tabIndex];
   if (tabName == 'All') return source;
   if (tabName == 'Favorites') {
-    return source.where((item) => favoriteSymbols.contains(item.symbol.toUpperCase())).toList();
+    return source
+        .where((item) => favoriteSymbols.contains(item.symbol.toUpperCase()))
+        .toList();
   }
   return source.where((item) => item.categories.contains(tabName)).toList();
 }
@@ -3104,7 +3438,11 @@ class _DashboardSymbolBadge extends StatelessWidget {
         symbol.length > 3 ? symbol.substring(0, 3) : symbol,
         maxLines: 1,
         overflow: TextOverflow.clip,
-        style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w900),
+        style: TextStyle(
+          color: color,
+          fontSize: 8,
+          fontWeight: FontWeight.w900,
+        ),
       ),
     );
   }
@@ -3160,7 +3498,11 @@ class _MarketsSectionState extends State<_MarketsSection> {
     final compactLayout = MediaQuery.sizeOf(context).width < 380;
     final quoteColumnWidth = compactLayout ? 64.0 : 72.0;
     final quoteColumnGap = compactLayout ? 6.0 : 10.0;
-    final items = _getDashboardMarketItemsForTab(_effectiveTabIndex, widget.items, widget.favoriteSymbols);
+    final items = _getDashboardMarketItemsForTab(
+      _effectiveTabIndex,
+      widget.items,
+      widget.favoriteSymbols,
+    );
     final hasQuotes = items.isNotEmpty;
 
     return Column(
@@ -3185,8 +3527,8 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   const SizedBox(height: 3),
                   Text(
                     widget.accountGroup.isEmpty
-                          ? 'Symbols from your primary live MT5 account'
-                          : 'Group · ${widget.accountGroup}',
+                        ? 'Symbols from your primary live MT5 account'
+                        : 'Group · ${widget.accountGroup}',
                     style: TextStyle(
                       fontSize: 11,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -3324,51 +3666,54 @@ class _MarketsSectionState extends State<_MarketsSection> {
           )
         else if (hasQuotes)
           ValueListenableBuilder<bool>(
-            valueListenable: FlutterAppWebSocketService.instance.connectionState,
+            valueListenable:
+                FlutterAppWebSocketService.instance.connectionState,
             builder: (context, isFeedConnected, _) => Column(
-              children: items.map(
-                (item) {
-                  final isLive = isFeedConnected &&
-                      item.time == 'LIVE' &&
-                      item.sellPrice > 0 &&
-                      item.buyPrice > 0;
-                  return _MarketQuoteRow(
-                    badge: item.badge,
-                    symbol: item.symbol,
-                    change: isLive ? 'LIVE' : 'Offline',
-                    isChangePositive: isLive,
-                    time: '',
-                    sell: item.sell,
-                    buy: item.buy,
-                    sellColor: item.sellColor,
-                    buyColor: item.buyColor,
-                    onTap: item.sellPrice > 0 && item.buyPrice > 0
-                        ? () => _showQuickTradeDialog(
-                            context,
-                            symbol: item.symbol,
-                            sellPrice: item.sellPrice,
-                            buyPrice: item.buyPrice,
-                            sellDisplay: item.sell,
-                            buyDisplay: item.buy,
-                            digits: item.digits,
-                            accountLogin: item.accountLogin.isNotEmpty
-                                ? item.accountLogin
-                                : widget.accountLogin,
-                          )
-                        : null,
-                    onLongPress: () => _showMarketSymbolActions(
-                      context,
-                      item: item,
-                      accountLogin: item.accountLogin.isNotEmpty
-                          ? item.accountLogin
-                          : widget.accountLogin,
-                      isFavorite: widget.favoriteSymbols
-                          .contains(item.symbol.toUpperCase()),
-                      onToggleFavorite: widget.onToggleFavorite,
-                    ),
-                  );
-                },
-              ).toList(growable: false),
+              children: items
+                  .map((item) {
+                    final isLive =
+                        isFeedConnected &&
+                        item.time == 'LIVE' &&
+                        item.sellPrice > 0 &&
+                        item.buyPrice > 0;
+                    return _MarketQuoteRow(
+                      badge: item.badge,
+                      symbol: item.symbol,
+                      change: isLive ? 'LIVE' : 'Offline',
+                      isChangePositive: isLive,
+                      time: '',
+                      sell: item.sell,
+                      buy: item.buy,
+                      sellColor: item.sellColor,
+                      buyColor: item.buyColor,
+                      onTap: item.sellPrice > 0 && item.buyPrice > 0
+                          ? () => _showQuickTradeDialog(
+                              context,
+                              symbol: item.symbol,
+                              sellPrice: item.sellPrice,
+                              buyPrice: item.buyPrice,
+                              sellDisplay: item.sell,
+                              buyDisplay: item.buy,
+                              digits: item.digits,
+                              accountLogin: item.accountLogin.isNotEmpty
+                                  ? item.accountLogin
+                                  : widget.accountLogin,
+                            )
+                          : null,
+                      onLongPress: () => _showMarketSymbolActions(
+                        context,
+                        item: item,
+                        accountLogin: item.accountLogin.isNotEmpty
+                            ? item.accountLogin
+                            : widget.accountLogin,
+                        isFavorite: widget.favoriteSymbols.contains(
+                          item.symbol.toUpperCase(),
+                        ),
+                        onToggleFavorite: widget.onToggleFavorite,
+                      ),
+                    );
+                  })
+                  .toList(growable: false),
             ),
           )
         else
@@ -3408,7 +3753,8 @@ class _MarketsSectionState extends State<_MarketsSection> {
                   ),
                   const SizedBox(height: 11),
                   Text(
-                    widget.error ?? 'No ${_MarketsSection._tabs[_effectiveTabIndex]} instruments for this MT5 group',
+                    widget.error ??
+                        'No ${_MarketsSection._tabs[_effectiveTabIndex]} instruments for this MT5 group',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
@@ -3506,13 +3852,22 @@ void _showMarketSymbolActions(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.symbol, style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      )),
+                      Text(
+                        item.symbol,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: colors.onSurface,
+                        ),
+                      ),
                       const SizedBox(height: 3),
-                      Text('Sell ${item.sell}  ·  Buy ${item.buy}',
-                        style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+                      Text(
+                        'Sell ${item.sell}  ·  Buy ${item.buy}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -3551,7 +3906,9 @@ void _showMarketSymbolActions(
                     accountLogin: accountLogin,
                   );
                 } else {
-                  showAppMessage('Live prices are not available for this symbol yet.');
+                  showAppMessage(
+                    'Live prices are not available for this symbol yet.',
+                  );
                 }
               },
             ),
@@ -3605,12 +3962,18 @@ class _MarketSymbolActionTile extends StatelessWidget {
         ),
         child: Icon(icon, color: colors.primary),
       ),
-      title: Text(title, style: TextStyle(
-        fontSize: 13, fontWeight: FontWeight.w800, color: colors.onSurface,
-      )),
-      subtitle: Text(subtitle, style: TextStyle(
-        fontSize: 10.5, color: colors.onSurfaceVariant,
-      )),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          color: colors.onSurface,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant),
+      ),
       onTap: onTap,
     );
   }
@@ -3650,8 +4013,8 @@ class _MarketQuoteRow extends StatelessWidget {
     final changeColor = isOfflineStatus
         ? Theme.of(context).colorScheme.onSurfaceVariant
         : (isChangePositive
-            ? const Color(0xFF16A34A)
-            : const Color(0xFFDC2626));
+              ? const Color(0xFF16A34A)
+              : const Color(0xFFDC2626));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -3751,170 +4114,6 @@ class _MarketQuoteRow extends StatelessWidget {
   }
 }
 
-class _EUFlagBadge extends StatelessWidget {
-  const _EUFlagBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: Color(0xFF003399),
-      ),
-      child: const CustomPaint(painter: _EUFlagPainter()),
-    );
-  }
-}
-
-class _EUFlagPainter extends CustomPainter {
-  const _EUFlagPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final starRadius = size.width * 0.33;
-    final starPaint = Paint()..color = const Color(0xFFFFCC00);
-
-    for (int i = 0; i < 10; i++) {
-      final angle = (i * 2 * 3.1415926535) / 10;
-      final pos = Offset(
-        center.dx + starRadius * math.cos(angle),
-        center.dy + starRadius * math.sin(angle),
-      );
-      canvas.drawCircle(pos, 0.9, starPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _UKFlagBadge extends StatelessWidget {
-  const _UKFlagBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipOval(
-      child: Container(
-        width: 22,
-        height: 22,
-        color: const Color(0xFF012169),
-        child: const CustomPaint(painter: _UKFlagPainter()),
-      ),
-    );
-  }
-}
-
-class _UKFlagPainter extends CustomPainter {
-  const _UKFlagPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    final whiteDiag = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 3.6;
-    canvas.drawLine(Offset.zero, Offset(w, h), whiteDiag);
-    canvas.drawLine(Offset(0, h), Offset(w, 0), whiteDiag);
-
-    final redDiag = Paint()
-      ..color = const Color(0xFFC8102E)
-      ..strokeWidth = 1.8;
-    canvas.drawLine(Offset.zero, Offset(w, h), redDiag);
-    canvas.drawLine(Offset(0, h), Offset(w, 0), redDiag);
-
-    final whiteCross = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 4.6;
-    canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, h), whiteCross);
-    canvas.drawLine(Offset(0, h / 2), Offset(w, h / 2), whiteCross);
-
-    final redCross = Paint()
-      ..color = const Color(0xFFC8102E)
-      ..strokeWidth = 2.6;
-    canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, h), redCross);
-    canvas.drawLine(Offset(0, h / 2), Offset(w, h / 2), redCross);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _HKFlagBadge extends StatelessWidget {
-  const _HKFlagBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: Color(0xFFDE2910),
-      ),
-      child: const Center(
-        child: Icon(LucideIcons.flower2, size: 13, color: Colors.white),
-      ),
-    );
-  }
-}
-
-class _USTECHBadge extends StatelessWidget {
-  const _USTECHBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: isDark ? const Color(0xFF263750) : const Color(0xFFE2E8F0),
-      ),
-      child: Center(
-        child: Text(
-          'U',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            color: isDark ? Colors.white : const Color(0xFF1E293B),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CryptoBadge extends StatelessWidget {
-  const _CryptoBadge({required this.symbol, required this.color});
-  final String symbol;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-      child: Center(
-        child: Text(
-          symbol,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: Colors.white,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 void _showQuickTradeDialog(
   BuildContext context, {
   String symbol = 'EURUSD',
@@ -3928,17 +4127,28 @@ void _showQuickTradeDialog(
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.10;
   final volumeController = TextEditingController(text: '0.10');
-  var currentSellDisplay = sellDisplay ??
-      (sellPrice >= 100 ? sellPrice.toStringAsFixed(2) : sellPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
-  var currentBuyDisplay = buyDisplay ??
-      (buyPrice >= 100 ? buyPrice.toStringAsFixed(2) : buyPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
-  var spreadPips = ((buyPrice - sellPrice).abs() * (buyPrice > 100 ? 10 : 10000)).toStringAsFixed(1);
+  var currentSellDisplay =
+      sellDisplay ??
+      (sellPrice >= 100
+          ? sellPrice.toStringAsFixed(2)
+          : sellPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
+  var currentBuyDisplay =
+      buyDisplay ??
+      (buyPrice >= 100
+          ? buyPrice.toStringAsFixed(2)
+          : buyPrice.toStringAsFixed(digits.clamp(0, 10).toInt()));
   bool submitting = false;
   String? orderStatusMessage;
   bool? orderStatusSuccess;
-  Future<void> submitMarketOrder(BuildContext sheetContext, StateSetter setModalState, String side) async {
+  Future<void> submitMarketOrder(
+    BuildContext sheetContext,
+    StateSetter setModalState,
+    String side,
+  ) async {
     if (accountLogin.trim().isEmpty) {
-      showAppMessage('The account linked to this symbol is unavailable. Reload the market symbols and try again.');
+      showAppMessage(
+        'The account linked to this symbol is unavailable. Reload the market symbols and try again.',
+      );
       return;
     }
     final parsedVolume = double.tryParse(volumeController.text.trim());
@@ -3959,10 +4169,16 @@ void _showQuickTradeDialog(
       final orderData = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
-      final accepted = response['success'] != false && orderData['success'] != false;
-      final resultMessage = (orderData['message'] ?? response['message'] ??
-          (accepted ? 'Order request accepted by MT5.' : 'MT5 rejected the order.')).toString();
-     if (accepted) {
+      final accepted =
+          response['success'] != false && orderData['success'] != false;
+      final resultMessage =
+          (orderData['message'] ??
+                  response['message'] ??
+                  (accepted
+                      ? 'Order request accepted by MT5.'
+                      : 'MT5 rejected the order.'))
+              .toString();
+      if (accepted) {
         await AppHaptics.heavyImpact();
         // Refresh the shared account/position snapshot after execution. A refresh
         // failure must not change the order result shown to the client.
@@ -3975,7 +4191,8 @@ void _showQuickTradeDialog(
       setModalState(() {
         submitting = false;
         orderStatusSuccess = accepted;
-        orderStatusMessage = '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots · $resultMessage';
+        orderStatusMessage =
+            '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots · $resultMessage';
       });
       if (sheetContext.mounted) {
         _showOrderResultBottomSheet(
@@ -3990,7 +4207,10 @@ void _showQuickTradeDialog(
       }
     } catch (error) {
       await AppHaptics.lightImpact();
-      final errorText = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+      final errorText = error
+          .toString()
+          .replaceFirst('Exception: ', '')
+          .replaceFirst('Bad state: ', '');
       setModalState(() {
         submitting = false;
         orderStatusSuccess = false;
@@ -4020,327 +4240,343 @@ void _showQuickTradeDialog(
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) {
-        quoteSubscription ??= FlutterAppWebSocketService.instance.messages.listen((message) {
-          if (message['type'] != 'symbol_quote' || message['symbol'] != symbol) return;
-          final quoteAccount = (message['account_id'] ?? '').toString();
-          if (quoteAccount.isNotEmpty && quoteAccount != accountLogin) return;
-          final bid = (message['bid'] as num?)?.toDouble() ?? 0;
-          final ask = (message['ask'] as num?)?.toDouble() ?? 0;
-          if (bid <= 0 || ask <= 0 || !ctx.mounted) return;
-          setModalState(() {
-            final priceDigits = digits.clamp(0, 10).toInt();
-            currentSellDisplay = bid >= 100 ? bid.toStringAsFixed(2) : bid.toStringAsFixed(priceDigits);
-            currentBuyDisplay = ask >= 100 ? ask.toStringAsFixed(2) : ask.toStringAsFixed(priceDigits);
-            spreadPips = ((ask - bid).abs() * (ask > 100 ? 10 : 10000)).toStringAsFixed(1);
-          });
-        });
+        quoteSubscription ??= FlutterAppWebSocketService.instance.messages
+            .listen((message) {
+              if (message['type'] != 'symbol_quote' ||
+                  message['symbol'] != symbol) {
+                return;
+              }
+              final quoteAccount = (message['account_id'] ?? '').toString();
+              if (quoteAccount.isNotEmpty && quoteAccount != accountLogin) {
+                return;
+              }
+              final bid = (message['bid'] as num?)?.toDouble() ?? 0;
+              final ask = (message['ask'] as num?)?.toDouble() ?? 0;
+              if (bid <= 0 || ask <= 0 || !ctx.mounted) return;
+              setModalState(() {
+                final priceDigits = digits.clamp(0, 10).toInt();
+                currentSellDisplay = bid >= 100
+                    ? bid.toStringAsFixed(2)
+                    : bid.toStringAsFixed(priceDigits);
+                currentBuyDisplay = ask >= 100
+                    ? ask.toStringAsFixed(2)
+                    : ask.toStringAsFixed(priceDigits);
+              });
+            });
         return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF334B6E)
-                        : const Color(0xFFE2E8F0),
-                    borderRadius: BorderRadius.circular(2),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF334B6E)
+                          : const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        symbol,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(ctx).colorScheme.onSurface,
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          symbol,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Theme.of(ctx).colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(LucideIcons.x, size: 20),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'VOLUME (LOTS)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [0.01, 0.05, 0.10, 0.50, 1.00].map((val) {
+                    final active = (lotSize - val).abs() < 0.000001;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            backgroundColor: active
+                                ? _brokerBlue
+                                : Colors.transparent,
+                            foregroundColor: active
+                                ? Colors.white
+                                : Theme.of(ctx).colorScheme.onSurface,
+                            side: BorderSide(
+                              color: active
+                                  ? _brokerBlue
+                                  : (isDark
+                                        ? const Color(0xFF334B6E)
+                                        : const Color(0xFFCBD5E1)),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          onPressed: () => setModalState(() {
+                            lotSize = val;
+                            volumeController.text = val.toStringAsFixed(2);
+                          }),
+                          child: Text(
+                            val.toStringAsFixed(2),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: volumeController,
+                  enabled: !submitting,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
+                  onChanged: (value) {
+                    final parsed = double.tryParse(value.trim());
+                    setModalState(() {
+                      if (parsed != null && parsed.isFinite && parsed > 0) {
+                        lotSize = parsed;
+                      } else {
+                        lotSize = 0;
+                      }
+                    });
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Custom volume (lots)',
+                    hintText: 'Enter lot size, e.g. 0.25',
+                    prefixIcon: const Icon(
+                      LucideIcons.slidersHorizontal,
+                      size: 18,
+                    ),
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF382F1C)
+                        : const Color(0xFFFFF5DD),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFF66501F)
+                          : const Color(0xFFF2D99B),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        LucideIcons.info,
+                        size: 15,
+                        color: isDark
+                            ? const Color(0xFFFFD98A)
+                            : const Color(0xFF956300),
+                      ),
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF1B2E4E)
-                              : const Color(0xFFEEF4FF),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
+                      Expanded(
                         child: Text(
-                          'Spread: $spreadPips pips',
+                          accountLogin.isEmpty
+                              ? 'Account linked to this symbol is unavailable.'
+                              : 'Account: $accountLogin · Order will be sent to MT5.',
                           style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
                             color: isDark
-                                ? const Color(0xFF60A5FA)
-                                : const Color(0xFF1D5AFF),
+                                ? const Color(0xFFFFD98A)
+                                : const Color(0xFF805700),
+                            fontSize: 10.5,
+                            height: 1.3,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  IconButton(
-                    icon: const Icon(LucideIcons.x, size: 20),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'VOLUME (LOTS)',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [0.01, 0.05, 0.10, 0.50, 1.00].map((val) {
-                  final active = (lotSize - val).abs() < 0.000001;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          backgroundColor: active
-                              ? _brokerBlue
-                              : Colors.transparent,
-                          foregroundColor: active
-                              ? Colors.white
-                              : Theme.of(ctx).colorScheme.onSurface,
-                          side: BorderSide(
-                            color: active
-                                ? _brokerBlue
-                                : (isDark
-                                      ? const Color(0xFF334B6E)
-                                      : const Color(0xFFCBD5E1)),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                if (orderStatusMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: orderStatusSuccess == true
+                          ? (isDark
+                                ? const Color(0xFF123B2B)
+                                : const Color(0xFFE8F7EF))
+                          : (isDark
+                                ? const Color(0xFF431F25)
+                                : const Color(0xFFFFEEEE)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: orderStatusSuccess == true
+                            ? const Color(0xFF22A06B)
+                            : const Color(0xFFDC2626),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        orderStatusSuccess == true
+                            ? SvgPicture.asset(
+                                'assets/icons/Done1.svg',
+                                width: 18,
+                                height: 18,
+                              )
+                            : const Icon(
+                                LucideIcons.alertCircle,
+                                size: 18,
+                                color: Color(0xFFDC2626),
+                              ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            orderStatusMessage!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              fontWeight: FontWeight.w600,
+                              color: orderStatusSuccess == true
+                                  ? (isDark
+                                        ? const Color(0xFF86EFAC)
+                                        : const Color(0xFF166534))
+                                  : (isDark
+                                        ? const Color(0xFFFCA5A5)
+                                        : const Color(0xFF991B1B)),
+                            ),
                           ),
                         ),
-                        onPressed: () => setModalState(() {
-                          lotSize = val;
-                          volumeController.text = val.toStringAsFixed(2);
-                        }),
-                        child: Text(
-                          val.toStringAsFixed(2),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFDC2626),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
+                        ),
+                        onPressed: submitting
+                            ? null
+                            : () {
+                                unawaited(
+                                  submitMarketOrder(ctx, setModalState, 'sell'),
+                                );
+                              },
+                        child: Column(
+                          children: [
+                            const Text(
+                              'SELL',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              currentSellDisplay,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: volumeController,
-                enabled: !submitting,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                onChanged: (value) {
-                  final parsed = double.tryParse(value.trim());
-                  setModalState(() {
-                    if (parsed != null && parsed.isFinite && parsed > 0) {
-                      lotSize = parsed;
-                    } else {
-                      lotSize = 0;
-                    }
-                  });
-                },
-                decoration: InputDecoration(
-                  labelText: 'Custom volume (lots)',
-                  hintText: 'Enter lot size, e.g. 0.25',
-                  prefixIcon: const Icon(LucideIcons.slidersHorizontal, size: 18),
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF382F1C)
-                      : const Color(0xFFFFF5DD),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF66501F)
-                        : const Color(0xFFF2D99B),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      LucideIcons.info,
-                      size: 15,
-                      color: isDark
-                          ? const Color(0xFFFFD98A)
-                          : const Color(0xFF956300),
-                    ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        accountLogin.isEmpty ? 'Account linked to this symbol is unavailable.' : 'Account: $accountLogin · Order will be sent to MT5.',
-                        style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFFFFD98A)
-                              : const Color(0xFF805700),
-                          fontSize: 10.5,
-                          height: 1.3,
-                          fontWeight: FontWeight.w600,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1D5AFF),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: submitting
+                            ? null
+                            : () {
+                                unawaited(
+                                  submitMarketOrder(ctx, setModalState, 'buy'),
+                                );
+                              },
+                        child: Column(
+                          children: [
+                            const Text(
+                              'BUY',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              currentBuyDisplay,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (orderStatusMessage != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: orderStatusSuccess == true
-                        ? (isDark ? const Color(0xFF123B2B) : const Color(0xFFE8F7EF))
-                        : (isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE)),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: orderStatusSuccess == true
-                          ? const Color(0xFF22A06B)
-                          : const Color(0xFFDC2626),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      orderStatusSuccess == true
-                          ? SvgPicture.asset(
-                              'assets/icons/Done1.svg',
-                              width: 18,
-                              height: 18,
-                            )
-                          : const Icon(
-                              LucideIcons.alertCircle,
-                              size: 18,
-                              color: Color(0xFFDC2626),
-                            ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          orderStatusMessage!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.35,
-                            fontWeight: FontWeight.w600,
-                            color: orderStatusSuccess == true
-                                ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534))
-                                : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFDC2626),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: submitting ? null : () {
-                        unawaited(submitMarketOrder(ctx, setModalState, 'sell'));
-                      },
-                      child: Column(
-                        children: [
-                          const Text(
-                            'SELL',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            currentSellDisplay,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF1D5AFF),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: submitting ? null : () {
-                        unawaited(submitMarketOrder(ctx, setModalState, 'buy'));
-                      },
-                      child: Column(
-                        children: [
-                          const Text(
-                            'BUY',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            currentBuyDisplay,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
-        ),
         );
       },
     ),
@@ -4397,7 +4633,9 @@ void _showOrderResultBottomSheet({
                     width: 88,
                     height: 88,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE),
+                      color: isDark
+                          ? const Color(0xFF431F25)
+                          : const Color(0xFFFFEEEE),
                       shape: BoxShape.circle,
                     ),
                     child: const Center(
@@ -4432,7 +4670,9 @@ void _showOrderResultBottomSheet({
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: success ? const Color(0xFF10B981) : const Color(0xFFDC2626),
+                  backgroundColor: success
+                      ? const Color(0xFF10B981)
+                      : const Color(0xFFDC2626),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
@@ -4461,7 +4701,6 @@ void _showOrderResultBottomSheet({
   );
 }
 
-
 void _showPendingTradeDialog(
   BuildContext context, {
   required String symbol,
@@ -4487,6 +4726,7 @@ void _showPendingTradeDialog(
         return sellPrice;
     }
   }
+
   final priceController = TextEditingController(
     text: suggestedEntry('buy_limit').toStringAsFixed(priceDigits),
   );
@@ -4508,18 +4748,31 @@ void _showPendingTradeDialog(
     if (accountLogin.trim().isEmpty) {
       setSheetState(() {
         statusSuccess = false;
-        statusMessage = 'A trading account is not linked to this market symbol.';
+        statusMessage =
+            'A trading account is not linked to this market symbol.';
       });
       return;
     }
     final volume = double.tryParse(volumeController.text.trim());
     final price = double.tryParse(priceController.text.trim());
-    final sl = slController.text.trim().isEmpty ? 0.0 : double.tryParse(slController.text.trim());
-    final tp = tpController.text.trim().isEmpty ? 0.0 : double.tryParse(tpController.text.trim());
-    if (volume == null || !volume.isFinite || volume <= 0 ||
-        price == null || !price.isFinite || price <= 0 ||
-        sl == null || !sl.isFinite || sl < 0 ||
-        tp == null || !tp.isFinite || tp < 0) {
+    final sl = slController.text.trim().isEmpty
+        ? 0.0
+        : double.tryParse(slController.text.trim());
+    final tp = tpController.text.trim().isEmpty
+        ? 0.0
+        : double.tryParse(tpController.text.trim());
+    if (volume == null ||
+        !volume.isFinite ||
+        volume <= 0 ||
+        price == null ||
+        !price.isFinite ||
+        price <= 0 ||
+        sl == null ||
+        !sl.isFinite ||
+        sl < 0 ||
+        tp == null ||
+        !tp.isFinite ||
+        tp < 0) {
       setSheetState(() {
         statusSuccess = false;
         statusMessage = 'Enter valid positive volume and entry price. SL/TP must be positive or blank.';
@@ -4546,8 +4799,13 @@ void _showPendingTradeDialog(
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
       final accepted = response['success'] != false && data['success'] != false;
-      final message = (data['message'] ?? response['message'] ??
-          (accepted ? 'Pending-order request accepted.' : 'MT5 rejected the order.')).toString();
+      final message =
+          (data['message'] ??
+                  response['message'] ??
+                  (accepted
+                      ? 'Pending-order request accepted.'
+                      : 'MT5 rejected the order.'))
+              .toString();
       setSheetState(() {
         submitting = false;
         statusSuccess = accepted;
@@ -4565,7 +4823,10 @@ void _showPendingTradeDialog(
       setSheetState(() {
         submitting = false;
         statusSuccess = false;
-        statusMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+        statusMessage = error
+            .toString()
+            .replaceFirst('Exception: ', '')
+            .replaceFirst('Bad state: ', '');
       });
     }
   }
@@ -4581,7 +4842,10 @@ void _showPendingTradeDialog(
       builder: (sheetContext, setSheetState) => SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            20, 16, 20, 20 + MediaQuery.of(sheetContext).viewInsets.bottom,
+            20,
+            16,
+            20,
+            20 + MediaQuery.of(sheetContext).viewInsets.bottom,
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -4590,9 +4854,12 @@ void _showPendingTradeDialog(
               children: [
                 Center(
                   child: Container(
-                    width: 40, height: 4,
+                    width: 40,
+                    height: 4,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF334B6E) : const Color(0xFFE2E8F0),
+                      color: isDark
+                          ? const Color(0xFF334B6E)
+                          : const Color(0xFFE2E8F0),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -4611,7 +4878,9 @@ void _showPendingTradeDialog(
                       ),
                     ),
                     IconButton(
-                      onPressed: submitting ? null : () => Navigator.pop(sheetContext),
+                      onPressed: submitting
+                          ? null
+                          : () => Navigator.pop(sheetContext),
                       icon: const Icon(LucideIcons.x, size: 20),
                     ),
                   ],
@@ -4624,25 +4893,36 @@ void _showPendingTradeDialog(
                     prefixIcon: Icon(LucideIcons.gitBranch, size: 18),
                     border: OutlineInputBorder(),
                   ),
-                  items: orderTypes.entries.map((entry) => DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value),
-                  )).toList(),
-                  onChanged: submitting ? null : (value) {
-                    if (value != null) {
-                    setSheetState(() {
-                      selectedType = value;
-                      priceController.text = suggestedEntry(value).toStringAsFixed(priceDigits);
-                    });
-                  }
-                  },
+                  items: orderTypes.entries
+                      .map(
+                        (entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: submitting
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            setSheetState(() {
+                              selectedType = value;
+                              priceController.text = suggestedEntry(value)
+                                  .toStringAsFixed(priceDigits);
+                            });
+                          }
+                        },
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: volumeController,
                   enabled: !submitting,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
                   decoration: const InputDecoration(
                     labelText: 'Volume (lots)',
                     hintText: '0.10',
@@ -4654,12 +4934,19 @@ void _showPendingTradeDialog(
                 TextField(
                   controller: priceController,
                   enabled: !submitting,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
                   decoration: InputDecoration(
                     labelText: 'Entry price',
                     hintText: 'Price for $symbol',
-                    prefixIcon: const Icon(Icons.price_change_rounded, size: 18),
+                    prefixIcon: const Icon(
+                      Icons.price_change_rounded,
+                      size: 18,
+                    ),
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -4670,8 +4957,12 @@ void _showPendingTradeDialog(
                       child: TextField(
                         controller: slController,
                         enabled: !submitting,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        ],
                         decoration: const InputDecoration(
                           labelText: 'Stop Loss (optional)',
                           border: OutlineInputBorder(),
@@ -4683,8 +4974,12 @@ void _showPendingTradeDialog(
                       child: TextField(
                         controller: tpController,
                         enabled: !submitting,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        ],
                         decoration: const InputDecoration(
                           labelText: 'Take Profit (optional)',
                           border: OutlineInputBorder(),
@@ -4708,19 +5003,29 @@ void _showPendingTradeDialog(
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
                       color: statusSuccess == true
-                          ? (isDark ? const Color(0xFF123B2B) : const Color(0xFFE8F7EF))
-                          : (isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE)),
+                          ? (isDark
+                                ? const Color(0xFF123B2B)
+                                : const Color(0xFFE8F7EF))
+                          : (isDark
+                                ? const Color(0xFF431F25)
+                                : const Color(0xFFFFEEEE)),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: statusSuccess == true ? const Color(0xFF22A06B) : const Color(0xFFDC2626),
+                        color: statusSuccess == true
+                            ? const Color(0xFF22A06B)
+                            : const Color(0xFFDC2626),
                       ),
                     ),
                     child: Text(
                       statusMessage!,
                       style: TextStyle(
                         color: statusSuccess == true
-                            ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534))
-                            : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B)),
+                            ? (isDark
+                                  ? const Color(0xFF86EFAC)
+                                  : const Color(0xFF166534))
+                            : (isDark
+                                  ? const Color(0xFFFCA5A5)
+                                  : const Color(0xFF991B1B)),
                         fontSize: 12,
                         height: 1.4,
                         fontWeight: FontWeight.w600,
@@ -4730,11 +5035,15 @@ void _showPendingTradeDialog(
                 ],
                 const SizedBox(height: 15),
                 FilledButton(
-                  onPressed: submitting ? null : () => unawaited(submit(setSheetState)),
+                  onPressed: submitting
+                      ? null
+                      : () => unawaited(submit(setSheetState)),
                   style: FilledButton.styleFrom(
                     backgroundColor: _brokerBlue,
                     padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
                   ),
                   child: Text(
                     submitting ? 'Submitting to MT5…' : 'Place pending order',
@@ -4938,8 +5247,6 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _closedPositionsLoading = false;
   String? _closedPositionsError;
   int _closedPositionsRequestId = 0;
-  String? _expandedOpenTradeId;
-  String? _expandedPendingOrderId;
   List<ActivityPendingOrder>? _remotePendingOrders;
   bool _pendingLoading = false;
   String? _pendingError;
@@ -4955,7 +5262,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         (widget.accounts != null && widget.accounts!.isNotEmpty
             ? widget.accounts!.first.login
             : '');
-    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(_applyLivePositionSnapshot);
+    AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(
+      _applyLivePositionSnapshot,
+    );
     _applyLivePositionSnapshot();
     if (widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -4977,7 +5286,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   @override
   void dispose() {
-    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(_applyLivePositionSnapshot);
+    AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(
+      _applyLivePositionSnapshot,
+    );
     _invalidateActivityRequests();
     super.dispose();
   }
@@ -5016,7 +5327,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         .map((account) => shellByLogin[account.login] ?? account)
         .toList(growable: true);
     final existingLogins = merged.map((account) => account.login).toSet();
-    merged.addAll(shellAccounts.where((account) => !existingLogins.contains(account.login)));
+    merged.addAll(
+      shellAccounts.where((account) => !existingLogins.contains(account.login)),
+    );
     return merged;
   }
 
@@ -5040,25 +5353,47 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   void _applyLivePositionSnapshot() {
     final center = AppNotificationCenter.instance;
-    if (!center.hasPortfolioSnapshot || !mounted || _selectedLogin.isEmpty) return;
-    final rows = center.portfolioPositionsNotifier.value.where((row) =>
-        (row['_accountId'] ?? '').toString() == _selectedLogin).toList();
-    final positions = rows.map((item) {
-      final type = '${item['type'] ?? item['side'] ?? ''}'.toLowerCase();
-      return ActivityOpenPosition(
-        id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
-        symbol: '${item['symbol'] ?? ''}',
-        isBuy: type.contains('buy'),
-        lots: _asDouble(item['volume'] ?? item['lots']),
-        openPrice: _asDouble(item['price_open'] ?? item['priceOpen'] ?? item['open_price'] ?? item['openPrice']),
-        currentPrice: _asDouble(item['price_current'] ?? item['current_price'] ?? item['priceCurrent'] ?? item['currentPrice']),
-        profit: _asDouble(item['profit'] ?? item['pnl'] ?? item['floating_pnl']),
-        sl: _asDouble(item['sl']),
-        tp: _asDouble(item['tp']),
-        openTime: _formatActivityTime(item['open_time'] ?? item['openTime'] ?? item['time_open'] ?? item['time']),
-        rawData: Map<String, dynamic>.from(item),
-      );
-    }).toList(growable: false);
+    if (!center.hasPortfolioSnapshot || !mounted || _selectedLogin.isEmpty) {
+      return;
+    }
+    final rows = center.portfolioPositionsNotifier.value
+        .where((row) => (row['_accountId'] ?? '').toString() == _selectedLogin)
+        .toList();
+    final positions = rows
+        .map((item) {
+          final type = '${item['type'] ?? item['side'] ?? ''}'.toLowerCase();
+          return ActivityOpenPosition(
+            id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
+            symbol: '${item['symbol'] ?? ''}',
+            isBuy: type.contains('buy'),
+            lots: _asDouble(item['volume'] ?? item['lots']),
+            openPrice: _asDouble(
+              item['price_open'] ??
+                  item['priceOpen'] ??
+                  item['open_price'] ??
+                  item['openPrice'],
+            ),
+            currentPrice: _asDouble(
+              item['price_current'] ??
+                  item['current_price'] ??
+                  item['priceCurrent'] ??
+                  item['currentPrice'],
+            ),
+            profit: _asDouble(
+              item['profit'] ?? item['pnl'] ?? item['floating_pnl'],
+            ),
+            sl: _asDouble(item['sl']),
+            tp: _asDouble(item['tp']),
+            openTime: _formatActivityTime(
+              item['open_time'] ??
+                  item['openTime'] ??
+                  item['time_open'] ??
+                  item['time'],
+            ),
+            rawData: Map<String, dynamic>.from(item),
+          );
+        })
+        .toList(growable: false);
     setState(() {
       _remoteOpenPositions = positions;
       _positionsLoading = false;
@@ -5161,8 +5496,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         dynamic payload = response;
         for (var depth = 0; depth < 4 && payload is Map; depth++) {
           final map = payload.cast<String, dynamic>();
-          final rows =
-              map['results'] ?? map['transactions'] ?? map['data'];
+          final rows = map['results'] ?? map['transactions'] ?? map['data'];
           if (rows is List) return rows;
           payload = map['data'] ?? map['result'] ?? map['payload'];
         }
@@ -5181,21 +5515,23 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         ),
       ];
       final seenTransactionKeys = <String>{};
-      final uniqueList = list.where((raw) {
-        if (raw is! Map) return false;
-        final item = raw.cast<String, dynamic>();
-        final id = '${item['id'] ?? item['transaction_id'] ?? ''}'.trim();
-        final key = id.isNotEmpty
-            ? 'id:$id'
-            : [
-                item['transaction_type'] ?? item['type'] ?? '',
-                item['amount'] ?? '',
-                item['created_at'] ?? item['date'] ?? '',
-                item['trading_account'] ?? item['account_id'] ?? '',
-                item['status'] ?? '',
-              ].join('|');
-        return seenTransactionKeys.add(key);
-      }).toList(growable: false);
+      final uniqueList = list
+          .where((raw) {
+            if (raw is! Map) return false;
+            final item = raw.cast<String, dynamic>();
+            final id = '${item['id'] ?? item['transaction_id'] ?? ''}'.trim();
+            final key = id.isNotEmpty
+                ? 'id:$id'
+                : [
+                    item['transaction_type'] ?? item['type'] ?? '',
+                    item['amount'] ?? '',
+                    item['created_at'] ?? item['date'] ?? '',
+                    item['trading_account'] ?? item['account_id'] ?? '',
+                    item['status'] ?? '',
+                  ].join('|');
+            return seenTransactionKeys.add(key);
+          })
+          .toList(growable: false);
       final funds = uniqueList.whereType<Map>().map((raw) {
         final item = raw.cast<String, dynamic>();
         final rawType =
@@ -5227,7 +5563,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             item['createdAt'] ??
             item['created'] ??
             item['date'];
-        final defaultStatus = '${item['_activity_default_status'] ?? 'Completed'}';
+        final defaultStatus =
+            '${item['_activity_default_status'] ?? 'Completed'}';
         return ActivityFundTransaction(
           id: '${item['id'] ?? item['transaction_id'] ?? ''}',
           isDeposit: isTransfer
@@ -5731,7 +6068,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final accountId = _selectedLogin.trim();
     final ticket = position.id.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
-      showAppMessage('This position is missing its trading account or MT5 ticket.');
+      showAppMessage(
+        'This position is missing its trading account or MT5 ticket.',
+      );
       return;
     }
     final key = '$accountId:$ticket';
@@ -5743,32 +6082,42 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.48),
-      builder: (_) => _ModifyPositionSheet(
-        position: position,
-        ticket: ticket,
-      ),
+      builder: (_) => _ModifyPositionSheet(position: position, ticket: ticket),
     );
     if (values == null || !mounted) return;
     if (_selectedLogin != accountId) {
-      showAppMessage('The selected trading account changed. Review the position again.');
+      showAppMessage(
+        'The selected trading account changed. Review the position again.',
+      );
       return;
     }
 
     setState(() => _modifyingPositionTickets.add(key));
     try {
       final result = await AuthApi.instance.modifyPosition(
-        accountId: accountId, ticket: ticket,
-        stopLoss: values['sl']!, takeProfit: values['tp']!,
+        accountId: accountId,
+        ticket: ticket,
+        stopLoss: values['sl']!,
+        takeProfit: values['tp']!,
       );
       if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
-        throw AuthApiException((result['message'] ?? 'MT5 rejected the position modification.').toString());
+        throw AuthApiException(
+          (result['message'] ?? 'MT5 rejected the position modification.')
+              .toString(),
+        );
       }
-      showAppMessage((result['message'] ?? 'S/L and T/P updated on MT5.').toString());
+      showAppMessage(
+        (result['message'] ?? 'S/L and T/P updated on MT5.').toString(),
+      );
       await _loadOpenPositions(accountId);
     } catch (error) {
       if (!mounted) return;
-      showAppMessage(error is AuthApiException ? error.message : 'Failed to modify position: $error');
+      showAppMessage(
+        error is AuthApiException
+            ? error.message
+            : 'Failed to modify position: $error',
+      );
     } finally {
       if (mounted) setState(() => _modifyingPositionTickets.remove(key));
     }
@@ -5988,21 +6337,45 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final accountId = _selectedLogin.trim();
     final ticket = order.id.trim();
     if (accountId.isEmpty || ticket.isEmpty) {
-      showAppMessage('This pending order is missing its account or MT5 ticket.');
+      showAppMessage(
+        'This pending order is missing its account or MT5 ticket.',
+      );
       return;
     }
     final key = '$accountId:$ticket';
     if (_modifyingPendingOrderTickets.contains(key)) return;
-    final rawSl = order.rawData['sl'] ?? order.rawData['stop_loss'] ?? order.rawData['PriceSL'];
-    final rawTp = order.rawData['tp'] ?? order.rawData['take_profit'] ?? order.rawData['PriceTP'];
-    final rawPrice = order.rawData['price_order'] ?? order.rawData['priceOrder'] ?? order.rawData['PriceOrder'];
-    final rawTrigger = order.rawData['price_trigger'] ?? order.rawData['priceTrigger'] ?? order.rawData['PriceTrigger'];
-    final initialOrderPrice = _asDouble(rawPrice) > 0 ? _asDouble(rawPrice) : order.orderPrice;
+    final rawSl =
+        order.rawData['sl'] ??
+        order.rawData['stop_loss'] ??
+        order.rawData['PriceSL'];
+    final rawTp =
+        order.rawData['tp'] ??
+        order.rawData['take_profit'] ??
+        order.rawData['PriceTP'];
+    final rawPrice =
+        order.rawData['price_order'] ??
+        order.rawData['priceOrder'] ??
+        order.rawData['PriceOrder'];
+    final rawTrigger =
+        order.rawData['price_trigger'] ??
+        order.rawData['priceTrigger'] ??
+        order.rawData['PriceTrigger'];
+    final initialOrderPrice = _asDouble(rawPrice) > 0
+        ? _asDouble(rawPrice)
+        : order.orderPrice;
     final isStopLimit = order.orderType.toUpperCase().contains('STOP LIMIT');
-    final priceController = TextEditingController(text: initialOrderPrice > 0 ? initialOrderPrice.toString() : '');
-    final triggerController = TextEditingController(text: _asDouble(rawTrigger) > 0 ? _asDouble(rawTrigger).toString() : '');
-    final slController = TextEditingController(text: _asDouble(rawSl) > 0 ? _asDouble(rawSl).toString() : '');
-    final tpController = TextEditingController(text: _asDouble(rawTp) > 0 ? _asDouble(rawTp).toString() : '');
+    final priceController = TextEditingController(
+      text: initialOrderPrice > 0 ? initialOrderPrice.toString() : '',
+    );
+    final triggerController = TextEditingController(
+      text: _asDouble(rawTrigger) > 0 ? _asDouble(rawTrigger).toString() : '',
+    );
+    final slController = TextEditingController(
+      text: _asDouble(rawSl) > 0 ? _asDouble(rawSl).toString() : '',
+    );
+    final tpController = TextEditingController(
+      text: _asDouble(rawTp) > 0 ? _asDouble(rawTp).toString() : '',
+    );
     Map<String, double>? values;
     try {
       values = await showModalBottomSheet<Map<String, double>>(
@@ -6020,7 +6393,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             child: Container(
               decoration: BoxDecoration(
                 color: scheme.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(26),
+                ),
               ),
               child: SafeArea(
                 top: false,
@@ -6035,45 +6410,84 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           width: 40,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                            color: scheme.onSurfaceVariant.withValues(
+                              alpha: 0.35,
+                            ),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      Text('Modify ${order.symbol}',
-                        style: TextStyle(color: scheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
+                      Text(
+                        'Modify ${order.symbol}',
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       const SizedBox(height: 8),
-                      Text('Pending order #$ticket · ${order.orderType}',
-                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                      Text(
+                        'Pending order #$ticket · ${order.orderType}',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
                       const SizedBox(height: 18),
                       TextField(
                         controller: priceController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'Order Price', hintText: 'Entry / trigger price'),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Order Price',
+                          hintText: 'Entry / trigger price',
+                        ),
                       ),
                       if (isStopLimit) ...[
                         TextField(
                           controller: triggerController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Stop Trigger Price', hintText: 'Activation trigger for stop-limit order'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Stop Trigger Price',
+                            hintText: 'Activation trigger for stop-limit order',
+                          ),
                         ),
                         const SizedBox(height: 12),
                       ],
                       TextField(
                         controller: slController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'Stop Loss (S/L)', hintText: '0 = remove stop loss'),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Stop Loss (S/L)',
+                          hintText: '0 = remove stop loss',
+                        ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: tpController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'Take Profit (T/P)', hintText: '0 = remove take profit'),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Take Profit (T/P)',
+                          hintText: '0 = remove take profit',
+                        ),
                       ),
                       const SizedBox(height: 8),
-                      Text('Order type and volume remain unchanged. MT5 validates the new entry price. Blank or 0 removes S/L or T/P.',
-                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.35)),
+                      Text(
+                        'Order type and volume remain unchanged. MT5 validates the new entry price. Blank or 0 removes S/L or T/P.',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                      ),
                       const SizedBox(height: 20),
                       Row(
                         children: [
@@ -6088,19 +6502,40 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                             child: FilledButton(
                               onPressed: () {
                                 final priceText = priceController.text.trim();
-                                final triggerText = triggerController.text.trim();
+                                final triggerText = triggerController.text
+                                    .trim();
                                 final slText = slController.text.trim();
                                 final tpText = tpController.text.trim();
-                                final price = priceText.isEmpty ? null : double.tryParse(priceText);
+                                final price = priceText.isEmpty
+                                    ? null
+                                    : double.tryParse(priceText);
                                 final trigger = isStopLimit
-                                    ? (triggerText.isEmpty ? null : double.tryParse(triggerText))
+                                    ? (triggerText.isEmpty
+                                          ? null
+                                          : double.tryParse(triggerText))
                                     : null;
-                                final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
-                                final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-                                if (price == null || !price.isFinite || price <= 0 ||
-                                    (isStopLimit && (trigger == null || !trigger.isFinite || trigger <= 0)) ||
-                                    sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                                  showAppMessage('Enter valid positive order and trigger prices (for stop-limit orders), and non-negative S/L and T/P prices.');
+                                final sl = slText.isEmpty
+                                    ? 0.0
+                                    : double.tryParse(slText);
+                                final tp = tpText.isEmpty
+                                    ? 0.0
+                                    : double.tryParse(tpText);
+                                if (price == null ||
+                                    !price.isFinite ||
+                                    price <= 0 ||
+                                    (isStopLimit &&
+                                        (trigger == null ||
+                                            !trigger.isFinite ||
+                                            trigger <= 0)) ||
+                                    sl == null ||
+                                    tp == null ||
+                                    !sl.isFinite ||
+                                    !tp.isFinite ||
+                                    sl < 0 ||
+                                    tp < 0) {
+                                  showAppMessage(
+                                    'Enter valid positive order and trigger prices (for stop-limit orders), and non-negative S/L and T/P prices.',
+                                  );
                                   return;
                                 }
                                 Navigator.of(sheetContext).pop(<String, double>{
@@ -6131,26 +6566,40 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
     if (values == null || !mounted) return;
     if (_selectedLogin != accountId) {
-      showAppMessage('The selected trading account changed. Review the order again.');
+      showAppMessage(
+        'The selected trading account changed. Review the order again.',
+      );
       return;
     }
     setState(() => _modifyingPendingOrderTickets.add(key));
     try {
       final result = await AuthApi.instance.modifyPendingOrder(
-        accountId: accountId, ticket: ticket,
+        accountId: accountId,
+        ticket: ticket,
         orderPrice: values['price']!,
         triggerPrice: values['trigger'],
-        stopLoss: values['sl']!, takeProfit: values['tp']!,
+        stopLoss: values['sl']!,
+        takeProfit: values['tp']!,
       );
       if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
-        throw AuthApiException((result['message'] ?? 'MT5 rejected the pending order modification.').toString());
+        throw AuthApiException(
+          (result['message'] ?? 'MT5 rejected the pending order modification.')
+              .toString(),
+        );
       }
-      showAppMessage((result['message'] ?? 'Pending order S/L and T/P updated on MT5.').toString());
+      showAppMessage(
+        (result['message'] ?? 'Pending order S/L and T/P updated on MT5.')
+            .toString(),
+      );
       await _loadPendingOrders(accountId);
     } catch (error) {
       if (!mounted) return;
-      showAppMessage(error is AuthApiException ? error.message : 'Failed to modify pending order: $error');
+      showAppMessage(
+        error is AuthApiException
+            ? error.message
+            : 'Failed to modify pending order: $error',
+      );
     } finally {
       if (mounted) setState(() => _modifyingPendingOrderTickets.remove(key));
     }
@@ -7704,7 +8153,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             children: [
               Row(
                 children: [
-                  Icon(icon, color: Colors.white.withValues(alpha: 0.72), size: 13),
+                  Icon(
+                    icon,
+                    color: Colors.white.withValues(alpha: 0.72),
+                    size: 13,
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -7754,7 +8207,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0B3475).withValues(alpha: isDark ? 0.30 : 0.22),
+            color: const Color(0xFF0B3475)
+                .withValues(alpha: isDark ? 0.30 : 0.22),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -7774,10 +8228,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     borderRadius: BorderRadius.circular(15),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 54),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(15),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
                       ),
                       child: Row(
                         children: [
@@ -7789,7 +8248,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                               borderRadius: BorderRadius.circular(11),
                             ),
                             child: Icon(
-                              activeIsDemo ? LucideIcons.flaskConical : LucideIcons.walletCards,
+                              activeIsDemo
+                                  ? LucideIcons.flaskConical
+                                  : LucideIcons.walletCards,
                               color: accountAccent,
                               size: 17,
                             ),
@@ -7814,13 +8275,20 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                 Row(
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
                                       decoration: BoxDecoration(
-                                        color: accountAccent.withValues(alpha: 0.18),
+                                        color: accountAccent.withValues(
+                                          alpha: 0.18,
+                                        ),
                                         borderRadius: BorderRadius.circular(5),
                                       ),
                                       child: Text(
-                                        activeIsDemo ? 'DEMO' : activeCategory.toUpperCase(),
+                                        activeIsDemo
+                                            ? 'DEMO'
+                                            : activeCategory.toUpperCase(),
                                         style: TextStyle(
                                           color: accountAccent,
                                           fontSize: 8,
@@ -7836,7 +8304,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: Colors.white.withValues(alpha: 0.70),
+                                          color: Colors.white.withValues(
+                                            alpha: 0.70,
+                                          ),
                                           fontSize: 9,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -7848,7 +8318,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          Icon(LucideIcons.chevronDown, color: Colors.white.withValues(alpha: 0.8), size: 17),
+                          Icon(
+                            LucideIcons.chevronDown,
+                            color: Colors.white.withValues(alpha: 0.8),
+                            size: 17,
+                          ),
                         ],
                       ),
                     ),
@@ -7878,14 +8352,26 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(LucideIcons.chartNoAxesCombined, color: Colors.white, size: 15),
+                        Icon(
+                          LucideIcons.chartNoAxesCombined,
+                          color: Colors.white,
+                          size: 15,
+                        ),
                         SizedBox(width: 6),
                         Text(
                           'Report',
-                          style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         SizedBox(width: 3),
-                        Icon(LucideIcons.chevronRight, color: Colors.white70, size: 12),
+                        Icon(
+                          LucideIcons.chevronRight,
+                          color: Colors.white70,
+                          size: 12,
+                        ),
                       ],
                     ),
                   ),
@@ -7899,7 +8385,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               Container(
                 width: 6,
                 height: 6,
-                decoration: const BoxDecoration(color: Color(0xFF70B7FF), shape: BoxShape.circle),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF70B7FF),
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 7),
               Text(
@@ -8163,9 +8652,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final epoch = num.tryParse(trimmed);
     if (epoch != null) {
       return DateTime.fromMillisecondsSinceEpoch(
-        epoch.abs() >= 1000000000000
-            ? epoch.round()
-            : (epoch * 1000).round(),
+        epoch.abs() >= 1000000000000 ? epoch.round() : (epoch * 1000).round(),
         isUtc: true,
       ).toLocal();
     }
@@ -8492,33 +8979,39 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: scheme.onSurfaceVariant.withValues(alpha: .35),
-                    borderRadius: BorderRadius.circular(4),
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: scheme.onSurfaceVariant.withValues(alpha: .35),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                )),
+                ),
                 const SizedBox(height: 18),
-                Row(children: [
-                  Expanded(child: Text(
-                    position.symbol,
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        position.symbol,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
-                  )),
-                  Text(
-                    '${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)}',
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                    Text(
+                      '${position.isBuy ? 'BUY' : 'SELL'} ${position.lots.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 Divider(color: scheme.outlineVariant.withValues(alpha: .6)),
                 _positionMenuItem(
@@ -8564,9 +9057,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
   }
 
-  Future<void> _showNewOrderFromPosition(
-    ActivityOpenPosition position,
-  ) async {
+  Future<void> _showNewOrderFromPosition(ActivityOpenPosition position) async {
     final accountId = _selectedLogin.trim();
     if (accountId.isEmpty) {
       showAppMessage('Select a trading account first.');
@@ -8591,7 +9082,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         return;
       }
       if (_selectedLogin.trim() != accountId) {
-        showAppMessage('The selected trading account changed. Please try again.');
+        showAppMessage(
+          'The selected trading account changed. Please try again.',
+        );
         return;
       }
       setSheetState(() {
@@ -8610,12 +9103,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             : response;
         final accepted =
             response['success'] != false && orderData['success'] != false;
-        final message = (orderData['message'] ??
-                response['message'] ??
-                (accepted
-                    ? 'Order request accepted by MT5.'
-                    : 'MT5 rejected the order.'))
-            .toString();
+        final message =
+            (orderData['message'] ??
+                    response['message'] ??
+                    (accepted
+                        ? 'Order request accepted by MT5.'
+                        : 'MT5 rejected the order.'))
+                .toString();
         if (!sheetMounted) return;
         setSheetState(() {
           submitting = false;
@@ -8667,20 +9161,27 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(child: Container(
-                          width: 38,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: scheme.onSurfaceVariant.withValues(alpha: .35),
-                            borderRadius: BorderRadius.circular(4),
+                        Center(
+                          child: Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurfaceVariant.withValues(
+                                alpha: .35,
+                              ),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
                           ),
-                        )),
+                        ),
                         const SizedBox(height: 18),
-                        Text('New Order', style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        )),
+                        Text(
+                          'New Order',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                         const SizedBox(height: 5),
                         Text(
                           '${position.symbol} · Account $accountId',
@@ -8704,35 +9205,49 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        Row(children: [
-                          Expanded(child: FilledButton(
-                            onPressed: submitting
-                                ? null
-                                : () => unawaited(
-                                      submitOrder(sheetContext, setSheetState, 'sell'),
-                                    ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFE04452),
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(48),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: submitting
+                                    ? null
+                                    : () => unawaited(
+                                        submitOrder(
+                                          sheetContext,
+                                          setSheetState,
+                                          'sell',
+                                        ),
+                                      ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFFE04452),
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                child: Text(submitting ? 'Sending…' : 'Sell'),
+                              ),
                             ),
-                            child: Text(submitting ? 'Sending…' : 'Sell'),
-                          )),
-                          const SizedBox(width: 10),
-                          Expanded(child: FilledButton(
-                            onPressed: submitting
-                                ? null
-                                : () => unawaited(
-                                      submitOrder(sheetContext, setSheetState, 'buy'),
-                                    ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF0D9B6C),
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(48),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: submitting
+                                    ? null
+                                    : () => unawaited(
+                                        submitOrder(
+                                          sheetContext,
+                                          setSheetState,
+                                          'buy',
+                                        ),
+                                      ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0D9B6C),
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                child: Text(submitting ? 'Sending…' : 'Buy'),
+                              ),
                             ),
-                            child: Text(submitting ? 'Sending…' : 'Buy'),
-                          )),
-                        ]),
+                          ],
+                        ),
                         if (statusMessage != null) ...[
                           const SizedBox(height: 12),
                           Text(
@@ -8806,20 +9321,25 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: .35),
-                  borderRadius: BorderRadius.circular(4),
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.onSurfaceVariant.withValues(alpha: .35),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              )),
+              ),
               const SizedBox(height: 18),
-              Text('Bulk Operations', style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              )),
+              Text(
+                'Bulk Operations',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(
                 '#${selectedPosition.id} ${selectedPosition.isBuy ? 'buy' : 'sell'} ${selectedPosition.symbol} ${selectedPosition.lots.toStringAsFixed(2)}',
@@ -8849,7 +9369,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
               _positionMenuItem(
                 context: sheetContext,
-                title: 'Close ${selectedPosition.symbol} ${selectedPosition.isBuy ? 'Buy' : 'Sell'} Positions',
+                title:
+                    'Close ${selectedPosition.symbol} ${selectedPosition.isBuy ? 'Buy' : 'Sell'} Positions',
                 onTap: () => Navigator.pop(sheetContext, 'symbol_side'),
               ),
             ],
@@ -8860,23 +9381,25 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     if (!mounted || choice == null) return;
 
     final allPositions = _currentOpenPositions;
-    final targets = allPositions.where((position) {
-      switch (choice) {
-        case 'all':
-          return true;
-        case 'profitable':
-          return position.profit > 0;
-        case 'sell':
-          return !position.isBuy;
-        case 'symbol':
-          return position.symbol == selectedPosition.symbol;
-        case 'symbol_side':
-          return position.symbol == selectedPosition.symbol &&
-              position.isBuy == selectedPosition.isBuy;
-        default:
-          return false;
-      }
-    }).toList(growable: false);
+    final targets = allPositions
+        .where((position) {
+          switch (choice) {
+            case 'all':
+              return true;
+            case 'profitable':
+              return position.profit > 0;
+            case 'sell':
+              return !position.isBuy;
+            case 'symbol':
+              return position.symbol == selectedPosition.symbol;
+            case 'symbol_side':
+              return position.symbol == selectedPosition.symbol &&
+                  position.isBuy == selectedPosition.isBuy;
+            default:
+              return false;
+          }
+        })
+        .toList(growable: false);
 
     if (targets.isEmpty) {
       showAppMessage('No positions match this bulk operation.');
@@ -8894,8 +9417,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       showAppMessage('Select a trading account first.');
       return;
     }
-    final validPositions = positions.where((position) =>
-        position.id.trim().isNotEmpty).toList(growable: false);
+    final validPositions = positions
+        .where((position) => position.id.trim().isNotEmpty)
+        .toList(growable: false);
     if (validPositions.isEmpty) {
       showAppMessage('No valid position tickets were found.');
       return;
@@ -8917,11 +9441,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Confirm Bulk Close', style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              )),
+              Text(
+                'Confirm Bulk Close',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 10),
               Text(
                 'Close ${validPositions.length} position(s) at the current market price? This action cannot be undone.',
@@ -8932,21 +9459,27 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
               const SizedBox(height: 18),
-              Row(children: [
-                Expanded(child: OutlinedButton(
-                  onPressed: () => Navigator.pop(sheetContext, false),
-                  child: const Text('Cancel'),
-                )),
-                const SizedBox(width: 10),
-                Expanded(child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFE04452),
-                    foregroundColor: Colors.white,
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext, false),
+                      child: const Text('Cancel'),
+                    ),
                   ),
-                  onPressed: () => Navigator.pop(sheetContext, true),
-                  child: const Text('Close Positions'),
-                )),
-              ]),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFE04452),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(sheetContext, true),
+                      child: const Text('Close Positions'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -9022,7 +9555,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final isClosing = _closingPositionTickets.contains(
       '$_selectedLogin:${pos.id}',
     );
-    final isModifying = _modifyingPositionTickets.contains('$_selectedLogin:${pos.id}');
+    final isModifying = _modifyingPositionTickets.contains(
+      '$_selectedLogin:${pos.id}',
+    );
     final positionKey = '$_selectedLogin:${pos.id}';
     final isExpanded = _expandedOpenPositionTickets.contains(positionKey);
 
@@ -9080,249 +9615,316 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         });
       },
       child: Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF142238) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? const Color(0xFF263B59) : const Color(0xFFE4EAF3),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF102B57)
-                .withValues(alpha: isDark ? 0.10 : 0.045),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF142238) : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isDark ? const Color(0xFF263B59) : const Color(0xFFE4EAF3),
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: sideColor.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(11),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF102B57)
+                  .withValues(alpha: isDark ? 0.10 : 0.045),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: sideColor.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      pos.isBuy
+                          ? LucideIcons.trendingUp
+                          : LucideIcons.trendingDown,
+                      color: sideColor,
+                      size: 18,
+                    ),
                   ),
-                  child: Icon(
-                    pos.isBuy
-                        ? LucideIcons.trendingUp
-                        : LucideIcons.trendingDown,
-                    color: sideColor,
-                    size: 18,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pos.symbol,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            Text(
+                              pos.isBuy ? 'BUY' : 'SELL',
+                              style: TextStyle(
+                                color: sideColor,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 6),
+                              width: 3,
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: scheme.onSurfaceVariant,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            Text(
+                              '${pos.lots.toStringAsFixed(2)} lots',
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'FLOATING P&L',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.45,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: profitColor,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (isExpanded) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    priceTile(
+                      'OPEN PRICE',
+                      '${pos.openPrice}',
+                      emphasize: true,
+                    ),
+                    const SizedBox(width: 9),
+                    priceTile(
+                      'CURRENT PRICE',
+                      pos.currentPrice > 0
+                          ? pos.currentPrice.toString()
+                          : 'Unavailable',
+                      emphasize: true,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 9),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF192B43)
+                        : const Color(0xFFF8FAFD),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFF263B59)
+                          : const Color(0xFFEDF1F7),
+                    ),
+                  ),
+                  child: Row(
                     children: [
+                      Icon(
+                        LucideIcons.slidersHorizontal,
+                        size: 13,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 7),
                       Text(
-                        pos.symbol,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        'Stop Loss',
                         style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Text(
-                            pos.isBuy ? 'BUY' : 'SELL',
-                            style: TextStyle(
-                              color: sideColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            width: 3,
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color: scheme.onSurfaceVariant,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Text(
-                            '${pos.lots.toStringAsFixed(2)} lots',
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                      const SizedBox(width: 5),
+                      Text(
+                        '${pos.sl}',
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Take Profit',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '${pos.tp}',
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'FLOATING P&L',
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.clock3,
+                      size: 13,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'Opened ${pos.openTime}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
-                          fontSize: 8,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.45,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w500,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: profitColor,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (isExpanded) ...[
-            const SizedBox(height: 14),
-              Row(
-                children: [
-                  priceTile('OPEN PRICE', '${pos.openPrice}', emphasize: true),
-                  const SizedBox(width: 9),
-                  priceTile(
-                    'CURRENT PRICE',
-                    pos.currentPrice > 0
-                        ? pos.currentPrice.toString()
-                        : 'Unavailable',
-                    emphasize: true,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF192B43)
-                      : const Color(0xFFF8FAFD),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF263B59)
-                        : const Color(0xFFEDF1F7),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      LucideIcons.slidersHorizontal,
-                      size: 13,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      'Stop Loss',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      '${pos.sl}',
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      'Take Profit',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      '${pos.tp}',
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 12),
+              ],
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Icon(LucideIcons.clock3, size: 13, color: scheme.onSurfaceVariant),
-                  const SizedBox(width: 5),
-                  Expanded(child: Text('Opened ${pos.openTime}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9.5, fontWeight: FontWeight.w500))),
+                  Expanded(
+                    child: SizedBox(
+                      height: 38,
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            isClosing ||
+                                _modifyingPositionTickets.contains(
+                                  '$_selectedLogin:${pos.id}',
+                                )
+                            ? null
+                            : () => _modifyPosition(pos),
+                        icon: const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 15,
+                        ),
+                        label: Text(
+                          _modifyingPositionTickets.contains(
+                                '$_selectedLogin:${pos.id}',
+                              )
+                              ? 'Updating…'
+                              : 'Modify S/L · T/P',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: scheme.primary,
+                          side: BorderSide(
+                            color: scheme.primary.withValues(alpha: 0.45),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: SizedBox(
+                      height: 38,
+                      child: FilledButton(
+                        onPressed: isClosing || isModifying
+                            ? null
+                            : () => _closePosition(pos),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFFFEEEE),
+                          foregroundColor: const Color(0xFFD93645),
+                          disabledBackgroundColor:
+                              scheme.surfaceContainerHighest,
+                          disabledForegroundColor: scheme.onSurfaceVariant,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        child: Text(
+                          isClosing ? 'Closing…' : 'Close position',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ],
-              const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: SizedBox(height: 38, child: OutlinedButton.icon(
-                  onPressed: isClosing || _modifyingPositionTickets.contains('$_selectedLogin:${pos.id}') ? null : () => _modifyPosition(pos),
-                  icon: const Icon(LucideIcons.slidersHorizontal, size: 15),
-                  label: Text(_modifyingPositionTickets.contains('$_selectedLogin:${pos.id}') ? 'Updating…' : 'Modify S/L · T/P',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                  style: OutlinedButton.styleFrom(foregroundColor: scheme.primary,
-                    side: BorderSide(color: scheme.primary.withValues(alpha: 0.45)),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))),
-                ))),
-                const SizedBox(width: 9),
-                Expanded(child: SizedBox(height: 38, child: FilledButton(
-                  onPressed: isClosing || isModifying ? null : () => _closePosition(pos),
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFEEEE),
-                    foregroundColor: const Color(0xFFD93645),
-                    disabledBackgroundColor: scheme.surfaceContainerHighest,
-                    disabledForegroundColor: scheme.onSurfaceVariant,
-                    elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))),
-                  child: Text(isClosing ? 'Closing…' : 'Close position', maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                ))),
-              ],
-            ),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -9400,7 +10002,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final isCancelling = _cancellingOrderTickets.contains(
       '$_selectedLogin:${order.id.trim()}',
     );
-    final isModifying = _modifyingPendingOrderTickets.contains('$_selectedLogin:${order.id.trim()}');
+    final isModifying = _modifyingPendingOrderTickets.contains(
+      '$_selectedLogin:${order.id.trim()}',
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
@@ -9545,26 +10149,61 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: OutlinedButton.icon(
-                onPressed: isCancelling || isModifying ? null : () => _modifyPendingOrder(order),
-                icon: const Icon(LucideIcons.slidersHorizontal, size: 14),
-                label: Text(isModifying ? 'Updating…' : 'Modify S/L · T/P', maxLines: 1,
-                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.primary,
-                  side: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                  padding: const EdgeInsets.symmetric(horizontal: 6)),
-              )),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: isCancelling || isModifying
+                      ? null
+                      : () => _modifyPendingOrder(order),
+                  icon: const Icon(LucideIcons.slidersHorizontal, size: 14),
+                  label: Text(
+                    isModifying ? 'Updating…' : 'Modify S/L · T/P',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.primary,
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.primary
+                          .withValues(alpha: 0.4),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                ),
+              ),
               const SizedBox(width: 9),
-              Expanded(child: FilledButton(
-                onPressed: isCancelling || isModifying ? null : () => _cancelPendingOrder(order),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                  foregroundColor: const Color(0xFFDC2626), elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                  padding: const EdgeInsets.symmetric(horizontal: 6)),
-                child: Text(isCancelling ? 'Cancelling…' : 'Cancel order', maxLines: 1,
-                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-              )),
+              Expanded(
+                child: FilledButton(
+                  onPressed: isCancelling || isModifying
+                      ? null
+                      : () => _cancelPendingOrder(order),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFEF4444)
+                        .withValues(alpha: 0.1),
+                    foregroundColor: const Color(0xFFDC2626),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  child: Text(
+                    isCancelling ? 'Cancelling…' : 'Cancel order',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ],
@@ -9653,7 +10292,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           builder: (context, scrollController) => Container(
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF101C2D) : Colors.white,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.16),
@@ -9684,7 +10325,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           color: scheme.primary.withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(13),
                         ),
-                        child: Icon(LucideIcons.database, color: scheme.primary, size: 20),
+                        child: Icon(
+                          LucideIcons.database,
+                          color: scheme.primary,
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -9716,12 +10361,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       IconButton(
                         tooltip: 'Close details',
                         onPressed: () => Navigator.of(sheetContext).pop(),
-                        icon: Icon(LucideIcons.x, color: scheme.onSurfaceVariant, size: 20),
+                        icon: Icon(
+                          LucideIcons.x,
+                          color: scheme.onSurfaceVariant,
+                          size: 20,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.65)),
+                Divider(
+                  height: 1,
+                  color: scheme.outlineVariant.withValues(alpha: 0.65),
+                ),
                 Expanded(
                   child: SingleChildScrollView(
                     controller: scrollController,
@@ -9739,7 +10391,11 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
                   decoration: BoxDecoration(
                     color: isDark ? const Color(0xFF101C2D) : Colors.white,
-                    border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55))),
+                    border: Border(
+                      top: BorderSide(
+                        color: scheme.outlineVariant.withValues(alpha: 0.55),
+                      ),
+                    ),
                   ),
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(sheetContext).pop(),
@@ -9747,9 +10403,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                       minimumSize: const Size.fromHeight(46),
                       foregroundColor: scheme.onSurface,
                       side: BorderSide(color: scheme.outlineVariant),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
                     ),
-                    child: const Text('CLOSE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    child: const Text(
+                      'CLOSE',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -10191,17 +10855,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final depositFunds = allFunds
         .where(
           (f) =>
-              f.isDeposit &&
-              !f.isTransfer &&
-              f.method != 'Internal Transfer',
+              f.isDeposit && !f.isTransfer && f.method != 'Internal Transfer',
         )
         .toList();
     final withdrawalFunds = allFunds
         .where(
           (f) =>
-              !f.isDeposit &&
-              !f.isTransfer &&
-              f.method != 'Internal Transfer',
+              !f.isDeposit && !f.isTransfer && f.method != 'Internal Transfer',
         )
         .toList();
     final transferFunds = allFunds
@@ -11061,112 +11721,118 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                     child: SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
                       child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 38,
-                            height: 4,
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 38,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: muted.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            margin: const EdgeInsets.only(top: 2, bottom: 8),
+                            padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
                             decoration: BoxDecoration(
-                              color: muted.withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(10),
+                              gradient: const LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF071B39), Color(0xFF154C89)],
+                              ),
+                              borderRadius: BorderRadius.circular(18),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          margin: const EdgeInsets.only(top: 2, bottom: 8),
-                          padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.centerLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xFF071B39), Color(0xFF154C89)],
-                            ),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(13),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.18),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    LucideIcons.command,
+                                    color: Colors.white,
+                                    size: 20,
                                   ),
                                 ),
-                                child: const Icon(
-                                  LucideIcons.command,
-                                  color: Colors.white,
-                                  size: 20,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'ACTION CENTER',
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.68,
+                                          ),
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 1.25,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      const Text(
+                                        'Quick actions',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.25,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Manage funds and trading accounts',
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.76,
+                                          ),
+                                          fontSize: 10.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'ACTION CENTER',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.68),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 1.25,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    const Text(
-                                      'Quick actions',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.25,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Manage funds and trading accounts',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.76),
-                                        fontSize: 10.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Divider(height: 1, color: border),
+                          const SizedBox(height: 4),
+                          const SizedBox(height: 14),
+                          _buildFeaturedAction(actions.first),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(child: _buildGridAction(actions[1])),
+                              const SizedBox(width: 10),
+                              Expanded(child: _buildGridAction(actions[2])),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Divider(height: 1, color: border),
-                        const SizedBox(height: 4),
-                        const SizedBox(height: 14),
-                        _buildFeaturedAction(actions.first),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(child: _buildGridAction(actions[1])),
-                            const SizedBox(width: 10),
-                            Expanded(child: _buildGridAction(actions[2])),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(child: _buildGridAction(actions[3])),
-                            const SizedBox(width: 10),
-                            Expanded(child: _buildGridAction(actions[4])),
-                          ],
-                        ),
-                      ],
-                    ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(child: _buildGridAction(actions[3])),
+                              const SizedBox(width: 10),
+                              Expanded(child: _buildGridAction(actions[4])),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -11179,7 +11845,6 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
   }
 
   Widget _buildFeaturedAction(_QuickActionData data) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -11213,7 +11878,9 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                  ),
                 ),
                 child: Icon(data.icon, color: Colors.white, size: 23),
               ),
@@ -11222,22 +11889,40 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('ADD FUNDS', style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.68),
-                      fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.1,
-                    )),
+                    Text(
+                      'ADD FUNDS',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.68),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
                     const SizedBox(height: 3),
-                    const Text('Deposit funds', style: TextStyle(
-                      color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800,
-                    )),
+                    const Text(
+                      'Deposit funds',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     const SizedBox(height: 3),
-                    Text(data.subtitle, style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.76), fontSize: 11.5,
-                    )),
+                    Text(
+                      data.subtitle,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.76),
+                        fontSize: 11.5,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Icon(LucideIcons.arrowUpRight, color: Colors.white, size: 21),
+              const Icon(
+                LucideIcons.arrowUpRight,
+                color: Colors.white,
+                size: 21,
+              ),
             ],
           ),
         ),
@@ -11280,48 +11965,29 @@ class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
                 child: Icon(data.icon, color: accent, size: 19),
               ),
               const Spacer(),
-              Text(data.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              Text(
+                data.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12.5, fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 3),
-              Text(data.category, maxLines: 1,
+              Text(
+                data.category,
+                maxLines: 1,
                 style: TextStyle(
-                  color: accent, fontSize: 8, fontWeight: FontWeight.w800,
+                  color: accent,
+                  fontSize: 8,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: 0.65,
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAnimatedRow(int index, _QuickActionData data) {
-    final start = (0.07 * index).clamp(0.0, 1.0);
-    final end = (0.45 + 0.11 * index).clamp(0.0, 1.0);
-    final curve = CurvedAnimation(
-      parent: _animCtrl,
-      curve: Interval(start, end, curve: Curves.easeOutCubic),
-    );
-
-    return SlideTransition(
-      position: Tween<Offset>(
-        begin: const Offset(0, 0.22),
-        end: Offset.zero,
-      ).animate(curve),
-      child: FadeTransition(
-        opacity: curve,
-        child: _QuickActionRow(
-          icon: data.icon,
-          title: data.title,
-          subtitle: data.subtitle,
-          category: data.category,
-          gradientColors: data.gradient,
-          onTap: () => widget.onSelect(data.target),
         ),
       ),
     );
@@ -11377,215 +12043,6 @@ class _CenterQuickActionButtonState extends State<_CenterQuickActionButton> {
       ),
     ),
   );
-}
-
-class _QuickActionRow extends StatefulWidget {
-  const _QuickActionRow({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.category,
-    this.gradientColors,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final String? category;
-  final List<Color>? gradientColors;
-  final VoidCallback onTap;
-
-  @override
-  State<_QuickActionRow> createState() => _QuickActionRowState();
-}
-
-class _QuickActionRowState extends State<_QuickActionRow> {
-  bool _isPressed = false;
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final isActive = _isPressed || _isHovered;
-    final isGold =
-        widget.gradientColors?.first == _brokerGold ||
-        widget.gradientColors?.first == const Color(0xFFD8A82E);
-    final iconColor = isGold
-        ? (isDark ? const Color(0xFFFFD566) : const Color(0xFFB3861B))
-        : (isDark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9));
-    final iconGradient = isGold
-        ? [
-            const Color(0xFFD8A82E).withValues(alpha: isActive ? 0.32 : 0.16),
-            const Color(0xFF9E7719).withValues(alpha: isActive ? 0.22 : 0.10),
-          ]
-        : [
-            const Color(0xFF1658C9).withValues(alpha: isActive ? 0.32 : 0.16),
-            const Color(0xFF0C2B68).withValues(alpha: isActive ? 0.22 : 0.10),
-          ];
-    final iconBorder = isGold
-        ? const Color(0xFFD8A82E).withValues(alpha: isActive ? 0.55 : 0.28)
-        : const Color(0xFF1658C9).withValues(alpha: isActive ? 0.55 : 0.28);
-    final categoryBg = isGold
-        ? const Color(0xFFD8A82E).withValues(alpha: 0.14)
-        : const Color(0xFF1658C9).withValues(alpha: 0.12);
-    final categoryTextColor = isGold
-        ? (isDark ? const Color(0xFFFFD566) : const Color(0xFFB3861B))
-        : (isDark ? const Color(0xFF8CCBFF) : const Color(0xFF1658C9));
-    final cardBorder = isDark
-        ? (isActive
-              ? (isGold ? const Color(0x66D8A82E) : const Color(0x661658C9))
-              : const Color(0xFF334B6E))
-        : (isActive
-              ? (isGold ? const Color(0x66D8A82E) : const Color(0x661658C9))
-              : const Color(0xFFE7EDF5));
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTapCancel: () => setState(() => _isPressed = false),
-          onTap: () {
-            AppHaptics.lightImpact();
-            widget.onTap();
-          },
-          child: AnimatedScale(
-            scale: _isPressed ? 0.98 : 1.0,
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutCubic,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: isActive
-                    ? (isDark
-                          ? const Color(0xFF223656)
-                          : const Color(0xFFF2F6FC))
-                    : (isDark
-                          ? const Color(0xFF1A283E)
-                          : const Color(0xFFF8FAFD)),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cardBorder, width: 1),
-                boxShadow: isActive
-                    ? [
-                        BoxShadow(
-                          color: isGold
-                              ? const Color(0x22D8A82E)
-                              : const Color(0x221658C9),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: iconGradient,
-                      ),
-                      border: Border.all(color: iconBorder, width: 1.1),
-                    ),
-                    child: Center(
-                      child: Icon(widget.icon, color: iconColor, size: 20),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                widget.title,
-                                style: TextStyle(
-                                  color: scheme.onSurface,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.1,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (widget.category != null) ...[
-                              const SizedBox(width: 7),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: categoryBg,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  widget.category!,
-                                  style: TextStyle(
-                                    color: categoryTextColor,
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (widget.subtitle != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            widget.subtitle!,
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w400,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  AnimatedSlide(
-                    offset: isActive ? const Offset(0.08, 0) : Offset.zero,
-                    duration: const Duration(milliseconds: 180),
-                    child: Icon(
-                      LucideIcons.chevronRight,
-                      color: isActive
-                          ? (isGold
-                                ? const Color(0xFFD8A82E)
-                                : const Color(0xFF1658C9))
-                          : scheme.onSurfaceVariant,
-                      size: 18,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _BrokerNavItem extends StatelessWidget {
@@ -11702,10 +12159,7 @@ class BrokerMamManagerPage extends StatelessWidget {
 }
 
 class _ModifyPositionSheet extends StatefulWidget {
-  const _ModifyPositionSheet({
-    required this.position,
-    required this.ticket,
-  });
+  const _ModifyPositionSheet({required this.position, required this.ticket});
 
   final ActivityOpenPosition position;
   final String ticket;
@@ -11742,7 +12196,12 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
     final tpText = _tpController.text.trim();
     final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
     final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-    if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+    if (sl == null ||
+        tp == null ||
+        !sl.isFinite ||
+        !tp.isFinite ||
+        sl < 0 ||
+        tp < 0) {
       setState(() {
         _validationError = 'Enter valid non-negative S/L and T/P prices.';
       });
@@ -11802,7 +12261,9 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
                 const SizedBox(height: 18),
                 TextField(
                   controller: _slController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   onChanged: (_) {
                     if (_validationError != null) {
                       setState(() => _validationError = null);
@@ -11816,7 +12277,9 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _tpController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   onChanged: (_) {
                     if (_validationError != null) {
                       setState(() => _validationError = null);

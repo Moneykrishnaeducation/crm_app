@@ -1203,6 +1203,105 @@ class _SectionPage extends StatelessWidget {
   }
 }
 
+BrokerAccount _mapBrokerAccountFromApi(Map<String, dynamic> item) {
+  double accountNum(dynamic value) => parseFinancialNumber(value) ?? 0;
+  String accountMoney(dynamic value, String currency) {
+    final prefix = currency.toUpperCase() == 'USD' ? r'$' : '';
+    return '$prefix${accountNum(value).toStringAsFixed(2)}';
+  }
+
+  final login = (item['account_id'] ??
+          item['login'] ??
+          item['mt5_login'] ??
+          item['account'] ??
+          item['id'] ??
+          '')
+      .toString();
+  final rawAccountType =
+      (item['account_type'] ?? item['accountType'] ?? item['type'] ?? '')
+          .toString()
+          .trim();
+  final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
+  final groupMap = item['group'] is Map
+      ? (item['group'] as Map).cast<String, dynamic>()
+      : const <String, dynamic>{};
+  final groupAlias = (item['group_alias'] ??
+          item['group_alias_name'] ??
+          item['trading_group_alias'] ??
+          item['group_display_name'] ??
+          groupMap['alias'] ??
+          groupMap['group_alias'] ??
+          '')
+      .toString()
+      .trim();
+  final group = (item['group_name'] ??
+          groupMap['name'] ??
+          item['group_alias'] ??
+          '')
+      .toString();
+  final isDemo =
+      item['is_demo'] == true ||
+      rawAccountType.toLowerCase() == 'demo' ||
+      group.toLowerCase().contains('demo');
+  final currency = (item['currency'] ?? 'USD').toString();
+  final balance = accountNum(item['balance']);
+  final credit = accountNum(item['credit']);
+  final profitRaw =
+      item['profit'] ??
+      item['floating_pnl'] ??
+      item['floatingPnl'] ??
+      item['floating_profit'] ??
+      item['unrealized_pnl'] ??
+      item['pnl'];
+  final profit = parseFinancialNumber(profitRaw);
+  final suppliedEquity = parseFinancialNumber(item['equity']);
+  final calculatedEquity = balance + credit + (profit ?? 0);
+  // Some account-list responses include equity=0 while balance is valid.
+  // In that case show the account's balance + credit + floating P/L instead
+  // of presenting a stale zero as the live equity.
+  final equity =
+      suppliedEquity == null || (suppliedEquity == 0 && calculatedEquity != 0)
+      ? calculatedEquity
+      : suppliedEquity;
+  final server = item['server'] ?? item['server_name'] ?? item['serverName'];
+  final leverage = (item['leverage'] ?? 100).toString();
+  return BrokerAccount(
+    (item['account_name'] ??
+            item['name'] ??
+            (isDemo ? 'Demo Account' : 'Trading Account'))
+        .toString(),
+    login,
+    leverage.startsWith('1:') ? leverage : '1:$leverage',
+    accountMoney(balance, currency),
+    accountMoney(equity, currency),
+    isDemo ? 'Demo MT5' : 'Live MT5',
+    server: server?.toString().isNotEmpty == true ? server.toString() : null,
+    currency: currency,
+    floatingPnl: item['is_active'] == false || item['is_enabled'] == false
+        ? null
+        : profit ?? (equity - balance - credit),
+    margin: accountNum(
+      item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
+    ),
+    freeMargin: item['free_margin'] != null
+        ? accountNum(item['free_margin'])
+        : item['freeMargin'] != null
+        ? accountNum(item['freeMargin'])
+        : equity -
+              accountNum(
+                item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
+              ),
+    marginLevel: accountNum(item['margin_level'] ?? item['marginLevel']),
+    credit: credit,
+    groupName: group,
+    groupAlias: groupAlias,
+    accountType: accountType,
+    isMt5Connected:
+        item['is_mt5_connected'] == true || item['mt5_connected'] == true,
+    isPrimary: item['is_primary'] == true,
+  );
+}
+
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ThemeMode? _currentThemeMode;
   ThemeMode get _effectiveThemeMode => _currentThemeMode ?? widget.themeMode;
@@ -1495,93 +1594,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return '$prefix${_accountNumber(value).toStringAsFixed(2)}';
   }
 
-  BrokerAccount _mapApiAccount(Map<String, dynamic> item) {
-    final login = (item['account_id'] ?? item['login'] ?? item['account'] ?? '')
-        .toString();
-    final rawAccountType =
-        (item['account_type'] ?? item['accountType'] ?? item['type'] ?? '')
-            .toString()
-            .trim();
-    final accountType = rawAccountType.isNotEmpty ? rawAccountType : 'Standard';
-    final groupMap = item['group'] is Map
-        ? (item['group'] as Map).cast<String, dynamic>()
-        : const <String, dynamic>{};
-    final groupAlias = (item['group_alias'] ??
-            item['group_alias_name'] ??
-            item['trading_group_alias'] ??
-            item['group_display_name'] ??
-            groupMap['alias'] ??
-            groupMap['group_alias'] ??
-            '')
-        .toString()
-        .trim();
-    final group = (item['group_name'] ??
-            groupMap['name'] ??
-            item['group_alias'] ??
-            '')
-        .toString();
-    final isDemo =
-        item['is_demo'] == true ||
-        rawAccountType.toLowerCase() == 'demo' ||
-        group.toLowerCase().contains('demo');
-    final currency = (item['currency'] ?? 'USD').toString();
-    final balance = _accountNumber(item['balance']);
-    final credit = _accountNumber(item['credit']);
-    final profitRaw =
-        item['profit'] ??
-        item['floating_pnl'] ??
-        item['floatingPnl'] ??
-        item['floating_profit'] ??
-        item['unrealized_pnl'] ??
-        item['pnl'];
-    final profit = parseFinancialNumber(profitRaw);
-    final suppliedEquity = parseFinancialNumber(item['equity']);
-    final calculatedEquity = balance + credit + (profit ?? 0);
-    // Some account-list responses include equity=0 while balance is valid.
-    // In that case show the account's balance + credit + floating P/L instead
-    // of presenting a stale zero as the live equity.
-    final equity =
-        suppliedEquity == null || (suppliedEquity == 0 && calculatedEquity != 0)
-        ? calculatedEquity
-        : suppliedEquity;
-    final server = item['server'] ?? item['server_name'] ?? item['serverName'];
-    final leverage = (item['leverage'] ?? 100).toString();
-    return BrokerAccount(
-      (item['account_name'] ??
-              item['name'] ??
-              (isDemo ? 'Demo Account' : 'Trading Account'))
-          .toString(),
-      login,
-      leverage.startsWith('1:') ? leverage : '1:$leverage',
-      _accountMoney(balance, currency),
-      _accountMoney(equity, currency),
-      isDemo ? 'Demo MT5' : 'Live MT5',
-      server: server?.toString().isNotEmpty == true ? server.toString() : null,
-      currency: currency,
-      floatingPnl: item['is_active'] == false || item['is_enabled'] == false
-          ? null
-          : profit ?? (equity - balance - credit),
-      margin: _accountNumber(
-        item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
-      ),
-      freeMargin: item['free_margin'] != null
-          ? _accountNumber(item['free_margin'])
-          : item['freeMargin'] != null
-          ? _accountNumber(item['freeMargin'])
-          : equity -
-                _accountNumber(
-                  item['margin'] ?? item['used_margin'] ?? item['usedMargin'],
-                ),
-      marginLevel: _accountNumber(item['margin_level'] ?? item['marginLevel']),
-      credit: credit,
-      groupName: group,
-      groupAlias: groupAlias,
-      accountType: accountType,
-      isMt5Connected:
-          item['is_mt5_connected'] == true || item['mt5_connected'] == true,
-      isPrimary: item['is_primary'] == true,
-    );
-  }
+  BrokerAccount _mapApiAccount(Map<String, dynamic> item) =>
+      _mapBrokerAccountFromApi(item);
 
   Future<void> _loadTradingAccounts({bool refresh = false}) {
     final ongoing = _accountsLoadFuture;
@@ -2309,6 +2323,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             _ => _handleBack,
           },
           onSelectPage: _selectPage,
+          accounts: List<BrokerAccount>.unmodifiable(_accounts),
+          selectedAccountLogin: _selectedAccount?.login,
+          onRefreshAccounts: () => unawaited(_loadTradingAccounts(refresh: true)),
         ),
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,

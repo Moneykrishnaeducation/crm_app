@@ -983,7 +983,35 @@ class _QuotesPageState extends State<QuotesPage> {
       );
     }).toList(growable: false);
 
-    if (changed) setState(() => _items = updated);
+    if (changed) {
+      setState(() => _items = updated);
+      _syncQuotesSnapshot();
+    }
+  }
+
+  void _syncQuotesSnapshot() {
+    final account = _selectedAccount;
+    if (account == null || _items.isEmpty) return;
+    _flutterWs.recordQuotesPageSnapshot(
+      accountLogin: account.login,
+      entries: _items
+          .map(
+            (item) => CachedQuoteEntry(
+              symbol: item.symbol,
+              category: item.tab,
+              digits: item.digits,
+              accountLogin: account.login,
+              groupAlias: _activeGroupAlias,
+              sellPrice: item.sellPrice,
+              buyPrice: item.buyPrice,
+              sellDisplay: item.sell,
+              buyDisplay: item.buy,
+              marketClosed: item.time == 'OFFLINE',
+              hasLiveQuote: item.hasLivePrices && item.time == 'LIVE',
+            ),
+          )
+          .toList(growable: false),
+    );
   }
 
   void _applySymbolList(Map<String, dynamic> message) {
@@ -1070,6 +1098,7 @@ class _QuotesPageState extends State<QuotesPage> {
           ? 'No tradable symbols were returned for login #${account.login}.'
           : null;
     });
+    _syncQuotesSnapshot();
     _sendSymbolSubscription();
   }
 

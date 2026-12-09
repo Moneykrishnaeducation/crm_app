@@ -304,7 +304,34 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       '[DashboardSymbols] group=$_symbolsGroupName total=${message['symbol_total']} '
       'scanned=${message['symbols_scanned']} returned=${message['symbols_returned']}',
     );
+    _syncDashboardQuotesSnapshot(symbolsAccountLogin);
     _sendDashboardSymbolSubscription();
+  }
+
+  void _syncDashboardQuotesSnapshot(String accountLogin) {
+    if (accountLogin.isEmpty || _marketItems.isEmpty) return;
+    _flutterWs.recordQuotesPageSnapshot(
+      accountLogin: accountLogin,
+      entries: _marketItems
+          .map(
+            (item) => CachedQuoteEntry(
+              symbol: item.symbol,
+              category: item.categories.isNotEmpty
+                  ? item.categories.first
+                  : 'Other',
+              digits: item.digits,
+              accountLogin: accountLogin,
+              groupAlias: _symbolsGroupName,
+              sellPrice: item.sellPrice,
+              buyPrice: item.buyPrice,
+              sellDisplay: item.sell,
+              buyDisplay: item.buy,
+              marketClosed: item.time == 'OFFLINE',
+              hasLiveQuote: item.sellPrice > 0 && item.buyPrice > 0,
+            ),
+          )
+          .toList(growable: false),
+    );
   }
 
   void _sendDashboardSymbolSubscription() {
@@ -413,7 +440,12 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           );
         })
         .toList(growable: false);
-    if (changed) setState(() => _marketItems = updated);
+    if (changed) {
+      setState(() => _marketItems = updated);
+      if (_symbolsAccountLogin.isNotEmpty) {
+        _syncDashboardQuotesSnapshot(_symbolsAccountLogin);
+      }
+    }
   }
 
   void _applyPortfolioSnapshot() {

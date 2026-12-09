@@ -8,6 +8,35 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'app_attestation_headers.dart';
 import 'auth_api.dart';
 
+/// Snapshot of a symbol and its latest quote captured from QuotesPage / WS.
+class CachedQuoteEntry {
+  const CachedQuoteEntry({
+    required this.symbol,
+    required this.category,
+    required this.digits,
+    required this.accountLogin,
+    required this.groupAlias,
+    this.sellPrice = 0,
+    this.buyPrice = 0,
+    this.sellDisplay = '—',
+    this.buyDisplay = '—',
+    this.marketClosed = false,
+    this.hasLiveQuote = false,
+  });
+
+  final String symbol;
+  final String category;
+  final int digits;
+  final String accountLogin;
+  final String groupAlias;
+  final double sellPrice;
+  final double buyPrice;
+  final String sellDisplay;
+  final String buyDisplay;
+  final bool marketClosed;
+  final bool hasLiveQuote;
+}
+
 /// Authenticated WebSocket client for the Flutter application.
 ///
 /// Carries lifecycle frames and portfolio-monitor subscribe/update events.
@@ -38,10 +67,165 @@ class FlutterAppWebSocketService {
   final StreamController<Map<String, dynamic>> _messages =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  final Map<String, Map<String, dynamic>> _latestSymbolsListByAccount =
+      <String, Map<String, dynamic>>{};
+  Map<String, dynamic>? _latestSymbolsList;
+  final Map<String, Map<String, dynamic>> _latestQuoteBySymbol =
+      <String, Map<String, dynamic>>{};
+  final Map<String, Map<String, dynamic>> _latestQuoteByAccountSymbol =
+      <String, Map<String, dynamic>>{};
+  String _lastSymbolsRequestAccountId = '';
+  String _lastSubscribedQuotesAccountId = '';
+  final Map<String, List<CachedQuoteEntry>> _quotesPageEntriesByAccount =
+      <String, List<CachedQuoteEntry>>{};
+  String _latestQuotesPageAccountLogin = '';
+
   /// Stream of JSON server frames including lifecycle and portfolio updates.
   Stream<Map<String, dynamic>> get messages => _messages.stream;
 
   bool get isConnected => _connected;
+
+  String get latestQuotesAccountLogin => _latestQuotesPageAccountLogin;
+
+  List<CachedQuoteEntry> get latestQuoteEntries =>
+      cachedQuoteEntriesForAccount('');
+
+  void recordQuotesPageSnapshot({
+    required String accountLogin,
+    required List<CachedQuoteEntry> entries,
+  }) {
+    final trimmed = accountLogin.trim();
+    if (trimmed.isEmpty) return;
+    _latestQuotesPageAccountLogin = trimmed;
+    _quotesPageEntriesByAccount[trimmed] = List<CachedQuoteEntry>.unmodifiable(
+      entries,
+    );
+  }
+
+  List<CachedQuoteEntry> cachedQuoteEntriesForAccount(String accountLogin) {
+    final trimmed = accountLogin.trim();
+    if (trimmed.isNotEmpty) {
+      final exact = _quotesPageEntriesByAccount[trimmed];
+      if (exact != null && exact.isNotEmpty) return exact;
+    }
+    if (_latestQuotesPageAccountLogin.isNotEmpty) {
+      return _quotesPageEntriesByAccount[_latestQuotesPageAccountLogin] ??
+          const <CachedQuoteEntry>[];
+    }
+    return const <CachedQuoteEntry>[];
+  }
+
+  CachedQuoteEntry? cachedQuoteEntry(String symbol, {String? accountLogin}) {
+    final upper = symbol.trim().toUpperCase();
+    if (upper.isEmpty) return null;
+    final entries = cachedQuoteEntriesForAccount(accountLogin ?? '');
+    CachedQuoteEntry? related;
+    for (final entry in entries) {
+      final candidate = entry.symbol.trim().toUpperCase();
+      if (candidate == upper) return entry;
+      if (related == null &&
+          ((upper.length >= 4 && candidate.startsWith(upper)) ||
+              (candidate.length >= 4 && upper.startsWith(candidate)))) {
+        related = entry;
+      }
+    }
+    return related;
+  }
+
+  Map<String, dynamic>? cachedSymbolsList({String? accountId}) {
+    final trimmed = accountId?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      return _latestSymbolsListByAccount[trimmed];
+    }
+    return _latestSymbolsList;
+  }
+
+  bool _accountListContainsSymbol(String accountId, String upperSymbol) {
+    final symbolsList = _latestSymbolsListByAccount[accountId];
+    final rawSymbols = symbolsList?['symbols'];
+    if (rawSymbols is List) {
+      for (final raw in rawSymbols) {
+        if (raw is Map &&
+            (raw['symbol'] ?? '').toString().trim().toUpperCase() ==
+                upperSymbol) {
+          return true;
+        }
+      }
+    }
+    final snapshot = _quotesPageEntriesByAccount[accountId];
+    if (snapshot != null) {
+      for (final entry in snapshot) {
+        if (entry.symbol.trim().toUpperCase() == upperSymbol) return true;
+      }
+    }
+    return false;
+  }
+
+  Map<String, dynamic>? cachedSymbolQuote(String symbol, {String? accountId}) {
+    final upper = symbol.trim().toUpperCase();
+    if (upper.isEmpty) return null;
+    final trimmedAccount = accountId?.trim() ?? '';
+    if (trimmedAccount.isNotEmpty) {
+      final accountMatch =
+          _latestQuoteByAccountSymbol['$trimmedAccount:$upper'];
+      if (accountMatch != null) return accountMatch;
+      if (_lastSubscribedQuotesAccountId.isNotEmpty &&
+          _lastSubscribedQuotesAccountId != trimmedAccount &&
+          !_accountListContainsSymbol(trimmedAccount, upper)) {
+        return null;
+      }
+    }
+    return _latestQuoteBySymbol[upper];
+  }
+
+  void _clearQuoteCaches() {
+    _latestSymbolsListByAccount.clear();
+    _latestSymbolsList = null;
+    _latestQuoteBySymbol.clear();
+    _latestQuoteByAccountSymbol.clear();
+    _lastSymbolsRequestAccountId = '';
+    _lastSubscribedQuotesAccountId = '';
+    _quotesPageEntriesByAccount.clear();
+    _latestQuotesPageAccountLogin = '';
+  }
+
+  void _cacheFrame(Map<String, dynamic> message) {
+    final type = (message['type'] ?? '').toString();
+    if (type == 'symbols_list') {
+      final rawAccount = (message['account_id'] ?? '').toString().trim();
+      final effectiveAccount = rawAccount.isNotEmpty
+          ? rawAccount
+          : _lastSymbolsRequestAccountId;
+      _latestSymbolsList = message;
+      if (effectiveAccount.isNotEmpty) {
+        _latestSymbolsListByAccount[effectiveAccount] = message;
+      }
+      return;
+    }
+    if (type == 'symbol_quote') {
+      final symbol = (message['symbol'] ?? '').toString().trim().toUpperCase();
+      if (symbol.isEmpty) return;
+      _latestQuoteBySymbol[symbol] = message;
+      final quoteAccount = (message['account_id'] ?? '').toString().trim();
+      final effectiveAccount = quoteAccount.isNotEmpty
+          ? quoteAccount
+          : _lastSubscribedQuotesAccountId;
+      if (effectiveAccount.isNotEmpty) {
+        _latestQuoteByAccountSymbol['$effectiveAccount:$symbol'] = message;
+      }
+    }
+  }
+
+  @visibleForTesting
+  void clearCachedQuotesForTesting() => _clearQuoteCaches();
+
+  @visibleForTesting
+  void injectMessageForTesting(Map<String, dynamic> message) {
+    _cacheFrame(message);
+    if (!_messages.isClosed) {
+      _messages.add(message);
+    }
+  }
 
   /// Sends a correlated JSON request over `/ws/flutter/` and awaits its response frame.
   Future<Map<String, dynamic>> request(
@@ -91,6 +275,16 @@ class FlutterAppWebSocketService {
   /// Sends a JSON application frame over the authenticated Flutter socket.
   /// Returns false when the socket is not currently connected.
   bool sendJson(Map<String, dynamic> payload) {
+    final type = (payload['type'] ?? '').toString();
+    if (type == 'symbols_list_request') {
+      _lastSymbolsRequestAccountId =
+          (payload['account_id'] ?? '').toString().trim();
+    } else if (type == 'symbols_subscribe') {
+      _lastSubscribedQuotesAccountId =
+          (payload['account_id'] ?? '').toString().trim();
+    } else if (type == 'symbols_unsubscribe') {
+      _lastSubscribedQuotesAccountId = '';
+    }
     final channel = _channel;
     if (!_connected || channel == null) return false;
     try {
@@ -207,6 +401,7 @@ class FlutterAppWebSocketService {
       final message = decoded.map(
         (key, value) => MapEntry(key.toString(), value),
       );
+      _cacheFrame(message);
       if (!_messages.isClosed) _messages.add(message);
 
       final type = message['type'];
@@ -300,6 +495,7 @@ class FlutterAppWebSocketService {
 
     final channel = _channel;
     _channel = null;
+    _clearQuoteCaches();
     _setConnected(false);
     if (channel != null) {
       try {

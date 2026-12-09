@@ -59,6 +59,7 @@ android/app/google-services.json
 **/android/key.properties
 *.jks
 *.jks.bak
+.last_build.json
 
 # iOS/XCode related
 **/ios/**/*.mode1v3

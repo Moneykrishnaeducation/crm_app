@@ -1000,9 +1000,8 @@ class _QuotesPageState extends State<QuotesPage> {
 
     final rawSymbols = message['symbols'];
     final items = <_QuoteItem>[];
-    final managedOrderAccountLogin =
-        account.category == 'PAMM' || account.category == 'MAM'
-        ? _findTradingAccountForGroup(account)?.login ?? ''
+    final orderAccountLogin = account.login.trim().isNotEmpty
+        ? account.login.trim()
         : _symbolsRequestAccountLogin;
     if (rawSymbols is List) {
       for (final raw in rawSymbols.whereType<Map>()) {
@@ -1029,10 +1028,7 @@ class _QuotesPageState extends State<QuotesPage> {
             category: category,
             tab: tab,
             digits: (row['digits'] as num?)?.toInt() ?? 5,
-            // Orders from managed accounts must use a client-owned Trading
-            // login from the same group. The MAM/PAMM login itself may not be
-            // authorized by the standard market-order endpoint.
-            accountLogin: managedOrderAccountLogin,
+            accountLogin: orderAccountLogin,
             time: marketClosed ? 'OFFLINE' : 'MT5',
           ),
         );

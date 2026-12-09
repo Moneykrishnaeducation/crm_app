@@ -1,0 +1,158 @@
+<#
+.SYNOPSIS
+    Builds the VTIndex Android release APK with prompted or parameterized version and versionCode.
+.DESCRIPTION
+    Displays the last built version and versionCode before prompting for the new
+    version and versionCode, then runs `flutter build apk --release` with
+    `--build-name` and `--build-number`.
+#>
+[CmdletBinding()]
+param(
+    [string]$Version,
+    [string]$VersionCode
+)
+
+$ErrorActionPreference = 'Stop'
+$RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $RootDir
+
+$LastBuildFile = Join-Path $RootDir '.last_build.json'
+$OutputMetadataFile = Join-Path $RootDir 'build\app\outputs\flutter-apk\output-metadata.json'
+$PubspecFile = Join-Path $RootDir 'pubspec.yaml'
+
+function Get-LastBuildInfo {
+    if (Test-Path $LastBuildFile) {
+        try {
+            $data = Get-Content -Path $LastBuildFile -Raw | ConvertFrom-Json
+            if ($data.version -and $data.versionCode) {
+                return [PSCustomObject]@{
+                    Version     = [string]$data.version
+                    VersionCode = [int]$data.versionCode
+                    BuiltAt     = [string]$data.builtAt
+                    Source      = '.last_build.json'
+                }
+            }
+        } catch {
+            # Ignore malformed state file and fall back to other sources.
+        }
+    }
+
+    if (Test-Path $OutputMetadataFile) {
+        try {
+            $meta = Get-Content -Path $OutputMetadataFile -Raw | ConvertFrom-Json
+            $elem = $meta.elements | Select-Object -First 1
+            if ($elem -and $elem.versionName -and $elem.versionCode) {
+                return [PSCustomObject]@{
+                    Version     = [string]$elem.versionName
+                    VersionCode = [int]$elem.versionCode
+                    BuiltAt     = $null
+                    Source      = 'output-metadata.json'
+                }
+            }
+        } catch {
+            # Ignore malformed metadata and fall back to pubspec.yaml.
+        }
+    }
+
+    if (Test-Path $PubspecFile) {
+        $match = Select-String -Path $PubspecFile -Pattern '^version:\s*([^\s+]+)(?:\+(\d+))?' | Select-Object -First 1
+        if ($match) {
+            $ver = $match.Matches[0].Groups[1].Value
+            $codeRaw = $match.Matches[0].Groups[2].Value
+            $code = if ($codeRaw) { [int]$codeRaw } else { 1 }
+            return [PSCustomObject]@{
+                Version     = $ver
+                VersionCode = $code
+                BuiltAt     = $null
+                Source      = 'pubspec.yaml'
+            }
+        }
+    }
+
+    return [PSCustomObject]@{
+        Version     = '1.0.0'
+        VersionCode = 1
+        BuiltAt     = $null
+        Source      = 'default'
+    }
+}
+
+$lastBuild = Get-LastBuildInfo
+$suggestedCode = $lastBuild.VersionCode + 1
+
+Write-Host ''
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host '  VTIndex CRM - Release APK Builder' -ForegroundColor Cyan
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host 'Last Build:' -ForegroundColor Yellow
+Write-Host ("  Version     : {0}" -f $lastBuild.Version)
+Write-Host ("  VersionCode : {0}" -f $lastBuild.VersionCode)
+if ($lastBuild.BuiltAt) {
+    Write-Host ("  Built At    : {0}" -f $lastBuild.BuiltAt)
+}
+Write-Host ("  Source      : {0}" -f $lastBuild.Source) -ForegroundColor DarkGray
+Write-Host '----------------------------------------' -ForegroundColor Cyan
+
+while ([string]::IsNullOrWhiteSpace($Version)) {
+    $inputVersion = Read-Host 'Enter new Version (e.g. 1.1.2.2026.12.08)'
+    $Version = $inputVersion.Trim()
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        Write-Host 'Version cannot be empty.' -ForegroundColor Red
+    } elseif ($Version -match '\s') {
+        Write-Host 'Version cannot contain spaces.' -ForegroundColor Red
+        $Version = $null
+    }
+}
+
+while ($true) {
+    if ([string]::IsNullOrWhiteSpace($VersionCode)) {
+        $inputCode = Read-Host ("Enter new VersionCode (press Enter for {0})" -f $suggestedCode)
+        if ([string]::IsNullOrWhiteSpace($inputCode)) {
+            $VersionCode = [string]$suggestedCode
+        } else {
+            $VersionCode = $inputCode.Trim()
+        }
+    } else {
+        $VersionCode = $VersionCode.Trim()
+    }
+
+    $parsedCode = 0
+    if ([int]::TryParse($VersionCode, [ref]$parsedCode) -and $parsedCode -gt 0) {
+        break
+    }
+
+    Write-Host 'VersionCode must be a positive integer (e.g. 2).' -ForegroundColor Red
+    $VersionCode = $null
+}
+
+Write-Host ''
+Write-Host ("Building release APK: version={0}, versionCode={1}" -f $Version, $parsedCode) -ForegroundColor Green
+Write-Host "Running: flutter build apk --release --build-name=$Version --build-number=$parsedCode" -ForegroundColor DarkGray
+Write-Host ''
+
+& flutter build apk --release "--build-name=$Version" "--build-number=$parsedCode"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ''
+    Write-Host ("Build failed with exit code {0}." -f $LASTEXITCODE) -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+
+$apkPath = Join-Path $RootDir 'build\app\outputs\flutter-apk\app-release.apk'
+$record = [ordered]@{
+    version     = $Version
+    versionCode = $parsedCode
+    builtAt     = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    apkPath     = $apkPath
+}
+$record | ConvertTo-Json | Set-Content -Path $LastBuildFile -Encoding UTF8
+
+Write-Host ''
+Write-Host '========================================' -ForegroundColor Green
+Write-Host '  Release APK Build Succeeded!' -ForegroundColor Green
+Write-Host ("  Version     : {0}" -f $Version)
+Write-Host ("  VersionCode : {0}" -f $parsedCode)
+if (Test-Path $apkPath) {
+    $sizeMb = [math]::Round((Get-Item $apkPath).Length / 1MB, 2)
+    Write-Host ("  APK Path    : {0} ({1} MB)" -f $apkPath, $sizeMb)
+}
+Write-Host '========================================' -ForegroundColor Green

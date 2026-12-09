@@ -808,7 +808,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     symbolsAccountLogin: _symbolsAccountLogin,
                   ),
                   const SizedBox(height: 14),
-                  const _MarketInsightsBanner(),
+                  _MarketInsightsBanner(
+                    onTap: () => widget.onSelectPage('Market Insights'),
+                  ),
                   const SizedBox(height: 24),
                   _MarketsSection(
                     items: _marketItems,
@@ -3224,75 +3226,90 @@ class _DualFeatureCards extends StatelessWidget {
 }
 
 class _MarketInsightsBanner extends StatelessWidget {
-  const _MarketInsightsBanner();
+  const _MarketInsightsBanner({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final compact = MediaQuery.sizeOf(context).width < 360;
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 11 : 16,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark ? const Color(0xFF223656) : const Color(0xFFE5EBF5),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 11 : 16,
+            vertical: 14,
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFF223656)
+                  : const Color(0xFFE5EBF5),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.035),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1B2E4E)
+                      : const Color(0xFFEEF4FF),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  LucideIcons.barChart2,
+                  color: isDark
+                      ? const Color(0xFF60A5FA)
+                      : const Color(0xFF1D5AFF),
+                  size: 17,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Market Insights',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Stay informed with the latest market news and insights.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!compact) const SizedBox(width: 8),
+              if (!compact) const _StackedCoinsBadge(),
+            ],
+          ),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.035),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1B2E4E) : const Color(0xFFEEF4FF),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              LucideIcons.barChart2,
-              color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D5AFF),
-              size: 17,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Market Insights',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Stay informed with the latest market news and insights.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    height: 1.25,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (!compact) const SizedBox(width: 8),
-          if (!compact) const _StackedCoinsBadge(),
-        ],
       ),
     );
   }

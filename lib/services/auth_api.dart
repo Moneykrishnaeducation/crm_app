@@ -1877,6 +1877,25 @@ class AuthApi {
         'dashboard-symbols/?account_id=${Uri.encodeComponent(accountId)}',
       );
 
+  Future<List<Map<String, dynamic>>> getSymbolMarketSessions() async {
+    final response = await _request('GET', 'symbol-timing/');
+    final data = response['data'];
+    if (data is! List) {
+      throw const AuthApiException(
+        'The trading server returned an unexpected market schedule response.',
+      );
+    }
+    if (data.any((item) => item is! Map)) {
+      throw const AuthApiException(
+        'The trading server returned an invalid market schedule record.',
+      );
+    }
+    return data
+        .cast<Map>()
+        .map((item) => item.cast<String, dynamic>())
+        .toList(growable: false);
+  }
+
   Future<Map<String, dynamic>> getTradingPositions(String accountId) =>
       _request(
         'GET',

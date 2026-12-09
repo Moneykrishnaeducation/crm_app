@@ -29,6 +29,7 @@ import 'package:video_player/video_player.dart';
 
 import 'pages/funds_action_dialog.dart';
 export 'pages/funds_action_dialog.dart';
+import 'pages/market_insights_page.dart';
 import 'pages/mam/mam_page.dart';
 import 'pages/pamm_page.dart';
 import 'pages/partnership_page.dart';
@@ -2153,6 +2154,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ),
           'Tickets' => const BrokerTicketsPage(),
           'Privacy Policy' => const BrokerPrivacyPolicyPage(),
+          'Market Insights' => const MarketInsightsPage(),
           'MAM' || 'MAM Account' => MamPage(
             key: _mamKey,
             initialTab: 0,
@@ -2315,6 +2317,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         appBar: _AppHeader(
           title: _selectedPage == 'Platform'
               ? 'Download Center'
+              : _selectedPage == 'Market Insights'
+              ? 'Notices & Announcements'
               : _selectedPage,
           onBack: switch (_selectedPage) {
             'Dashboard' ||

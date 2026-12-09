@@ -451,13 +451,26 @@ class BrokerVersionManagementPage extends StatefulWidget {
 }
 
 class _BrokerVersionManagementPageState
-    extends State<BrokerVersionManagementPage> {
+    extends State<BrokerVersionManagementPage>
+    with SingleTickerProviderStateMixin {
   static const _updateChannel = MethodChannel('com.vtindex.crm/app_update');
+  late final AnimationController _updateOrbController = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 3),
+  );
 
   bool _checkingForUpdates = false;
   double? _downloadProgress;
   String? _updateMessage;
+  bool _smartUpdatesEnabled = false;
+  bool _simulatedUpdateAvailable = false;
   late final Future<PackageInfo> _packageInfoFuture = PackageInfo.fromPlatform();
+
+  @override
+  void dispose() {
+    _updateOrbController.dispose();
+    super.dispose();
+  }
 
   Future<void> _checkForUpdates() async {
     if (_checkingForUpdates) return;
@@ -471,6 +484,7 @@ class _BrokerVersionManagementPageState
       _downloadProgress = null;
       _updateMessage = 'Checking for updates…';
     });
+    _updateOrbController.repeat();
 
     String? reservedFileName;
     String? advertisedReleaseVersion;
@@ -656,7 +670,10 @@ class _BrokerVersionManagementPageState
             showAppMessage(message, type: AppFeedbackType.error);
           }
         } else if (mounted) {
-          setState(() => _updateMessage = 'You have the latest version.');
+          setState(() {
+            _updateMessage = 'You have the latest version.';
+            _downloadProgress = null;
+          });
           showAppMessage(
             'You have the latest version (${installedInfo.version}).',
           );
@@ -665,13 +682,8 @@ class _BrokerVersionManagementPageState
       }
 
       if (mounted) {
-        setState(() => _updateMessage = 'A mandatory update is available.');
-        await _showMandatoryUpdateDialog(
-          installedVersion:
-              '${installedInfo.version} (${installedInfo.buildNumber})',
-          availableVersion: '$availableName ($availableBuild)',
-          apkPath: apkFile.path,
-        );
+        setState(() => _updateMessage = 'Update ready to install.');
+        await _openDownloadedUpdate(apkFile.path);
       }
     } catch (error) {
       debugPrint('[VersionManagement] Update check failed: $error');
@@ -689,430 +701,239 @@ class _BrokerVersionManagementPageState
       if (reservedFileName != null) {
         _releaseReservedDownloadFileName(reservedFileName);
       }
+      _updateOrbController.stop();
       if (mounted) setState(() => _checkingForUpdates = false);
     }
   }
 
-  Future<void> _showMandatoryUpdateDialog({
-    required String installedVersion,
-    required String availableVersion,
-    required String apkPath,
-  }) async {
-    var installPermissionRequired = false;
-    var installError = false;
-    var autoInstallStarted = false;
-    String? installStatus;
-
-    Future<void> launchInstaller(
-      void Function(void Function()) setDialogState,
-    ) async {
-      try {
-        final result = await _updateChannel.invokeMethod<String>(
-          'installApk',
-          {'path': apkPath},
-        );
-        setDialogState(() {
-          installPermissionRequired = result == 'permission_required';
-          installError = result == 'failed';
-          installStatus = result == 'installer_launched'
-              ? 'Android installer opened. Confirm the installation in the system prompt.'
-              : installPermissionRequired
-                  ? 'Allow VTIndex to install unknown apps in Android settings. When you return, Android’s installer will open automatically.'
-                  : null;
-        });
-      } on PlatformException {
-        setDialogState(() {
-          installPermissionRequired = false;
-          installError = true;
-          installStatus = null;
-        });
+  Future<void> _openDownloadedUpdate(String apkPath) async {
+    try {
+      await _updateChannel.invokeMethod<String>(
+        'installApk',
+        {'path': apkPath},
+      );
+    } on PlatformException catch (error) {
+      debugPrint('[VersionManagement] Could not open Android installer: $error');
+      if (mounted) {
+        setState(() => _updateMessage = 'Could not open Android installer.');
       }
     }
+  }
 
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PopScope(
-        canPop: false,
-        child: StatefulBuilder(
-          builder: (context, setDialogState) {
-            if (!autoInstallStarted) {
-              autoInstallStarted = true;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (context.mounted) {
-                  unawaited(launchInstaller(setDialogState));
-                }
-              });
-            }
-            return AlertDialog(
-              title: const Text('Update ready to install'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('The downloaded APK has been verified for this application. Android will ask you to confirm the update.'),
-                    const SizedBox(height: 14),
-                    Text('Installed: $installedVersion'),
-                    const SizedBox(height: 5),
-                    Text('Available: $availableVersion'),
-                    if (installStatus != null) ...[
-                      const SizedBox(height: 14),
-                      Text(installStatus!, style: TextStyle(
-                        color: Theme.of(context).colorScheme.primary,
-                        fontSize: 12,
-                      )),
-                    ],
-                    if (installPermissionRequired) ...[
-                      const SizedBox(height: 12),
-                      const Text('Enable “Allow from this source” for VTIndex, then return to this screen.'),
-                    ],
-                    if (installError) ...[
-                      const SizedBox(height: 12),
-                      Text('Could not open Android’s installer. Try again.',
-                        style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                    ],
-                  ],
-                ),
-              ),
-              actions: [
-                FilledButton(
-                  onPressed: () => launchInstaller(setDialogState),
-                  child: Text(installPermissionRequired ? 'Open Installer' : 'Open Installer Again'),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
+  void _simulateUpdateResult({required bool available}) {
+    setState(() {
+      _simulatedUpdateAvailable = available;
+      _updateMessage = available
+          ? 'Update available · v2.5.0 · 142 MB'
+          : 'You’re using the latest software.';
+      _downloadProgress = null;
+    });
+  }
+
+  Future<void> _simulateDownload() async {
+    if (!kDebugMode || _checkingForUpdates) return;
+    setState(() {
+      _checkingForUpdates = true;
+      _downloadProgress = 0;
+      _simulatedUpdateAvailable = false;
+    });
+    _updateOrbController.repeat();
+    for (var step = 1; step <= 20; step++) {
+      await Future<void>.delayed(const Duration(milliseconds: 140));
+      if (!mounted) return;
+      setState(() => _downloadProgress = step / 20);
+    }
+    if (!mounted) return;
+    setState(() {
+      _checkingForUpdates = false;
+      _updateMessage = 'Update ready to install.';
+    });
+    _updateOrbController.stop();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isChecking = _checkingForUpdates;
+    final isResult = !isChecking && _updateMessage != null;
+    final statusTitle = _simulatedUpdateAvailable
+        ? 'Update available'
+        : _updateMessage?.startsWith('You have') == true ||
+                _updateMessage?.startsWith('You’re') == true
+            ? 'Everything looks good!'
+            : _updateMessage?.startsWith('Update ready') == true
+                ? 'Ready to install'
+                : 'Update status';
 
     return ColoredBox(
-      color: colors.surface,
-      child: LayoutBuilder(
-        builder: (context, viewport) => ListView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+      color: theme.brightness == Brightness.dark ? Colors.black : colors.surface,
+      child: SafeArea(
+        child: Column(
           children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+            if (!isChecking)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: 'Back to settings',
+                  onPressed: widget.onBack,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+              ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 420),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: isChecking
+                    ? _buildCheckingState(context, key: const ValueKey('checking'))
+                    : isResult
+                        ? _buildUpdateResult(context, statusTitle, key: const ValueKey('result'))
+                        : _buildUpdateMenu(context, key: const ValueKey('menu')),
+              ),
+            ),
+            if (kDebugMode && !isChecking && !isResult)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
                   children: [
-                    Container(
-                      constraints: BoxConstraints(
-                        minHeight: viewport.maxHeight * .4,
-                      ),
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: theme.brightness == Brightness.dark
-                              ? const [Color(0xFF173B70), Color(0xFF0B1D35)]
-                              : const [Color(0xFFFFF8E8), Color(0xFFEAF1FA)],
-                        ),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: _SettingsPalette.gold.withValues(alpha: .55),
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _SettingsPalette.gold.withValues(alpha: .18),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.shieldCheck,
-                                  size: 14,
-                                  color: _SettingsPalette.blue(context),
-                                ),
-                                const SizedBox(width: 7),
-                                Text(
-                                  'VERSION MANAGEMENT',
-                                  style: TextStyle(
-                                    color: _SettingsPalette.blue(context),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 28),
-                          Container(
-                            width: 96,
-                            height: 96,
-                            padding: const EdgeInsets.all(13),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .82),
-                              borderRadius: BorderRadius.circular(28),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _SettingsPalette.navy.withValues(alpha: .10),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: Image.asset(
-                              'assets/images/vtindex_logo_img.png',
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'VTIndex',
-                            style: TextStyle(
-                              color: colors.onSurface,
-                              fontSize: 30,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -.5,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FutureBuilder<PackageInfo>(
-                            future: _packageInfoFuture,
-                            builder: (context, snapshot) {
-                              final info = snapshot.data;
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.surface.withValues(alpha: .78),
-                                  borderRadius: BorderRadius.circular(24),
-                                  border: Border.all(
-                                    color: theme.dividerColor.withValues(alpha: .5),
-                                  ),
-                                ),
-                                child: Text(
-                                  info == null
-                                      ? 'Loading installed version...'
-                                      : 'Installed version  ${info.version}',
-                                  style: TextStyle(
-                                    color: colors.onSurfaceVariant,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 18),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 310),
-                            child: Text(
-                              'Review your installed version and securely install the latest VTIndex release.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: colors.onSurfaceVariant,
-                                fontSize: 12,
-                                height: 1.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    TextButton(
+                      onPressed: () => _simulateUpdateResult(available: false),
+                      child: const Text('Simulate: Up to date'),
                     ),
-                    const SizedBox(height: 22),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: theme.dividerColor.withValues(alpha: .7),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: _SettingsPalette.goldTint(context),
-                                  borderRadius: BorderRadius.circular(15),
-                                ),
-                                child: Icon(
-                                  LucideIcons.refreshCw,
-                                  color: _SettingsPalette.blue(context),
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 13),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Software updates',
-                                      style: TextStyle(
-                                        color: colors.onSurface,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      'Check for the latest release',
-                                      style: TextStyle(
-                                        color: colors.onSurfaceVariant,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: theme.dividerColor.withValues(alpha: .55),
-                              ),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: Icon(
-                                    _checkingForUpdates
-                                        ? LucideIcons.refreshCw
-                                        : LucideIcons.info,
-                                    size: 18,
-                                    color: _SettingsPalette.blue(context),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _updateMessage ??
-                                        (_checkingForUpdates
-                                            ? 'Checking for the latest release…'
-                                            : 'Ready to check whether a newer version is available.'),
-                                    style: TextStyle(
-                                      color: colors.onSurfaceVariant,
-                                      fontSize: 12,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_checkingForUpdates) ...[
-                            const SizedBox(height: 14),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: LinearProgressIndicator(
-                                value: _downloadProgress == null ||
-                                        _downloadProgress! < 0
-                                    ? null
-                                    : _downloadProgress!
-                                        .clamp(0.0, 1.0)
-                                        .toDouble(),
-                                minHeight: 7,
-                                backgroundColor: colors.surfaceContainerHighest,
-                                color: _SettingsPalette.gold,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            height: 54,
-                            child: FilledButton.icon(
-                              onPressed: _checkingForUpdates
-                                  ? null
-                                  : _checkForUpdates,
-                              icon: _checkingForUpdates
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(LucideIcons.refreshCw, size: 18),
-                              label: Text(
-                                _checkingForUpdates
-                                    ? 'Checking...'
-                                    : 'Check for Updates',
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _SettingsPalette.navy,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 15),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                LucideIcons.lockKeyhole,
-                                size: 15,
-                                color: colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Downloads are verified before Android opens the installer. Android will ask you to confirm installation.',
-                                  style: TextStyle(
-                                    color: colors.onSurfaceVariant,
-                                    fontSize: 11,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                    TextButton(
+                      onPressed: () => _simulateUpdateResult(available: true),
+                      child: const Text('Simulate: Update available'),
                     ),
-                    const SizedBox(height: 18),
                   ],
                 ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _buildUpdateMenu(BuildContext context, {Key? key}) {
+    final colors = Theme.of(context).colorScheme;
+    return ListView(
+      key: key,
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 28),
+      children: [
+        Text('System update', style: TextStyle(color: colors.onSurface, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+        const SizedBox(height: 8),
+        Text('Protect your device from security threats and get the latest features', style: TextStyle(color: colors.onSurfaceVariant, height: 1.45)),
+        const SizedBox(height: 28),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+          child: Row(children: [
+            Container(width: 48, height: 48, decoration: BoxDecoration(color: colors.primary.withValues(alpha: .14), shape: BoxShape.circle), child: Icon(Icons.verified_user_outlined, color: colors.primary)),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Update status', style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 4),
+              Text('Ready to check for the latest software', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13)),
+              const SizedBox(height: 6),
+              FutureBuilder<PackageInfo>(future: _packageInfoFuture, builder: (context, snapshot) => Text('Software version ${snapshot.data?.version ?? '…'}', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11))),
+            ])),
+          ]),
+        ),
+        const SizedBox(height: 20),
+        _updateActionTile(context, icon: Icons.system_update_alt_rounded, title: 'Check for updates', subtitle: 'Find and securely install the latest release', onTap: _checkForUpdates),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(18)),
+          child: Row(children: [
+            Icon(Icons.cloud_sync_outlined, color: colors.primary),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Smart updates', style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text('Download over Wi-Fi automatically', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12))])),
+            Switch.adaptive(value: _smartUpdatesEnabled, onChanged: (value) => setState(() => _smartUpdatesEnabled = value)),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        _updateActionTile(context, icon: Icons.history_rounded, title: 'Update history', subtitle: 'View installed software updates', onTap: () => showAppMessage('You’re on version history’s latest entry.')),
+        const SizedBox(height: 18),
+        SizedBox(height: 54, child: FilledButton(onPressed: _checkForUpdates, style: FilledButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, shape: const StadiumBorder()), child: const Text('Check for updates', style: TextStyle(fontWeight: FontWeight.w700)))),
+      ],
+    );
+  }
+
+  Widget _updateActionTile(BuildContext context, {required IconData icon, required String title, required String subtitle, required VoidCallback onTap}) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(18), child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [Icon(icon, color: colors.primary), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(subtitle, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12))])), Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant)]))));
+  }
+
+  Widget _buildCheckingState(BuildContext context, {Key? key}) {
+    final colors = Theme.of(context).colorScheme;
+    final progress = _downloadProgress;
+    return Center(key: key, child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      AnimatedBuilder(
+        animation: _updateOrbController,
+        builder: (context, _) {
+          final angle = _updateOrbController.value * math.pi * 2;
+          final centerColor = Theme.of(context).brightness == Brightness.dark
+              ? Colors.black
+              : colors.surface;
+          return SizedBox(
+            width: 170,
+            height: 170,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(width: 150, height: 150, decoration: BoxDecoration(shape: BoxShape.circle, gradient: SweepGradient(transform: GradientRotation(angle * .18), colors: [colors.primary, const Color(0xFF7B61FF), const Color(0xFFFF4D8D), const Color(0xFFFF7A45), colors.primary]), boxShadow: [BoxShadow(color: colors.primary.withValues(alpha: .22), blurRadius: 34)])),
+              Positioned(left: 27 + math.cos(angle) * 16, top: 68 + math.sin(angle) * 28, child: _updateOrb(centerColor, colors.primary, 27)),
+              Positioned(right: 24 + math.cos(angle + 2) * 12, top: 68 + math.sin(angle + 2) * 25, child: _updateOrb(centerColor, const Color(0xFFFF4D8D), 25)),
+              Positioned(left: 70 + math.cos(angle + 4) * 15, bottom: 24 + math.sin(angle + 4) * 13, child: _updateOrb(centerColor, const Color(0xFF1EA1F2), 22)),
+              if (progress != null && progress >= 0)
+                Text('${(progress * 100).round()}%', style: TextStyle(color: colors.onSurface, fontSize: 27, fontWeight: FontWeight.w800))
+              else
+                SizedBox(width: 38, height: 38, child: CircularProgressIndicator(color: colors.primary, strokeWidth: 3)),
+            ]),
+          );
+        },
+      ),
+      const SizedBox(height: 32),
+      Text(progress == null ? 'Checking for updates…' : 'Downloading update…', textAlign: TextAlign.center, style: TextStyle(color: colors.onSurface, fontSize: 23, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      Text(progress == null ? 'Please wait while we check for the latest software.' : '${(progress * 100).round()}% downloaded', textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, height: 1.5)),
+    ])));
+  }
+
+  Widget _updateOrb(Color background, Color color, double size) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .82),
+      shape: BoxShape.circle,
+      border: Border.all(color: background.withValues(alpha: .72), width: 7),
+      boxShadow: [BoxShadow(color: color.withValues(alpha: .45), blurRadius: 16)],
+    ),
+  );
+
+  Widget _buildUpdateResult(BuildContext context, String title, {Key? key}) {
+    final colors = Theme.of(context).colorScheme;
+    final available = _simulatedUpdateAvailable;
+    final latest = !available && (_updateMessage?.startsWith('You have') == true || _updateMessage?.startsWith('You’re') == true);
+    final accent = colors.primary;
+    return Center(key: key, child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(24, 24, 24, 28), children: [
+      Center(child: Container(width: 116, height: 116, decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [accent, const Color(0xFF7B61FF)]), boxShadow: [BoxShadow(color: accent.withValues(alpha: .25), blurRadius: 32)]), child: Icon(available ? Icons.download_rounded : latest ? Icons.check_rounded : Icons.info_outline_rounded, color: Colors.white, size: 52))),
+      const SizedBox(height: 28),
+      Text(title, textAlign: TextAlign.center, style: TextStyle(color: colors.onSurface, fontSize: 25, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 9),
+      Text(available ? 'v2.5.0  •  142 MB' : _updateMessage ?? 'Update check complete', textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, height: 1.5)),
+      if (available) ...[
+        const SizedBox(height: 24),
+        Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('What’s new', style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)), const SizedBox(height: 12), for (final item in ['Security improvements', 'Performance and stability updates', 'Latest VTIndex features']) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('•  $item', style: TextStyle(color: colors.onSurfaceVariant, height: 1.35)))])),
+      ],
+      const SizedBox(height: 24),
+      SizedBox(height: 54, child: FilledButton(onPressed: available && kDebugMode ? _simulateDownload : () => setState(() { _updateMessage = null; _simulatedUpdateAvailable = false; }), style: FilledButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, shape: const StadiumBorder()), child: Text(available ? 'Download & install' : 'OK', style: const TextStyle(fontWeight: FontWeight.w700)))),
+      if (available) Center(child: TextButton(onPressed: () => setState(() { _updateMessage = null; _simulatedUpdateAvailable = false; }), child: const Text('Later'))),
+    ]));
+  }
+
+
 }
 
 class BrokerThemeModePage extends StatelessWidget {

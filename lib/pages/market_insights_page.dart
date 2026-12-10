@@ -95,7 +95,8 @@ class _AnalyticsTab extends StatefulWidget {
   State<_AnalyticsTab> createState() => _AnalyticsTabState();
 }
 
-class _AnalyticsTabState extends State<_AnalyticsTab> {
+class _AnalyticsTabState extends State<_AnalyticsTab>
+    with AutomaticKeepAliveClientMixin {
   static const _popularSymbols = <String>[
     'OANDA:XAUUSD',
     'OANDA:EURUSD',
@@ -105,6 +106,9 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
 
   final _symbolController = TextEditingController();
   String _symbol = _popularSymbols.first;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void dispose() {
@@ -123,11 +127,17 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colors = widget.colors;
     final isDark = colors.isDark;
+    final bottomNavPadding = 112.0 + MediaQuery.paddingOf(context).bottom;
+    final chipSymbols = <String>[
+      ..._popularSymbols,
+      if (!_popularSymbols.contains(_symbol)) _symbol,
+    ];
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, bottomNavPadding),
       children: [
         _SectionHeading(
           title: 'Market analysis',
@@ -139,7 +149,7 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final symbol in _popularSymbols)
+            for (final symbol in chipSymbols)
               ChoiceChip(
                 label: Text(symbol.split(':').last),
                 selected: _symbol == symbol,
@@ -163,7 +173,7 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _applySymbol(),
                 decoration: InputDecoration(
-                  hintText: 'Search ticker (e.g. AAPL)',
+                  hintText: 'Search ticker (e.g. AAPL or NASDAQ:AAPL)',
                   prefixIcon: const Icon(LucideIcons.search, size: 18),
                   filled: true,
                   fillColor: colors.card,
@@ -195,21 +205,32 @@ class _AnalyticsTabState extends State<_AnalyticsTab> {
           html: _technicalAnalysisHtml(_symbol, isDark: isDark),
           builder: widget.embedBuilder,
           captureGestures: true,
-          key: ValueKey('analysis-$_symbol-${colors.isDark}'),
+          key: ValueKey('analysis-${colors.isDark}'),
         ),
       ],
     );
   }
 }
 
-class _FinancialCalendarTab extends StatelessWidget {
+class _FinancialCalendarTab extends StatefulWidget {
   const _FinancialCalendarTab({required this.colors, this.embedBuilder});
 
   final _MarketInsightsColors colors;
   final MarketInsightsEmbedBuilder? embedBuilder;
 
   @override
+  State<_FinancialCalendarTab> createState() => _FinancialCalendarTabState();
+}
+
+class _FinancialCalendarTabState extends State<_FinancialCalendarTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final bottomNavPadding = 112.0 + MediaQuery.paddingOf(context).bottom;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -217,20 +238,21 @@ class _FinancialCalendarTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: _SectionHeading(
             title: 'Economic Calendar',
-            subtitle: 'Global financial announcements, rate decisions, and economic releases',
-            colors: colors,
+            subtitle:
+                'Global financial announcements, rate decisions, and economic releases',
+            colors: widget.colors,
           ),
         ),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.zero,
+            padding: EdgeInsets.fromLTRB(16, 0, 16, bottomNavPadding),
             child: _buildTradingViewEmbed(
               context,
-              colors: colors,
-              html: _economicCalendarHtml(isDark: colors.isDark),
-              builder: embedBuilder,
+              colors: widget.colors,
+              html: _economicCalendarHtml(isDark: widget.colors.isDark),
+              builder: widget.embedBuilder,
               captureGestures: true,
-              key: ValueKey('calendar-${colors.isDark}'),
+              key: ValueKey('calendar-${widget.colors.isDark}'),
             ),
           ),
         ),
@@ -239,14 +261,25 @@ class _FinancialCalendarTab extends StatelessWidget {
   }
 }
 
-class _EventsTab extends StatelessWidget {
+class _EventsTab extends StatefulWidget {
   const _EventsTab({required this.colors, this.embedBuilder});
 
   final _MarketInsightsColors colors;
   final MarketInsightsEmbedBuilder? embedBuilder;
 
   @override
+  State<_EventsTab> createState() => _EventsTabState();
+}
+
+class _EventsTabState extends State<_EventsTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final bottomNavPadding = 112.0 + MediaQuery.paddingOf(context).bottom;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -255,19 +288,19 @@ class _EventsTab extends StatelessWidget {
           child: _SectionHeading(
             title: 'Market Events',
             subtitle: 'Live market headlines and symbol updates',
-            colors: colors,
+            colors: widget.colors,
           ),
         ),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.zero,
+            padding: EdgeInsets.fromLTRB(16, 0, 16, bottomNavPadding),
             child: _buildTradingViewEmbed(
               context,
-              colors: colors,
-              html: _marketTimelineHtml(isDark: colors.isDark),
-              builder: embedBuilder,
+              colors: widget.colors,
+              html: _marketTimelineHtml(isDark: widget.colors.isDark),
+              builder: widget.embedBuilder,
               captureGestures: true,
-              key: ValueKey('events-${colors.isDark}'),
+              key: ValueKey('events-${widget.colors.isDark}'),
             ),
           ),
         ),
@@ -342,6 +375,14 @@ class _TradingViewEmbedState extends State<_TradingViewEmbed> {
         ),
       );
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant _TradingViewEmbed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.html != oldWidget.html) {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load() async {
@@ -438,15 +479,30 @@ String _tradingViewHtml(Map<String, Object> config, {required bool isDark}) {
       .replaceAll('<', r'\u003c')
       .replaceAll('>', r'\u003e')
       .replaceAll('&', r'\u0026');
-  final background = isDark ? '#07152b' : '#f7f9fd';
+  final background = isDark ? '#17243A' : '#FFFFFF';
   return '''
 <!doctype html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    html, body, .tradingview-widget-container { width: 100%; height: 100%; margin: 0; background: $background; }
-    .tradingview-widget-container__widget { width: 100%; height: 100%; }
+    html, body, .tradingview-widget-container {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: $background;
+    }
+    .tradingview-widget-container__widget {
+      width: 100%;
+      height: calc(100% + 36px);
+    }
+    .tradingview-widget-copyright {
+      display: none !important;
+      height: 0 !important;
+      overflow: hidden !important;
+    }
   </style>
 </head>
 <body>
@@ -471,7 +527,7 @@ String _technicalAnalysisHtml(String symbol, {required bool isDark}) =>
       'interval': '15m',
       'disableInterval': false,
       'width': '100%',
-      'height': 480,
+      'height': '100%',
       'symbol': symbol,
       'showIntervalTabs': true,
     }, isDark: isDark);
@@ -485,7 +541,7 @@ String _economicCalendarHtml({required bool isDark}) =>
       'countryFilter': '',
       'importanceFilter': '-1,0,1',
       'width': '100%',
-      'height': 800,
+      'height': '100%',
     }, isDark: isDark);
 
 String _marketTimelineHtml({required bool isDark}) =>
@@ -497,7 +553,7 @@ String _marketTimelineHtml({required bool isDark}) =>
       'isTransparent': false,
       'locale': 'en',
       'width': '100%',
-      'height': 640,
+      'height': '100%',
     }, isDark: isDark);
 
 class _MarketTimingTab extends StatefulWidget {
@@ -510,7 +566,8 @@ class _MarketTimingTab extends StatefulWidget {
   State<_MarketTimingTab> createState() => _MarketTimingTabState();
 }
 
-class _MarketTimingTabState extends State<_MarketTimingTab> {
+class _MarketTimingTabState extends State<_MarketTimingTab>
+    with AutomaticKeepAliveClientMixin {
   static const _days = <String>[
     'Monday',
     'Tuesday',
@@ -554,6 +611,9 @@ class _MarketTimingTabState extends State<_MarketTimingTab> {
   int _requestId = 0;
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   void initState() {
     super.initState();
     unawaited(_load());
@@ -577,8 +637,12 @@ class _MarketTimingTabState extends State<_MarketTimingTab> {
               AuthApi.instance.getSymbolMarketSessions)();
       final symbols = records.map(_MarketSymbolSessions.fromJson).toList();
       if (!mounted || requestId != _requestId) return;
+      final presentCategories = symbols.map((item) => item.category).toSet();
       setState(() {
         _symbols = symbols;
+        if (_category != 'all' && !presentCategories.contains(_category)) {
+          _category = 'all';
+        }
         _loading = false;
       });
     } catch (error) {
@@ -668,6 +732,7 @@ class _MarketTimingTabState extends State<_MarketTimingTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colors = widget.colors;
     final filtered = _filteredSymbols;
     final pageCount = (filtered.length / _pageSize).ceil();
@@ -680,38 +745,50 @@ class _MarketTimingTabState extends State<_MarketTimingTab> {
         (localOffset, 'Local Time (${_formatOffset(localOffset)})'),
       ..._timezones,
     ];
+    final presentCategories = _symbols.map((item) => item.category).toSet();
+    final visibleCategories = _symbols.isEmpty
+        ? _categories
+        : <(String, String)>[
+            _categories.first,
+            for (final category in _categories.skip(1))
+              if (presentCategories.contains(category.$1)) category,
+          ];
+    final todayName = _days[DateTime.now().weekday - 1];
+    final bottomNavPadding = 112.0 + MediaQuery.paddingOf(context).bottom;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _SectionHeading(
-          title: 'All Symbol Trading Hours',
-          subtitle: 'MT5 server schedules converted to your selected timezone',
-          colors: colors,
-        ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final category in _categories)
-              ChoiceChip(
-                label: Text(category.$2),
-                selected: _category == category.$1,
-                onSelected: (_) => setState(() {
-                  _category = category.$1;
-                  _page = 1;
-                }),
-                selectedColor: colors.blue.withValues(alpha: 0.14),
-                labelStyle: TextStyle(
-                  color: _category == category.$1 ? colors.blue : colors.text,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomNavPadding),
+        children: [
+          _SectionHeading(
+            title: 'All Symbol Trading Hours',
+            subtitle: 'MT5 server schedules converted to your selected timezone',
+            colors: colors,
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final category in visibleCategories)
+                ChoiceChip(
+                  label: Text(category.$2),
+                  selected: _category == category.$1,
+                  onSelected: (_) => setState(() {
+                    _category = category.$1;
+                    _page = 1;
+                  }),
+                  selectedColor: colors.blue.withValues(alpha: 0.14),
+                  labelStyle: TextStyle(
+                    color: _category == category.$1 ? colors.blue : colors.text,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  side: BorderSide(color: colors.border),
                 ),
-                side: BorderSide(color: colors.border),
-              ),
-          ],
-        ),
+            ],
+          ),
         const SizedBox(height: 10),
         DropdownButtonFormField<int>(
           isExpanded: true,
@@ -780,6 +857,7 @@ class _MarketTimingTabState extends State<_MarketTimingTab> {
               item: item,
               sessions: _convertSessions(item.sessions),
               timeLabel: _timeLabel,
+              todayName: todayName,
               colors: colors,
             ),
             const SizedBox(height: 10),
@@ -799,6 +877,7 @@ class _MarketTimingTabState extends State<_MarketTimingTab> {
             ),
         ],
       ],
+      ),
     );
   }
 }
@@ -915,12 +994,14 @@ class _MarketTimingCard extends StatelessWidget {
     required this.item,
     required this.sessions,
     required this.timeLabel,
+    required this.todayName,
     required this.colors,
   });
 
   final _MarketSymbolSessions item;
   final List<_ConvertedSession> sessions;
   final String Function(int) timeLabel;
+  final String todayName;
   final _MarketInsightsColors colors;
 
   @override
@@ -968,18 +1049,32 @@ class _MarketTimingCard extends StatelessWidget {
           else
             for (final day in _MarketTimingTabState._days)
               if (grouped[day] case final daySessions?)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    vertical: day == todayName ? 5 : 3,
+                    horizontal: day == todayName ? 8 : 0,
+                  ),
+                  margin: EdgeInsets.symmetric(
+                    vertical: day == todayName ? 2 : 0,
+                  ),
+                  decoration: day == todayName
+                      ? BoxDecoration(
+                          color: colors.blue.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        )
+                      : null,
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 38,
+                        width: 48,
                         child: Text(
-                          day.substring(0, 3),
+                          day == todayName ? 'Today' : day.substring(0, 3),
                           style: TextStyle(
-                            color: colors.muted,
+                            color: day == todayName ? colors.blue : colors.muted,
                             fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: day == todayName
+                                ? FontWeight.w700
+                                : FontWeight.w600,
                           ),
                         ),
                       ),
@@ -1046,7 +1141,11 @@ class _LoadError extends StatelessWidget {
         children: [
           Icon(LucideIcons.triangleAlert, color: colors.red, size: 28),
           const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.text, fontSize: 13),
+          ),
           TextButton.icon(
             onPressed: onRetry,
             icon: const Icon(LucideIcons.rotateCw, size: 16),

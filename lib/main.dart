@@ -2435,8 +2435,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         appBar: _AppHeader(
           title: _selectedPage == 'Platform'
               ? 'Download Center'
-              : _selectedPage == 'Market Insights'
-              ? 'Notices & Announcements'
               : _selectedPage,
           onBack: switch (_selectedPage) {
             'Dashboard' ||

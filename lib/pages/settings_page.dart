@@ -623,14 +623,256 @@ enum _MandatorySheetPhase {
   error,
 }
 
+const _appUpdateChannel = MethodChannel('com.vtindex.crm/app_update');
+const _cachedApkPathKey = 'vt_cached_update_apk_path';
+const _cachedVersionKey = 'vt_cached_update_version';
+const _cachedBuildKey = 'vt_cached_update_build';
+const _cachedDescriptionKey = 'vt_cached_update_description';
+
+class _CachedApkUpdate {
+  const _CachedApkUpdate({
+    required this.path,
+    required this.version,
+    required this.build,
+    this.description,
+  });
+
+  final String path;
+  final String version;
+  final int build;
+  final String? description;
+}
+
+class _VerifiedApkResult {
+  const _VerifiedApkResult({
+    required this.path,
+    required this.version,
+    required this.build,
+  });
+
+  final String path;
+  final String version;
+  final int build;
+}
+
+class _ApkNotNewerException implements Exception {
+  const _ApkNotNewerException({
+    required this.version,
+    required this.build,
+  });
+
+  final String version;
+  final int build;
+}
+
+Future<void> _saveCachedApkUpdate({
+  required String path,
+  required String version,
+  required int build,
+  String? description,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_cachedApkPathKey, path);
+  await prefs.setString(_cachedVersionKey, version);
+  await prefs.setInt(_cachedBuildKey, build);
+  final trimmed = description?.trim() ?? '';
+  if (trimmed.isNotEmpty) {
+    await prefs.setString(_cachedDescriptionKey, trimmed);
+  } else {
+    await prefs.remove(_cachedDescriptionKey);
+  }
+}
+
+Future<void> _clearCachedApkUpdate({
+  bool deleteFile = false,
+  String? knownPath,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  final path = knownPath ?? prefs.getString(_cachedApkPathKey);
+  await prefs.remove(_cachedApkPathKey);
+  await prefs.remove(_cachedVersionKey);
+  await prefs.remove(_cachedBuildKey);
+  await prefs.remove(_cachedDescriptionKey);
+  if (deleteFile && path != null && path.isNotEmpty) {
+    try {
+      final file = io.File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
+}
+
+Future<_CachedApkUpdate?> _loadCachedApkUpdate({
+  required String installedVersion,
+  required int installedBuild,
+}) async {
+  if (!io.Platform.isAndroid) return null;
+  final prefs = await SharedPreferences.getInstance();
+  final path = prefs.getString(_cachedApkPathKey);
+  final version = prefs.getString(_cachedVersionKey);
+  final build = prefs.getInt(_cachedBuildKey);
+  final description = prefs.getString(_cachedDescriptionKey)?.trim();
+  if (path == null ||
+      path.isEmpty ||
+      version == null ||
+      version.isEmpty ||
+      build == null) {
+    return null;
+  }
+  if (!await io.File(path).exists()) {
+    await _clearCachedApkUpdate();
+    return null;
+  }
+  final stillNewer = isAppReleaseNewer(
+    installedVersion: installedVersion,
+    installedBuild: installedBuild,
+    candidateVersion: version,
+    candidateBuild: build,
+  );
+  if (!stillNewer) {
+    await _clearCachedApkUpdate(deleteFile: true, knownPath: path);
+    return null;
+  }
+  return _CachedApkUpdate(
+    path: path,
+    version: version,
+    build: build,
+    description:
+        (description != null && description.isNotEmpty) ? description : null,
+  );
+}
+
+Future<_VerifiedApkResult?> _downloadAndVerifyApk({
+  required PackageInfo installedInfo,
+  String? description,
+  void Function(double? progress)? onProgress,
+  void Function()? onVerifying,
+  void Function(Transfer? transfer)? onTransferChanged,
+  bool Function()? isCancelled,
+}) async {
+  String? reservedFileName;
+  Transfer? activeTransfer;
+  VoidCallback? progressListener;
+  try {
+    final downloadUri = AuthApi.instance.baseUri.replace(
+      path: '/api/pub/apk/download/',
+      query: null,
+      fragment: null,
+    );
+    final fileName = await _reserveUniqueDownloadFileName(
+      'VTIndex-latest.apk',
+    );
+    reservedFileName = fileName;
+    final task = DownloadTask(
+      url: downloadUri.toString(),
+      filename: fileName,
+      baseDirectory: BaseDirectory.applicationSupport,
+      directory: 'downloads',
+      updates: Updates.statusAndProgress,
+      allowPause: true,
+      transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
+    );
+    final transfer = await FileDownloader().transfers.start(task);
+    activeTransfer = transfer;
+    onTransferChanged?.call(transfer);
+    _releaseReservedDownloadFileName(fileName);
+    reservedFileName = null;
+    _DownloadLifecycleObserver.attach(transfer, fileName);
+
+    if (isCancelled?.call() == true) {
+      await transfer.cancel();
+      return null;
+    }
+
+    void listener() {
+      if (isCancelled?.call() == true) return;
+      onProgress?.call(transfer.progressNotifier.value);
+    }
+
+    progressListener = listener;
+    transfer.progressNotifier.addListener(listener);
+    listener();
+
+    final result = await transfer.result;
+    debugPrint(
+      '[VersionManagement] APK download finished: status=${result.status}',
+    );
+    if (isCancelled?.call() == true || result.status == TaskStatus.canceled) {
+      return null;
+    }
+    if (result.status != TaskStatus.complete) {
+      throw StateError('The APK download did not complete.');
+    }
+
+    onVerifying?.call();
+
+    final apkFile = await transfer.file;
+    if (!await _hasExpectedDownloadSignature(apkFile, fileName)) {
+      throw StateError('The downloaded file is not a valid APK.');
+    }
+    final apkInfo = await _appUpdateChannel.invokeMapMethod<String, dynamic>(
+      'getApkInfo',
+      {'path': apkFile.path},
+    );
+    if (apkInfo == null ||
+        apkInfo['packageName'] != installedInfo.packageName) {
+      throw StateError('The APK does not belong to this application.');
+    }
+
+    final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
+    final availableBuild = (apkInfo['versionCode'] as num?)?.toInt() ?? -1;
+    if (installedBuild < 0 || availableBuild < 0) {
+      throw StateError('Version codes could not be read.');
+    }
+    final availableName = (apkInfo['versionName'] ?? availableBuild)
+        .toString();
+    debugPrint(
+      '[VersionManagement] Version check: installed=${installedInfo.version} ($installedBuild), available=$availableName ($availableBuild)',
+    );
+    if (!isAppReleaseNewer(
+      installedVersion: installedInfo.version,
+      installedBuild: installedBuild,
+      candidateVersion: availableName,
+      candidateBuild: availableBuild,
+    )) {
+      throw _ApkNotNewerException(
+        version: availableName,
+        build: availableBuild,
+      );
+    }
+
+    if (isCancelled?.call() == true) return null;
+    await _saveCachedApkUpdate(
+      path: apkFile.path,
+      version: availableName,
+      build: availableBuild,
+      description: description,
+    );
+    return _VerifiedApkResult(
+      path: apkFile.path,
+      version: availableName,
+      build: availableBuild,
+    );
+  } finally {
+    if (activeTransfer != null && progressListener != null) {
+      activeTransfer.progressNotifier.removeListener(progressListener);
+    }
+    onTransferChanged?.call(null);
+    if (reservedFileName != null) {
+      _releaseReservedDownloadFileName(reservedFileName);
+    }
+  }
+}
+
+Future<String?> _launchApkInstaller(String apkPath) {
+  return _appUpdateChannel.invokeMethod<String>('installApk', {
+    'path': apkPath,
+  });
+}
+
 class _MandatoryUpdateBottomSheetState
     extends State<_MandatoryUpdateBottomSheet> {
-  static const _updateChannel = MethodChannel('com.vtindex.crm/app_update');
-  static const _cachedApkPathKey = 'vt_cached_update_apk_path';
-  static const _cachedVersionKey = 'vt_cached_update_version';
-  static const _cachedBuildKey = 'vt_cached_update_build';
-  static const _cachedDescriptionKey = 'vt_cached_update_description';
-
   late _MandatorySheetPhase _phase;
   double? _progress;
   String? _downloadedApkPath;
@@ -638,7 +880,6 @@ class _MandatoryUpdateBottomSheetState
   bool _permissionRequired = false;
   String? _installStatus;
   Transfer? _activeTransfer;
-  VoidCallback? _progressListener;
 
   @override
   void initState() {
@@ -655,9 +896,7 @@ class _MandatoryUpdateBottomSheetState
 
   @override
   void dispose() {
-    if (_activeTransfer != null && _progressListener != null) {
-      _activeTransfer!.progressNotifier.removeListener(_progressListener!);
-    }
+    unawaited(_activeTransfer?.cancel());
     super.dispose();
   }
 
@@ -674,95 +913,24 @@ class _MandatoryUpdateBottomSheetState
       _installStatus = null;
     });
 
-    String? reservedFileName;
     try {
-      final downloadUri = AuthApi.instance.baseUri.replace(
-        path: '/api/pub/apk/download/',
-        query: null,
-        fragment: null,
+      final installedInfo = await PackageInfo.fromPlatform();
+      final verified = await _downloadAndVerifyApk(
+        installedInfo: installedInfo,
+        description: widget.release.description,
+        onTransferChanged: (transfer) => _activeTransfer = transfer,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _progress = progress);
+        },
+        onVerifying: () {
+          if (!mounted) return;
+          setState(() => _phase = _MandatorySheetPhase.verifying);
+        },
       );
-      final fileName = await _reserveUniqueDownloadFileName(
-        'VTIndex-latest.apk',
-      );
-      reservedFileName = fileName;
-      final task = DownloadTask(
-        url: downloadUri.toString(),
-        filename: fileName,
-        baseDirectory: BaseDirectory.applicationSupport,
-        directory: 'downloads',
-        updates: Updates.statusAndProgress,
-        allowPause: true,
-        transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
-      );
-      final transfer = await FileDownloader().transfers.start(task);
-      _activeTransfer = transfer;
-      _releaseReservedDownloadFileName(fileName);
-      reservedFileName = null;
-      _DownloadLifecycleObserver.attach(transfer, fileName);
-
-      void listener() {
-        if (!mounted) return;
-        setState(() => _progress = transfer.progressNotifier.value);
-      }
-
-      _progressListener = listener;
-      transfer.progressNotifier.addListener(listener);
-      listener();
-
-      final result = await transfer.result;
-      if (result.status != TaskStatus.complete) {
-        throw StateError('The APK download did not complete.');
-      }
-
-      if (mounted) {
-        setState(() => _phase = _MandatorySheetPhase.verifying);
-      }
-
-      final apkFile = await transfer.file;
-      if (!await _hasExpectedDownloadSignature(apkFile, fileName)) {
-        throw StateError('The downloaded file is not a valid APK.');
-      }
-      final apkInfo = await _updateChannel.invokeMapMethod<String, dynamic>(
-        'getApkInfo',
-        {'path': apkFile.path},
-      );
-      if (apkInfo == null ||
-          apkInfo['packageName'] != widget.installedPackageName) {
-        throw StateError('The APK does not belong to this application.');
-      }
-
-      final availableBuild = (apkInfo['versionCode'] as num?)?.toInt() ?? -1;
-      if (availableBuild < 0) {
-        throw StateError('Version code could not be read.');
-      }
-      final availableName = (apkInfo['versionName'] ?? availableBuild)
-          .toString();
-      if (!isAppReleaseNewer(
-        installedVersion: widget.installedVersion,
-        installedBuild: widget.installedBuild,
-        candidateVersion: availableName,
-        candidateBuild: availableBuild,
-      )) {
-        throw StateError(
-          'Downloaded APK ($availableName) is not newer than installed version (${widget.installedVersion}).',
-        );
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cachedApkPathKey, apkFile.path);
-      await prefs.setString(_cachedVersionKey, availableName);
-      await prefs.setInt(_cachedBuildKey, availableBuild);
-      if (widget.release.description != null &&
-          widget.release.description!.isNotEmpty) {
-        await prefs.setString(
-          _cachedDescriptionKey,
-          widget.release.description!,
-        );
-      }
-
-      if (!mounted) return;
+      if (verified == null || !mounted) return;
       setState(() {
-        _downloadedApkPath = apkFile.path;
+        _downloadedApkPath = verified.path;
         _phase = _MandatorySheetPhase.readyToInstall;
       });
     } catch (error) {
@@ -773,15 +941,6 @@ class _MandatoryUpdateBottomSheetState
         _errorMessage =
             'Unable to download the update. Please check your connection and try again.';
       });
-    } finally {
-      if (_activeTransfer != null && _progressListener != null) {
-        _activeTransfer!.progressNotifier.removeListener(_progressListener!);
-      }
-      _activeTransfer = null;
-      _progressListener = null;
-      if (reservedFileName != null) {
-        _releaseReservedDownloadFileName(reservedFileName);
-      }
     }
   }
 
@@ -789,9 +948,7 @@ class _MandatoryUpdateBottomSheetState
     final apkPath = _downloadedApkPath;
     if (apkPath == null) return;
     try {
-      final result = await _updateChannel.invokeMethod<String>('installApk', {
-        'path': apkPath,
-      });
+      final result = await _launchApkInstaller(apkPath);
       if (!mounted) return;
       if (result == 'permission_required') {
         setState(() {
@@ -1129,11 +1286,6 @@ class BrokerVersionManagementPage extends StatefulWidget {
 class _BrokerVersionManagementPageState
     extends State<BrokerVersionManagementPage>
     with SingleTickerProviderStateMixin {
-  static const _updateChannel = MethodChannel('com.vtindex.crm/app_update');
-  static const _cachedApkPathKey = 'vt_cached_update_apk_path';
-  static const _cachedVersionKey = 'vt_cached_update_version';
-  static const _cachedBuildKey = 'vt_cached_update_build';
-  static const _cachedDescriptionKey = 'vt_cached_update_description';
   late final AnimationController _updateOrbController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 6),
@@ -1170,41 +1322,18 @@ class _BrokerVersionManagementPageState
   Future<void> _loadCachedUpdate() async {
     if (!io.Platform.isAndroid) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final path = prefs.getString(_cachedApkPathKey);
-      final version = prefs.getString(_cachedVersionKey);
-      final build = prefs.getInt(_cachedBuildKey);
-      final description = prefs.getString(_cachedDescriptionKey)?.trim();
-      if (path == null ||
-          path.isEmpty ||
-          version == null ||
-          version.isEmpty ||
-          build == null) {
-        return;
-      }
-      if (!await io.File(path).exists()) {
-        await _clearCachedUpdate();
-        return;
-      }
       final installedInfo = await PackageInfo.fromPlatform();
       final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
-      final stillNewer = isAppReleaseNewer(
+      final cached = await _loadCachedApkUpdate(
         installedVersion: installedInfo.version,
         installedBuild: installedBuild,
-        candidateVersion: version,
-        candidateBuild: build,
       );
-      if (!stillNewer) {
-        await _clearCachedUpdate(deleteFile: true, knownPath: path);
-        return;
-      }
-      if (!mounted) return;
+      if (cached == null || !mounted) return;
       setState(() {
-        _downloadedApkPath = path;
-        _availableVersionLabel = version;
-        _availableDescription =
-            (description != null && description.isNotEmpty) ? description : null;
-        _downloadedVersionCode = build;
+        _downloadedApkPath = cached.path;
+        _availableVersionLabel = cached.version;
+        _availableDescription = cached.description;
+        _downloadedVersionCode = cached.build;
       });
     } catch (_) {}
   }
@@ -1214,18 +1343,12 @@ class _BrokerVersionManagementPageState
     required String version,
     required int build,
     String? description,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_cachedApkPathKey, path);
-    await prefs.setString(_cachedVersionKey, version);
-    await prefs.setInt(_cachedBuildKey, build);
-    final trimmed = description?.trim() ?? '';
-    if (trimmed.isNotEmpty) {
-      await prefs.setString(_cachedDescriptionKey, trimmed);
-    } else {
-      await prefs.remove(_cachedDescriptionKey);
-    }
-  }
+  }) => _saveCachedApkUpdate(
+    path: path,
+    version: version,
+    build: build,
+    description: description,
+  );
 
   String _readyToInstallDetail({
     required String version,
@@ -1241,20 +1364,7 @@ class _BrokerVersionManagementPageState
     bool deleteFile = false,
     String? knownPath,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final path = knownPath ?? prefs.getString(_cachedApkPathKey);
-    await prefs.remove(_cachedApkPathKey);
-    await prefs.remove(_cachedVersionKey);
-    await prefs.remove(_cachedBuildKey);
-    await prefs.remove(_cachedDescriptionKey);
-    if (deleteFile && path != null && path.isNotEmpty) {
-      try {
-        final file = io.File(path);
-        if (await file.exists()) {
-          await file.delete();
-        }
-      } catch (_) {}
-    }
+    await _clearCachedApkUpdate(deleteFile: deleteFile, knownPath: knownPath);
     if (mounted) {
       setState(() {
         _downloadedApkPath = null;
@@ -1486,149 +1596,63 @@ class _BrokerVersionManagementPageState
     });
     _updateOrbController.repeat();
 
-    String? reservedFileName;
-    Transfer? activeTransfer;
-    VoidCallback? progressListener;
     try {
       final installedInfo = await PackageInfo.fromPlatform();
       if (_cancelRequested) return;
 
-      final downloadUri = AuthApi.instance.baseUri.replace(
-        path: '/api/pub/apk/download/',
-        query: null,
-        fragment: null,
-      );
-      final fileName = await _reserveUniqueDownloadFileName(
-        'VTIndex-latest.apk',
-      );
-      reservedFileName = fileName;
-      final task = DownloadTask(
-        url: downloadUri.toString(),
-        filename: fileName,
-        baseDirectory: BaseDirectory.applicationSupport,
-        directory: 'downloads',
-        updates: Updates.statusAndProgress,
-        allowPause: true,
-        transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
-      );
-      final transfer = await FileDownloader().transfers.start(task);
-      activeTransfer = transfer;
-      _activeTransfer = transfer;
-      _releaseReservedDownloadFileName(fileName);
-      reservedFileName = null;
-      _DownloadLifecycleObserver.attach(transfer, fileName);
-
-      if (_cancelRequested) {
-        await transfer.cancel();
-        return;
-      }
-
-      void listener() {
-        final progress = transfer.progressNotifier.value;
-        if (!mounted || _cancelRequested) return;
-        setState(() {
-          _downloadProgress = progress;
-        });
-      }
-
-      progressListener = listener;
-      transfer.progressNotifier.addListener(listener);
-      listener();
-
-      final result = await transfer.result;
-      debugPrint(
-        '[VersionManagement] APK download finished: status=${result.status}',
-      );
-      if (_cancelRequested || result.status == TaskStatus.canceled) {
-        return;
-      }
-      if (result.status != TaskStatus.complete) {
-        throw StateError('The APK download did not complete.');
-      }
-      if (mounted) {
-        setState(() {
-          _phase = _UpdatePhase.verifying;
-          _updateMessage = 'Verifying update…';
-        });
-      }
-
-      final apkFile = await transfer.file;
-      if (!await _hasExpectedDownloadSignature(apkFile, fileName)) {
-        throw StateError('The downloaded file is not a valid APK.');
-      }
-      final apkInfo = await _updateChannel.invokeMapMethod<String, dynamic>(
-        'getApkInfo',
-        {'path': apkFile.path},
-      );
-      if (apkInfo == null ||
-          apkInfo['packageName'] != installedInfo.packageName) {
-        throw StateError('The APK does not belong to this application.');
-      }
-
-      final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
-      final availableBuild = (apkInfo['versionCode'] as num?)?.toInt() ?? -1;
-      if (installedBuild < 0 || availableBuild < 0) {
-        throw StateError('Version codes could not be read.');
-      }
-      final availableName = (apkInfo['versionName'] ?? availableBuild)
-          .toString();
-      debugPrint(
-        '[VersionManagement] Version check: installed=${installedInfo.version} ($installedBuild), available=$availableName ($availableBuild)',
-      );
-      final apkIsNewer = isAppReleaseNewer(
-        installedVersion: installedInfo.version,
-        installedBuild: installedBuild,
-        candidateVersion: availableName,
-        candidateBuild: availableBuild,
-      );
-      if (!apkIsNewer) {
-        final metadataAdvertisesNewer =
-            targetVersion != null &&
-            targetVersion.isNotEmpty &&
-            compareAppVersionStrings(targetVersion, installedInfo.version) > 0;
-        if (metadataAdvertisesNewer) {
-          final message =
-              'Release metadata advertises $targetVersion, but the downloaded APK is $availableName (build $availableBuild). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
-          debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
-          if (mounted) {
-            setState(() {
-              _phase = _UpdatePhase.error;
-              _updateMessage = 'Release file mismatch';
-              _resultDetail = message;
-              _downloadProgress = null;
-            });
-          }
-        } else if (mounted) {
-          setState(() {
-            _phase = _UpdatePhase.upToDate;
-            _updateMessage = 'You’re up to date!';
-            _resultDetail =
-                'Installed version ${installedInfo.version} is the latest release.';
-            _downloadProgress = null;
-          });
-        }
-        return;
-      }
-
-      if (_cancelRequested) return;
-      await _saveCachedUpdate(
-        path: apkFile.path,
-        version: availableName,
-        build: availableBuild,
+      final verified = await _downloadAndVerifyApk(
+        installedInfo: installedInfo,
         description: targetDescription,
+        onTransferChanged: (transfer) => _activeTransfer = transfer,
+        isCancelled: () => _cancelRequested,
+        onProgress: (progress) {
+          if (!mounted || _cancelRequested) return;
+          setState(() => _downloadProgress = progress);
+        },
+        onVerifying: () {
+          if (!mounted || _cancelRequested) return;
+          setState(() {
+            _phase = _UpdatePhase.verifying;
+            _updateMessage = 'Verifying update…';
+          });
+        },
       );
-      if (mounted) {
+      if (verified == null || _cancelRequested || !mounted) return;
+      setState(() {
+        _phase = _UpdatePhase.readyToInstall;
+        _downloadedApkPath = verified.path;
+        _availableVersionLabel = verified.version;
+        _availableDescription = targetDescription;
+        _downloadedVersionCode = verified.build;
+        _updateMessage = 'Update ready to install';
+        _resultDetail = _readyToInstallDetail(
+          version: verified.version,
+          description: targetDescription,
+        );
+      });
+    } on _ApkNotNewerException catch (notNewer) {
+      if (_cancelRequested || !mounted) return;
+      final metadataAdvertisesNewer =
+          targetVersion != null &&
+          targetVersion.isNotEmpty &&
+          compareAppVersionStrings(targetVersion, _availableVersionLabel ?? '') >= 0 &&
+          targetVersion != notNewer.version;
+      if (metadataAdvertisesNewer) {
+        final message =
+            'Release metadata advertises $targetVersion, but the downloaded APK is ${notNewer.version} (build ${notNewer.build}). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
+        debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
         setState(() {
-          _phase = _UpdatePhase.readyToInstall;
-          _downloadedApkPath = apkFile.path;
-          _availableVersionLabel = availableName;
-          _availableDescription = targetDescription;
-          _downloadedVersionCode = availableBuild;
-          _updateMessage = 'Update ready to install';
-          _resultDetail = _readyToInstallDetail(
-            version: availableName,
-            description: targetDescription,
-          );
+          _phase = _UpdatePhase.error;
+          _updateMessage = 'Release file mismatch';
+          _resultDetail = message;
+          _downloadProgress = null;
+        });
+      } else {
+        setState(() {
+          _phase = _UpdatePhase.upToDate;
+          _updateMessage = 'You’re up to date!';
+          _resultDetail = 'You have the latest version.';
+          _downloadProgress = null;
         });
       }
     } catch (error) {
@@ -1643,15 +1667,7 @@ class _BrokerVersionManagementPageState
         });
       }
     } finally {
-      if (activeTransfer != null && progressListener != null) {
-        activeTransfer.progressNotifier.removeListener(progressListener);
-      }
-      if (identical(_activeTransfer, activeTransfer)) {
-        _activeTransfer = null;
-      }
-      if (reservedFileName != null) {
-        _releaseReservedDownloadFileName(reservedFileName);
-      }
+      _activeTransfer = null;
       _updateOrbController.stop();
       if (_cancelRequested && mounted && _isBusy) {
         setState(() {
@@ -1666,9 +1682,7 @@ class _BrokerVersionManagementPageState
 
   Future<void> _openDownloadedUpdate(String apkPath) async {
     try {
-      final result = await _updateChannel.invokeMethod<String>('installApk', {
-        'path': apkPath,
-      });
+      final result = await _launchApkInstaller(apkPath);
       if (!mounted) return;
       if (result == 'permission_required') {
         setState(() {
@@ -1702,30 +1716,38 @@ class _BrokerVersionManagementPageState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return ColoredBox(
-      color: theme.scaffoldBackgroundColor,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 380),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                child: _isBusy
-                    ? _buildCheckingState(
-                        context,
-                        key: const ValueKey('checking'),
-                      )
-                    : _phase != _UpdatePhase.idle
-                    ? _buildUpdateResult(
-                        context,
-                        key: ValueKey('result_${_phase.name}'),
-                      )
-                    : _buildUpdateMenu(context, key: const ValueKey('menu')),
+    return PopScope(
+      canPop: _phase == _UpdatePhase.idle || _isBusy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy && _phase != _UpdatePhase.idle) {
+          _resetToMenu();
+        }
+      },
+      child: ColoredBox(
+        color: theme.scaffoldBackgroundColor,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 380),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: _isBusy
+                      ? _buildCheckingState(
+                          context,
+                          key: const ValueKey('checking'),
+                        )
+                      : _phase != _UpdatePhase.idle
+                      ? _buildUpdateResult(
+                          context,
+                          key: ValueKey('result_${_phase.name}'),
+                        )
+                      : _buildUpdateMenu(context, key: const ValueKey('menu')),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1735,13 +1757,11 @@ class _BrokerVersionManagementPageState
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return ColoredBox(
-      color: colors.surface,
-      child: LayoutBuilder(
-        builder: (context, viewport) => ListView(
-          key: key,
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
-          children: [
+    return LayoutBuilder(
+      key: key,
+      builder: (context, viewport) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 112),
+        children: [
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
@@ -2088,9 +2108,8 @@ class _BrokerVersionManagementPageState
             ),
           ],
         ),
-      ),
-    );
-  }
+      );
+    }
 
   Widget _buildCheckingState(BuildContext context, {Key? key}) {
     final colors = Theme.of(context).colorScheme;
@@ -2122,8 +2141,7 @@ class _BrokerVersionManagementPageState
       key: key,
       builder: (context, constraints) {
         final canvasSize = math
-            .min(320.0, math.max(200.0, constraints.maxWidth - 56.0))
-            .clamp(200.0, constraints.maxHeight < 620 ? 250.0 : 320.0)
+            .min(220.0, math.max(180.0, constraints.maxWidth - 80.0))
             .toDouble();
 
         return SingleChildScrollView(
@@ -2137,201 +2155,10 @@ class _BrokerVersionManagementPageState
               children: [
                   AnimatedBuilder(
                     animation: _updateOrbController,
-                    builder: (context, _) {
-                      final t = _updateOrbController.value;
-                      final angle = t * math.pi * 2;
-                      final pulse = 1.0 + 0.045 * math.sin(angle * 2);
-                      final coreSize = canvasSize * 0.60 * pulse;
-
-                      double mergeWave(double freq, double phase) =>
-                          0.5 - 0.5 * math.cos(angle * freq + phase);
-
-                      final orbitRadius = canvasSize * 0.27;
-                      final r1 =
-                          canvasSize * 0.082 + orbitRadius * mergeWave(2, 0.0);
-                      final r2 =
-                          canvasSize * 0.082 +
-                          orbitRadius * mergeWave(2, math.pi / 2);
-                      final r3 =
-                          canvasSize * 0.082 +
-                          orbitRadius * mergeWave(2, math.pi);
-                      final r4 =
-                          canvasSize * 0.082 +
-                          orbitRadius * mergeWave(2, 3 * math.pi / 2);
-
-                      final center = canvasSize / 2;
-                      Widget orbAt(
-                        double theta,
-                        double radius,
-                        Color color,
-                        double size,
-                      ) {
-                        final dx = center + math.cos(theta) * radius - size / 2;
-                        final dy = center + math.sin(theta) * radius - size / 2;
-                        return Positioned(
-                          left: dx,
-                          top: dy,
-                          child: _updateOrb(color, size),
-                        );
-                      }
-
-                      Widget rippleRing(double offset) {
-                        final raw = (t * 2 + offset) % 1.0;
-                        final eased = Curves.easeOutCubic.transform(raw);
-                        final size =
-                            canvasSize * 0.60 + canvasSize * 0.34 * eased;
-                        final alpha = (1.0 - eased) * (1.0 - eased) * 0.24;
-                        return Container(
-                          width: size,
-                          height: size,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFF246BFD)
-                                  .withValues(alpha: alpha),
-                              width: 2.2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF246BFD)
-                                    .withValues(alpha: alpha * 0.6),
-                                blurRadius: 24,
-                                spreadRadius: 4,
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-
-                      return SizedBox(
-                        width: canvasSize,
-                        height: canvasSize,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            rippleRing(0.0),
-                            rippleRing(0.5),
-                            Container(
-                              width: coreSize + 24,
-                              height: coreSize + 24,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFF246BFD).withValues(
-                                      alpha: 0.22 + 0.08 * math.sin(angle * 2),
-                                    ),
-                                    blurRadius: 42,
-                                    spreadRadius: 6,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ColorFiltered(
-                              colorFilter: const ColorFilter.matrix([
-                                1,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                1,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                1,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                20,
-                                -2100,
-                              ]),
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(
-                                  sigmaX: 15,
-                                  sigmaY: 15,
-                                ),
-                                child: SizedBox(
-                                  width: canvasSize,
-                                  height: canvasSize,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      Container(
-                                        width: coreSize,
-                                        height: coreSize,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          gradient: SweepGradient(
-                                            transform: GradientRotation(angle),
-                                            colors: const [
-                                              Color(0xFF246BFD),
-                                              Color(0xFF1D4ED8),
-                                              Color(0xFF3B82F6),
-                                              Color(0xFFD6AD55),
-                                              Color(0xFF60A5FA),
-                                              Color(0xFF246BFD),
-                                            ],
-                                            stops: const [
-                                              0,
-                                              .45,
-                                              .80,
-                                              .89,
-                                              .94,
-                                              1,
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      orbAt(
-                                        angle,
-                                        r1,
-                                        const Color(0xFF246BFD),
-                                        canvasSize * 0.14 -
-                                            canvasSize *
-                                                0.03 *
-                                                mergeWave(2, 0.0),
-                                      ),
-                                      orbAt(
-                                        angle + math.pi / 2,
-                                        r2,
-                                        const Color(0xFFD6AD55),
-                                        canvasSize * 0.13 -
-                                            canvasSize *
-                                                0.024 *
-                                                mergeWave(2, math.pi / 2),
-                                      ),
-                                      orbAt(
-                                        angle + math.pi,
-                                        r3,
-                                        const Color(0xFF60A5FA),
-                                        canvasSize * 0.112 -
-                                            canvasSize *
-                                                0.024 *
-                                                mergeWave(2, math.pi),
-                                      ),
-                                      orbAt(
-                                        angle + 3 * math.pi / 2,
-                                        r4,
-                                        const Color(0xFF3B82F6),
-                                        canvasSize * 0.124 -
-                                            canvasSize *
-                                                0.024 *
-                                                mergeWave(2, 3 * math.pi / 2),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                    builder: (context, _) => _MotorolaMetaballOrb(
+                      t: _updateOrbController.value,
+                      size: canvasSize,
+                    ),
                   ),
                   const SizedBox(height: 28),
                   AnimatedSwitcher(
@@ -2398,17 +2225,54 @@ class _BrokerVersionManagementPageState
       );
     }
 
-  Widget _updateOrb(Color color, double size) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: color,
-      shape: BoxShape.circle,
-      boxShadow: [
-        BoxShadow(color: color.withValues(alpha: .45), blurRadius: 16),
-      ],
-    ),
-  );
+  Widget _buildReleaseNotesCard(BuildContext context, String notes) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: .65),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                LucideIcons.sparkles,
+                size: 15,
+                color: _SettingsPalette.blue(context),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                'Release notes',
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            notes,
+            textAlign: TextAlign.start,
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 12.5,
+              height: 1.55,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildUpdateResult(BuildContext context, {Key? key}) {
     final theme = Theme.of(context);
@@ -2520,50 +2384,7 @@ class _BrokerVersionManagementPageState
                       ],
                       const SizedBox(height: 14),
                       if (subtitle.contains('\n') || subtitle.length > 120)
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: theme.dividerColor.withValues(alpha: .65),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    LucideIcons.sparkles,
-                                    size: 15,
-                                    color: _SettingsPalette.blue(context),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    'Release notes',
-                                    style: TextStyle(
-                                      color: colors.onSurface,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                subtitle,
-                                textAlign: TextAlign.start,
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                  fontSize: 12.5,
-                                  height: 1.55,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
+                        _buildReleaseNotesCard(context, subtitle)
                       else
                         Text(
                           subtitle,
@@ -2578,49 +2399,9 @@ class _BrokerVersionManagementPageState
                           _availableDescription!.trim().isNotEmpty &&
                           subtitle.trim() != _availableDescription!.trim()) ...[
                         const SizedBox(height: 16),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: theme.dividerColor.withValues(alpha: .65),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    LucideIcons.sparkles,
-                                    size: 15,
-                                    color: _SettingsPalette.blue(context),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    'Release notes',
-                                    style: TextStyle(
-                                      color: colors.onSurface,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _availableDescription!.trim(),
-                                textAlign: TextAlign.start,
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                  fontSize: 12.5,
-                                  height: 1.55,
-                                ),
-                              ),
-                            ],
-                          ),
+                        _buildReleaseNotesCard(
+                          context,
+                          _availableDescription!.trim(),
                         ),
                       ],
                       if (isReady && _installPermissionRequired) ...[
@@ -2737,6 +2518,85 @@ class _BrokerVersionManagementPageState
                     ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MotorolaMetaballOrb extends StatelessWidget {
+  const _MotorolaMetaballOrb({required this.t, required this.size});
+
+  final double t;
+  final double size;
+
+  static const _palette = [
+    Color(0xFF246BFD),
+    Color(0xFF38BDF8),
+    Color(0xFFD6AD55),
+    Color(0xFF6366F1),
+    Color(0xFF246BFD),
+  ];
+
+  Color _sampleColor(double pos) {
+    final scaled = (pos % 1.0) * (_palette.length - 1);
+    final idx = scaled.floor();
+    final frac = scaled - idx;
+    return Color.lerp(_palette[idx], _palette[idx + 1], frac) ?? _palette[0];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final angle = t * math.pi * 2;
+    // Oscillates smoothly from 0 (merged single circle) -> 1 (split orbiting orbs) -> 0.
+    final rawSpread = 0.5 - 0.5 * math.cos(angle * 2);
+    final spread = math.pow(rawSpread, 0.85).toDouble();
+    final center = size / 2;
+
+    final primaryColor = _sampleColor(t);
+    final secondaryColor = _sampleColor(t + 0.18);
+
+    Widget blob(double theta, double dist, double diameter) {
+      final dx = center + math.cos(theta) * dist - diameter / 2;
+      final dy = center + math.sin(theta) * dist - diameter / 2;
+      return Positioned(
+        left: dx,
+        top: dy,
+        child: Container(
+          width: diameter,
+          height: diameter,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [primaryColor, secondaryColor],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ColorFiltered(
+        colorFilter: const ColorFilter.matrix([
+          1, 0, 0, 0, 0,
+          0, 1, 0, 0, 0,
+          0, 0, 1, 0, 0,
+          0, 0, 0, 22, -2400,
+        ]),
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
+          child: Stack(
+            children: [
+              blob(angle, size * 0.17 * spread, size * 0.28),
+              blob(angle + math.pi * 0.9, size * 0.21 * spread, size * 0.20),
+              blob(-angle * 1.2 + math.pi * 0.35, size * 0.24 * spread, size * 0.14),
+              blob(angle * 1.5 - math.pi * 0.55, size * 0.20 * spread, size * 0.12),
+            ],
+          ),
         ),
       ),
     );

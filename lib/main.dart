@@ -1379,32 +1379,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       String? cachedPath;
       String? cachedVersion;
       int? cachedBuild;
-      final prefs = await SharedPreferences.getInstance();
-      final storedPath = prefs.getString('vt_cached_update_apk_path');
-      final storedVersion = prefs.getString('vt_cached_update_version');
-      final storedBuild = prefs.getInt('vt_cached_update_build');
-      if (storedPath != null &&
-          storedPath.isNotEmpty &&
-          storedVersion != null &&
-          storedVersion.isNotEmpty &&
-          storedBuild != null &&
-          await io.File(storedPath).exists()) {
+      final cached = await _loadCachedApkUpdate(
+        installedVersion: installedInfo.version,
+        installedBuild: installedBuild,
+      );
+      if (cached != null) {
         final serverNewerThanCached = isAppReleaseNewer(
-          installedVersion: storedVersion,
-          installedBuild: storedBuild,
+          installedVersion: cached.version,
+          installedBuild: cached.build,
           candidateVersion: metadata.version,
           candidateBuild: metadata.versionCode,
         );
-        final cachedNewerThanInstalled = isAppReleaseNewer(
-          installedVersion: installedInfo.version,
-          installedBuild: installedBuild,
-          candidateVersion: storedVersion,
-          candidateBuild: storedBuild,
-        );
-        if (!serverNewerThanCached && cachedNewerThanInstalled) {
-          cachedPath = storedPath;
-          cachedVersion = storedVersion;
-          cachedBuild = storedBuild;
+        if (!serverNewerThanCached) {
+          cachedPath = cached.path;
+          cachedVersion = cached.version;
+          cachedBuild = cached.build;
         }
       }
 

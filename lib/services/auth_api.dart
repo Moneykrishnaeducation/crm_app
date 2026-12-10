@@ -1881,6 +1881,13 @@ class AuthApi {
   Future<Map<String, dynamic>> getUserTradingAccounts({bool fresh = false}) =>
       _request('GET', 'user-trading-accounts/${fresh ? '?fresh=true' : ''}');
 
+  Future<Map<String, dynamic>> setMyPrimaryTradingAccount(String accountId) =>
+      _request(
+        'POST',
+        'trading-accounts/${Uri.encodeComponent(accountId)}/set-primary/',
+        body: const <String, dynamic>{},
+      );
+
   Future<Map<String, dynamic>> getDashboardSymbols(String accountId) =>
       _request(
         'GET',

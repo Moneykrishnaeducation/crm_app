@@ -1547,8 +1547,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      // Refresh the portfolio monitor only. Notification data is fetched when
-      // the user opens the notification center.
+      // Re-read the account list after returning to the app so Primary changes
+      // made by Admin/Manager are reflected on the client device.
+      unawaited(_loadTradingAccounts(refresh: true));
+      // Notification data is fetched when the user opens the notification center.
       unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
     } else if (state == AppLifecycleState.paused) {
       // `inactive` is transient (system UI, permission prompts, notification
@@ -1619,6 +1621,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final List<BrokerAccount> _accounts = <BrokerAccount>[];
   Future<void>? _accountsLoadFuture;
   bool _accountsLoading = false;
+  String? _settingPrimaryAccountLogin;
   String? _accountsError;
 
   double _accountNumber(dynamic value) {
@@ -1669,6 +1672,52 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
       }
     });
+  }
+
+  Future<void> _setPrimaryTradingAccount(BrokerAccount account) async {
+    if (account.isPrimary || _settingPrimaryAccountLogin != null) return;
+
+    setState(() => _settingPrimaryAccountLogin = account.login);
+    try {
+      final response = await AuthApi.instance.setMyPrimaryTradingAccount(
+        account.login,
+      );
+      if (response['success'] != true) {
+        throw StateError(
+          (response['error'] ?? response['message'] ??
+                  'The primary account could not be updated.')
+              .toString(),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        for (var i = 0; i < _accounts.length; i++) {
+          _accounts[i] = _accounts[i].copyWith(
+            isPrimary: _accounts[i].login == account.login,
+          );
+        }
+        for (var i = 0; i < _demoAccounts.length; i++) {
+          _demoAccounts[i] = _demoAccounts[i].copyWith(isPrimary: false);
+        }
+      });
+
+      // Refresh from the API to keep the local state aligned with the database.
+      await _loadTradingAccounts(refresh: true);
+      if (mounted) {
+        showAppMessage('Account #${account.login} is now your primary account.');
+      }
+    } on AuthApiException catch (error) {
+      if (mounted) showAppMessage(error.message);
+    } catch (error) {
+      if (mounted) {
+        showAppMessage(
+          'Unable to set primary account: ${error.toString().replaceFirst('StateError: ', '')}',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _settingPrimaryAccountLogin = null);
+    }
   }
 
   String _accountMoney(dynamic value, String currency) {
@@ -2496,6 +2545,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         onRefresh: () =>
                                             _loadTradingAccounts(refresh: true),
                                         onOpenQuotes: _openQuotesForAccount,
+                                        onSetPrimary: _setPrimaryTradingAccount,
+                                        settingPrimaryLogin: _settingPrimaryAccountLogin,
                                       ),
                                     ),
                                     _buildPrimaryTabLayer(

@@ -53,6 +53,7 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
   List<int>? _proofBytes;
   int _selectedAccountIndex = 0;
   double _usdInrRate = 0;
+  bool _isLoadingRate = true;
   Map<String, dynamic>? _withdrawalInfo;
   Map<String, dynamic>? _bankDetails;
   Map<String, dynamic>? _cryptoDetails;
@@ -112,7 +113,9 @@ class _BrokerFundsPageState extends State<BrokerFundsPage> {
       if (mounted && rate != null && rate > 0) {
         setState(() => _usdInrRate = rate);
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      if (mounted) setState(() => _isLoadingRate = false);
+    }
 
     try {
       final res = await AuthApi.instance.getUserTradingAccounts();
@@ -615,15 +618,32 @@ return Container(
             selectedColor: const Color(0xFF153467),
           ),
           const SizedBox(height: 8),
-          Text(
-            _currency == 0
-                ? 'You will pay in US Dollars (USD)'
-                : 'You will pay in Indian Rupees (INR)',
-            style: TextStyle(
-              color: textMuted,
-              fontSize: 9.5,
-              fontWeight: FontWeight.w500,
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                _currency == 0
+                    ? 'You will pay in US Dollars (USD)'
+                    : 'You will pay in Indian Rupees (INR)',
+                style: TextStyle(
+                  color: textMuted,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              if (_usdInrRate > 0)
+                Text(
+                  '1 USD = ${_usdInrRate.toStringAsFixed(2)} INR',
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF154C89),
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -647,41 +667,11 @@ return Container(
           const SizedBox(height: 16),
           _depositSectionHeading('03', 'Deposit amount', isDark),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _fieldLabel(
-                  'DEPOSIT AMOUNT (${_currency == 0 ? 'USD' : 'INR'})',
-                  isDark,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'YOU WILL GET (USD)',
-                style: TextStyle(
-        color: isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Row(
-            children: [
-              Expanded(
-                child: _moneyInput(
-                  _currency == 0 ? '\$' : '₹',
-                  isDark: isDark,
-                ),
-              ),
-              const SizedBox(width: 10),
-              _valueBadge(
-                '\$ ${_getEstimatedUsd()}',
-                isDark: isDark,
-                badgeBg: badgeBg,
-              ),
-            ],
+          ..._buildDepositAmountInputWithConversion(
+            isDark: isDark,
+            badgeBg: badgeBg,
+            usdTargetLabel: 'YOU WILL GET (USD)',
+            inrTargetLabel: 'YOU WILL PAY (INR)',
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -714,58 +704,15 @@ return Container(
           const SizedBox(height: 10),
           _buildManualBankDetails(isDark),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _fieldLabel(
-                  'DEPOSIT AMOUNT (${_currency == 0 ? 'USD' : 'INR'})',
-                  isDark,
-                ),
-              ),
-              Text(
-                'USD EQUIVALENT',
-                style: TextStyle(
-                  color: isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+          ..._buildDepositAmountInputWithConversion(
+            isDark: isDark,
+            badgeBg: badgeBg,
+            usdTargetLabel: 'USD EQUIVALENT',
+            inrTargetLabel: 'INR EQUIVALENT',
           ),
-          const SizedBox(height: 7),
-          Row(
-            children: [
-              Expanded(
-                child: _moneyInput(
-                  _currency == 0 ? '\$' : '₹',
-                  isDark: isDark,
-                ),
-              ),
-              const SizedBox(width: 10),
-              _valueBadge('\$ ${_getEstimatedUsd()}', isDark: isDark, badgeBg: badgeBg),
-            ],
-          ),
-          if (_amount.text.trim().isNotEmpty &&
-              (double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) > 0 &&
-              _usdInrRate > 0) ...[
-            const SizedBox(height: 5),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                _currency == 1
-                    ? '\$${((double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) / _usdInrRate).toStringAsFixed(2)} USD'
-                    : '₹${((double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) * _usdInrRate).toStringAsFixed(2)} INR',
-                style: TextStyle(
-                  color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
           const SizedBox(height: 12),
           if (_uploadedProofName == null) ...[
-            OutlinedButton.icon(
+            OutlinedButton(
               onPressed: _isPickingProof ? null : () async {
                 if (_isPickingProof) return;
                 setState(() => _isPickingProof = true);
@@ -799,9 +746,20 @@ return Container(
                   if (mounted) setState(() => _isPickingProof = false);
                 }
               },
-              icon: const Icon(LucideIcons.cloudUpload, size: 16),
-              label: const Text('Upload payment screenshot / UTR receipt (Max 10MB)'),
               style: _outlineStyle(isDark),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(LucideIcons.cloudUpload, size: 16),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Upload payment screenshot / UTR receipt (Max 10MB)',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ] else ...[
             Container(
@@ -1277,25 +1235,29 @@ return Container(
 
   Widget _copyableDetailRow(String label, String value, bool isDark) => Row(
         children: [
-          SizedBox(
-            width: 84,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987),
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
           Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                color: isDark ? Colors.white : _fundInk,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987),
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  softWrap: true,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : _fundInk,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
           AppCopyButton(
@@ -2320,12 +2282,16 @@ return Container(
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        letterSpacing: .8,
-                        fontWeight: FontWeight.w900,
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          letterSpacing: .8,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -2335,12 +2301,109 @@ return Container(
         ),
       );
 
+  double? get _parsedInputAmount {
+    final raw = _amount.text.trim().replaceAll(',', '');
+    if (raw.isEmpty) return null;
+    final val = double.tryParse(raw);
+    if (val == null || !val.isFinite || val <= 0) return null;
+    return val;
+  }
+
+  List<Widget> _buildDepositAmountInputWithConversion({
+    required bool isDark,
+    required Color badgeBg,
+    required String usdTargetLabel,
+    required String inrTargetLabel,
+  }) {
+    final enteringUsd = _currency == 0;
+    final parsed = _parsedInputAmount;
+    final rightLabel = enteringUsd ? inrTargetLabel : usdTargetLabel;
+    final rightValue = enteringUsd
+        ? '₹ ${_getEstimatedInr()}'
+        : '\$ ${_getEstimatedUsd()}';
+
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: _fieldLabel(
+              'DEPOSIT AMOUNT (${enteringUsd ? 'USD' : 'INR'})',
+              isDark,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            rightLabel,
+            style: TextStyle(
+              color: isDark ? const Color(0xFFB9C8DF) : const Color(0xFF536987),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 7),
+      Row(
+        children: [
+          Expanded(
+            child: _moneyInput(
+              enteringUsd ? '\$' : '₹',
+              isDark: isDark,
+            ),
+          ),
+          const SizedBox(width: 10),
+          _valueBadge(
+            rightValue,
+            isDark: isDark,
+            badgeBg: badgeBg,
+          ),
+        ],
+      ),
+      if (parsed != null) ...[
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerRight,
+          child: _usdInrRate > 0
+              ? Text(
+                  enteringUsd
+                      ? '₹${(parsed * _usdInrRate).toStringAsFixed(2)} INR'
+                      : '\$${(parsed / _usdInrRate).toStringAsFixed(2)} USD',
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              : Text(
+                  _isLoadingRate
+                      ? 'Fetching live USD/INR rate...'
+                      : 'Live USD/INR rate unavailable',
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
+      ],
+    ];
+  }
+
   String _getEstimatedUsd() {
     if (_amount.text.isEmpty) return '0.00';
     if (_currency == 0 || _method == 2) return _amount.text;
-    final val = double.tryParse(_amount.text.replaceAll(',', '')) ?? 0.0;
+    final val = _parsedInputAmount;
+    if (val == null) return '0.00';
     if (_usdInrRate <= 0) return '--';
     return (val / _usdInrRate).toStringAsFixed(2);
+  }
+
+  String _getEstimatedInr() {
+    final val = _parsedInputAmount;
+    if (val == null) return '0.00';
+    if (_currency == 1) return val.toStringAsFixed(2);
+    if (_usdInrRate <= 0) return '--';
+    return (val * _usdInrRate).toStringAsFixed(2);
   }
 
   void _submit(bool withdrawal) async {

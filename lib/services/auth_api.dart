@@ -2396,6 +2396,25 @@ class AuthApi {
     throw const AuthApiException('Unexpected MAM investors response format.');
   }
 
+  double? _extractUsdInrRate(Map<String, dynamic> response) {
+    final nested = response['data'];
+    final candidates = <dynamic>[
+      response['rate'],
+      response['usd_inr_rate'],
+      if (nested is Map) nested['rate'],
+      if (nested is Map) nested['usd_inr_rate'],
+    ];
+    for (final rawRate in candidates) {
+      final parsed = rawRate is num
+          ? rawRate.toDouble()
+          : double.tryParse(rawRate?.toString().trim() ?? '');
+      if (parsed != null && parsed.isFinite && parsed > 0) {
+        return parsed;
+      }
+    }
+    return null;
+  }
+
   /// Live USD to INR exchange rate
   Future<double?> getUsdInrRate() async {
     try {
@@ -2404,11 +2423,7 @@ class AuthApi {
         'get-usd-inr-rate/',
         timeout: const Duration(seconds: 5),
       );
-      final rawRate = response['rate'];
-      if (rawRate is num && rawRate.toDouble().isFinite && rawRate > 0) {
-        return rawRate.toDouble();
-      }
-      return null;
+      return _extractUsdInrRate(response);
     } on AuthApiException catch (error) {
       // The legacy route is a compatibility fallback, not a retry for
       // authentication, permission, server, or validation failures.
@@ -2423,10 +2438,7 @@ class AuthApi {
         'usd-inr-rate/',
         timeout: const Duration(seconds: 5),
       );
-      final rawRate = response['rate'];
-      if (rawRate is num && rawRate.toDouble().isFinite && rawRate > 0) {
-        return rawRate.toDouble();
-      }
+      return _extractUsdInrRate(response);
     } catch (_) {}
     return null;
   }

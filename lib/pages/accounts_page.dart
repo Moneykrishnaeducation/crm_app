@@ -16,6 +16,8 @@ class BrokerAccountsPage extends StatefulWidget {
     this.onRetry,
     this.onRefresh,
     this.onOpenQuotes,
+    this.onSetPrimary,
+    this.settingPrimaryLogin,
   });
   final ValueChanged<String> onSelectPage;
   final List<BrokerAccount> accounts;
@@ -30,6 +32,8 @@ class BrokerAccountsPage extends StatefulWidget {
   final VoidCallback? onRetry;
   final Future<void> Function()? onRefresh;
   final ValueChanged<BrokerAccount>? onOpenQuotes;
+  final ValueChanged<BrokerAccount>? onSetPrimary;
+  final String? settingPrimaryLogin;
   @override
   State<BrokerAccountsPage> createState() => _BrokerAccountsPageState();
 }
@@ -299,6 +303,14 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                                 widget.onOpenQuotes != null
                             ? () => widget.onOpenQuotes!(account)
                             : null,
+                        onSetPrimary: !loadingSkeleton &&
+                                !_isDemoAccount(account) &&
+                                !account.isPrimary &&
+                                widget.onSetPrimary != null
+                            ? () => widget.onSetPrimary!(account)
+                            : null,
+                        isSettingPrimary:
+                            widget.settingPrimaryLogin == account.login,
                         accentColor: blue,
                         statusLabel: _isDemoAccount(account) ? 'Demo' : 'Live',
                       ),
@@ -830,6 +842,8 @@ class _ReferenceAccountCard extends StatelessWidget {
     this.accentColor = const Color(0xFF0875E8),
     this.statusLabel = 'Live',
     this.onOpenQuotes,
+    this.onSetPrimary,
+    this.isSettingPrimary = false,
   }) : _legacySelected = selected;
 
   final BrokerAccount account;
@@ -840,6 +854,8 @@ class _ReferenceAccountCard extends StatelessWidget {
   final Color accentColor;
   final String statusLabel;
   final VoidCallback? onOpenQuotes;
+  final VoidCallback? onSetPrimary;
+  final bool isSettingPrimary;
 
   bool get effectiveFavorite => isFavorite || (_legacySelected ?? false);
 
@@ -900,6 +916,14 @@ class _ReferenceAccountCard extends StatelessWidget {
                 const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
                 const SizedBox(width: 7),
                 _AccountPill(label: statusLabel, color: statusLabel == 'Demo' ? const Color(0xFFEAF3FF) : const Color(0xFFE2F7E9), foreground: statusLabel == 'Demo' ? const Color(0xFF1D4ED8) : const Color(0xFF15803D)),
+                if (account.isPrimary) ...[
+                  const SizedBox(width: 7),
+                  const _AccountPill(
+                    label: 'PRIMARY',
+                    color: Color(0xFFFFF1C2),
+                    foreground: Color(0xFF916300),
+                  ),
+                ],
               ]),
               const SizedBox(height: 3),
               Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 15, height: 1, fontWeight: FontWeight.w900, letterSpacing: .1)),
@@ -907,33 +931,53 @@ class _ReferenceAccountCard extends StatelessWidget {
               Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
             ])),
             const SizedBox(width: 4),
-            if (onToggleFavorite != null)
-              Row(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              if (onSetPrimary != null || account.isPrimary)
+                IconButton(
+                  tooltip: account.isPrimary
+                      ? 'Primary trading account'
+                      : 'Set as primary trading account',
+                  onPressed: account.isPrimary || isSettingPrimary
+                      ? null
+                      : onSetPrimary,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                  padding: EdgeInsets.zero,
+                  icon: isSettingPrimary
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 1.8),
+                        )
+                      : Icon(
+                          account.isPrimary
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          color: account.isPrimary ? gold : muted,
+                          size: 20,
+                        ),
+                ),
+              if (onToggleFavorite != null)
                 IconButton(
                   tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
                   onPressed: onToggleFavorite,
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                  constraints: const BoxConstraints.tightFor(width: 30, height: 36),
                   padding: EdgeInsets.zero,
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     switchInCurve: Curves.easeOut,
                     switchOutCurve: Curves.easeIn,
                     child: Icon(
-                      fav ? Icons.star_rounded : Icons.star_outline_rounded,
+                      fav ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
                       key: ValueKey<bool>(fav),
-                      color: fav ? gold : muted,
-                      size: 19,
+                      color: fav ? accentColor : muted,
+                      size: 18,
                     ),
                   ),
                 ),
-                Icon(LucideIcons.chevronRight, color: muted, size: 20),
-              ])
-            else
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Icon(LucideIcons.chevronRight, color: muted, size: 20),
-              ),
+              Icon(LucideIcons.chevronRight, color: muted, size: 20),
+            ]),
           ]),
           const SizedBox(height: 8),
           Container(height: 1, color: theme.dividerColor.withValues(alpha: .65)),

@@ -86,6 +86,49 @@ void main() {
     expect(find.text('1D'), findsOneWidget);
   });
 
+  testWidgets('account details page does not call the account-details endpoint', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var accountDetailsRequests = 0;
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((request) async {
+        if (request.url.path.contains('/account-details/')) {
+          accountDetailsRequests++;
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+
+    const account = BrokerAccount(
+      'Detail Trader',
+      '1002',
+      '1:100',
+      '\$1,000.00',
+      '\$1,020.00',
+      'Live MT5',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrokerAccountDetailsPage(
+            account: account,
+            onBack: () {},
+            onSelectPage: (_) {},
+            isFavorite: false,
+            onToggleFavorite: () {},
+          ),
+        ),
+      ),
+    );
+    await _pumpUi(tester);
+
+    expect(accountDetailsRequests, 0);
+    expect(find.text('The request failed. Please try again.'), findsNothing);
+  });
+
   testWidgets('Demo tab includes demo accounts and selects them', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;

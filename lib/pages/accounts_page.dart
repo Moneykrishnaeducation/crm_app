@@ -3668,16 +3668,13 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   static const int _detailListPageSize = 20;
   int _visiblePositionCount = _detailListPageSize;
   int _visibleTransactionCount = _detailListPageSize;
-  bool _detailsLoading = false;
   bool _positionsLoading = false;
   bool _historyLoading = false;
   bool _closedPositionsLoading = false;
-  String? _detailsError;
   String? _positionsError;
   String? _historyError;
   String? _closedPositionsError;
   final Set<String> _closingTickets = <String>{};
-  int _detailsRequestId = 0;
   int _positionsRequestId = 0;
   int _historyRequestId = 0;
   int _closedPositionsRequestId = 0;
@@ -3755,8 +3752,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   }
 
   Future<void> _loadAccountData() async {
+    _applyLiveAccountSnapshot();
     await Future.wait<void>([
-      _loadAccountDetails(),
       _loadOpenPositions(),
       _loadTradingHistory(),
       _loadClosedPositions(),
@@ -3801,8 +3798,15 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         _closedPositionsLoading = false;
         _closedPositionsError = error.message;
       });
-    } catch (_) {
+    } catch (error, stackTrace) {
       if (!mounted || requestId != _closedPositionsRequestId || _account.login != targetLogin) return;
+      final accountLabel = targetLogin.length > 3
+          ? '***${targetLogin.substring(targetLogin.length - 3)}'
+          : '***';
+      debugPrint(
+        '[BrokerAccountDetails] Closed positions request failed '
+        '(account=$accountLabel): $error\n$stackTrace',
+      );
       setState(() {
         _closedPositionsLoading = false;
         _closedPositionsError = 'Unable to load closed positions. Try again.';
@@ -3832,53 +3836,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           position['net_profit'] ??
           position['pnl'] ??
           position['closed_profit']) ?? 0;
-
-  Future<void> _loadAccountDetails() async {
-    final requestId = ++_detailsRequestId;
-    final targetLogin = _account.login;
-    if (mounted) setState(() { _detailsLoading = true; _detailsError = null; });
-    try {
-      final data = await AuthApi.instance.getAccountDetails(targetLogin);
-      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
-      final currency = (data['currency'] ?? _account.currency).toString();
-      final leverageValue =
-          (data['leverage'] ?? _account.leverage.replaceFirst('1:', '')).toString();
-      setState(() {
-        _account = _account.copyWith(
-          name: (data['account_name'] ?? data['name'] ?? _account.name).toString(),
-          balance: _apiMoney(data['balance'] ?? _account.balance, currency),
-          equity: _apiMoney(data['equity'] ?? _account.equity, currency),
-          leverage: leverageValue.startsWith('1:')
-              ? leverageValue
-              : '1:$leverageValue',
-          currency: currency,
-          floatingPnl: _apiNumber(data['profit'] ?? data['floating_pnl'] ?? 0),
-          margin: _apiNumber(data['margin']),
-          freeMargin: _apiNumber(data['free_margin'] ?? data['margin_free']),
-          marginLevel: _apiNumber(data['margin_level']),
-          credit: _apiNumber(data['credit']),
-          groupName: (data['group_name'] ?? data['group'] ?? _account.groupName).toString(),
-          accountType: (data['account_type'] ?? data['accountType'] ?? _account.accountType).toString(),
-          accountStatus: (data['status'] ?? (data['is_enabled'] == false ? 'disabled' : 'active')).toString(),
-          isMt5Connected: data['is_connected'] == true,
-          algoTradingEnabled: data['algo_enabled'] == true || data['is_algo_enabled'] == true,
-          isCentAccount: data['is_cent'] == true,
-          server: (data['server'] ?? data['server_name'] ?? _account.server)?.toString(),
-        );
-        _detailsLoading = false;
-      });
-      _applyLiveAccountSnapshot();
-    } on AuthApiException catch (error) {
-      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
-      setState(() { _detailsLoading = false; _detailsError = error.message; });
-    } catch (_) {
-      if (!mounted || requestId != _detailsRequestId || _account.login != targetLogin) return;
-      setState(() {
-        _detailsLoading = false;
-        _detailsError = 'Unable to load account information. Try again.';
-      });
-    }
-  }
 
   Future<void> _loadOpenPositions() async {
     final requestId = ++_positionsRequestId;
@@ -4024,7 +3981,16 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             throw AuthApiException((result['message'] ?? result['error'] ?? 'Unable to update demo balance.').toString());
           }
           if (!mounted) throw const AuthApiException('Account screen is no longer available.');
-          await _loadAccountDetails();
+          final equity = updatedBalance +
+              _account.credit +
+              (_account.floatingPnl ?? 0);
+          setState(() {
+            _account = _account.copyWith(
+              balance: _apiMoney(updatedBalance, _account.currency),
+              equity: _apiMoney(equity, _account.currency),
+              freeMargin: equity - _account.margin,
+            );
+          });
           return (result['message'] ?? '').toString();
         },
       ),
@@ -4294,29 +4260,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             child: Row(children: [tab('Overview'), tab('Trading Stats'), tab('History')]),
           ),
           const SizedBox(height: 13),
-          if (_detailsError != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  color: red.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: red.withValues(alpha: .25)),
-                ),
-                child: Row(children: [
-                  Expanded(child: Text(_detailsError!, style: TextStyle(color: red, fontSize: 10))),
-                  TextButton(
-                    onPressed: _detailsLoading ? null : _loadAccountDetails,
-                    child: const Text('Retry'),
-                  ),
-                ]),
-              ),
-            ),
           if (_tab == 'Overview') ...[
-            AppSkeletonizer(
-              enabled: _detailsLoading,
-              child: panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            panelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Container(width: 34, height: 34, decoration: BoxDecoration(color: accent.withValues(alpha: .16), borderRadius: BorderRadius.circular(11)), child: Icon(LucideIcons.chartNoAxesCombined, color: accent, size: 18)),
                 const SizedBox(width: 9),
@@ -4421,7 +4366,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 )));
               }).toList()),
             ])),
-            ),
             const SizedBox(height: 13),
             Builder(builder: (context) {
               final openProfit = _livePositions.fold<double>(

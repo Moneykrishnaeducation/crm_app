@@ -39,6 +39,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   double _openPositionPnl = 0;
   List<double> _realizedPerformance = const [];
   List<String> _realizedPerformanceDates = const [];
+  List<double> _equityHistory = const [];
+  bool _loadingEquityHistory = false;
+  String? _equityHistoryError;
   List<_DashboardMarketItem> _marketItems = const [];
   bool _symbolsLoading = true;
   String? _symbolsError;
@@ -535,6 +538,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           _openPositionPnl = 0;
           _realizedPerformance = const [];
           _realizedPerformanceDates = const [];
+          _equityHistory = const [];
+          _loadingEquityHistory = false;
+          _equityHistoryError = null;
           _loadingDetails = false;
           _loadingPerformance = false;
           _positionsError = null;
@@ -547,11 +553,27 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       setState(() {
         _loadingDetails = false;
         _loadingPerformance = true;
+        _equityHistory = const [];
+        _loadingEquityHistory = true;
+        _equityHistoryError = null;
         _positionsError = _portfolioCenter.hasPortfolioSnapshot
             ? null
             : 'Waiting for the live position feed.';
         _performanceError = null;
       });
+    }
+
+    final equityAccount = _primaryLiveAccount();
+    if (equityAccount == null) {
+      if (mounted) {
+        setState(() {
+          _loadingEquityHistory = false;
+          _equityHistoryError =
+              'Add a live MT5 account to load equity history.';
+        });
+      }
+    } else {
+      unawaited(_loadDashboardEquityHistory(equityAccount, requestId));
     }
 
     String? performanceError;
@@ -641,6 +663,92 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         _performanceError = 'Some account activity could not be refreshed.';
       });
     }
+  }
+
+  String _dashboardApiDate(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadDashboardEquityHistory(
+    BrokerAccount account,
+    int requestId,
+  ) async {
+    final today = DateTime.now();
+    final endDate = DateTime(today.year, today.month, today.day);
+    final startDate = endDate.subtract(const Duration(days: 6));
+    try {
+      final response = await AuthApi.instance.getTradingAccountReportData(
+        account.login,
+        fromDate: _dashboardApiDate(startDate),
+        toDate: _dashboardApiDate(endDate),
+      );
+      final reportData = _unwrapTradingAccountReportData(response);
+      final history = _equityHistoryFromReportData(reportData);
+      if (!mounted ||
+          requestId != _detailsRequestId ||
+          _primaryLiveAccount()?.login != account.login) {
+        return;
+      }
+      setState(() {
+        _equityHistory = history;
+        _loadingEquityHistory = false;
+        _equityHistoryError = null;
+      });
+    } on AuthApiException catch (error) {
+      if (!mounted ||
+          requestId != _detailsRequestId ||
+          _primaryLiveAccount()?.login != account.login) {
+        return;
+      }
+      setState(() {
+        _equityHistory = const [];
+        _loadingEquityHistory = false;
+        _equityHistoryError = error.message;
+      });
+    } catch (_) {
+      if (!mounted ||
+          requestId != _detailsRequestId ||
+          _primaryLiveAccount()?.login != account.login) {
+        return;
+      }
+      setState(() {
+        _equityHistory = const [];
+        _loadingEquityHistory = false;
+        _equityHistoryError =
+            'Unable to load equity history. Pull to refresh and try again.';
+      });
+    }
+  }
+
+  Map<String, dynamic> _unwrapTradingAccountReportData(
+    Map<String, dynamic> response,
+  ) {
+    dynamic payload = response;
+    for (var depth = 0; depth < 3 && payload is Map; depth++) {
+      final map = payload.cast<String, dynamic>();
+      if (map['cash_flow'] is Map && map['equity_curve'] is Map) {
+        return map;
+      }
+      payload = map['data'] ?? map['result'] ?? map['payload'];
+    }
+    if (payload is Map &&
+        payload['cash_flow'] is Map &&
+        payload['equity_curve'] is Map) {
+      return payload.cast<String, dynamic>();
+    }
+    throw const AuthApiException(
+      'The report service returned an unexpected response.',
+    );
+  }
+
+  List<double> _equityHistoryFromReportData(Map<String, dynamic> reportData) {
+    final curve = reportData['equity_curve'];
+    if (curve is! Map || curve['snapshots'] is! List) {
+      return const <double>[];
+    }
+    return (curve['snapshots'] as List)
+        .whereType<Map>()
+        .map((snapshot) => parseFinancialNumber(snapshot['equity']) ?? 0.0)
+        .toList(growable: false);
   }
 
   @override
@@ -735,6 +843,14 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       visible: widget.balanceVisible,
                     ),
                     const SizedBox(height: 14),
+                    _DashboardEquityCurveCard(
+                      values: _equityHistory,
+                      loading: _loadingEquityHistory,
+                      error: _equityHistoryError,
+                      currency: _primaryLiveAccount()?.currency ?? currency,
+                      onRetry: _loadDashboardDetails,
+                    ),
+                    const SizedBox(height: 14),
                     _DashboardPerformanceCard(
                       values: const [],
                       dates: const [],
@@ -761,6 +877,14 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       accountCount: accounts.length,
                       visible: widget.balanceVisible,
                       onToggle: widget.onToggleBalance,
+                    ),
+                    const SizedBox(height: 14),
+                    _DashboardEquityCurveCard(
+                      values: _equityHistory,
+                      loading: _loadingEquityHistory,
+                      error: _equityHistoryError,
+                      currency: _primaryLiveAccount()?.currency ?? currency,
+                      onRetry: _loadDashboardDetails,
                     ),
                     const SizedBox(height: 14),
                     _DashboardPerformanceCard(
@@ -2405,6 +2529,161 @@ class _PositionStat extends StatelessWidget {
   );
 }
 
+class _DashboardEquityCurveCard extends StatelessWidget {
+  const _DashboardEquityCurveCard({
+    required this.values,
+    required this.loading,
+    required this.error,
+    required this.currency,
+    required this.onRetry,
+  });
+
+  final List<double> values;
+  final bool loading;
+  final String? error;
+  final String currency;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = isDark ? const Color(0xFF8190A5) : const Color(0xFF8995A7);
+    final hasChart = !loading && values.length > 1;
+    final change = hasChart ? values.last - values.first : 0.0;
+    final changeColor = change > 0
+        ? const Color(0xFF16A36A)
+        : change < 0
+        ? const Color(0xFFEF5350)
+        : muted;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Equity Curve',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Primary live account · equity snapshots',
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              if (hasChart)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${change >= 0 ? '+' : '-'}$currency ${change.abs().toStringAsFixed(2)}',
+                      style: TextStyle(
+                        color: changeColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'First to latest snapshot',
+                      style: TextStyle(color: muted, fontSize: 9),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Container(
+            key: const Key('dashboard_equity_curve_chart'),
+            height: 205,
+            padding: const EdgeInsets.fromLTRB(12, 16, 14, 12),
+            decoration: BoxDecoration(
+              color: theme.scaffoldBackgroundColor.withValues(alpha: .28),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: .45),
+              ),
+            ),
+            child: loading
+                ? const Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : hasChart
+                ? RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _TradeReportLinePainter(
+                        values: values,
+                        lineColor: const Color(0xFF3B82F6),
+                        gridColor: isDark
+                            ? const Color(0xFF29384D)
+                            : const Color(0xFFE9EEF5),
+                        labelColor: muted,
+                        currency: currency,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  )
+                : Center(
+                    child: Row(
+                      children: [
+                        Icon(
+                          error == null
+                              ? Icons.info_outline
+                              : Icons.error_outline,
+                          size: 17,
+                          color: error == null
+                              ? theme.colorScheme.onSurfaceVariant
+                              : theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            error ?? 'Real MT5 snapshots are collected periodically. The curve will appear after at least two snapshots are available.',
+                            style: TextStyle(
+                              color: error == null
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : theme.colorScheme.error,
+                              fontSize: 11,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        if (error != null)
+                          TextButton(
+                            onPressed: onRetry,
+                            child: const Text('Retry'),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _DashboardPerformanceCard extends StatelessWidget {
   const _DashboardPerformanceCard({
     required this.values,
@@ -3248,9 +3527,7 @@ class _MarketInsightsBanner extends StatelessWidget {
             color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: isDark
-                  ? const Color(0xFF223656)
-                  : const Color(0xFFE5EBF5),
+              color: isDark ? const Color(0xFF223656) : const Color(0xFFE5EBF5),
             ),
             boxShadow: [
               BoxShadow(
@@ -5235,6 +5512,9 @@ class ActivityFundTransaction {
     this.destinationLogin,
     this.tradingAccount,
     this.isTransfer = false,
+    this.receivedAmount,
+    this.requestedAmount,
+    this.isPartial = false,
   });
 
   final String id;
@@ -5247,6 +5527,9 @@ class ActivityFundTransaction {
   final String? destinationLogin;
   final String? tradingAccount;
   final bool isTransfer;
+  final double? receivedAmount;
+  final double? requestedAmount;
+  final bool isPartial;
 }
 
 class BrokerTransactionsPage extends StatefulWidget {
@@ -5591,13 +5874,14 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final funds = uniqueList.whereType<Map>().map((raw) {
         final item = raw.cast<String, dynamic>();
         final rawType =
-            '${item['transaction_type_display'] ?? item['transaction_type'] ?? item['type'] ?? ''}';
+            '${item['transaction_type_display'] ?? item['transaction_type'] ?? item['transactionType'] ?? item['type'] ?? ''}';
         final normalizedType = rawType.toLowerCase();
         final isTransfer = normalizedType.contains('transfer');
         final rawTradingAccount =
             (item['trading_account'] ??
                     item['trading_account_id'] ??
                     item['account_id'] ??
+                    item['accountId'] ??
                     item['account'] ??
                     item['login'] ??
                     item['account_number'])
@@ -5612,17 +5896,24 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     item['source_account'] ??
                     (isTransfer ? null : rawTradingAccount))
                 ?.toString();
-        final partialPaid = item['partially_paid'] ?? item['finalamount'];
-        final hasPartialPaid =
-            partialPaid != null && _asDouble(partialPaid).abs() > 0;
-        final amountValue = hasPartialPaid
-            ? partialPaid
-            : (item['amount'] ?? item['raw_amount'] ?? 0);
-        final amount = _asDouble(amountValue).abs();
+        final requestedAmount = _asDouble(
+          item['amount'] ??
+              item['amountUSD'] ??
+              item['amount_usd'] ??
+              item['raw_amount'] ??
+              0,
+        ).abs();
+        final partialFlag = item['partially_paid'] ?? item['partiallyPaid'];
+        final receivedAmount = _parsePartialReceivedAmount(item);
+        final isPartial =
+            _isPartialPaymentFlag(partialFlag) ||
+            (receivedAmount != null && receivedAmount < requestedAmount);
         final date =
             item['created_at'] ??
             item['createdAt'] ??
             item['created'] ??
+            item['dateTime'] ??
+            item['rawDate'] ??
             item['date'];
         final defaultStatus =
             '${item['_activity_default_status'] ?? 'Completed'}';
@@ -5633,7 +5924,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               : !(normalizedType.contains('withdraw') ||
                     normalizedType == 'debit'),
           method: isTransfer ? 'Internal Transfer' : rawType,
-          amount: amount.abs(),
+          amount: requestedAmount,
           date: date?.toString() ?? '',
           status: '${item['status'] ?? defaultStatus}',
           sourceLogin: source,
@@ -5642,6 +5933,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               rawTradingAccount ??
               (isTransfer ? null : (destination ?? source)),
           isTransfer: isTransfer,
+          receivedAmount: isPartial ? receivedAmount : null,
+          requestedAmount: isPartial ? requestedAmount : null,
+          isPartial: isPartial,
         );
       }).toList();
       if (!mounted ||
@@ -11173,6 +11467,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               final title = isTransfer
                   ? (tx.isDeposit ? 'Transfer In' : 'Transfer Out')
                   : (tx.isDeposit ? 'Deposit' : 'Withdrawal');
+              final amountValue = tx.isPartial ? tx.receivedAmount : tx.amount;
+              final amountText = amountValue == null
+                  ? '—'
+                  : '${tx.isDeposit ? '+' : '-'}\$${amountValue.toStringAsFixed(2)}';
 
               String subtitle;
               if (isTransfer) {
@@ -11286,16 +11584,66 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          '${tx.isDeposit ? '+' : '-'}\$${tx.amount.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            color: tx.isDeposit
-                                ? const Color(0xFF16A34A)
-                                : Theme.of(context).colorScheme.onSurface,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
+                        if (tx.isPartial)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                amountText,
+                                style: TextStyle(
+                                  color: tx.isDeposit
+                                      ? const Color(0xFF16A34A)
+                                      : Theme.of(context).colorScheme.onSurface,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'PARTIAL',
+                                  style: TextStyle(
+                                    color: Color(0xFFD97706),
+                                    fontSize: 7,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          Text(
+                            amountText,
+                            style: TextStyle(
+                              color: tx.isDeposit
+                                  ? const Color(0xFF16A34A)
+                                  : Theme.of(context).colorScheme.onSurface,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
+                        if (tx.isPartial) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Req: \$${(tx.requestedAmount ?? tx.amount).toStringAsFixed(2)}',
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontSize: 8,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 4),
                         Container(
                           padding: const EdgeInsets.symmetric(

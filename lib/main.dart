@@ -57,6 +57,41 @@ part 'pages/settings_page.dart';
 part 'pages/support_legal_pages.dart';
 part 'pages/login_page.dart';
 
+bool _isPartialPaymentFlag(dynamic value) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  final text = value?.toString().trim().toLowerCase() ?? '';
+  return text == 'true' || text == '1' || text == 'yes';
+}
+
+double? _parsePartialReceivedAmount(Map<String, dynamic> tx) {
+  const keys = <String>[
+    'received_amount',
+    'receivedAmount',
+    'paid_amount',
+    'paidAmount',
+    'partially_paid_amount',
+    'partiallyPaidAmount',
+    'settled_amount',
+    'settledAmount',
+    'actual_amount',
+    'actualAmount',
+    'credited_amount',
+    'creditedAmount',
+  ];
+  for (final key in keys) {
+    final raw = tx[key];
+    if (raw == null) continue;
+    final parsed = raw is num
+        ? raw.toDouble()
+        : double.tryParse(raw.toString().trim().replaceAll(',', ''));
+    if (parsed != null && parsed.isFinite) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
 const _sidebar = Color(0xFF10264B);
 const _panel = Colors.white;
 const _border = Color(0xFFE2E8F1);

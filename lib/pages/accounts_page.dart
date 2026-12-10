@@ -3666,10 +3666,12 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   List<Map<String, dynamic>> _transactions = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _closedPositions = <Map<String, dynamic>>[];
   static const int _detailListPageSize = 20;
+  static const int _historyPageSize = 10;
   int _visiblePositionCount = _detailListPageSize;
-  int _visibleTransactionCount = _detailListPageSize;
+  int _historyPage = 1;
   bool _positionsLoading = false;
   bool _historyLoading = false;
+  bool _historyHasMore = false;
   bool _closedPositionsLoading = false;
   String? _positionsError;
   String? _historyError;
@@ -3701,7 +3703,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
       _transactions = <Map<String, dynamic>>[];
       _closedPositions = <Map<String, dynamic>>[];
       _visiblePositionCount = _detailListPageSize;
-      _visibleTransactionCount = _detailListPageSize;
+      _historyPage = 1;
+      _historyHasMore = false;
       _loadAccountData();
     } else if (oldWidget.account != widget.account) {
       _account = widget.account;
@@ -3865,21 +3868,65 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     }
   }
 
-  Future<void> _loadTradingHistory() async {
+  Future<void> _loadTradingHistory({int? page}) async {
     final requestId = ++_historyRequestId;
     final targetLogin = _account.login;
-    if (mounted) setState(() { _historyLoading = true; _historyError = null; });
+    final targetPage = page ?? _historyPage;
+    if (mounted) {
+      setState(() {
+        _historyLoading = true;
+        _historyError = null;
+        if (targetPage != _historyPage) _transactions = <Map<String, dynamic>>[];
+        _historyPage = targetPage;
+      });
+    }
     try {
-      final response = await AuthApi.instance.getTradingAccountHistory(targetLogin);
-      final raw = response['transactions'];
-      final data = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
-      final rows = data['results'] ?? data['transactions'] ?? raw;
+      final response = await AuthApi.instance.getUserTransactions(
+        search: targetLogin,
+        page: targetPage,
+        pageSize: _historyPageSize,
+      );
+      var pageData = response;
+      dynamic payload = response;
+      var rows = const <dynamic>[];
+      for (var depth = 0; depth < 4; depth++) {
+        if (payload is List) {
+          rows = payload;
+          break;
+        }
+        if (payload is! Map) break;
+        final map = payload.cast<String, dynamic>();
+        pageData = map;
+        final candidateRows = map['results'] ?? map['transactions'];
+        if (candidateRows is List) {
+          rows = candidateRows;
+          break;
+        }
+        final data = map['data'];
+        if (data is List) {
+          rows = data;
+          break;
+        }
+        payload = map['transactions'] ?? data ?? map['result'] ?? map['payload'];
+      }
+      final parsedRows = rows
+          .whereType<Map>()
+          .map((row) => row.cast<String, dynamic>())
+          .toList();
+      final nextPage = pageData['next'];
+      final totalCount = int.tryParse(pageData['count']?.toString() ?? '');
+      final hasMore = pageData.containsKey('next')
+          ? nextPage != null && nextPage.toString().isNotEmpty
+          : totalCount != null
+          ? targetPage * _historyPageSize < totalCount
+          : parsedRows.length == _historyPageSize;
       if (!mounted || requestId != _historyRequestId || _account.login != targetLogin) return;
       setState(() {
-        _transactions = rows is List
-            ? rows.whereType<Map>().map((row) => row.cast<String, dynamic>()).toList()
-            : <Map<String, dynamic>>[];
-        _visibleTransactionCount = _detailListPageSize;
+        _transactions = parsedRows.where((row) {
+          final status = (row['status'] ?? '').toString().trim().toLowerCase();
+          return status == 'approved' || status == 'rejected';
+        }).toList();
+        _historyHasMore = hasMore;
         _historyLoading = false;
       });
     } on AuthApiException catch (error) {
@@ -4570,39 +4617,85 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                 ListView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _transactions.length < _visibleTransactionCount
-                      ? _transactions.length
-                      : _visibleTransactionCount,
+                  itemCount: _transactions.length,
                   itemBuilder: (context, index) {
                     final tx = _transactions[index];
-                    final type = (tx['transaction_type'] ?? 'transaction').toString().replaceAll('_', ' ').toUpperCase();
+                    final type = (tx['transaction_type_display'] ??
+                            tx['transaction_type'] ??
+                            tx['transactionType'] ??
+                            tx['type'] ??
+                            'transaction')
+                        .toString()
+                        .replaceAll('_', ' ')
+                        .toUpperCase();
                   final description = (tx['description'] ?? tx['source'] ?? '').toString();
-                  final date = (tx['created_at'] ?? '').toString();
+                  final date = (tx['created_at'] ??
+                          tx['createdAt'] ??
+                          tx['created'] ??
+                          tx['dateTime'] ??
+                          tx['rawDate'] ??
+                          tx['date'] ??
+                          '')
+                      .toString();
                   final status = (tx['status'] ?? '').toString();
-                  final amount = _apiNumber(tx['amount']);
+                  final amount = _apiNumber(
+                    tx['amount'] ??
+                        tx['amountUSD'] ??
+                        tx['amount_usd'] ??
+                        tx['raw_amount'],
+                  );
                   final isCredit = type.contains('DEPOSIT') || type.contains('CREDIT');
+                  final partialFlag = tx['partially_paid'] ?? tx['partiallyPaid'];
+                  final isPartial = _isPartialPaymentFlag(partialFlag);
+                  final receivedAmount = isPartial
+                      ? _parsePartialReceivedAmount(tx)
+                      : amount;
                   return _detailTradeRow(
                     context,
                     type,
                     '${date.isEmpty ? '' : date} • ${status.toUpperCase()}${description.isEmpty ? '' : ' • $description'}',
-                    '${isCredit ? '+' : ''}${_money(amount)}',
+                    receivedAmount == null
+                        ? '—'
+                        : '${isCredit ? '+' : ''}${_money(receivedAmount)}',
                     isCredit ? green : fg,
                     fg, muted, border, accent,
+                    requestedAmount: isPartial ? 'Req: ${_money(amount)}' : null,
                   );
                   },
                 ),
-                if (_visibleTransactionCount < _transactions.length)
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton(
-                      onPressed: () => setState(() {
-                        _visibleTransactionCount = (_visibleTransactionCount + _detailListPageSize)
-                            .clamp(0, _transactions.length).toInt();
-                      }),
-                      child: Text('Load more transactions (${_transactions.length - _visibleTransactionCount} remaining)'),
-                    ),
-                  ),
               ],
+              if (_historyError == null &&
+                  (_historyPage > 1 || _historyHasMore))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _historyLoading || _historyPage <= 1
+                            ? null
+                            : () => _loadTradingHistory(page: _historyPage - 1),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                        label: const Text('Previous'),
+                      ),
+                      Text(
+                        'Page $_historyPage',
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _historyLoading || !_historyHasMore
+                            ? null
+                            : () => _loadTradingHistory(page: _historyPage + 1),
+                        icon: const Icon(Icons.chevron_right_rounded),
+                        label: const Text('Next'),
+                      ),
+                    ],
+                  ),
+                ),
             ])),
           ],
         ],
@@ -4630,7 +4723,18 @@ Widget _detailInfoRow(BuildContext context, IconData icon, String label, String 
   ]),
 );
 
-Widget _detailTradeRow(BuildContext context, String symbol, String detail, String profit, Color profitColor, Color fg, Color muted, Color border, Color accent) => Padding(
+Widget _detailTradeRow(
+  BuildContext context,
+  String symbol,
+  String detail,
+  String profit,
+  Color profitColor,
+  Color fg,
+  Color muted,
+  Color border,
+  Color accent, {
+  String? requestedAmount,
+}) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 9),
   child: Column(children: [
     Row(children: [
@@ -4641,7 +4745,46 @@ Widget _detailTradeRow(BuildContext context, String symbol, String detail, Strin
         const SizedBox(height: 3),
         Text(detail, style: TextStyle(color: muted, fontSize: 8)),
       ])),
-      Text(profit, style: TextStyle(color: profitColor, fontSize: 11, fontWeight: FontWeight.w800)),
+      if (requestedAmount == null)
+        Text(profit, style: TextStyle(color: profitColor, fontSize: 11, fontWeight: FontWeight.w800))
+      else
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(profit, style: TextStyle(color: profitColor, fontSize: 11, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF1D6),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'PARTIAL',
+                    style: TextStyle(
+                      color: Color(0xFFAE6B00),
+                      fontSize: 7,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              requestedAmount,
+              style: TextStyle(
+                color: muted,
+                fontSize: 8,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+          ],
+        ),
     ]),
     const SizedBox(height: 9),
     Container(height: 1, color: border),

@@ -351,6 +351,42 @@ void main() {
       expect(find.textContaining('From #3315'), findsOneWidget);
     });
 
+    testWidgets('partial deposits show the received and requested amounts', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final partialFunds = {
+        '52132132': const [
+          ActivityFundTransaction(
+            id: 'tx-partial',
+            isDeposit: true,
+            method: 'Deposit Trading',
+            amount: 10,
+            receivedAmount: 1,
+            requestedAmount: 10,
+            isPartial: true,
+            date: '2026-11-27 12:27',
+            status: 'Approved',
+            tradingAccount: '52132132',
+          ),
+        ],
+      };
+      await tester.pumpWidget(
+        buildTestableWidget(externalFundTransactions: partialFunds),
+      );
+      await _pumpUi(tester);
+      await tester.tap(find.text('Funds'));
+      await _pumpUi(tester);
+      await tester.tap(find.widgetWithText(AnimatedContainer, 'Deposits'));
+      await _pumpUi(tester);
+
+      expect(find.text('PARTIAL'), findsOneWidget);
+      expect(find.text('+\$1.00'), findsOneWidget);
+      expect(find.text('Req: \$10.00'), findsOneWidget);
+    });
+
     testWidgets('Funds tab only shows selected account transactions when switched', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;

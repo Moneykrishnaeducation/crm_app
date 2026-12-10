@@ -698,7 +698,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Avatar Accent Preview'), findsOneWidget);
+      expect(find.text('1.0x'), findsOneWidget);
       expect(find.text('Change Photo'), findsOneWidget);
+
+      // Zoom in and out inside the circular profile preview.
+      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_in')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('1.5x'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_out')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('1.0x'), findsOneWidget);
 
       // Switch to Banner preview inside the lightbox.
       await tester.tap(find.text('Banner'));
@@ -706,7 +718,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.text('Cosmic Landscape Theme'), findsOneWidget);
-      expect(find.text('Profile Card Preview'), findsOneWidget);
+      expect(find.text('Profile Card Preview'), findsNothing);
       expect(find.text('Edit Cover'), findsOneWidget);
 
       // Tapping Edit Cover closes preview and opens Customize Profile Banner sheet.
@@ -886,11 +898,30 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Custom Photo · Pinch to zoom'), findsOneWidget);
+      expect(find.text('1.0x'), findsOneWidget);
+
+      // Double-tap the circle to zoom in, then tap the zoom readout to reset.
+      final avatarCenter = tester.getCenter(
+        find.byKey(const ValueKey('profile_avatar_zoom_surface')),
+      );
+      await tester.tapAt(avatarCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(avatarCenter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('2.2x'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_reset')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('1.0x'), findsOneWidget);
 
       await tester.tap(find.text('Banner'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Custom Profile Banner · Pinch to zoom'), findsOneWidget);
+      expect(find.text('Custom Profile Banner · Pinch to zoom'), findsNothing);
+      expect(find.text('Profile Card Preview'), findsNothing);
+      expect(find.text('Edit Cover'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

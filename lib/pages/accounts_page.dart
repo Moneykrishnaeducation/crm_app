@@ -957,25 +957,6 @@ class _ReferenceAccountCard extends StatelessWidget {
                           size: 20,
                         ),
                 ),
-              if (onToggleFavorite != null)
-                IconButton(
-                  tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
-                  onPressed: onToggleFavorite,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 30, height: 36),
-                  padding: EdgeInsets.zero,
-                  icon: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOut,
-                    switchOutCurve: Curves.easeIn,
-                    child: Icon(
-                      fav ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
-                      key: ValueKey<bool>(fav),
-                      color: fav ? accentColor : muted,
-                      size: 18,
-                    ),
-                  ),
-                ),
               Icon(LucideIcons.chevronRight, color: muted, size: 20),
             ]),
           ]),

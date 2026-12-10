@@ -367,7 +367,7 @@ void main() {
             receivedAmount: 1,
             requestedAmount: 10,
             isPartial: true,
-            date: '2026-11-27 12:27',
+            date: '2026-11-26T13:12:27',
             status: 'Approved',
             tradingAccount: '52132132',
           ),
@@ -385,6 +385,20 @@ void main() {
       expect(find.text('PARTIAL'), findsOneWidget);
       expect(find.text('+\$1.00'), findsOneWidget);
       expect(find.text('Req: \$10.00'), findsOneWidget);
+      expect(find.textContaining('Nov 26, 2026'), findsOneWidget);
+      expect(find.textContaining('T13:12'), findsNothing);
+    });
+
+    test('partial received amount parses from admin comment', () {
+      expect(
+        parsePartialReceivedAmount({
+          'partially_paid': 1,
+          'amountUSD': 10,
+          'adminComment':
+              r'Partially paid: Received $1.00 of requested $10.00',
+        }),
+        1,
+      );
     });
 
     testWidgets('Funds tab only shows selected account transactions when switched', (tester) async {

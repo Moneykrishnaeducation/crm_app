@@ -64,7 +64,7 @@ bool _isPartialPaymentFlag(dynamic value) {
   return text == 'true' || text == '1' || text == 'yes';
 }
 
-double? _parsePartialReceivedAmount(Map<String, dynamic> tx) {
+double? parsePartialReceivedAmount(Map<String, dynamic> tx) {
   const keys = <String>[
     'received_amount',
     'receivedAmount',
@@ -88,6 +88,17 @@ double? _parsePartialReceivedAmount(Map<String, dynamic> tx) {
     if (parsed != null && parsed.isFinite) {
       return parsed;
     }
+  }
+  final comment =
+      tx['adminComment'] ?? tx['admin_comment'] ?? tx['comment'] ?? '';
+  final receivedMatch = RegExp(
+    r'\b(?:received|credited)\b[^0-9]*([0-9][0-9,]*(?:\.[0-9]+)?)',
+    caseSensitive: false,
+  ).firstMatch(comment.toString());
+  final receivedText = receivedMatch?.group(1);
+  if (receivedText != null) {
+    final parsed = double.tryParse(receivedText.replaceAll(',', ''));
+    if (parsed != null && parsed.isFinite) return parsed.abs();
   }
   return null;
 }

@@ -4648,7 +4648,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   final partialFlag = tx['partially_paid'] ?? tx['partiallyPaid'];
                   final isPartial = _isPartialPaymentFlag(partialFlag);
                   final receivedAmount = isPartial
-                      ? _parsePartialReceivedAmount(tx)
+                      ? parsePartialReceivedAmount(tx)
                       : amount;
                   return _detailTradeRow(
                     context,

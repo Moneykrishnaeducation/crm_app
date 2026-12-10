@@ -519,6 +519,7 @@ class _BrokerVersionManagementPageState
   static const _cachedApkPathKey = 'vt_cached_update_apk_path';
   static const _cachedVersionKey = 'vt_cached_update_version';
   static const _cachedBuildKey = 'vt_cached_update_build';
+  static const _cachedDescriptionKey = 'vt_cached_update_description';
   late final AnimationController _updateOrbController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 6),
@@ -530,6 +531,7 @@ class _BrokerVersionManagementPageState
   String? _resultDetail;
   String? _downloadedApkPath;
   String? _availableVersionLabel;
+  String? _availableDescription;
   int? _downloadedVersionCode;
   bool _installPermissionRequired = false;
   bool _cancelRequested = false;
@@ -558,6 +560,7 @@ class _BrokerVersionManagementPageState
       final path = prefs.getString(_cachedApkPathKey);
       final version = prefs.getString(_cachedVersionKey);
       final build = prefs.getInt(_cachedBuildKey);
+      final description = prefs.getString(_cachedDescriptionKey)?.trim();
       if (path == null ||
           path.isEmpty ||
           version == null ||
@@ -585,6 +588,8 @@ class _BrokerVersionManagementPageState
       setState(() {
         _downloadedApkPath = path;
         _availableVersionLabel = version;
+        _availableDescription =
+            (description != null && description.isNotEmpty) ? description : null;
         _downloadedVersionCode = build;
       });
     } catch (_) {}
@@ -594,11 +599,28 @@ class _BrokerVersionManagementPageState
     required String path,
     required String version,
     required int build,
+    String? description,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_cachedApkPathKey, path);
     await prefs.setString(_cachedVersionKey, version);
     await prefs.setInt(_cachedBuildKey, build);
+    final trimmed = description?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      await prefs.setString(_cachedDescriptionKey, trimmed);
+    } else {
+      await prefs.remove(_cachedDescriptionKey);
+    }
+  }
+
+  String _readyToInstallDetail({
+    required String version,
+    String? description,
+    String? fallback,
+  }) {
+    final trimmed = description?.trim() ?? '';
+    if (trimmed.isNotEmpty) return trimmed;
+    return fallback ?? 'Version $version is verified and ready to install.';
   }
 
   Future<void> _clearCachedUpdate({
@@ -610,6 +632,7 @@ class _BrokerVersionManagementPageState
     await prefs.remove(_cachedApkPathKey);
     await prefs.remove(_cachedVersionKey);
     await prefs.remove(_cachedBuildKey);
+    await prefs.remove(_cachedDescriptionKey);
     if (deleteFile && path != null && path.isNotEmpty) {
       try {
         final file = io.File(path);
@@ -622,6 +645,7 @@ class _BrokerVersionManagementPageState
       setState(() {
         _downloadedApkPath = null;
         _availableVersionLabel = null;
+        _availableDescription = null;
         _downloadedVersionCode = null;
       });
     }
@@ -642,8 +666,10 @@ class _BrokerVersionManagementPageState
     setState(() {
       _phase = _UpdatePhase.readyToInstall;
       _updateMessage = 'Update ready to install';
-      _resultDetail =
-          'Version $version is verified and ready to install.';
+      _resultDetail = _readyToInstallDetail(
+        version: version,
+        description: _availableDescription,
+      );
     });
     await _openDownloadedUpdate(path);
   }
@@ -694,6 +720,7 @@ class _BrokerVersionManagementPageState
 
     String? reservedFileName;
     String? advertisedReleaseVersion;
+    String? advertisedReleaseDescription;
     Transfer? activeTransfer;
     VoidCallback? progressListener;
     try {
@@ -741,6 +768,10 @@ class _BrokerVersionManagementPageState
           final metadata = jsonDecode(metadataText) as Map<String, dynamic>;
           final serverVersion = (metadata['version'] ?? '').toString().trim();
           advertisedReleaseVersion = serverVersion;
+          final serverDescription =
+              (metadata['description'] ?? '').toString().trim();
+          advertisedReleaseDescription =
+              serverDescription.isNotEmpty ? serverDescription : null;
           final serverBuildRaw = metadata['versionCode'];
           final serverBuild = serverBuildRaw is num
               ? serverBuildRaw.toInt()
@@ -797,13 +828,29 @@ class _BrokerVersionManagementPageState
               candidateBuild: cachedBuild,
             );
             if (!serverIsNewerThanCached && cachedIsNewerThanInstalled) {
+              final nextDescription =
+                  advertisedReleaseDescription ?? _availableDescription;
+              if (advertisedReleaseDescription != null &&
+                  advertisedReleaseDescription != _availableDescription) {
+                await _saveCachedUpdate(
+                  path: cachedPath,
+                  version: cachedVersion,
+                  build: cachedBuild,
+                  description: advertisedReleaseDescription,
+                );
+              }
               if (_cancelRequested) return;
               if (mounted) {
                 setState(() {
                   _phase = _UpdatePhase.readyToInstall;
+                  _availableDescription = nextDescription;
                   _updateMessage = 'Update ready to install';
-                  _resultDetail =
-                      'Version $cachedVersion is already downloaded and ready to install.';
+                  _resultDetail = _readyToInstallDetail(
+                    version: cachedVersion,
+                    description: nextDescription,
+                    fallback:
+                        'Version $cachedVersion is already downloaded and ready to install.',
+                  );
                   _downloadProgress = null;
                 });
               }
@@ -952,16 +999,20 @@ class _BrokerVersionManagementPageState
         path: apkFile.path,
         version: availableName,
         build: availableBuild,
+        description: advertisedReleaseDescription,
       );
       if (mounted) {
         setState(() {
           _phase = _UpdatePhase.readyToInstall;
           _downloadedApkPath = apkFile.path;
           _availableVersionLabel = availableName;
+          _availableDescription = advertisedReleaseDescription;
           _downloadedVersionCode = availableBuild;
           _updateMessage = 'Update ready to install';
-          _resultDetail =
-              'Version $availableName is verified and ready to install.';
+          _resultDetail = _readyToInstallDetail(
+            version: availableName,
+            description: advertisedReleaseDescription,
+          );
         });
       }
     } catch (error) {
@@ -1850,15 +1901,61 @@ class _BrokerVersionManagementPageState
                           ),
                         ),
                       ],
-                      const SizedBox(height: 10),
-                      Text(
-                        subtitle,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          height: 1.5,
+                      const SizedBox(height: 14),
+                      if (subtitle.contains('\n') || subtitle.length > 120)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: theme.dividerColor.withValues(alpha: .65),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.sparkles,
+                                    size: 15,
+                                    color: _SettingsPalette.blue(context),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    'Release notes',
+                                    style: TextStyle(
+                                      color: colors.onSurface,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                subtitle,
+                                textAlign: TextAlign.start,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: 12.5,
+                                  height: 1.55,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Text(
+                          subtitle,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            height: 1.5,
+                          ),
                         ),
-                      ),
                       if (isReady && _installPermissionRequired) ...[
                         const SizedBox(height: 16),
                         Container(

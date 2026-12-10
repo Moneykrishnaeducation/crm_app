@@ -10,11 +10,7 @@ import 'partnership_theme.dart';
 // CLIENT ACCOUNTS BOTTOM SHEET MODAL
 // ============================================================================
 
-void showClientAccountsModal(
-  BuildContext context,
-  IbClient client, {
-  VoidCallback? onIbChanged,
-}) {
+void showClientAccountsModal(BuildContext context, IbClient client, {VoidCallback? onIbChanged}) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -24,9 +20,7 @@ void showClientAccountsModal(
       final theme = getIbLevelTheme(client.level, colors.isDark);
       return SafeArea(
         child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.88,
-          ),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.88),
           decoration: BoxDecoration(
             color: colors.card,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -39,10 +33,7 @@ void showClientAccountsModal(
                 margin: const EdgeInsets.only(top: 10, bottom: 6),
                 width: 36,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: colors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+                decoration: BoxDecoration(color: colors.border, borderRadius: BorderRadius.circular(2)),
               ),
               // Header
               Padding(
@@ -60,11 +51,7 @@ void showClientAccountsModal(
                       alignment: Alignment.center,
                       child: Text(
                         client.initials,
-                        style: TextStyle(
-                          color: theme.avatarText,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                        ),
+                        style: TextStyle(color: theme.avatarText, fontWeight: FontWeight.w900, fontSize: 15),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -76,44 +63,26 @@ void showClientAccountsModal(
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: theme.badgeBg,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
+                                decoration: BoxDecoration(color: theme.badgeBg, borderRadius: BorderRadius.circular(6)),
                                 child: Text(
                                   'LEVEL ${client.level}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900),
                                 ),
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 theme.roleLabel.toUpperCase(),
-                                style: TextStyle(
-                                  color: colors.muted,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style: TextStyle(color: colors.muted, fontSize: 9.5, fontWeight: FontWeight.w700),
                               ),
                             ],
                           ),
                           const SizedBox(height: 3),
                           Text(
                             client.name,
-                            style: TextStyle(
-                              color: colors.text,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: TextStyle(color: colors.text, fontSize: 16, fontWeight: FontWeight.w800),
                           ),
                           if (client.email.isNotEmpty)
-                            Text(
-                              client.email,
-                              style: TextStyle(color: colors.muted, fontSize: 11.5),
-                            ),
+                            Text(client.email, style: TextStyle(color: colors.muted, fontSize: 11.5)),
                         ],
                       ),
                     ),
@@ -124,24 +93,11 @@ void showClientAccountsModal(
                   ],
                 ),
               ),
-              // Badges row: Client ID, accounts count, IB status
+              // Badges row: IB status
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: colors.subCard,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colors.subBorder),
-                      ),
-                      child: Text(
-                        'ID: ${client.id}',
-                        style: TextStyle(color: colors.muted, fontSize: 10, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     if (client.isIb)
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -213,9 +169,21 @@ void showClientAccountsModal(
                   children: [
                     _miniKpi(colors, 'Accounts', '${client.accounts.length}', LucideIcons.layers, colors.blue),
                     const SizedBox(width: 8),
-                    _miniKpi(colors, 'Volume', '${client.totalLots.toStringAsFixed(2)} Lots', LucideIcons.activity, colors.green),
+                    _miniKpi(
+                      colors,
+                      'Volume',
+                      '${client.totalLots.toStringAsFixed(2)} Lots',
+                      LucideIcons.activity,
+                      colors.green,
+                    ),
                     const SizedBox(width: 8),
-                    _miniKpi(colors, 'Commission', '\$${client.totalCommission.toStringAsFixed(2)}', LucideIcons.coins, colors.gold),
+                    _miniKpi(
+                      colors,
+                      'Commission',
+                      '\$${client.totalCommission.toStringAsFixed(2)}',
+                      LucideIcons.coins,
+                      colors.gold,
+                    ),
                   ],
                 ),
               ),
@@ -286,11 +254,7 @@ void showClientAccountsModal(
                                     FilledButton.tonalIcon(
                                       onPressed: () {
                                         AppHaptics.selectionClick();
-                                        showAccountDetailModal(
-                                          sheetContext,
-                                          acc,
-                                          clientName: client.name,
-                                        );
+                                        showAccountDetailModal(sheetContext, acc, clientName: client.name);
                                       },
                                       style: FilledButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -299,7 +263,10 @@ void showClientAccountsModal(
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                       ),
                                       icon: const Icon(LucideIcons.arrowUpRight, size: 12),
-                                      label: const Text('Positions', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                                      label: const Text(
+                                        'Positions',
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -307,9 +274,24 @@ void showClientAccountsModal(
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    _accountStatPill('Volume', '${acc.totalLots.toStringAsFixed(2)} Lots', colors.muted, colors.text),
-                                    _accountStatPill('Deposits', '\$${acc.totalDeposits.toStringAsFixed(2)}', colors.muted, colors.green),
-                                    _accountStatPill('Commission', '\$${acc.totalCommission.toStringAsFixed(2)}', colors.muted, colors.gold),
+                                    _accountStatPill(
+                                      'Volume',
+                                      '${acc.totalLots.toStringAsFixed(2)} Lots',
+                                      colors.muted,
+                                      colors.text,
+                                    ),
+                                    _accountStatPill(
+                                      'Deposits',
+                                      '\$${acc.totalDeposits.toStringAsFixed(2)}',
+                                      colors.muted,
+                                      colors.green,
+                                    ),
+                                    _accountStatPill(
+                                      'Commission',
+                                      '\$${acc.totalCommission.toStringAsFixed(2)}',
+                                      colors.muted,
+                                      colors.gold,
+                                    ),
                                   ],
                                 ),
                               ],
@@ -326,13 +308,7 @@ void showClientAccountsModal(
   );
 }
 
-Widget _miniKpi(
-  PartnershipColors colors,
-  String label,
-  String value,
-  IconData icon,
-  Color accent,
-) {
+Widget _miniKpi(PartnershipColors colors, String label, String value, IconData icon, Color accent) {
   return Expanded(
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
@@ -348,7 +324,10 @@ Widget _miniKpi(
             children: [
               Icon(icon, size: 12, color: accent),
               const SizedBox(width: 4),
-              Text(label, style: TextStyle(color: colors.muted, fontSize: 10, fontWeight: FontWeight.w700)),
+              Text(
+                label,
+                style: TextStyle(color: colors.muted, fontSize: 10, fontWeight: FontWeight.w700),
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -369,7 +348,10 @@ Widget _accountStatPill(String label, String value, Color labelColor, Color valC
     children: [
       Text(label, style: TextStyle(color: labelColor, fontSize: 9.5)),
       const SizedBox(height: 2),
-      Text(value, style: TextStyle(color: valColor, fontSize: 11.5, fontWeight: FontWeight.w800)),
+      Text(
+        value,
+        style: TextStyle(color: valColor, fontSize: 11.5, fontWeight: FontWeight.w800),
+      ),
     ],
   );
 }

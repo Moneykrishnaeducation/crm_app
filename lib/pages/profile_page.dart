@@ -6138,6 +6138,7 @@ class _ProfileBannerArtwork extends StatelessWidget {
 /// Shared circular avatar renderer for header, preview dialog, and edit sheets.
 class _ProfileAvatarVisual extends StatelessWidget {
   const _ProfileAvatarVisual({
+    super.key,
     required this.name,
     required this.backgroundColor,
     required this.size,
@@ -6352,7 +6353,7 @@ class _ProfileMediaPreviewDialog extends StatefulWidget {
 
 class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
     with SingleTickerProviderStateMixin {
-  static const double _minAvatarZoom = 1.0;
+  static const double _minAvatarZoom = 0.5;
   static const double _maxAvatarZoom = 4.0;
   static const double _doubleTapAvatarZoom = 2.2;
 
@@ -6398,55 +6399,72 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
     _avatarZoomAnimController.forward(from: 0);
   }
 
+  double _avatarScale(Matrix4 matrix) => matrix.storage[0].abs();
+
   Matrix4 _buildAvatarZoomMatrix({
     required double targetScale,
-    required double viewportSize,
+    required Size viewportSize,
+    required Offset defaultFocalPoint,
     Offset? focalPoint,
   }) {
     final clampedScale = targetScale.clamp(_minAvatarZoom, _maxAvatarZoom);
-    if (clampedScale <= _minAvatarZoom + 0.001) {
+    if ((clampedScale - 1.0).abs() < 0.001) {
       return Matrix4.identity();
     }
     final current = _avatarTransformController.value;
-    final currentScale = current.getMaxScaleOnAxis().clamp(
+    final currentScale = _avatarScale(current).clamp(
       _minAvatarZoom,
       _maxAvatarZoom,
     );
     final currentTranslation = current.getTranslation();
-    final focus = focalPoint ?? Offset(viewportSize / 2, viewportSize / 2);
+    final focus = focalPoint ?? defaultFocalPoint;
     final childX = (focus.dx - currentTranslation.x) / currentScale;
     final childY = (focus.dy - currentTranslation.y) / currentScale;
-    final minOffset = viewportSize * (1 - clampedScale);
-    final tx = (focus.dx - clampedScale * childX).clamp(minOffset, 0.0);
-    final ty = (focus.dy - clampedScale * childY).clamp(minOffset, 0.0);
+    final boundX = viewportSize.width * (1 - clampedScale);
+    final boundY = viewportSize.height * (1 - clampedScale);
+    final minX = boundX < 0 ? boundX : 0.0;
+    final maxX = boundX > 0 ? boundX : 0.0;
+    final minY = boundY < 0 ? boundY : 0.0;
+    final maxY = boundY > 0 ? boundY : 0.0;
+    final tx = (focus.dx - clampedScale * childX).clamp(minX, maxX);
+    final ty = (focus.dy - clampedScale * childY).clamp(minY, maxY);
     return Matrix4.diagonal3Values(clampedScale, clampedScale, 1.0)
       ..setTranslationRaw(tx, ty, 0.0);
   }
 
-  void _stepAvatarZoom(double delta, {required double viewportSize}) {
+  void _stepAvatarZoom(
+    double delta, {
+    required Size viewportSize,
+    required Offset circleCenter,
+  }) {
     unawaited(AppHaptics.selectionClick());
-    final currentScale = _avatarTransformController.value
-        .getMaxScaleOnAxis()
-        .clamp(_minAvatarZoom, _maxAvatarZoom);
+    final currentScale = _avatarScale(
+      _avatarTransformController.value,
+    ).clamp(_minAvatarZoom, _maxAvatarZoom);
     final targetScale = ((currentScale + delta) * 2).roundToDouble() / 2;
     _animateAvatarTransform(
       _buildAvatarZoomMatrix(
         targetScale: targetScale,
         viewportSize: viewportSize,
+        defaultFocalPoint: circleCenter,
       ),
     );
   }
 
-  void _toggleAvatarZoom(double viewportSize) {
+  void _toggleAvatarZoom({
+    required Size viewportSize,
+    required Offset circleCenter,
+  }) {
     unawaited(AppHaptics.selectionClick());
-    final currentScale = _avatarTransformController.value.getMaxScaleOnAxis();
-    if (currentScale > _minAvatarZoom + 0.05) {
+    final currentScale = _avatarScale(_avatarTransformController.value);
+    if ((currentScale - 1.0).abs() > 0.05) {
       _animateAvatarTransform(Matrix4.identity());
     } else {
       _animateAvatarTransform(
         _buildAvatarZoomMatrix(
           targetScale: _doubleTapAvatarZoom,
           viewportSize: viewportSize,
+          defaultFocalPoint: circleCenter,
           focalPoint: _avatarDoubleTapPosition,
         ),
       );
@@ -6520,7 +6538,6 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final avatarPreviewSize = (screenWidth * 0.62).clamp(180.0, 260.0);
-    final avatarViewportSize = avatarPreviewSize - 8;
 
     return Material(
       color: Colors.transparent,
@@ -6575,12 +6592,12 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
               ),
               const SizedBox(height: 16),
               Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: _showingBanner
-                          ? Column(
+                child: _showingBanner
+                    ? Center(
+                        child: SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 ClipRRect(
@@ -6614,42 +6631,63 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
                                   ),
                                 ],
                               ],
-                            )
-                          : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: avatarPreviewSize,
-                                  height: avatarPreviewSize,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.85,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: ClipRect(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final canvasWidth = constraints.maxWidth;
+                                final canvasHeight = constraints.maxHeight;
+                                const bottomInfoReserve = 152.0;
+                                final availableCircleHeight =
+                                    (canvasHeight - bottomInfoReserve).clamp(
+                                      140.0,
+                                      canvasHeight,
+                                    );
+                                final effectiveAvatarSize = avatarPreviewSize
+                                    .clamp(
+                                      120.0,
+                                      (availableCircleHeight - 12).clamp(
+                                        120.0,
+                                        avatarPreviewSize,
                                       ),
-                                      width: 4,
-                                    ),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x2607182F),
-                                        blurRadius: 14,
-                                        offset: Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: ClipOval(
-                                    child: SizedBox(
-                                      width: avatarViewportSize,
-                                      height: avatarViewportSize,
+                                    );
+                                final circleLeft =
+                                    (canvasWidth - effectiveAvatarSize) / 2;
+                                final circleTop =
+                                    ((availableCircleHeight -
+                                                effectiveAvatarSize) /
+                                            2)
+                                        .clamp(
+                                          0.0,
+                                          (canvasHeight - effectiveAvatarSize)
+                                              .clamp(0.0, canvasHeight),
+                                        );
+                                final viewportSize = Size(
+                                  canvasWidth,
+                                  canvasHeight,
+                                );
+                                final circleCenter = Offset(
+                                  circleLeft + effectiveAvatarSize / 2,
+                                  circleTop + effectiveAvatarSize / 2,
+                                );
+
+                                return Stack(
+                                  children: [
+                                    Positioned.fill(
                                       child: GestureDetector(
-                                        key: const ValueKey(
-                                          'profile_avatar_zoom_surface',
-                                        ),
+                                        behavior: HitTestBehavior.translucent,
                                         onDoubleTapDown: (details) =>
                                             _avatarDoubleTapPosition =
                                                 details.localPosition,
                                         onDoubleTap: () => _toggleAvatarZoom(
-                                          avatarViewportSize,
+                                          viewportSize: viewportSize,
+                                          circleCenter: circleCenter,
                                         ),
                                         child: InteractiveViewer(
                                           key: const ValueKey(
@@ -6657,165 +6695,243 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
                                           ),
                                           transformationController:
                                               _avatarTransformController,
+                                          boundaryMargin: EdgeInsets.symmetric(
+                                            horizontal: canvasWidth * 0.5,
+                                            vertical: canvasHeight * 0.5,
+                                          ),
                                           minScale: _minAvatarZoom,
                                           maxScale: _maxAvatarZoom,
                                           onInteractionStart: (_) =>
                                               _avatarZoomAnimController.stop(),
-                                          child: _ProfileAvatarVisual(
-                                            name: widget.name,
-                                            backgroundColor: widget.avatarBg,
-                                            imagePath: widget.profileImagePath,
-                                            size: avatarViewportSize,
-                                            borderWidth: 0,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                ValueListenableBuilder<Matrix4>(
-                                  valueListenable: _avatarTransformController,
-                                  builder: (context, matrix, _) {
-                                    final zoom = matrix
-                                        .getMaxScaleOnAxis()
-                                        .clamp(_minAvatarZoom, _maxAvatarZoom);
-                                    final canZoomOut =
-                                        zoom > _minAvatarZoom + 0.01;
-                                    final canZoomIn =
-                                        zoom < _maxAvatarZoom - 0.01;
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.18,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _zoomControlButton(
-                                            key: const ValueKey(
-                                              'profile_avatar_zoom_out',
-                                            ),
-                                            icon: LucideIcons.minus,
-                                            tooltip: 'Zoom out',
-                                            enabled: canZoomOut,
-                                            onPressed: () => _stepAvatarZoom(
-                                              -0.5,
-                                              viewportSize: avatarViewportSize,
-                                            ),
-                                          ),
-                                          Tooltip(
-                                            message: 'Reset zoom',
-                                            child: GestureDetector(
-                                              key: const ValueKey(
-                                                'profile_avatar_zoom_reset',
-                                              ),
-                                              onTap: canZoomOut
-                                                  ? () {
-                                                      unawaited(
-                                                        AppHaptics
-                                                            .selectionClick(),
-                                                      );
-                                                      _animateAvatarTransform(
-                                                        Matrix4.identity(),
-                                                      );
-                                                    }
-                                                  : null,
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 10,
-                                                  vertical: 4,
-                                                ),
-                                                child: Text(
-                                                  '${zoom.toStringAsFixed(1)}x',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
-                                                    fontFeatures: [
-                                                      FontFeature.tabularFigures(),
-                                                    ],
+                                          child: SizedBox(
+                                            width: canvasWidth,
+                                            height: canvasHeight,
+                                            child: Stack(
+                                              children: [
+                                                Positioned(
+                                                  left: circleLeft,
+                                                  top: circleTop,
+                                                  width: effectiveAvatarSize,
+                                                  height: effectiveAvatarSize,
+                                                  child: _ProfileAvatarVisual(
+                                                    key: const ValueKey(
+                                                      'profile_avatar_zoom_surface',
+                                                    ),
+                                                    name: widget.name,
+                                                    backgroundColor:
+                                                        widget.avatarBg,
+                                                    imagePath:
+                                                        widget.profileImagePath,
+                                                    size: effectiveAvatarSize,
+                                                    borderWidth: 4,
+                                                    borderColor: Colors.white
+                                                        .withValues(
+                                                          alpha: 0.85,
+                                                        ),
                                                   ),
                                                 ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: Container(
+                                        padding: const EdgeInsets.only(top: 18),
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.black.withValues(alpha: 0),
+                                              Colors.black.withValues(
+                                                alpha: 0.72,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            ValueListenableBuilder<Matrix4>(
+                                              valueListenable:
+                                                  _avatarTransformController,
+                                              builder: (context, matrix, _) {
+                                                final zoom = _avatarScale(matrix)
+                                                    .clamp(
+                                                      _minAvatarZoom,
+                                                      _maxAvatarZoom,
+                                                    );
+                                                final canZoomOut =
+                                                    zoom > _minAvatarZoom + 0.01;
+                                                final canZoomIn =
+                                                    zoom < _maxAvatarZoom - 0.01;
+                                                final canReset =
+                                                    (zoom - 1.0).abs() > 0.01;
+                                                return Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 4,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white
+                                                        .withValues(
+                                                          alpha: 0.12,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          999,
+                                                        ),
+                                                    border: Border.all(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                            alpha: 0.18,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      _zoomControlButton(
+                                                        key: const ValueKey(
+                                                          'profile_avatar_zoom_out',
+                                                        ),
+                                                        icon: LucideIcons.minus,
+                                                        tooltip: 'Zoom out',
+                                                        enabled: canZoomOut,
+                                                        onPressed: () =>
+                                                            _stepAvatarZoom(
+                                                              -0.5,
+                                                              viewportSize:
+                                                                  viewportSize,
+                                                              circleCenter:
+                                                                  circleCenter,
+                                                            ),
+                                                      ),
+                                                      Tooltip(
+                                                        message: 'Reset zoom',
+                                                        child: GestureDetector(
+                                                          key: const ValueKey(
+                                                            'profile_avatar_zoom_reset',
+                                                          ),
+                                                          onTap: canReset
+                                                              ? () {
+                                                                  unawaited(
+                                                                    AppHaptics
+                                                                        .selectionClick(),
+                                                                  );
+                                                                  _animateAvatarTransform(
+                                                                    Matrix4
+                                                                        .identity(),
+                                                                  );
+                                                                }
+                                                              : null,
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal:
+                                                                      10,
+                                                                  vertical: 4,
+                                                                ),
+                                                            child: Text(
+                                                              '${zoom.toStringAsFixed(1)}x',
+                                                              style: const TextStyle(
+                                                                color: Colors
+                                                                    .white,
+                                                                fontSize: 12,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                fontFeatures: [
+                                                                  FontFeature.tabularFigures(),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      _zoomControlButton(
+                                                        key: const ValueKey(
+                                                          'profile_avatar_zoom_in',
+                                                        ),
+                                                        icon: LucideIcons.plus,
+                                                        tooltip: 'Zoom in',
+                                                        enabled: canZoomIn,
+                                                        onPressed: () =>
+                                                            _stepAvatarZoom(
+                                                              0.5,
+                                                              viewportSize:
+                                                                  viewportSize,
+                                                              circleCenter:
+                                                                  circleCenter,
+                                                            ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              widget.name,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
                                               ),
                                             ),
-                                          ),
-                                          _zoomControlButton(
-                                            key: const ValueKey(
-                                              'profile_avatar_zoom_in',
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              widget.email,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                color: Colors.white70,
+                                                fontSize: 12.5,
+                                              ),
                                             ),
-                                            icon: LucideIcons.plus,
-                                            tooltip: 'Zoom in',
-                                            enabled: canZoomIn,
-                                            onPressed: () => _stepAvatarZoom(
-                                              0.5,
-                                              viewportSize: avatarViewportSize,
+                                            const SizedBox(height: 10),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 12,
+                                                    vertical: 5,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                widget.profileImagePath != null
+                                                    ? 'Custom Photo · Pinch to zoom'
+                                                    : 'Avatar Accent Preview',
+                                                style: const TextStyle(
+                                                  color: Colors.white70,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  widget.name,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  widget.email,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    widget.profileImagePath != null
-                                        ? 'Custom Photo · Pinch to zoom'
-                                        : 'Avatar Accent Preview',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
                                     ),
-                                  ),
-                                ),
-                              ],
+                                  ],
+                                );
+                              },
                             ),
-                    ),
-                  ),
-                ),
+                          ),
+                        ),
+                      ),
               ),
               const SizedBox(height: 16),
               ConstrainedBox(

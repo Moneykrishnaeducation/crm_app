@@ -2996,6 +2996,9 @@ class AuthApi {
   /// Fetch the authenticated user's profile.
   Future<Map<String, dynamic>> getProfile() => _request('GET', 'profile/');
 
+  Future<Map<String, dynamic>> getProfileOverview() =>
+      _request('GET', 'profile/overview/');
+
   /// Save the profile fields supported by Django's EditPersonalInfoView.
   /// Name, email, gender, nationality, occupation and tax residency are not
   /// editable through this endpoint.

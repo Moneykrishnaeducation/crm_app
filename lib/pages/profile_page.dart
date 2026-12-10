@@ -137,12 +137,15 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   String? _profileImagePath;
   String? _bannerImagePath;
   final ImagePicker _imagePicker = ImagePicker();
-  bool _isLoadingProfile = true;
+  bool _isLoadingOverview = false;
+  bool _isLoadingProfile = false;
   bool _isLoadingDocuments = false;
   bool _isLoadingPayments = false;
+  bool _hasLoadedOverview = false;
   bool _hasLoadedProfile = false;
   bool _hasLoadedDocuments = false;
   bool _hasLoadedPayments = false;
+  Future<void>? _overviewLoadFuture;
   Future<void>? _profileLoadFuture;
   Future<void>? _documentsLoadFuture;
   Future<void>? _paymentsLoadFuture;
@@ -182,9 +185,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   bool get _isActiveTabLoading {
     switch (_selectedTabIndex) {
       case 0:
-        return (_isLoadingProfile && !_hasLoadedProfile) ||
-            (_isLoadingDocuments && !_hasLoadedDocuments) ||
-            (_isLoadingPayments && !_hasLoadedPayments);
+        return _isLoadingOverview && !_hasLoadedOverview;
       case 1:
         return _isLoadingProfile && !_hasLoadedProfile;
       case 2:
@@ -206,25 +207,20 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     int tabIndex, {
     bool forceRefresh = false,
   }) async {
-    final tasks = <Future<void>>[
-      _ensureProfileLoaded(forceRefresh: forceRefresh),
-    ];
     switch (tabIndex) {
       case 0:
-        tasks.add(_ensureDocumentsLoaded(forceRefresh: forceRefresh));
-        tasks.add(_ensurePaymentsLoaded(forceRefresh: forceRefresh));
+        await _ensureOverviewLoaded(forceRefresh: forceRefresh);
         break;
       case 1:
-        // Personal Details reads exclusively from the core profile endpoint.
+        await _ensureProfileLoaded(forceRefresh: forceRefresh);
         break;
       case 2:
-        tasks.add(_ensureDocumentsLoaded(forceRefresh: forceRefresh));
+        await _ensureDocumentsLoaded(forceRefresh: forceRefresh);
         break;
       case 3:
-        tasks.add(_ensurePaymentsLoaded(forceRefresh: forceRefresh));
+        await _ensurePaymentsLoaded(forceRefresh: forceRefresh);
         break;
     }
-    await Future.wait<void>(tasks);
   }
 
   Map<String, dynamic> _profileMap(Map<String, dynamic> response) {
@@ -421,6 +417,21 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     return file.path;
   }
 
+  Future<void> _ensureOverviewLoaded({bool forceRefresh = false}) {
+    if (!forceRefresh && _hasLoadedOverview) return Future<void>.value();
+    final existing = _overviewLoadFuture;
+    if (existing != null) return existing;
+    final future = _fetchOverviewFromApi(
+      showSkeleton: !_hasLoadedOverview || forceRefresh,
+    );
+    _overviewLoadFuture = future;
+    return future.whenComplete(() {
+      if (identical(_overviewLoadFuture, future)) {
+        _overviewLoadFuture = null;
+      }
+    });
+  }
+
   Future<void> _ensureProfileLoaded({bool forceRefresh = false}) {
     if (!forceRefresh && _hasLoadedProfile) return Future<void>.value();
     final existing = _profileLoadFuture;
@@ -466,29 +477,70 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     });
   }
 
-  Future<void> _fetchProfileFromApi({required bool showSkeleton}) async {
+  Future<void> _fetchOverviewFromApi({required bool showSkeleton}) async {
     if (showSkeleton && mounted) {
-      setState(() => _isLoadingProfile = true);
+      setState(() => _isLoadingOverview = true);
     }
     try {
-      final profileResponse = await AuthApi.instance.getProfile();
-      final profile = _profileMap(profileResponse);
+      final response = await AuthApi.instance.getProfileOverview();
+      final payload =
+          response['data'] is Map
+              ? (response['data'] as Map).cast<String, dynamic>()
+              : response;
+      final profile =
+          payload['profile'] is Map
+              ? (payload['profile'] as Map).cast<String, dynamic>()
+              : const <String, dynamic>{};
+      final statuses =
+          payload['statuses'] is Map
+              ? (payload['statuses'] as Map).cast<String, dynamic>()
+              : const <String, dynamic>{};
 
-      String? remoteAvatarPath;
-      String? remoteBannerPath;
-      await Future.wait<void>([
-        if (_stringValue(profile['profile_pic']).isNotEmpty)
-          () async {
-            try {
-              final bytes = await AuthApi.instance.getProfileImageBytes();
-              remoteAvatarPath = await _cacheRemoteImage(
-                bytes,
-                'profile_avatar_remote.webp',
-              );
-            } catch (error) {
-              debugPrint('Profile image fetch skipped: $error');
-            }
-          }(),
+      await _applyHeaderPayload(profile);
+      if (!mounted) return;
+      setState(() {
+        _identityDocumentStatus = _statusLabel(
+          statuses['identity'] ?? payload['identity_status'],
+        );
+        _residenceDocumentStatus = _statusLabel(
+          statuses['address'] ?? payload['address_status'],
+        );
+        _bankStatus = _statusLabel(statuses['bank'] ?? payload['bank_status']);
+        _cryptoStatus = _statusLabel(
+          statuses['crypto'] ?? payload['crypto_status'],
+        );
+        _hasLoadedOverview = true;
+      });
+    } catch (error) {
+      debugPrint('Profile overview API load failed: $error');
+      if (mounted) {
+        _showSnack(
+          'Unable to load your profile overview. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingOverview = false);
+    }
+  }
+
+  Future<void> _applyHeaderPayload(Map<String, dynamic> profile) async {
+    String? remoteAvatarPath;
+    String? remoteBannerPath;
+    await Future.wait<void>([
+      if (_profileImagePath == null &&
+          _stringValue(profile['profile_pic']).isNotEmpty)
+        () async {
+          try {
+            final bytes = await AuthApi.instance.getProfileImageBytes();
+            remoteAvatarPath = await _cacheRemoteImage(
+              bytes,
+              'profile_avatar_remote.webp',
+            );
+          } catch (error) {
+            debugPrint('Profile image fetch skipped: $error');
+          }
+        }(),
+      if (_bannerImagePath == null)
         () async {
           try {
             final bytes = await AuthApi.instance.getProfileBannerBytes();
@@ -501,26 +553,64 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             debugPrint('Profile banner not available: $error');
           }
         }(),
-      ]);
+    ]);
 
-      final city = _stringValue(profile['city']);
-      final country = _stringValue(profile['country']);
+    final city = _stringValue(profile['city']);
+    final country = _stringValue(profile['country']);
+    if (!mounted) return;
+    setState(() {
+      _name = _stringValue(profile['name'], fallback: '—');
+      _email = _stringValue(profile['email'], fallback: '—');
+      _location = [city, country].where((part) => part.isNotEmpty).join(', ');
+      if (remoteAvatarPath != null) _profileImagePath = remoteAvatarPath;
+      if (remoteBannerPath != null) _bannerImagePath = remoteBannerPath;
+    });
+  }
+
+  Future<void> _applyProfilePayload(Map<String, dynamic> profile) async {
+    await _applyHeaderPayload(profile);
+    if (!mounted) return;
+    setState(() {
+      _phone = _stringValue(profile['phone_number'] ?? profile['phone']);
+      _dob = _formatDateForForm(profile['dob']);
+      _address = _stringValue(profile['address']);
+      _city = _stringValue(profile['city']);
+      _state = _stringValue(profile['state']);
+      _country = _stringValue(profile['country']);
+      _zipCode = _stringValue(profile['zip_code']);
+    });
+  }
+
+  void _applyPaymentsState(
+    Map<String, dynamic> bank,
+    Map<String, dynamic> crypto,
+  ) {
+    _bankName = _stringValue(bank['bank_name'], fallback: '—');
+    _bankAccountNumber = _stringValue(
+      bank['account_number'],
+      fallback: '—',
+    );
+    _bankIfscCode = _stringValue(bank['ifsc_code'], fallback: '—');
+    _bankBranch = _stringValue(bank['branch_name'], fallback: '—');
+    _bankStatus = _statusLabel(bank['status']);
+    _cryptoWalletAddress = _stringValue(
+      crypto['wallet_address'],
+      fallback: '—',
+    );
+    _cryptoCurrency = _stringValue(crypto['currency'], fallback: '—');
+    _cryptoStatus = _statusLabel(crypto['status']);
+  }
+
+  Future<void> _fetchProfileFromApi({required bool showSkeleton}) async {
+    if (showSkeleton && mounted) {
+      setState(() => _isLoadingProfile = true);
+    }
+    try {
+      final profileResponse = await AuthApi.instance.getProfile();
+      final profile = _profileMap(profileResponse);
+      await _applyProfilePayload(profile);
       if (!mounted) return;
-      setState(() {
-        _name = _stringValue(profile['name'], fallback: '—');
-        _email = _stringValue(profile['email'], fallback: '—');
-        _phone = _stringValue(profile['phone_number'] ?? profile['phone']);
-        _dob = _formatDateForForm(profile['dob']);
-        _address = _stringValue(profile['address']);
-        _city = city;
-        _state = _stringValue(profile['state']);
-        _country = country;
-        _zipCode = _stringValue(profile['zip_code']);
-        _location = [city, country].where((part) => part.isNotEmpty).join(', ');
-        if (remoteAvatarPath != null) _profileImagePath = remoteAvatarPath;
-        if (remoteBannerPath != null) _bannerImagePath = remoteBannerPath;
-        _hasLoadedProfile = true;
-      });
+      setState(() => _hasLoadedProfile = true);
     } catch (error) {
       debugPrint('Profile API load failed: $error');
       if (mounted) {
@@ -560,20 +650,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       final crypto = _profileMap(responses[1]);
       if (!mounted) return;
       setState(() {
-        _bankName = _stringValue(bank['bank_name'], fallback: '—');
-        _bankAccountNumber = _stringValue(
-          bank['account_number'],
-          fallback: '—',
-        );
-        _bankIfscCode = _stringValue(bank['ifsc_code'], fallback: '—');
-        _bankBranch = _stringValue(bank['branch_name'], fallback: '—');
-        _bankStatus = _statusLabel(bank['status']);
-        _cryptoWalletAddress = _stringValue(
-          crypto['wallet_address'],
-          fallback: '—',
-        );
-        _cryptoCurrency = _stringValue(crypto['currency'], fallback: '—');
-        _cryptoStatus = _statusLabel(crypto['status']);
+        _applyPaymentsState(bank, crypto);
         _hasLoadedPayments = true;
       });
     } catch (error) {
@@ -1459,14 +1536,14 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             _overviewStatusCard(
               icon: LucideIcons.landmark,
               title: 'Bank account',
-              detail: _bankName,
+              detail: 'Bank verification',
               status: _bankStatus,
               onTap: () => _selectTab(3),
             ),
             _overviewStatusCard(
               icon: LucideIcons.wallet,
               title: 'Crypto wallet',
-              detail: _cryptoCurrency,
+              detail: 'Crypto verification',
               status: _cryptoStatus,
               onTap: () => _selectTab(3),
             ),

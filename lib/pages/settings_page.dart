@@ -398,7 +398,7 @@ class _SettingsAppVersionTileState extends State<_SettingsAppVersionTile> {
             ? 'Version unavailable'
             : info == null
             ? 'Reading installed version…'
-            : 'Version ${info.version} · Build ${info.buildNumber}';
+            : 'Version ${info.version}';
         return _SettingsTile(
           icon: LucideIcons.info,
           title: 'App version',

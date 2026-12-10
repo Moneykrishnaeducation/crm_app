@@ -40,7 +40,10 @@ void main() {
     await AuthApi.instance.resetForTesting();
   });
 
-  Widget buildQuotesApp({Brightness brightness = Brightness.light}) {
+  Widget buildQuotesApp({
+    Brightness brightness = Brightness.light,
+    List<QuotesAccountSource> initialAccounts = const <QuotesAccountSource>[],
+  }) {
     return MaterialApp(
       theme: ThemeData(
         brightness: brightness,
@@ -50,8 +53,8 @@ void main() {
         ),
         useMaterial3: true,
       ),
-      home: const Scaffold(
-        body: QuotesPage(),
+      home: Scaffold(
+        body: QuotesPage(initialAccounts: initialAccounts),
       ),
     );
   }
@@ -70,37 +73,51 @@ void main() {
     expect(find.text('SYNCING'), findsOneWidget);
     expect(find.byType(AppSkeletonizer), findsWidgets);
     expect(find.text('All'), findsWidgets);
-    expect(find.text('Trading'), findsWidgets);
+    expect(find.text('Trading'), findsNothing);
     expect(find.text('Demo'), findsNothing);
-    expect(find.text('PAMM'), findsWidgets);
-    expect(find.text('MAM'), findsWidgets);
+    expect(find.text('PAMM'), findsNothing);
+    expect(find.text('MAM'), findsNothing);
     expect(find.text('Favorites'), findsOneWidget);
     expect(find.text('Metals'), findsOneWidget);
     expect(find.text('Energy'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('switches source category tabs cleanly when no logins are returned',
+  testWidgets('hides empty source category tabs and switches available ones cleanly',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(buildQuotesApp());
-    await _pumpUi(tester);
+    await tester.pumpWidget(
+      buildQuotesApp(
+        initialAccounts: const [
+          QuotesAccountSource(
+            login: '3327',
+            label: 'Main Trading',
+            category: 'Trading',
+          ),
+          QuotesAccountSource(
+            login: '3503',
+            label: 'KRISNA PAMM',
+            category: 'PAMM',
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
 
-    await tester.ensureVisible(find.text('Trading').first);
-    await tester.tap(find.text('Trading').first);
-    await _pumpUi(tester);
-
-    expect(find.text('No Trading account logins available.'), findsOneWidget);
+    expect(find.text('All'), findsWidgets);
+    expect(find.text('Trading'), findsWidgets);
+    expect(find.text('PAMM'), findsWidgets);
+    expect(find.text('MAM'), findsNothing);
 
     await tester.ensureVisible(find.text('PAMM').first);
     await tester.tap(find.text('PAMM').first);
-    await _pumpUi(tester);
+    await tester.pump();
 
-    expect(find.text('No PAMM account logins available.'), findsOneWidget);
+    expect(find.text('#3503'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

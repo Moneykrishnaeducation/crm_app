@@ -761,6 +761,10 @@ class _QuotesPageState extends State<QuotesPage> {
     setState(() {
       _groupAliasesByName = aliasByName;
       _accounts = collected;
+      if (_selectedSourceCategory != 'All' &&
+          !collected.any((a) => a.category == _selectedSourceCategory)) {
+        _selectedSourceCategory = 'All';
+      }
       _selectedAccount = nextSelected;
       _activeGroupAlias = nextSelected == null
           ? ''
@@ -771,6 +775,15 @@ class _QuotesPageState extends State<QuotesPage> {
     if (accountChanged || _items.isEmpty) {
       await _loadSymbolsForSelectedAccount(force: true);
     }
+  }
+
+  List<String> get _visibleSourceCategories {
+    final present = _accounts.map((a) => a.category).toSet();
+    return <String>[
+      'All',
+      for (final category in _sourceCategories)
+        if (category != 'All' && present.contains(category)) category,
+    ];
   }
 
   List<QuotesAccountSource> get _visibleAccounts {
@@ -1190,7 +1203,7 @@ class _QuotesPageState extends State<QuotesPage> {
                   ),
                   const SizedBox(height: 12),
                   _SourceCategoryStrip(
-                    categories: _sourceCategories,
+                    categories: _visibleSourceCategories,
                     accounts: _accounts,
                     selectedCategory: _selectedSourceCategory,
                     onSelect: _selectSourceCategory,

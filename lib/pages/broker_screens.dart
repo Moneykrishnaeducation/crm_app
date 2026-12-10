@@ -7548,14 +7548,18 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final scheme = theme.colorScheme;
     final accounts = _allAccounts;
     final searchController = TextEditingController();
-    const categories = [
+    final availableCategorySet = accounts.map(_accountCategory).toSet();
+    final categories = [
       'All',
-      'Real Account',
-      'MAM Manager',
-      'MAM Investor',
-      'PAMM Manager',
-      'PAMM Investor',
-      'Demo',
+      for (final category in const [
+        'Real Account',
+        'MAM Manager',
+        'MAM Investor',
+        'PAMM Manager',
+        'PAMM Investor',
+        'Demo',
+      ])
+        if (availableCategorySet.contains(category)) category,
     ];
     String selectedCategory = 'All';
     String searchQuery = '';

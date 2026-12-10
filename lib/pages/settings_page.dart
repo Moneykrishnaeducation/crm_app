@@ -492,6 +492,16 @@ bool isAppReleaseNewer({
   return versionCmp > 0;
 }
 
+enum _UpdatePhase {
+  idle,
+  checking,
+  downloading,
+  verifying,
+  upToDate,
+  readyToInstall,
+  error,
+}
+
 class BrokerVersionManagementPage extends StatefulWidget {
   const BrokerVersionManagementPage({super.key, this.onBack});
 
@@ -506,35 +516,179 @@ class _BrokerVersionManagementPageState
     extends State<BrokerVersionManagementPage>
     with SingleTickerProviderStateMixin {
   static const _updateChannel = MethodChannel('com.vtindex.crm/app_update');
+  static const _cachedApkPathKey = 'vt_cached_update_apk_path';
+  static const _cachedVersionKey = 'vt_cached_update_version';
+  static const _cachedBuildKey = 'vt_cached_update_build';
   late final AnimationController _updateOrbController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 6),
   );
 
-  bool _checkingForUpdates = false;
+  _UpdatePhase _phase = _UpdatePhase.idle;
   double? _downloadProgress;
   String? _updateMessage;
-  bool _simulatedUpdateAvailable = false;
+  String? _resultDetail;
+  String? _downloadedApkPath;
+  String? _availableVersionLabel;
+  int? _downloadedVersionCode;
+  bool _installPermissionRequired = false;
+  bool _cancelRequested = false;
+  Transfer? _activeTransfer;
   late final Future<PackageInfo> _packageInfoFuture =
       PackageInfo.fromPlatform();
 
+  bool get _isBusy =>
+      _phase == _UpdatePhase.checking ||
+      _phase == _UpdatePhase.downloading ||
+      _phase == _UpdatePhase.verifying;
+
+  bool get _hasCachedUpdate =>
+      _downloadedApkPath != null && _availableVersionLabel != null;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCachedUpdate());
+  }
+
+  Future<void> _loadCachedUpdate() async {
+    if (!io.Platform.isAndroid) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final path = prefs.getString(_cachedApkPathKey);
+      final version = prefs.getString(_cachedVersionKey);
+      final build = prefs.getInt(_cachedBuildKey);
+      if (path == null ||
+          path.isEmpty ||
+          version == null ||
+          version.isEmpty ||
+          build == null) {
+        return;
+      }
+      if (!await io.File(path).exists()) {
+        await _clearCachedUpdate();
+        return;
+      }
+      final installedInfo = await PackageInfo.fromPlatform();
+      final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
+      final stillNewer = isAppReleaseNewer(
+        installedVersion: installedInfo.version,
+        installedBuild: installedBuild,
+        candidateVersion: version,
+        candidateBuild: build,
+      );
+      if (!stillNewer) {
+        await _clearCachedUpdate(deleteFile: true, knownPath: path);
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _downloadedApkPath = path;
+        _availableVersionLabel = version;
+        _downloadedVersionCode = build;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveCachedUpdate({
+    required String path,
+    required String version,
+    required int build,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_cachedApkPathKey, path);
+    await prefs.setString(_cachedVersionKey, version);
+    await prefs.setInt(_cachedBuildKey, build);
+  }
+
+  Future<void> _clearCachedUpdate({
+    bool deleteFile = false,
+    String? knownPath,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = knownPath ?? prefs.getString(_cachedApkPathKey);
+    await prefs.remove(_cachedApkPathKey);
+    await prefs.remove(_cachedVersionKey);
+    await prefs.remove(_cachedBuildKey);
+    if (deleteFile && path != null && path.isNotEmpty) {
+      try {
+        final file = io.File(path);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _downloadedApkPath = null;
+        _availableVersionLabel = null;
+        _downloadedVersionCode = null;
+      });
+    }
+  }
+
+  Future<void> _installCachedUpdate() async {
+    final path = _downloadedApkPath;
+    final version = _availableVersionLabel;
+    if (path == null || version == null) return;
+    if (!await io.File(path).exists()) {
+      await _clearCachedUpdate();
+      if (mounted) {
+        await _checkForUpdates();
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _phase = _UpdatePhase.readyToInstall;
+      _updateMessage = 'Update ready to install';
+      _resultDetail =
+          'Version $version is verified and ready to install.';
+    });
+    await _openDownloadedUpdate(path);
+  }
+
   @override
   void dispose() {
+    _cancelRequested = true;
+    unawaited(_activeTransfer?.cancel());
     _updateOrbController.dispose();
     super.dispose();
   }
 
+  void _resetToMenu() {
+    _updateOrbController.stop();
+    setState(() {
+      _phase = _UpdatePhase.idle;
+      _downloadProgress = null;
+      _updateMessage = null;
+      _resultDetail = null;
+      _installPermissionRequired = false;
+    });
+  }
+
+  void _cancelUpdateCheck() {
+    if (!_isBusy) return;
+    _cancelRequested = true;
+    unawaited(_activeTransfer?.cancel());
+    _activeTransfer = null;
+    _resetToMenu();
+  }
+
   Future<void> _checkForUpdates() async {
-    if (_checkingForUpdates) return;
+    if (_isBusy) return;
     if (!io.Platform.isAndroid) {
       showAppMessage('APK updates are available in the Android app.');
       return;
     }
 
     setState(() {
-      _checkingForUpdates = true;
+      _phase = _UpdatePhase.checking;
       _downloadProgress = null;
       _updateMessage = 'Checking for updates…';
+      _resultDetail = null;
+      _installPermissionRequired = false;
+      _cancelRequested = false;
     });
     _updateOrbController.repeat();
 
@@ -544,6 +698,7 @@ class _BrokerVersionManagementPageState
     VoidCallback? progressListener;
     try {
       final installedInfo = await PackageInfo.fromPlatform();
+      if (_cancelRequested) return;
 
       // Read release metadata before creating a downloader task.
       final metadataUri = AuthApi.instance.baseUri.replace(
@@ -601,16 +756,59 @@ class _BrokerVersionManagementPageState
             '[VersionManagement] Release metadata: installed=${installedInfo.version} (${installedInfo.buildNumber}), server=$serverVersion (${serverBuild?.toString() ?? 'unknown'})',
           );
           if (metadata['available'] == true && metadataSaysCurrent) {
+            await _clearCachedUpdate(deleteFile: true);
+            if (_cancelRequested) return;
             if (mounted) {
               setState(() {
-                _updateMessage = 'You have the latest version.';
+                _phase = _UpdatePhase.upToDate;
+                _updateMessage = 'You’re up to date!';
+                _resultDetail =
+                    'Installed version ${installedInfo.version} is the latest release.';
                 _downloadProgress = null;
               });
-              showAppMessage(
-                'You have the latest version (${installedInfo.version}).',
-              );
             }
             return;
+          }
+
+          // Reuse an already-downloaded APK if it is at least as new as the
+          // server's advertised release and still newer than the installed app.
+          if (_downloadedApkPath == null) {
+            await _loadCachedUpdate();
+          }
+          final cachedPath = _downloadedApkPath;
+          final cachedVersion = _availableVersionLabel;
+          final cachedBuild = _downloadedVersionCode;
+          if (cachedPath != null &&
+              cachedVersion != null &&
+              cachedBuild != null &&
+              await io.File(cachedPath).exists()) {
+            final serverIsNewerThanCached =
+                serverVersion.isNotEmpty &&
+                isAppReleaseNewer(
+                  installedVersion: cachedVersion,
+                  installedBuild: cachedBuild,
+                  candidateVersion: serverVersion,
+                  candidateBuild: serverBuild,
+                );
+            final cachedIsNewerThanInstalled = isAppReleaseNewer(
+              installedVersion: installedInfo.version,
+              installedBuild: installedBuild,
+              candidateVersion: cachedVersion,
+              candidateBuild: cachedBuild,
+            );
+            if (!serverIsNewerThanCached && cachedIsNewerThanInstalled) {
+              if (_cancelRequested) return;
+              if (mounted) {
+                setState(() {
+                  _phase = _UpdatePhase.readyToInstall;
+                  _updateMessage = 'Update ready to install';
+                  _resultDetail =
+                      'Version $cachedVersion is already downloaded and ready to install.';
+                  _downloadProgress = null;
+                });
+              }
+              return;
+            }
           }
         } else {
           debugPrint(
@@ -621,8 +819,12 @@ class _BrokerVersionManagementPageState
         metadataClient.close(force: true);
       }
 
+      if (_cancelRequested) return;
       if (mounted) {
-        setState(() => _updateMessage = 'Downloading the latest APK…');
+        setState(() {
+          _phase = _UpdatePhase.downloading;
+          _updateMessage = 'Downloading update…';
+        });
       }
       final downloadUri = AuthApi.instance.baseUri.replace(
         path: '/api/pub/apk/download/',
@@ -644,18 +846,21 @@ class _BrokerVersionManagementPageState
       );
       final transfer = await FileDownloader().transfers.start(task);
       activeTransfer = transfer;
+      _activeTransfer = transfer;
       _releaseReservedDownloadFileName(fileName);
       reservedFileName = null;
       _DownloadLifecycleObserver.attach(transfer, fileName);
 
+      if (_cancelRequested) {
+        await transfer.cancel();
+        return;
+      }
+
       void listener() {
         final progress = transfer.progressNotifier.value;
-        if (!mounted) return;
+        if (!mounted || _cancelRequested) return;
         setState(() {
           _downloadProgress = progress;
-          _updateMessage = progress == null || progress < 0
-              ? 'Downloading the latest APK…'
-              : 'Downloading the latest APK (${(progress * 100).round()}%)';
         });
       }
 
@@ -667,11 +872,17 @@ class _BrokerVersionManagementPageState
       debugPrint(
         '[VersionManagement] APK download finished: status=${result.status}',
       );
+      if (_cancelRequested || result.status == TaskStatus.canceled) {
+        return;
+      }
       if (result.status != TaskStatus.complete) {
         throw StateError('The APK download did not complete.');
       }
       if (mounted) {
-        setState(() => _updateMessage = 'Checking the downloaded version…');
+        setState(() {
+          _phase = _UpdatePhase.verifying;
+          _updateMessage = 'Verifying update…';
+        });
       }
 
       final apkFile = await transfer.file;
@@ -718,122 +929,131 @@ class _BrokerVersionManagementPageState
           debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
           if (mounted) {
             setState(() {
-              _updateMessage =
-                  'Release file mismatch. Update was not installed.';
+              _phase = _UpdatePhase.error;
+              _updateMessage = 'Release file mismatch';
+              _resultDetail = message;
               _downloadProgress = null;
             });
-            showAppMessage(message, type: AppFeedbackType.error);
           }
         } else if (mounted) {
           setState(() {
-            _updateMessage = 'You have the latest version.';
+            _phase = _UpdatePhase.upToDate;
+            _updateMessage = 'You’re up to date!';
+            _resultDetail =
+                'Installed version ${installedInfo.version} is the latest release.';
             _downloadProgress = null;
           });
-          showAppMessage(
-            'You have the latest version (${installedInfo.version}).',
-          );
         }
         return;
       }
 
+      if (_cancelRequested) return;
+      await _saveCachedUpdate(
+        path: apkFile.path,
+        version: availableName,
+        build: availableBuild,
+      );
       if (mounted) {
-        setState(() => _updateMessage = 'Update ready to install.');
-        await _openDownloadedUpdate(apkFile.path);
+        setState(() {
+          _phase = _UpdatePhase.readyToInstall;
+          _downloadedApkPath = apkFile.path;
+          _availableVersionLabel = availableName;
+          _downloadedVersionCode = availableBuild;
+          _updateMessage = 'Update ready to install';
+          _resultDetail =
+              'Version $availableName is verified and ready to install.';
+        });
       }
     } catch (error) {
+      if (_cancelRequested) return;
       debugPrint('[VersionManagement] Update check failed: $error');
       if (mounted) {
-        setState(() => _updateMessage = 'Could not check for updates.');
-        showAppMessage(
-          'Unable to check for updates. Check your connection and try again.',
-          type: AppFeedbackType.error,
-        );
+        setState(() {
+          _phase = _UpdatePhase.error;
+          _updateMessage = 'Could not check for updates';
+          _resultDetail =
+              'Unable to verify the latest release. Check your connection and try again.';
+        });
       }
     } finally {
       if (activeTransfer != null && progressListener != null) {
         activeTransfer.progressNotifier.removeListener(progressListener);
       }
+      if (identical(_activeTransfer, activeTransfer)) {
+        _activeTransfer = null;
+      }
       if (reservedFileName != null) {
         _releaseReservedDownloadFileName(reservedFileName);
       }
       _updateOrbController.stop();
-      if (mounted) setState(() => _checkingForUpdates = false);
+      if (_cancelRequested && mounted && _isBusy) {
+        setState(() {
+          _phase = _UpdatePhase.idle;
+          _downloadProgress = null;
+          _updateMessage = null;
+          _resultDetail = null;
+        });
+      }
     }
   }
 
   Future<void> _openDownloadedUpdate(String apkPath) async {
     try {
-      await _updateChannel.invokeMethod<String>('installApk', {
+      final result = await _updateChannel.invokeMethod<String>('installApk', {
         'path': apkPath,
       });
+      if (!mounted) return;
+      if (result == 'permission_required') {
+        setState(() {
+          _installPermissionRequired = true;
+          _resultDetail =
+              'Allow VTIndex to install unknown apps in Android settings, then tap Install now below.';
+        });
+      } else if (result == 'installer_launched') {
+        setState(() {
+          _installPermissionRequired = false;
+          _resultDetail =
+              'Android’s installer is open. Confirm the installation in the system prompt.';
+        });
+      }
     } on PlatformException catch (error) {
       debugPrint(
         '[VersionManagement] Could not open Android installer: $error',
       );
       if (mounted) {
-        setState(() => _updateMessage = 'Could not open Android installer.');
+        setState(() {
+          _phase = _UpdatePhase.error;
+          _updateMessage = 'Could not open installer';
+          _resultDetail =
+              'Android could not launch the package installer. Tap Try Again to retry.';
+        });
       }
     }
   }
 
-  Future<void> _simulateDownload() async {
-    if (!kDebugMode || _checkingForUpdates) return;
-    setState(() {
-      _checkingForUpdates = true;
-      _downloadProgress = 0;
-      _simulatedUpdateAvailable = false;
-    });
-    _updateOrbController.repeat();
-    for (var step = 1; step <= 20; step++) {
-      await Future<void>.delayed(const Duration(milliseconds: 140));
-      if (!mounted) return;
-      setState(() => _downloadProgress = step / 20);
-    }
-    if (!mounted) return;
-    setState(() {
-      _checkingForUpdates = false;
-      _updateMessage = 'Update ready to install.';
-    });
-    _updateOrbController.stop();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final isChecking = _checkingForUpdates;
-    final isResult = !isChecking && _updateMessage != null;
-    final statusTitle = _simulatedUpdateAvailable
-        ? 'Update available'
-        : _updateMessage?.startsWith('You have') == true ||
-              _updateMessage?.startsWith('You’re') == true
-        ? 'Everything looks good!'
-        : _updateMessage?.startsWith('Update ready') == true
-        ? 'Ready to install'
-        : 'Update status';
+    final colors = Theme.of(context).colorScheme;
 
     return ColoredBox(
-      color: theme.brightness == Brightness.dark
-          ? Colors.black
-          : colors.surface,
+      color: colors.surface,
       child: SafeArea(
         child: Column(
           children: [
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
+                duration: const Duration(milliseconds: 380),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
-                child: isChecking
+                child: _isBusy
                     ? _buildCheckingState(
                         context,
                         key: const ValueKey('checking'),
                       )
-                    : isResult
+                    : _phase != _UpdatePhase.idle
                     ? _buildUpdateResult(
                         context,
-                        statusTitle,
-                        key: const ValueKey('result'),
+                        key: ValueKey('result_${_phase.name}'),
                       )
                     : _buildUpdateMenu(context, key: const ValueKey('menu')),
               ),
@@ -1038,7 +1258,9 @@ class _BrokerVersionManagementPageState
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      'Check for the latest release',
+                                      _hasCachedUpdate
+                                          ? 'Version $_availableVersionLabel is ready to install'
+                                          : 'Check for the latest release',
                                       style: TextStyle(
                                         color: colors.onSurfaceVariant,
                                         fontSize: 11,
@@ -1067,9 +1289,7 @@ class _BrokerVersionManagementPageState
                                 Padding(
                                   padding: const EdgeInsets.only(top: 1),
                                   child: Icon(
-                                    _checkingForUpdates
-                                        ? LucideIcons.refreshCw
-                                        : LucideIcons.info,
+                                    LucideIcons.info,
                                     size: 18,
                                     color: _SettingsPalette.blue(context),
                                   ),
@@ -1077,10 +1297,9 @@ class _BrokerVersionManagementPageState
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    _updateMessage ??
-                                        (_checkingForUpdates
-                                            ? 'Checking for the latest release…'
-                                            : 'Ready to check whether a newer version is available.'),
+                                    _hasCachedUpdate
+                                        ? 'Version $_availableVersionLabel has already been downloaded and verified. Tap Install now when you’re ready.'
+                                        : 'Ready to check whether a newer release is available.',
                                     style: TextStyle(
                                       color: colors.onSurfaceVariant,
                                       fontSize: 12,
@@ -1091,58 +1310,85 @@ class _BrokerVersionManagementPageState
                               ],
                             ),
                           ),
-                          if (_checkingForUpdates) ...[
-                            const SizedBox(height: 14),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: LinearProgressIndicator(
-                                value:
-                                    _downloadProgress == null ||
-                                        _downloadProgress! < 0
-                                    ? null
-                                    : _downloadProgress!
-                                          .clamp(0.0, 1.0)
-                                          .toDouble(),
-                                minHeight: 7,
-                                backgroundColor: colors.surfaceContainerHighest,
-                                color: _SettingsPalette.gold,
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 16),
-                          SizedBox(
-                            height: 54,
-                            child: FilledButton.icon(
-                              onPressed: _checkingForUpdates
-                                  ? null
-                                  : _checkForUpdates,
-                              icon: _checkingForUpdates
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                          if (_hasCachedUpdate)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: OutlinedButton(
+                                      onPressed: _checkForUpdates,
+                                      style: OutlinedButton.styleFrom(
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                        side: BorderSide(
+                                          color: theme.dividerColor.withValues(
+                                            alpha: .85,
+                                          ),
+                                        ),
                                       ),
-                                    )
-                                  : const Icon(LucideIcons.refreshCw, size: 18),
-                              label: Text(
-                                _checkingForUpdates
-                                    ? 'Checking...'
-                                    : 'Check for Updates',
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _SettingsPalette.navy,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                                      child: const Text(
+                                        'Check again',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                textStyle: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: FilledButton(
+                                      onPressed: _installCachedUpdate,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: _SettingsPalette.navy,
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                        textStyle: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      child: const Text('Install now'),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            SizedBox(
+                              height: 54,
+                              child: FilledButton.icon(
+                                onPressed: _checkForUpdates,
+                                icon: const Icon(
+                                  LucideIcons.refreshCw,
+                                  size: 18,
+                                ),
+                                label: const Text('Check for Updates'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _SettingsPalette.navy,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
                           const SizedBox(height: 15),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1182,28 +1428,46 @@ class _BrokerVersionManagementPageState
   Widget _buildCheckingState(BuildContext context, {Key? key}) {
     final colors = Theme.of(context).colorScheme;
     final progress = _downloadProgress;
-    final isDownloading = progress != null && progress >= 0;
-    final clampedProgress = isDownloading
+    final hasProgress =
+        _phase == _UpdatePhase.downloading &&
+        progress != null &&
+        progress >= 0;
+    final clampedProgress = hasProgress
         ? progress.clamp(0.0, 1.0).toDouble()
         : 0.0;
+
+    final phaseTitle = switch (_phase) {
+      _UpdatePhase.downloading => 'Downloading update…',
+      _UpdatePhase.verifying => 'Verifying update…',
+      _ => 'Checking for updates…',
+    };
+    final phaseSubtitle = switch (_phase) {
+      _UpdatePhase.downloading =>
+        hasProgress
+            ? '${(clampedProgress * 100).round()}% downloaded'
+            : 'Preparing download…',
+      _UpdatePhase.verifying =>
+        'Verifying package signature and version before installing.',
+      _ => 'Please wait while we check for the latest release.',
+    };
 
     return LayoutBuilder(
       key: key,
       builder: (context, constraints) {
         final canvasSize = math
-            .min(340.0, math.max(220.0, constraints.maxWidth - 56.0))
-            .clamp(220.0, constraints.maxHeight < 620 ? 280.0 : 340.0)
+            .min(320.0, math.max(200.0, constraints.maxWidth - 56.0))
+            .clamp(200.0, constraints.maxHeight < 620 ? 250.0 : 320.0)
             .toDouble();
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Transform.translate(
-              offset: Offset(0, -constraints.maxHeight * 0.10),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
+            constraints: BoxConstraints(
+              minHeight: math.max(0.0, constraints.maxHeight - 40),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
                   AnimatedBuilder(
                     animation: _updateOrbController,
                     builder: (context, _) {
@@ -1402,9 +1666,9 @@ class _BrokerVersionManagementPageState
                       );
                     },
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
+                    duration: const Duration(milliseconds: 300),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
                     transitionBuilder: (child, animation) => FadeTransition(
@@ -1418,12 +1682,10 @@ class _BrokerVersionManagementPageState
                       ),
                     ),
                     child: Column(
-                      key: ValueKey<bool>(isDownloading),
+                      key: ValueKey<_UpdatePhase>(_phase),
                       children: [
                         Text(
-                          isDownloading
-                              ? 'Downloading update…'
-                              : 'Checking for updates…',
+                          phaseTitle,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: colors.onSurface,
@@ -1432,27 +1694,47 @@ class _BrokerVersionManagementPageState
                           ),
                         ),
                         const SizedBox(height: 10),
-                        Text(
-                          isDownloading
-                              ? '${(clampedProgress * 100).round()}% downloaded'
-                              : 'Please wait while we check for the latest software.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            height: 1.5,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 300),
+                          child: Text(
+                            phaseSubtitle,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              height: 1.5,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
+                  if (_phase == _UpdatePhase.downloading) ...[
+                    const SizedBox(height: 20),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: LinearProgressIndicator(
+                          value: hasProgress ? clampedProgress : null,
+                          minHeight: 6,
+                          backgroundColor: colors.surfaceContainerHighest,
+                          color: _SettingsPalette.gold,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  TextButton(
+                    onPressed: _cancelUpdateCheck,
+                    child: const Text('Cancel'),
+                  ),
                 ],
               ),
             ),
-          ),
-        );
-      },
-    );
-  }
+          );
+        },
+      );
+    }
 
   Widget _updateOrb(Color color, double size) => Container(
     width: size,
@@ -1466,135 +1748,226 @@ class _BrokerVersionManagementPageState
     ),
   );
 
-  Widget _buildUpdateResult(BuildContext context, String title, {Key? key}) {
-    final colors = Theme.of(context).colorScheme;
-    final available = _simulatedUpdateAvailable;
-    final latest =
-        !available &&
-        (_updateMessage?.startsWith('You have') == true ||
-            _updateMessage?.startsWith('You’re') == true);
-    final accent = colors.primary;
+  Widget _buildUpdateResult(BuildContext context, {Key? key}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isReady = _phase == _UpdatePhase.readyToInstall;
+    final isLatest = _phase == _UpdatePhase.upToDate;
+    final isError = _phase == _UpdatePhase.error;
+
+    final badgeColors = isLatest
+        ? const [Color(0xFF159B6A), Color(0xFF0E7C54)]
+        : isError
+        ? [colors.error, const Color(0xFFD97706)]
+        : const [_SettingsPalette.navy, Color(0xFF246BFD)];
+
+    final badgeIcon = isReady
+        ? Icons.system_update_rounded
+        : isLatest
+        ? Icons.check_rounded
+        : Icons.error_outline_rounded;
+
+    final title =
+        _updateMessage ??
+        (isReady
+            ? 'Update ready to install'
+            : isLatest
+            ? 'You’re up to date!'
+            : 'Update check failed');
+
+    final subtitle =
+        _resultDetail ??
+        (isLatest
+            ? 'You have the latest version.'
+            : 'Update check complete.');
+
     return Center(
       key: key,
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-        children: [
-          Center(
-            child: Container(
-              width: 116,
-              height: 116,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [accent, const Color(0xFF7B61FF)],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: accent.withValues(alpha: .25),
-                    blurRadius: 32,
-                  ),
-                ],
-              ),
-              child: Icon(
-                available
-                    ? Icons.download_rounded
-                    : latest
-                    ? Icons.check_rounded
-                    : Icons.info_outline_rounded,
-                color: Colors.white,
-                size: 52,
-              ),
-            ),
-          ),
-          const SizedBox(height: 28),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colors.onSurface,
-              fontSize: 25,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            available
-                ? 'v2.5.0  •  142 MB'
-                : _updateMessage ?? 'Update check complete',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: colors.onSurfaceVariant, height: 1.5),
-          ),
-          if (available) ...[
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'What’s new',
-                    style: TextStyle(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  for (final item in [
-                    'Security improvements',
-                    'Performance and stability updates',
-                    'Latest VTIndex features',
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        '•  $item',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 108,
+                          height: 108,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: badgeColors,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: badgeColors.first.withValues(alpha: .28),
+                                blurRadius: 28,
+                              ),
+                            ],
+                          ),
+                          child: Icon(badgeIcon, color: Colors.white, size: 48),
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (isReady && _availableVersionLabel != null) ...[
+                        const SizedBox(height: 10),
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _SettingsPalette.goldTint(context),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Version $_availableVersionLabel',
+                              style: TextStyle(
+                                color: _SettingsPalette.blue(context),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
-                          height: 1.35,
+                          height: 1.5,
+                        ),
+                      ),
+                      if (isReady && _installPermissionRequired) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: _SettingsPalette.goldTint(context),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: _SettingsPalette.gold.withValues(alpha: .45),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                LucideIcons.shieldAlert,
+                                size: 18,
+                                color: _SettingsPalette.blue(context),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Permission is required to install APK updates from VTIndex.',
+                                  style: TextStyle(
+                                    color: colors.onSurface,
+                                    fontSize: 12,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 112),
+              child: (isReady || isError)
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 52,
+                            child: OutlinedButton(
+                              onPressed: _resetToMenu,
+                              style: OutlinedButton.styleFrom(
+                                shape: const StadiumBorder(),
+                                side: BorderSide(
+                                  color: theme.dividerColor.withValues(
+                                    alpha: .85,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                isReady ? 'Later' : 'Back',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 52,
+                            child: FilledButton(
+                              onPressed: isReady && _downloadedApkPath != null
+                                  ? () => _openDownloadedUpdate(
+                                      _downloadedApkPath!,
+                                    )
+                                  : _checkForUpdates,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _SettingsPalette.navy,
+                                foregroundColor: Colors.white,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Text(
+                                isReady ? 'Install now' : 'Try Again',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: _resetToMenu,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _SettingsPalette.navy,
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
-                ],
-              ),
             ),
           ],
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 54,
-            child: FilledButton(
-              onPressed: available && kDebugMode
-                  ? _simulateDownload
-                  : () => setState(() {
-                      _updateMessage = null;
-                      _simulatedUpdateAvailable = false;
-                    }),
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.primary,
-                foregroundColor: colors.onPrimary,
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                available ? 'Download & install' : 'OK',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          if (available)
-            Center(
-              child: TextButton(
-                onPressed: () => setState(() {
-                  _updateMessage = null;
-                  _simulatedUpdateAvailable = false;
-                }),
-                child: const Text('Later'),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

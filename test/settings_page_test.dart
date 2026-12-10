@@ -114,4 +114,21 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets('BrokerVersionManagementPage renders update menu cleanly', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(useMaterial3: true),
+        home: const Scaffold(body: BrokerVersionManagementPage()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('VERSION MANAGEMENT'), findsOneWidget);
+    expect(find.text('Software updates'), findsOneWidget);
+    expect(find.text('Check for Updates'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

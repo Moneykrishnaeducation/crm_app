@@ -1547,8 +1547,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      // Refresh the portfolio monitor only. Notification data is fetched when
-      // the user opens the notification center.
+      // Re-read the account list after returning to the app so Primary changes
+      // made by Admin/Manager are reflected on the client device.
+      unawaited(_loadTradingAccounts(refresh: true));
+      // Notification data is fetched when the user opens the notification center.
       unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
     } else if (state == AppLifecycleState.paused) {
       // `inactive` is transient (system UI, permission prompts, notification

@@ -492,6 +492,619 @@ bool isAppReleaseNewer({
   return versionCmp > 0;
 }
 
+/// Extracts the leading numeric major version segment from [raw] (e.g. `2`
+/// from `v2.0.0+1`), or `null` if no leading numeric segment exists.
+int? parseMajorAppVersion(String raw) {
+  var normalized = raw.trim();
+  if (normalized.startsWith('v') || normalized.startsWith('V')) {
+    normalized = normalized.substring(1);
+  }
+  final plusIndex = normalized.indexOf('+');
+  if (plusIndex >= 0) {
+    normalized = normalized.substring(0, plusIndex);
+  }
+  if (normalized.isEmpty) return null;
+  final firstPart = normalized.split('.').first.trim();
+  final match = RegExp(r'^\d+').firstMatch(firstPart);
+  return match != null ? int.parse(match.group(0)!) : null;
+}
+
+/// Returns `true` when [candidateVersion] increases the first (major) version
+/// digit compared to [installedVersion] (e.g. `1.x.x` -> `2.0.0`).
+bool isMajorAppVersionChanged(String installedVersion, String candidateVersion) {
+  final installedMajor = parseMajorAppVersion(installedVersion);
+  final candidateMajor = parseMajorAppVersion(candidateVersion);
+  if (installedMajor == null || candidateMajor == null) return false;
+  return candidateMajor > installedMajor;
+}
+
+class _AppReleaseMetadata {
+  const _AppReleaseMetadata({
+    required this.available,
+    required this.version,
+    this.versionCode,
+    this.description,
+  });
+
+  final bool available;
+  final String version;
+  final int? versionCode;
+  final String? description;
+}
+
+Future<_AppReleaseMetadata?> _fetchAppUpdateMetadata() async {
+  final metadataUri = AuthApi.instance.baseUri.replace(
+    path: '/api/pub/apk/version/',
+    query: null,
+    fragment: null,
+  );
+  final metadataClient = io.HttpClient();
+  try {
+    var metadataRequest = await metadataClient
+        .getUrl(metadataUri)
+        .timeout(const Duration(seconds: 12));
+    metadataRequest.headers.set('Cache-Control', 'no-cache');
+    var metadataResponse = await metadataRequest.close().timeout(
+      const Duration(seconds: 12),
+    );
+
+    if (metadataResponse.statusCode == io.HttpStatus.notFound ||
+        metadataResponse.statusCode == io.HttpStatus.badRequest) {
+      await metadataResponse.drain<void>();
+      final fallbackUri = metadataUri.replace(
+        path: '/client/api/pub/apk/version/',
+      );
+      metadataRequest = await metadataClient
+          .getUrl(fallbackUri)
+          .timeout(const Duration(seconds: 12));
+      metadataRequest.headers.set('Cache-Control', 'no-cache');
+      metadataResponse = await metadataRequest.close().timeout(
+        const Duration(seconds: 12),
+      );
+    }
+    if (metadataResponse.statusCode != io.HttpStatus.ok) {
+      debugPrint(
+        '[VersionManagement] Version metadata unavailable: HTTP ${metadataResponse.statusCode}',
+      );
+      return null;
+    }
+    final metadataText = await utf8.decoder
+        .bind(metadataResponse)
+        .join()
+        .timeout(const Duration(seconds: 12));
+    final metadata = jsonDecode(metadataText) as Map<String, dynamic>;
+    final serverVersion = (metadata['version'] ?? '').toString().trim();
+    final serverDescription =
+        (metadata['description'] ?? '').toString().trim();
+    final serverBuildRaw = metadata['versionCode'];
+    final serverBuild = serverBuildRaw is num
+        ? serverBuildRaw.toInt()
+        : int.tryParse(serverBuildRaw?.toString() ?? '');
+    return _AppReleaseMetadata(
+      available: metadata['available'] == true,
+      version: serverVersion,
+      versionCode: serverBuild,
+      description: serverDescription.isNotEmpty ? serverDescription : null,
+    );
+  } finally {
+    metadataClient.close(force: true);
+  }
+}
+
+class _MandatoryUpdateBottomSheet extends StatefulWidget {
+  const _MandatoryUpdateBottomSheet({
+    required this.installedVersion,
+    required this.installedBuild,
+    required this.installedPackageName,
+    required this.release,
+    this.initialApkPath,
+    this.initialApkVersion,
+    this.initialApkBuild,
+  });
+
+  final String installedVersion;
+  final int installedBuild;
+  final String installedPackageName;
+  final _AppReleaseMetadata release;
+  final String? initialApkPath;
+  final String? initialApkVersion;
+  final int? initialApkBuild;
+
+  @override
+  State<_MandatoryUpdateBottomSheet> createState() =>
+      _MandatoryUpdateBottomSheetState();
+}
+
+enum _MandatorySheetPhase {
+  promptDownload,
+  downloading,
+  verifying,
+  readyToInstall,
+  error,
+}
+
+class _MandatoryUpdateBottomSheetState
+    extends State<_MandatoryUpdateBottomSheet> {
+  static const _updateChannel = MethodChannel('com.vtindex.crm/app_update');
+  static const _cachedApkPathKey = 'vt_cached_update_apk_path';
+  static const _cachedVersionKey = 'vt_cached_update_version';
+  static const _cachedBuildKey = 'vt_cached_update_build';
+  static const _cachedDescriptionKey = 'vt_cached_update_description';
+
+  late _MandatorySheetPhase _phase;
+  double? _progress;
+  String? _downloadedApkPath;
+  String? _errorMessage;
+  bool _permissionRequired = false;
+  String? _installStatus;
+  Transfer? _activeTransfer;
+  VoidCallback? _progressListener;
+
+  @override
+  void initState() {
+    super.initState();
+    final hasCached =
+        widget.initialApkPath != null &&
+        widget.initialApkPath!.isNotEmpty &&
+        widget.initialApkVersion != null;
+    _downloadedApkPath = hasCached ? widget.initialApkPath : null;
+    _phase = hasCached
+        ? _MandatorySheetPhase.readyToInstall
+        : _MandatorySheetPhase.promptDownload;
+  }
+
+  @override
+  void dispose() {
+    if (_activeTransfer != null && _progressListener != null) {
+      _activeTransfer!.progressNotifier.removeListener(_progressListener!);
+    }
+    super.dispose();
+  }
+
+  Future<void> _downloadUpdate() async {
+    if (_phase == _MandatorySheetPhase.downloading ||
+        _phase == _MandatorySheetPhase.verifying) {
+      return;
+    }
+    setState(() {
+      _phase = _MandatorySheetPhase.downloading;
+      _progress = null;
+      _errorMessage = null;
+      _permissionRequired = false;
+      _installStatus = null;
+    });
+
+    String? reservedFileName;
+    try {
+      final downloadUri = AuthApi.instance.baseUri.replace(
+        path: '/api/pub/apk/download/',
+        query: null,
+        fragment: null,
+      );
+      final fileName = await _reserveUniqueDownloadFileName(
+        'VTIndex-latest.apk',
+      );
+      reservedFileName = fileName;
+      final task = DownloadTask(
+        url: downloadUri.toString(),
+        filename: fileName,
+        baseDirectory: BaseDirectory.applicationSupport,
+        directory: 'downloads',
+        updates: Updates.statusAndProgress,
+        allowPause: true,
+        transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
+      );
+      final transfer = await FileDownloader().transfers.start(task);
+      _activeTransfer = transfer;
+      _releaseReservedDownloadFileName(fileName);
+      reservedFileName = null;
+      _DownloadLifecycleObserver.attach(transfer, fileName);
+
+      void listener() {
+        if (!mounted) return;
+        setState(() => _progress = transfer.progressNotifier.value);
+      }
+
+      _progressListener = listener;
+      transfer.progressNotifier.addListener(listener);
+      listener();
+
+      final result = await transfer.result;
+      if (result.status != TaskStatus.complete) {
+        throw StateError('The APK download did not complete.');
+      }
+
+      if (mounted) {
+        setState(() => _phase = _MandatorySheetPhase.verifying);
+      }
+
+      final apkFile = await transfer.file;
+      if (!await _hasExpectedDownloadSignature(apkFile, fileName)) {
+        throw StateError('The downloaded file is not a valid APK.');
+      }
+      final apkInfo = await _updateChannel.invokeMapMethod<String, dynamic>(
+        'getApkInfo',
+        {'path': apkFile.path},
+      );
+      if (apkInfo == null ||
+          apkInfo['packageName'] != widget.installedPackageName) {
+        throw StateError('The APK does not belong to this application.');
+      }
+
+      final availableBuild = (apkInfo['versionCode'] as num?)?.toInt() ?? -1;
+      if (availableBuild < 0) {
+        throw StateError('Version code could not be read.');
+      }
+      final availableName = (apkInfo['versionName'] ?? availableBuild)
+          .toString();
+      if (!isAppReleaseNewer(
+        installedVersion: widget.installedVersion,
+        installedBuild: widget.installedBuild,
+        candidateVersion: availableName,
+        candidateBuild: availableBuild,
+      )) {
+        throw StateError(
+          'Downloaded APK ($availableName) is not newer than installed version (${widget.installedVersion}).',
+        );
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedApkPathKey, apkFile.path);
+      await prefs.setString(_cachedVersionKey, availableName);
+      await prefs.setInt(_cachedBuildKey, availableBuild);
+      if (widget.release.description != null &&
+          widget.release.description!.isNotEmpty) {
+        await prefs.setString(
+          _cachedDescriptionKey,
+          widget.release.description!,
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _downloadedApkPath = apkFile.path;
+        _phase = _MandatorySheetPhase.readyToInstall;
+      });
+    } catch (error) {
+      debugPrint('[MandatoryUpdate] Download failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _phase = _MandatorySheetPhase.error;
+        _errorMessage =
+            'Unable to download the update. Please check your connection and try again.';
+      });
+    } finally {
+      if (_activeTransfer != null && _progressListener != null) {
+        _activeTransfer!.progressNotifier.removeListener(_progressListener!);
+      }
+      _activeTransfer = null;
+      _progressListener = null;
+      if (reservedFileName != null) {
+        _releaseReservedDownloadFileName(reservedFileName);
+      }
+    }
+  }
+
+  Future<void> _installUpdate() async {
+    final apkPath = _downloadedApkPath;
+    if (apkPath == null) return;
+    try {
+      final result = await _updateChannel.invokeMethod<String>('installApk', {
+        'path': apkPath,
+      });
+      if (!mounted) return;
+      if (result == 'permission_required') {
+        setState(() {
+          _permissionRequired = true;
+          _installStatus =
+              'Allow VTIndex to install unknown apps in Android settings, then tap Install now.';
+        });
+      } else if (result == 'installer_launched') {
+        setState(() {
+          _permissionRequired = false;
+          _installStatus =
+              'Android’s installer is open. Confirm the installation to continue.';
+        });
+      }
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() {
+        _phase = _MandatorySheetPhase.error;
+        _errorMessage =
+            'Could not open Android installer. Tap Try Again to retry.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final hasProgress =
+        _phase == _MandatorySheetPhase.downloading &&
+        _progress != null &&
+        _progress! >= 0;
+    final clampedProgress = hasProgress
+        ? _progress!.clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    final isBusy =
+        _phase == _MandatorySheetPhase.downloading ||
+        _phase == _MandatorySheetPhase.verifying;
+    final isReady = _phase == _MandatorySheetPhase.readyToInstall;
+    final isError = _phase == _MandatorySheetPhase.error;
+    final releaseNotes = widget.release.description?.trim();
+
+    return PopScope(
+      canPop: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.fromLTRB(24, 24, 24, bottomInset + 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [_SettingsPalette.navy, Color(0xFF246BFD)],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF246BFD).withValues(alpha: .24),
+                        blurRadius: 20,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.system_update_rounded,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                isReady ? 'Update ready to install' : 'Update required',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _SettingsPalette.goldTint(context),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'Version ${widget.release.version}',
+                    style: TextStyle(
+                      color: _SettingsPalette.blue(context),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _installStatus ??
+                    (isReady
+                        ? 'The latest major release is downloaded and verified. Install it now to continue.'
+                        : 'A major update is required before you can continue using VTIndex.'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              if (releaseNotes != null && releaseNotes.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: theme.dividerColor.withValues(alpha: .65),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                LucideIcons.sparkles,
+                                size: 15,
+                                color: _SettingsPalette.blue(context),
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                'Release notes',
+                                style: TextStyle(
+                                  color: colors.onSurface,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            releaseNotes,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12.5,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (isBusy) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _phase == _MandatorySheetPhase.verifying
+                      ? 'Verifying update…'
+                      : hasProgress
+                      ? 'Downloading update… ${(clampedProgress * 100).round()}%'
+                      : 'Preparing download…',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: _phase == _MandatorySheetPhase.downloading && hasProgress
+                        ? clampedProgress
+                        : null,
+                    minHeight: 7,
+                    backgroundColor: colors.surfaceContainerHighest,
+                    color: _SettingsPalette.gold,
+                  ),
+                ),
+              ],
+              if (isError && _errorMessage != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer.withValues(alpha: .65),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: colors.onErrorContainer,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+              if (_permissionRequired) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _SettingsPalette.goldTint(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _SettingsPalette.gold.withValues(alpha: .45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        LucideIcons.shieldAlert,
+                        size: 18,
+                        color: _SettingsPalette.blue(context),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Permission is required to install APK updates from VTIndex.',
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 54,
+                child: FilledButton(
+                  onPressed: isBusy
+                      ? null
+                      : isReady
+                      ? _installUpdate
+                      : _downloadUpdate,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _SettingsPalette.navy,
+                    foregroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: isBusy
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              _phase == _MandatorySheetPhase.verifying
+                                  ? 'Verifying…'
+                                  : 'Downloading…',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          isReady
+                              ? 'Install now'
+                              : isError
+                              ? 'Try Again'
+                              : 'Download update',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum _UpdatePhase {
   idle,
   checking,
@@ -720,143 +1333,94 @@ class _BrokerVersionManagementPageState
       if (_cancelRequested) return;
 
       // Read release metadata before creating a downloader task.
-      final metadataUri = AuthApi.instance.baseUri.replace(
-        path: '/api/pub/apk/version/',
-        query: null,
-        fragment: null,
-      );
-      final metadataClient = io.HttpClient();
-      try {
-        var metadataRequest = await metadataClient
-            .getUrl(metadataUri)
-            .timeout(const Duration(seconds: 12));
-        metadataRequest.headers.set('Cache-Control', 'no-cache');
-        var metadataResponse = await metadataRequest.close().timeout(
-          const Duration(seconds: 12),
+      final metadata = await _fetchAppUpdateMetadata();
+      if (metadata != null) {
+        final serverVersion = metadata.version;
+        advertisedReleaseVersion = serverVersion;
+        advertisedReleaseDescription = metadata.description;
+        final serverBuild = metadata.versionCode;
+        final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
+        final metadataSaysCurrent = !isAppReleaseNewer(
+          installedVersion: installedInfo.version,
+          installedBuild: installedBuild,
+          candidateVersion: serverVersion,
+          candidateBuild: serverBuild,
         );
-
-        // Some deployments/proxies expose the client-prefixed API alias.
-        // Retry that route on a missing primary metadata endpoint before
-        // falling back to the large APK download.
-        if (metadataResponse.statusCode == io.HttpStatus.notFound ||
-            metadataResponse.statusCode == io.HttpStatus.badRequest) {
-          await metadataResponse.drain<void>();
-          final fallbackUri = metadataUri.replace(
-            path: '/client/api/pub/apk/version/',
-          );
-          metadataRequest = await metadataClient
-              .getUrl(fallbackUri)
-              .timeout(const Duration(seconds: 12));
-          metadataRequest.headers.set('Cache-Control', 'no-cache');
-          metadataResponse = await metadataRequest.close().timeout(
-            const Duration(seconds: 12),
-          );
+        debugPrint(
+          '[VersionManagement] Release metadata: installed=${installedInfo.version} (${installedInfo.buildNumber}), server=$serverVersion (${serverBuild?.toString() ?? 'unknown'})',
+        );
+        if (metadata.available && metadataSaysCurrent) {
+          await _clearCachedUpdate(deleteFile: true);
+          if (_cancelRequested) return;
+          if (mounted) {
+            setState(() {
+              _phase = _UpdatePhase.upToDate;
+              _availableDescription = advertisedReleaseDescription;
+              _updateMessage = 'You’re up to date!';
+              _resultDetail =
+                  'Installed version ${installedInfo.version} is the latest release.';
+              _downloadProgress = null;
+            });
+          }
+          return;
         }
-        if (metadataResponse.statusCode == io.HttpStatus.ok) {
-          final metadataText = await utf8.decoder
-              .bind(metadataResponse)
-              .join()
-              .timeout(const Duration(seconds: 12));
-          final metadata = jsonDecode(metadataText) as Map<String, dynamic>;
-          final serverVersion = (metadata['version'] ?? '').toString().trim();
-          advertisedReleaseVersion = serverVersion;
-          final serverDescription =
-              (metadata['description'] ?? '').toString().trim();
-          advertisedReleaseDescription =
-              serverDescription.isNotEmpty ? serverDescription : null;
-          final serverBuildRaw = metadata['versionCode'];
-          final serverBuild = serverBuildRaw is num
-              ? serverBuildRaw.toInt()
-              : int.tryParse(serverBuildRaw?.toString() ?? '');
-          final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
-          final metadataSaysCurrent = !isAppReleaseNewer(
+
+        // Reuse an already-downloaded APK if it is at least as new as the
+        // server's advertised release and still newer than the installed app.
+        if (_downloadedApkPath == null) {
+          await _loadCachedUpdate();
+        }
+        final cachedPath = _downloadedApkPath;
+        final cachedVersion = _availableVersionLabel;
+        final cachedBuild = _downloadedVersionCode;
+        if (cachedPath != null &&
+            cachedVersion != null &&
+            cachedBuild != null &&
+            await io.File(cachedPath).exists()) {
+          final serverIsNewerThanCached =
+              serverVersion.isNotEmpty &&
+              isAppReleaseNewer(
+                installedVersion: cachedVersion,
+                installedBuild: cachedBuild,
+                candidateVersion: serverVersion,
+                candidateBuild: serverBuild,
+              );
+          final cachedIsNewerThanInstalled = isAppReleaseNewer(
             installedVersion: installedInfo.version,
             installedBuild: installedBuild,
-            candidateVersion: serverVersion,
-            candidateBuild: serverBuild,
+            candidateVersion: cachedVersion,
+            candidateBuild: cachedBuild,
           );
-          debugPrint(
-            '[VersionManagement] Release metadata: installed=${installedInfo.version} (${installedInfo.buildNumber}), server=$serverVersion (${serverBuild?.toString() ?? 'unknown'})',
-          );
-          if (metadata['available'] == true && metadataSaysCurrent) {
-            await _clearCachedUpdate(deleteFile: true);
+          if (!serverIsNewerThanCached && cachedIsNewerThanInstalled) {
+            final nextDescription =
+                advertisedReleaseDescription ?? _availableDescription;
+            if (advertisedReleaseDescription != null &&
+                advertisedReleaseDescription != _availableDescription) {
+              await _saveCachedUpdate(
+                path: cachedPath,
+                version: cachedVersion,
+                build: cachedBuild,
+                description: advertisedReleaseDescription,
+              );
+            }
             if (_cancelRequested) return;
             if (mounted) {
               setState(() {
-                _phase = _UpdatePhase.upToDate;
-                _availableDescription = advertisedReleaseDescription;
-                _updateMessage = 'You’re up to date!';
-                _resultDetail =
-                    'Installed version ${installedInfo.version} is the latest release.';
+                _phase = _UpdatePhase.readyToInstall;
+                _availableDescription = nextDescription;
+                _updateMessage = 'Update ready to install';
+                _resultDetail = _readyToInstallDetail(
+                  version: cachedVersion,
+                  description: nextDescription,
+                  fallback:
+                      'Version $cachedVersion is already downloaded and ready to install.',
+                );
                 _downloadProgress = null;
               });
             }
             return;
           }
-
-          // Reuse an already-downloaded APK if it is at least as new as the
-          // server's advertised release and still newer than the installed app.
-          if (_downloadedApkPath == null) {
-            await _loadCachedUpdate();
-          }
-          final cachedPath = _downloadedApkPath;
-          final cachedVersion = _availableVersionLabel;
-          final cachedBuild = _downloadedVersionCode;
-          if (cachedPath != null &&
-              cachedVersion != null &&
-              cachedBuild != null &&
-              await io.File(cachedPath).exists()) {
-            final serverIsNewerThanCached =
-                serverVersion.isNotEmpty &&
-                isAppReleaseNewer(
-                  installedVersion: cachedVersion,
-                  installedBuild: cachedBuild,
-                  candidateVersion: serverVersion,
-                  candidateBuild: serverBuild,
-                );
-            final cachedIsNewerThanInstalled = isAppReleaseNewer(
-              installedVersion: installedInfo.version,
-              installedBuild: installedBuild,
-              candidateVersion: cachedVersion,
-              candidateBuild: cachedBuild,
-            );
-            if (!serverIsNewerThanCached && cachedIsNewerThanInstalled) {
-              final nextDescription =
-                  advertisedReleaseDescription ?? _availableDescription;
-              if (advertisedReleaseDescription != null &&
-                  advertisedReleaseDescription != _availableDescription) {
-                await _saveCachedUpdate(
-                  path: cachedPath,
-                  version: cachedVersion,
-                  build: cachedBuild,
-                  description: advertisedReleaseDescription,
-                );
-              }
-              if (_cancelRequested) return;
-              if (mounted) {
-                setState(() {
-                  _phase = _UpdatePhase.readyToInstall;
-                  _availableDescription = nextDescription;
-                  _updateMessage = 'Update ready to install';
-                  _resultDetail = _readyToInstallDetail(
-                    version: cachedVersion,
-                    description: nextDescription,
-                    fallback:
-                        'Version $cachedVersion is already downloaded and ready to install.',
-                  );
-                  _downloadProgress = null;
-                });
-              }
-              return;
-            }
-          }
-        } else {
-          debugPrint(
-            '[VersionManagement] Version metadata unavailable: HTTP ${metadataResponse.statusCode}; continuing with APK verification.',
-          );
         }
-      } finally {
-        metadataClient.close(force: true);
       }
 
       if (_cancelRequested) return;

@@ -1312,6 +1312,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final Set<int> _visitedPrimaryTabs = <int>{0};
   StreamSubscription<int>? _unauthorizedSubscription;
   bool _isLoggingOut = false;
+  bool _mandatoryUpdatePromptOpen = false;
   final List<String> _navigationHistory = <String>[];
   final GlobalKey<MamPageState> _mamKey = GlobalKey<MamPageState>();
   BrokerAccount? _selectedAccount;
@@ -1350,8 +1351,87 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(PushMessagingService.instance.initializeAndRegister());
     _loadFavoriteAccounts();
     unawaited(_loadTradingAccounts());
+    unawaited(_checkMandatoryAppUpdateOnLogin());
     // Portfolio monitoring is required by the active Dashboard. Notifications
     // are fetched lazily when the notification center is opened.
+  }
+
+  Future<void> _checkMandatoryAppUpdateOnLogin() async {
+    if (!io.Platform.isAndroid || _mandatoryUpdatePromptOpen) return;
+    try {
+      final installedInfo = await PackageInfo.fromPlatform();
+      final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;
+      final metadata = await _fetchAppUpdateMetadata();
+      if (metadata == null || !metadata.available || !mounted) return;
+
+      final majorChanged = isMajorAppVersionChanged(
+        installedInfo.version,
+        metadata.version,
+      );
+      final isNewer = isAppReleaseNewer(
+        installedVersion: installedInfo.version,
+        installedBuild: installedBuild,
+        candidateVersion: metadata.version,
+        candidateBuild: metadata.versionCode,
+      );
+      if (!majorChanged || !isNewer) return;
+
+      String? cachedPath;
+      String? cachedVersion;
+      int? cachedBuild;
+      final prefs = await SharedPreferences.getInstance();
+      final storedPath = prefs.getString('vt_cached_update_apk_path');
+      final storedVersion = prefs.getString('vt_cached_update_version');
+      final storedBuild = prefs.getInt('vt_cached_update_build');
+      if (storedPath != null &&
+          storedPath.isNotEmpty &&
+          storedVersion != null &&
+          storedVersion.isNotEmpty &&
+          storedBuild != null &&
+          await io.File(storedPath).exists()) {
+        final serverNewerThanCached = isAppReleaseNewer(
+          installedVersion: storedVersion,
+          installedBuild: storedBuild,
+          candidateVersion: metadata.version,
+          candidateBuild: metadata.versionCode,
+        );
+        final cachedNewerThanInstalled = isAppReleaseNewer(
+          installedVersion: installedInfo.version,
+          installedBuild: installedBuild,
+          candidateVersion: storedVersion,
+          candidateBuild: storedBuild,
+        );
+        if (!serverNewerThanCached && cachedNewerThanInstalled) {
+          cachedPath = storedPath;
+          cachedVersion = storedVersion;
+          cachedBuild = storedBuild;
+        }
+      }
+
+      if (!mounted || _mandatoryUpdatePromptOpen) return;
+      _mandatoryUpdatePromptOpen = true;
+      await showModalBottomSheet<void>(
+        context: context,
+        isDismissible: false,
+        enableDrag: false,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => _MandatoryUpdateBottomSheet(
+          installedVersion: installedInfo.version,
+          installedBuild: installedBuild,
+          installedPackageName: installedInfo.packageName,
+          release: metadata,
+          initialApkPath: cachedPath,
+          initialApkVersion: cachedVersion,
+          initialApkBuild: cachedBuild,
+        ),
+      );
+    } catch (error) {
+      debugPrint('[MandatoryUpdate] Post-login check failed: $error');
+    } finally {
+      _mandatoryUpdatePromptOpen = false;
+    }
   }
 
   void _handlePushAction() {

@@ -115,6 +115,17 @@ void main() {
     );
   });
 
+  test('isMajorAppVersionChanged only triggers when first digit increases', () {
+    expect(
+      isMajorAppVersionChanged('1.1.3.9.2026.12.10', '2.0.0.2026.12.10'),
+      isTrue,
+    );
+    expect(isMajorAppVersionChanged('v1.0.0+1', 'v2.0.0+1'), isTrue);
+    expect(isMajorAppVersionChanged('1.1.3.9', '1.2.0.0'), isFalse);
+    expect(isMajorAppVersionChanged('2.0.0', '1.9.9'), isFalse);
+    expect(parseMajorAppVersion('v3.4.5+10'), 3);
+  });
+
   testWidgets('BrokerVersionManagementPage renders update menu cleanly', (
     tester,
   ) async {

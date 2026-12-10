@@ -1,0 +1,142 @@
+definitions:
+  flutter_env: &flutter_env
+    flutter: stable
+
+workflows:
+  ci-checks:
+    name: CI Analyze & Test
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      <<: *flutter_env
+      java: 17
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: false
+    scripts:
+      - name: Get Flutter dependencies
+        script: flutter pub get
+      - name: Run Flutter analyzer
+        script: flutter analyze
+      - name: Run Flutter tests
+        script: flutter test
+
+  android-release:
+    name: Android Release (APK & AAB)
+    instance_type: linux_x2
+    max_build_duration: 60
+    environment:
+      <<: *flutter_env
+      java: 17
+      groups:
+        # Define these in Codemagic Team/App Environment Variables:
+        # - VTINDEX_RELEASE_KEYSTORE_BASE64 (base64 of vtindex-release.jks)
+        # - VTINDEX_RELEASE_STORE_PASSWORD
+        # - VTINDEX_RELEASE_KEY_ALIAS
+        # - VTINDEX_RELEASE_KEY_PASSWORD
+        # - GOOGLE_SERVICES_JSON_BASE64 (optional, base64 of android/app/google-services.json)
+        - android_signing
+      vars:
+        PACKAGE_NAME: com.vtindex.crm
+        APP_BUILD_NAME: 1.0.0
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v*"
+          include: true
+    scripts:
+      - name: Get Flutter dependencies
+        script: flutter pub get
+      - name: Run Flutter analyzer & tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Decode Firebase google-services.json (if provided)
+        script: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          fi
+      - name: Configure Android release signing
+        script: |
+          if [ -n "${VTINDEX_RELEASE_KEYSTORE_BASE64:-}" ]; then
+            echo "$VTINDEX_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$CM_BUILD_DIR/android/app/vtindex-release.jks"
+            export VTINDEX_RELEASE_STORE_FILE="$CM_BUILD_DIR/android/app/vtindex-release.jks"
+          elif [ -n "${CM_KEYSTORE_PATH:-}" ]; then
+            export VTINDEX_RELEASE_STORE_FILE="$CM_KEYSTORE_PATH"
+          else
+            echo "Missing release keystore: set VTINDEX_RELEASE_KEYSTORE_BASE64 or CM_KEYSTORE_PATH"
+            exit 1
+          fi
+
+          cat > android/key.properties <<EOF
+          storeFile=$VTINDEX_RELEASE_STORE_FILE
+          storePassword=${VTINDEX_RELEASE_STORE_PASSWORD:-$CM_KEYSTORE_PASSWORD}
+          keyAlias=${VTINDEX_RELEASE_KEY_ALIAS:-$CM_KEY_ALIAS}
+          keyPassword=${VTINDEX_RELEASE_KEY_PASSWORD:-$CM_KEY_PASSWORD}
+          EOF
+      - name: Build release APK and App Bundle
+        script: |
+          BUILD_NAME="${APP_BUILD_NAME:-1.0.0}"
+          BUILD_NUM="${PROJECT_BUILD_NUMBER:-1}"
+          flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUM"
+          flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUM"
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
+      - build/app/outputs/bundle/release/app-release.aab
+      - build/app/outputs/mapping/release/mapping.txt
+    publishing:
+      email:
+        recipients:
+          - team@vtindex.com
+        notify:
+          success: true
+          failure: true
+
+  ios-release:
+    name: iOS Release (IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      <<: *flutter_env
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.vtindex.crm
+      vars:
+        APP_BUILD_NAME: 1.0.0
+    scripts:
+      - name: Get Flutter dependencies
+        script: flutter pub get
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios
+          pod install
+      - name: Set up code signing settings on Xcode project
+        script: xcode-project use-profiles
+      - name: Build release IPA
+        script: |
+          BUILD_NAME="${APP_BUILD_NAME:-1.0.0}"
+          BUILD_NUM="${PROJECT_BUILD_NUMBER:-1}"
+          flutter build ipa --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUM" \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - flutter_drive.log
+    publishing:
+      email:
+        recipients:
+          - team@vtindex.com
+        notify:
+          success: true
+          failure: true

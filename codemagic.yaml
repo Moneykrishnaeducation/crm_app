@@ -115,8 +115,9 @@ workflows:
         script: flutter pub get
       - name: Run Flutter tests
         script: flutter test
-      - name: Install CocoaPods dependencies
+      - name: Generate iOS Podfile and install CocoaPods
         script: |
+          flutter build ios --config-only --no-codesign
           cd ios
           pod install
       - name: Set up code signing settings on Xcode project

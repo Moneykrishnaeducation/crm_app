@@ -1108,6 +1108,7 @@ class _MandatoryUpdateBottomSheetState
 enum _UpdatePhase {
   idle,
   checking,
+  updateAvailable,
   downloading,
   verifying,
   upToDate,
@@ -1303,6 +1304,10 @@ class _BrokerVersionManagementPageState
       _updateMessage = null;
       _resultDetail = null;
       _installPermissionRequired = false;
+      if (_downloadedApkPath == null) {
+        _availableVersionLabel = null;
+        _availableDescription = null;
+      }
     });
   }
 
@@ -1323,16 +1328,13 @@ class _BrokerVersionManagementPageState
     });
     _updateOrbController.repeat();
 
-    String? reservedFileName;
     String? advertisedReleaseVersion;
     String? advertisedReleaseDescription;
-    Transfer? activeTransfer;
-    VoidCallback? progressListener;
     try {
       final installedInfo = await PackageInfo.fromPlatform();
       if (_cancelRequested) return;
 
-      // Read release metadata before creating a downloader task.
+      // Read release metadata before downloading the APK.
       final metadata = await _fetchAppUpdateMetadata();
       if (metadata != null) {
         final serverVersion = metadata.version;
@@ -1421,15 +1423,76 @@ class _BrokerVersionManagementPageState
             return;
           }
         }
+
+        if (metadata.available && !metadataSaysCurrent) {
+          if (_cancelRequested) return;
+          if (mounted) {
+            setState(() {
+              _phase = _UpdatePhase.updateAvailable;
+              _availableVersionLabel = serverVersion;
+              _availableDescription = advertisedReleaseDescription;
+              _updateMessage = 'Update available';
+              _resultDetail =
+                  'A new version of VTIndex is available to download.';
+              _downloadProgress = null;
+            });
+          }
+          return;
+        }
       }
 
+      // Fallback when version metadata is unavailable: download & inspect APK.
+      await _downloadVerifiedUpdate(
+        advertisedReleaseVersion: advertisedReleaseVersion,
+        advertisedReleaseDescription: advertisedReleaseDescription,
+      );
+    } catch (error) {
       if (_cancelRequested) return;
+      debugPrint('[VersionManagement] Update check failed: $error');
       if (mounted) {
         setState(() {
-          _phase = _UpdatePhase.downloading;
-          _updateMessage = 'Downloading update…';
+          _phase = _UpdatePhase.error;
+          _updateMessage = 'Could not check for updates';
+          _resultDetail =
+              'Unable to verify the latest release. Check your connection and try again.';
         });
       }
+    } finally {
+      if (!_isBusy || _phase == _UpdatePhase.checking) {
+        _updateOrbController.stop();
+      }
+    }
+  }
+
+  Future<void> _downloadVerifiedUpdate({
+    String? advertisedReleaseVersion,
+    String? advertisedReleaseDescription,
+  }) async {
+    if (_phase == _UpdatePhase.downloading ||
+        _phase == _UpdatePhase.verifying) {
+      return;
+    }
+    final targetVersion = advertisedReleaseVersion ?? _availableVersionLabel;
+    final targetDescription =
+        advertisedReleaseDescription ?? _availableDescription;
+
+    setState(() {
+      _phase = _UpdatePhase.downloading;
+      _downloadProgress = null;
+      _updateMessage = 'Downloading update…';
+      _resultDetail = null;
+      _installPermissionRequired = false;
+      _cancelRequested = false;
+    });
+    _updateOrbController.repeat();
+
+    String? reservedFileName;
+    Transfer? activeTransfer;
+    VoidCallback? progressListener;
+    try {
+      final installedInfo = await PackageInfo.fromPlatform();
+      if (_cancelRequested) return;
+
       final downloadUri = AuthApi.instance.baseUri.replace(
         path: '/api/pub/apk/download/',
         query: null,
@@ -1520,16 +1583,12 @@ class _BrokerVersionManagementPageState
       );
       if (!apkIsNewer) {
         final metadataAdvertisesNewer =
-            advertisedReleaseVersion != null &&
-            advertisedReleaseVersion.isNotEmpty &&
-            compareAppVersionStrings(
-                  advertisedReleaseVersion,
-                  installedInfo.version,
-                ) >
-                0;
+            targetVersion != null &&
+            targetVersion.isNotEmpty &&
+            compareAppVersionStrings(targetVersion, installedInfo.version) > 0;
         if (metadataAdvertisesNewer) {
           final message =
-              'Release metadata advertises $advertisedReleaseVersion, but the downloaded APK is $availableName (build $availableBuild). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
+              'Release metadata advertises $targetVersion, but the downloaded APK is $availableName (build $availableBuild). The server APK and release metadata do not match. Please contact support or retry after the release is corrected.';
           debugPrint('[VersionManagement] RELEASE MISMATCH: $message');
           if (mounted) {
             setState(() {
@@ -1556,31 +1615,31 @@ class _BrokerVersionManagementPageState
         path: apkFile.path,
         version: availableName,
         build: availableBuild,
-        description: advertisedReleaseDescription,
+        description: targetDescription,
       );
       if (mounted) {
         setState(() {
           _phase = _UpdatePhase.readyToInstall;
           _downloadedApkPath = apkFile.path;
           _availableVersionLabel = availableName;
-          _availableDescription = advertisedReleaseDescription;
+          _availableDescription = targetDescription;
           _downloadedVersionCode = availableBuild;
           _updateMessage = 'Update ready to install';
           _resultDetail = _readyToInstallDetail(
             version: availableName,
-            description: advertisedReleaseDescription,
+            description: targetDescription,
           );
         });
       }
     } catch (error) {
       if (_cancelRequested) return;
-      debugPrint('[VersionManagement] Update check failed: $error');
+      debugPrint('[VersionManagement] Update download failed: $error');
       if (mounted) {
         setState(() {
           _phase = _UpdatePhase.error;
-          _updateMessage = 'Could not check for updates';
+          _updateMessage = 'Could not download update';
           _resultDetail =
-              'Unable to verify the latest release. Check your connection and try again.';
+              'Unable to download the latest release. Check your connection and try again.';
         });
       }
     } finally {
@@ -2354,6 +2413,7 @@ class _BrokerVersionManagementPageState
   Widget _buildUpdateResult(BuildContext context, {Key? key}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isAvailable = _phase == _UpdatePhase.updateAvailable;
     final isReady = _phase == _UpdatePhase.readyToInstall;
     final isLatest = _phase == _UpdatePhase.upToDate;
     final isError = _phase == _UpdatePhase.error;
@@ -2364,7 +2424,9 @@ class _BrokerVersionManagementPageState
         ? [colors.error, const Color(0xFFD97706)]
         : const [_SettingsPalette.navy, Color(0xFF246BFD)];
 
-    final badgeIcon = isReady
+    final badgeIcon = isAvailable
+        ? Icons.download_rounded
+        : isReady
         ? Icons.system_update_rounded
         : isLatest
         ? Icons.check_rounded
@@ -2372,7 +2434,9 @@ class _BrokerVersionManagementPageState
 
     final title =
         _updateMessage ??
-        (isReady
+        (isAvailable
+            ? 'Update available'
+            : isReady
             ? 'Update ready to install'
             : isLatest
             ? 'You’re up to date!'
@@ -2430,7 +2494,8 @@ class _BrokerVersionManagementPageState
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      if (isReady && _availableVersionLabel != null) ...[
+                      if ((isAvailable || isReady) &&
+                          _availableVersionLabel != null) ...[
                         const SizedBox(height: 10),
                         Center(
                           child: Container(
@@ -2508,7 +2573,7 @@ class _BrokerVersionManagementPageState
                             height: 1.5,
                           ),
                         ),
-                      if ((isReady || isLatest) &&
+                      if ((isAvailable || isReady || isLatest) &&
                           _availableDescription != null &&
                           _availableDescription!.trim().isNotEmpty &&
                           subtitle.trim() != _availableDescription!.trim()) ...[
@@ -2598,7 +2663,7 @@ class _BrokerVersionManagementPageState
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 112),
-              child: (isReady || isError)
+              child: (isAvailable || isReady || isError)
                   ? Row(
                       children: [
                         Expanded(
@@ -2615,7 +2680,7 @@ class _BrokerVersionManagementPageState
                                 ),
                               ),
                               child: Text(
-                                isReady ? 'Later' : 'Back',
+                                isError ? 'Back' : 'Later',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -2628,7 +2693,9 @@ class _BrokerVersionManagementPageState
                           child: SizedBox(
                             height: 52,
                             child: FilledButton(
-                              onPressed: isReady && _downloadedApkPath != null
+                              onPressed: isAvailable
+                                  ? _downloadVerifiedUpdate
+                                  : isReady && _downloadedApkPath != null
                                   ? () => _openDownloadedUpdate(
                                       _downloadedApkPath!,
                                     )
@@ -2639,7 +2706,11 @@ class _BrokerVersionManagementPageState
                                 shape: const StadiumBorder(),
                               ),
                               child: Text(
-                                isReady ? 'Install now' : 'Try Again',
+                                isAvailable
+                                    ? 'Download'
+                                    : isReady
+                                    ? 'Install now'
+                                    : 'Try Again',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),

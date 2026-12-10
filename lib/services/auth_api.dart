@@ -3073,23 +3073,31 @@ class AuthApi {
     );
   }
 
-  /// Verify the CRM password and receive the protected document bytes.
+  /// Verify the CRM password (or an active biometric verification) and receive
+  /// the protected document bytes.
   Future<({Uint8List bytes, String contentType, String fileName})>
   getSecureProfileDocument({
     required String documentType,
-    required String password,
+    String? password,
+    bool biometricVerified = false,
   }) async {
     if (documentType != 'identity' && documentType != 'residence') {
       throw ArgumentError.value(documentType, 'documentType');
+    }
+    if (!biometricVerified && (password == null || password.isEmpty)) {
+      throw ArgumentError.value(password, 'password');
     }
     await restoreSession();
     final headers = _headers
       ..['Accept'] = '*/*'
       ..['Content-Type'] = 'application/json';
+    final payload = biometricVerified
+        ? const <String, dynamic>{'biometric_verified': true}
+        : <String, dynamic>{'password': password};
     final request =
         http.Request('POST', _uri('profile/documents/$documentType/view/'))
           ..headers.addAll(headers)
-          ..body = jsonEncode({'password': password});
+          ..body = jsonEncode(payload);
     final streamed = await _httpClient
         .send(request)
         .timeout(const Duration(seconds: 30));

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import '../app_notifications.dart';
+import '../biometric_sign_in.dart';
 import '../services/auth_api.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -93,6 +94,11 @@ class _ProfileColors {
   }
 }
 
+typedef ProfileImagePickerCallback = Future<({String path, String? mimeType})?> Function({
+  required ImageSource source,
+  required bool isBanner,
+});
+
 class BrokerProfilePage extends StatefulWidget {
   const BrokerProfilePage({
     super.key,
@@ -100,12 +106,16 @@ class BrokerProfilePage extends StatefulWidget {
     required this.onSelectPage,
     this.initialTabIndex = 0,
     this.pickVerificationFile,
+    this.pickProfileImage,
+    this.biometricSignIn,
   });
 
   final VoidCallback onBack;
   final ValueChanged<String> onSelectPage;
   final int initialTabIndex;
   final Future<String?> Function(String documentType)? pickVerificationFile;
+  final ProfileImagePickerCallback? pickProfileImage;
+  final BiometricSignIn? biometricSignIn;
 
   @override
   State<BrokerProfilePage> createState() => _BrokerProfilePageState();
@@ -132,6 +142,14 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   String? _bannerImagePath;
   final ImagePicker _imagePicker = ImagePicker();
   bool _isLoadingProfile = true;
+  bool _isLoadingDocuments = false;
+  bool _isLoadingPayments = false;
+  bool _hasLoadedProfile = false;
+  bool _hasLoadedDocuments = false;
+  bool _hasLoadedPayments = false;
+  Future<void>? _profileLoadFuture;
+  Future<void>? _documentsLoadFuture;
+  Future<void>? _paymentsLoadFuture;
   bool _isUploading = false;
 
   String _bankName = '—';
@@ -162,7 +180,52 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   void initState() {
     super.initState();
     _selectedTabIndex = widget.initialTabIndex.clamp(0, 3).toInt();
-    _loadProfileFromApi();
+    unawaited(_loadDataForTab(_selectedTabIndex));
+  }
+
+  bool get _isActiveTabLoading {
+    switch (_selectedTabIndex) {
+      case 0:
+        return (_isLoadingProfile && !_hasLoadedProfile) ||
+            (_isLoadingDocuments && !_hasLoadedDocuments) ||
+            (_isLoadingPayments && !_hasLoadedPayments);
+      case 1:
+        return _isLoadingProfile && !_hasLoadedProfile;
+      case 2:
+        return _isLoadingDocuments && !_hasLoadedDocuments;
+      case 3:
+        return _isLoadingPayments && !_hasLoadedPayments;
+      default:
+        return false;
+    }
+  }
+
+  void _selectTab(int index, {bool forceRefresh = false}) {
+    final target = index.clamp(0, 3).toInt();
+    setState(() => _selectedTabIndex = target);
+    unawaited(_loadDataForTab(target, forceRefresh: forceRefresh));
+  }
+
+  Future<void> _loadDataForTab(int tabIndex, {bool forceRefresh = false}) async {
+    final tasks = <Future<void>>[
+      _ensureProfileLoaded(forceRefresh: forceRefresh),
+    ];
+    switch (tabIndex) {
+      case 0:
+        tasks.add(_ensureDocumentsLoaded(forceRefresh: forceRefresh));
+        tasks.add(_ensurePaymentsLoaded(forceRefresh: forceRefresh));
+        break;
+      case 1:
+        // Personal Details reads exclusively from the core profile endpoint.
+        break;
+      case 2:
+        tasks.add(_ensureDocumentsLoaded(forceRefresh: forceRefresh));
+        break;
+      case 3:
+        tasks.add(_ensurePaymentsLoaded(forceRefresh: forceRefresh));
+        break;
+    }
+    await Future.wait<void>(tasks);
   }
 
   Map<String, dynamic> _profileMap(Map<String, dynamic> response) {
@@ -225,6 +288,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       _residenceDocumentReason = _stringValue(residence['verification_reason'] ?? residence['human_readable_reason']);
       _hasIdentityDocument = _stringValue(identity['document']).isNotEmpty;
       _hasResidenceDocument = _stringValue(residence['document']).isNotEmpty;
+      _hasLoadedDocuments = true;
     });
   }
 
@@ -298,6 +362,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         currentStatus: currentStatus,
         currentReason: currentReason,
         hasExistingDocument: hasExisting,
+        biometricSignIn: widget.biometricSignIn,
         onPickFile: () => _pickVerificationDocumentPath(documentType),
         onSave: (filePath) async {
           await AuthApi.instance.uploadVerificationDocument(
@@ -329,51 +394,103 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         .join(' ');
   }
 
-  Future<String?> _cacheRemoteImage(Uint8List bytes, String fileName) async {
-    if (bytes.isEmpty) return null;
-    final directory = await getApplicationDocumentsDirectory();
-    final imageDirectory = Directory('${directory.path}/profile_images');
+  Future<Directory> _resolveProfileImagesDirectory() async {
+    Directory baseDirectory;
+    try {
+      baseDirectory = await getApplicationDocumentsDirectory();
+    } on MissingPluginException {
+      baseDirectory = Directory.systemTemp;
+    }
+    final imageDirectory = Directory('${baseDirectory.path}/profile_images');
     if (!await imageDirectory.exists()) {
       await imageDirectory.create(recursive: true);
     }
+    return imageDirectory;
+  }
+
+  Future<String?> _cacheRemoteImage(Uint8List bytes, String fileName) async {
+    if (bytes.isEmpty) return null;
+    final imageDirectory = await _resolveProfileImagesDirectory();
     final file = File('${imageDirectory.path}/$fileName');
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
   }
 
-  Future<void> _loadProfileFromApi() async {
-    try {
-      final responses = await Future.wait<Map<String, dynamic>>([
-        AuthApi.instance.getProfile(),
-        AuthApi.instance.getBankDetails(),
-        AuthApi.instance.getCryptoDetails(),
-      ]);
+  Future<void> _ensureProfileLoaded({bool forceRefresh = false}) {
+    if (!forceRefresh && _hasLoadedProfile) return Future<void>.value();
+    final existing = _profileLoadFuture;
+    if (existing != null) return existing;
+    final future = _fetchProfileFromApi(showSkeleton: !_hasLoadedProfile || forceRefresh);
+    _profileLoadFuture = future;
+    return future.whenComplete(() {
+      if (identical(_profileLoadFuture, future)) {
+        _profileLoadFuture = null;
+      }
+    });
+  }
 
-      final profile = _profileMap(responses[0]);
-      final bank = _profileMap(responses[1]);
-      final crypto = _profileMap(responses[2]);
+  Future<void> _ensureDocumentsLoaded({bool forceRefresh = false}) {
+    if (!forceRefresh && _hasLoadedDocuments) return Future<void>.value();
+    final existing = _documentsLoadFuture;
+    if (existing != null) return existing;
+    final future = _fetchDocumentsFromApi(showSkeleton: !_hasLoadedDocuments || forceRefresh);
+    _documentsLoadFuture = future;
+    return future.whenComplete(() {
+      if (identical(_documentsLoadFuture, future)) {
+        _documentsLoadFuture = null;
+      }
+    });
+  }
+
+  Future<void> _ensurePaymentsLoaded({bool forceRefresh = false}) {
+    if (!forceRefresh && _hasLoadedPayments) return Future<void>.value();
+    final existing = _paymentsLoadFuture;
+    if (existing != null) return existing;
+    final future = _fetchPaymentsFromApi(showSkeleton: !_hasLoadedPayments || forceRefresh);
+    _paymentsLoadFuture = future;
+    return future.whenComplete(() {
+      if (identical(_paymentsLoadFuture, future)) {
+        _paymentsLoadFuture = null;
+      }
+    });
+  }
+
+  Future<void> _fetchProfileFromApi({required bool showSkeleton}) async {
+    if (showSkeleton && mounted) {
+      setState(() => _isLoadingProfile = true);
+    }
+    try {
+      final profileResponse = await AuthApi.instance.getProfile();
+      final profile = _profileMap(profileResponse);
 
       String? remoteAvatarPath;
       String? remoteBannerPath;
-      if (_stringValue(profile['profile_pic']).isNotEmpty) {
-        try {
-          final bytes = await AuthApi.instance.getProfileImageBytes();
-          remoteAvatarPath = await _cacheRemoteImage(
-            bytes, 'profile_avatar_remote.webp',
-          );
-        } catch (error) {
-          debugPrint('Profile image fetch skipped: $error');
-        }
-      }
-      try {
-        final bytes = await AuthApi.instance.getProfileBannerBytes();
-        remoteBannerPath = await _cacheRemoteImage(
-          bytes, 'profile_banner_remote.webp',
-        );
-      } catch (error) {
-        // A missing banner is normal for a new profile.
-        debugPrint('Profile banner not available: $error');
-      }
+      await Future.wait<void>([
+        if (_stringValue(profile['profile_pic']).isNotEmpty)
+          () async {
+            try {
+              final bytes = await AuthApi.instance.getProfileImageBytes();
+              remoteAvatarPath = await _cacheRemoteImage(
+                bytes,
+                'profile_avatar_remote.webp',
+              );
+            } catch (error) {
+              debugPrint('Profile image fetch skipped: $error');
+            }
+          }(),
+        () async {
+          try {
+            final bytes = await AuthApi.instance.getProfileBannerBytes();
+            remoteBannerPath = await _cacheRemoteImage(
+              bytes,
+              'profile_banner_remote.webp',
+            );
+          } catch (error) {
+            // A missing banner is normal for a new profile.
+            debugPrint('Profile banner not available: $error');
+          }
+        }(),
+      ]);
 
       final city = _stringValue(profile['city']);
       final country = _stringValue(profile['country']);
@@ -389,6 +506,47 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         _country = country;
         _zipCode = _stringValue(profile['zip_code']);
         _location = [city, country].where((part) => part.isNotEmpty).join(', ');
+        if (remoteAvatarPath != null) _profileImagePath = remoteAvatarPath;
+        if (remoteBannerPath != null) _bannerImagePath = remoteBannerPath;
+        _hasLoadedProfile = true;
+      });
+    } catch (error) {
+      debugPrint('Profile API load failed: $error');
+      if (mounted) {
+        _showSnack('Unable to load your latest profile details. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingProfile = false);
+    }
+  }
+
+  Future<void> _fetchDocumentsFromApi({required bool showSkeleton}) async {
+    if (showSkeleton && mounted) {
+      setState(() => _isLoadingDocuments = true);
+    }
+    try {
+      await _loadProfileDocuments();
+      if (mounted) _hasLoadedDocuments = true;
+    } catch (documentError) {
+      debugPrint('Profile document status load failed: $documentError');
+    } finally {
+      if (mounted) setState(() => _isLoadingDocuments = false);
+    }
+  }
+
+  Future<void> _fetchPaymentsFromApi({required bool showSkeleton}) async {
+    if (showSkeleton && mounted) {
+      setState(() => _isLoadingPayments = true);
+    }
+    try {
+      final responses = await Future.wait<Map<String, dynamic>>([
+        AuthApi.instance.getBankDetails(),
+        AuthApi.instance.getCryptoDetails(),
+      ]);
+      final bank = _profileMap(responses[0]);
+      final crypto = _profileMap(responses[1]);
+      if (!mounted) return;
+      setState(() {
         _bankName = _stringValue(bank['bank_name'], fallback: '—');
         _bankAccountNumber = _stringValue(bank['account_number'], fallback: '—');
         _bankIfscCode = _stringValue(bank['ifsc_code'], fallback: '—');
@@ -397,21 +555,12 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         _cryptoWalletAddress = _stringValue(crypto['wallet_address'], fallback: '—');
         _cryptoCurrency = _stringValue(crypto['currency'], fallback: '—');
         _cryptoStatus = _statusLabel(crypto['status']);
-        if (remoteAvatarPath != null) _profileImagePath = remoteAvatarPath;
-        if (remoteBannerPath != null) _bannerImagePath = remoteBannerPath;
+        _hasLoadedPayments = true;
       });
-      try {
-        await _loadProfileDocuments();
-      } catch (documentError) {
-        debugPrint('Profile document status load failed: $documentError');
-      }
     } catch (error) {
-      debugPrint('Profile API load failed: $error');
-      if (mounted) {
-        _showSnack('Unable to load your latest profile details. Please try again.');
-      }
+      debugPrint('Profile payment methods load failed: $error');
     } finally {
-      if (mounted) setState(() => _isLoadingProfile = false);
+      if (mounted) setState(() => _isLoadingPayments = false);
     }
   }
 
@@ -467,75 +616,91 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     );
   }
 
-  Future<void> _pickAndSaveImage({
+  Future<({String path, String mimeType})?> _stagePickedImage({
     required ImageSource source,
     required bool isBanner,
   }) async {
-    if (_isUploading) return;
-    setState(() => _isUploading = true);
     try {
-      final pickedImage = await _imagePicker.pickImage(
-        source: source,
-        imageQuality: 88,
-        maxWidth: isBanner ? 2200 : 1200,
-        maxHeight: isBanner ? 1200 : 1200,
-      );
-      if (!mounted || pickedImage == null) return;
+      String? pickedPath;
+      String? platformMimeType;
 
-      final bytes = await File(pickedImage.path).readAsBytes();
+      final customPicker = widget.pickProfileImage;
+      if (customPicker != null) {
+        final picked = await customPicker(source: source, isBanner: isBanner);
+        if (!mounted || picked == null) return null;
+        pickedPath = picked.path;
+        platformMimeType = picked.mimeType;
+      } else {
+        final pickedImage = await _imagePicker.pickImage(
+          source: source,
+          imageQuality: 88,
+          maxWidth: isBanner ? 2200 : 1200,
+          maxHeight: isBanner ? 1200 : 1200,
+        );
+        if (!mounted || pickedImage == null) return null;
+        pickedPath = pickedImage.path;
+        platformMimeType = pickedImage.mimeType;
+      }
+
+      final bytes = await File(pickedPath).readAsBytes();
       final detected = _detectImageFormat(
         bytes,
-        pickedImage.path,
-        platformMimeType: pickedImage.mimeType,
+        pickedPath,
+        platformMimeType: platformMimeType,
       );
       if (detected.mimeType == null) {
         _showSnack(
           'Invalid file type. Please upload a JPG, PNG, or WEBP image.',
           type: AppFeedbackType.error,
         );
-        return;
+        return null;
       }
 
-      // Stage to a temporary filename with the verified extension so the server
-      // sees both a matching extension and explicit image/* Content-Type.
-      final appDirectory = await getApplicationDocumentsDirectory();
-      final imageFolder = Directory('${appDirectory.path}/profile_images');
-      if (!await imageFolder.exists()) {
-        await imageFolder.create(recursive: true);
-      }
+      // Stage to a temporary filename with the verified extension so the preview
+      // and server both see a verified image file with matching Content-Type.
+      final imageFolder = await _resolveProfileImagesDirectory();
       final imageName = isBanner ? 'profile_banner' : 'profile_avatar';
       final savedFile = File(
         '${imageFolder.path}/${imageName}_${DateTime.now().millisecondsSinceEpoch}.${detected.extension}',
       );
       await savedFile.writeAsBytes(bytes, flush: true);
+      return (path: savedFile.path, mimeType: detected.mimeType!);
+    } catch (error) {
+      if (!mounted) return null;
+      _showSnack(
+        'Unable to read selected image. Please try another file.',
+        type: AppFeedbackType.error,
+      );
+      debugPrint('Profile image stage error: $error');
+      return null;
+    }
+  }
 
-      // Upload first. Do not replace the existing preview or show success until
-      // Django has accepted and stored the image.
-      try {
-        if (isBanner) {
-          await AuthApi.instance.uploadProfileBanner(
-            savedFile.path,
-            mimeType: detected.mimeType,
-          );
-        } else {
-          await AuthApi.instance.uploadProfileImage(
-            savedFile.path,
-            mimeType: detected.mimeType,
-          );
-        }
-      } catch (_) {
-        if (await savedFile.exists()) {
-          await savedFile.delete();
-        }
-        rethrow;
+  Future<void> _uploadStagedImage({
+    required String stagedPath,
+    required String mimeType,
+    required bool isBanner,
+  }) async {
+    if (_isUploading) return;
+    setState(() => _isUploading = true);
+    try {
+      if (isBanner) {
+        await AuthApi.instance.uploadProfileBanner(
+          stagedPath,
+          mimeType: mimeType,
+        );
+      } else {
+        await AuthApi.instance.uploadProfileImage(
+          stagedPath,
+          mimeType: mimeType,
+        );
       }
       if (!mounted) return;
-
       setState(() {
         if (isBanner) {
-          _bannerImagePath = savedFile.path;
+          _bannerImagePath = stagedPath;
         } else {
-          _profileImagePath = savedFile.path;
+          _profileImagePath = stagedPath;
         }
       });
       _showSnack(
@@ -545,16 +710,57 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
-      if (!mounted) return;
-      _showSnack(
-        error is AuthApiException
-            ? error.message
-            : 'Unable to upload image. Please try again.',
-        type: AppFeedbackType.error,
-      );
+      if (mounted) {
+        _showSnack(
+          error is AuthApiException
+              ? error.message
+              : 'Unable to upload image. Please try again.',
+          type: AppFeedbackType.error,
+        );
+      }
       debugPrint('Profile image upload error: $error');
+      rethrow;
     } finally {
       if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  Future<void> _showMediaPreview({required bool initialIsBanner}) async {
+    final action = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close media preview',
+      barrierColor: Colors.black.withValues(alpha: 0.88),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, animation, secondaryAnimation) =>
+          _ProfileMediaPreviewDialog(
+        initialIsBanner: initialIsBanner,
+        name: _name,
+        email: _email,
+        avatarBg: _avatarBg,
+        bannerTheme: _bannerTheme,
+        profileImagePath: _profileImagePath,
+        bannerImagePath: _bannerImagePath,
+      ),
+      transitionBuilder: (ctx, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    if (action == 'edit_banner') {
+      _showChangeBannerSheet();
+    } else if (action == 'edit_photo') {
+      _showChangePhotoSheet();
     }
   }
 
@@ -563,113 +769,31 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) {
-        final c = _ProfileColors.of(ctx);
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: c.border, width: 1.5)),
-            boxShadow: c.isDark ? null : _profileSheetShadow,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.muted.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Customize Profile Banner',
-                style: TextStyle(
-                  color: c.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Select a cosmic theme or upload a custom panoramic banner image.',
-                style: TextStyle(color: c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 18),
-              _BannerOptionTile(
-                title: 'Cosmic Landscape (Default)',
-                subtitle: 'Midnight sapphire with stars and mountain ridges',
-                icon: LucideIcons.sparkles,
-                selected: _bannerTheme == 'Cosmic Landscape',
-                onTap: () {
-                  unawaited(AppHaptics.selectionClick());
-                  setState(() => _bannerTheme = 'Cosmic Landscape');
-                  Navigator.pop(ctx);
-                  _showSnack('Banner updated to Cosmic Landscape');
-                },
-              ),
-              const SizedBox(height: 10),
-              _BannerOptionTile(
-                title: 'Deep Ocean Aurora',
-                subtitle: 'Cyan and deep cobalt planetary glow',
-                icon: LucideIcons.waves,
-                selected: _bannerTheme == 'Deep Ocean Aurora',
-                onTap: () {
-                  unawaited(AppHaptics.selectionClick());
-                  setState(() => _bannerTheme = 'Deep Ocean Aurora');
-                  Navigator.pop(ctx);
-                  _showSnack('Banner updated to Deep Ocean Aurora');
-                },
-              ),
-              const SizedBox(height: 10),
-              _BannerOptionTile(
-                title: 'Astral Cyber Gold',
-                subtitle: 'Warm celestial nebula with gold horizon',
-                icon: LucideIcons.sun,
-                selected: _bannerTheme == 'Astral Cyber Gold',
-                onTap: () {
-                  unawaited(AppHaptics.selectionClick());
-                  setState(() => _bannerTheme = 'Astral Cyber Gold');
-                  Navigator.pop(ctx);
-                  _showSnack('Banner updated to Astral Cyber Gold');
-                },
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: c.iconBlue),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    backgroundColor: c.blueLight,
-                  ),
-                  onPressed: () {
-                    unawaited(AppHaptics.selectionClick());
-                    Navigator.pop(ctx);
-                    _pickAndSaveImage(source: ImageSource.gallery, isBanner: true);
-                  },
-                  icon: Icon(LucideIcons.imageUp, size: 18, color: c.iconBlue),
-                  label: Text(
-                    'Upload Custom Image',
-                    style: TextStyle(
-                      color: c.isDark ? c.text : _profileBlueDark,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (ctx) => _CustomizeBannerSheet(
+        name: _name,
+        email: _email,
+        avatarBg: _avatarBg,
+        profileImagePath: _profileImagePath,
+        initialBannerTheme: _bannerTheme,
+        initialBannerImagePath: _bannerImagePath,
+        onPickImage: (source) => _stagePickedImage(
+          source: source,
+          isBanner: true,
+        ),
+        onUploadBanner: (stagedPath, mimeType) => _uploadStagedImage(
+          stagedPath: stagedPath,
+          mimeType: mimeType,
+          isBanner: true,
+        ),
+        onApplyTheme: (theme) {
+          if (!mounted) return;
+          setState(() {
+            _bannerTheme = theme;
+            _bannerImagePath = null;
+          });
+          _showSnack('Banner updated to $theme');
+        },
+      ),
     );
   }
 
@@ -678,134 +802,27 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) {
-        final c = _ProfileColors.of(ctx);
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: c.border, width: 1.5)),
-            boxShadow: c.isDark ? null : _profileSheetShadow,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.muted.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Change Profile Picture',
-                style: TextStyle(
-                  color: c.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Take a photo, pick from gallery, or choose an avatar theme color.',
-                style: TextStyle(color: c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 18),
-              Material(
-                color: c.card,
-                child: ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: c.blueLight,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(LucideIcons.camera, color: c.iconBlue, size: 20),
-                  ),
-                  title: Text('Take Photo', style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: Text('Use camera for instant snapshot', style: TextStyle(color: c.muted, fontSize: 11)),
-                  trailing: Icon(LucideIcons.chevronRight, color: c.muted, size: 18),
-                  onTap: () {
-                    unawaited(AppHaptics.selectionClick());
-                    Navigator.pop(ctx);
-                    _pickAndSaveImage(source: ImageSource.camera, isBanner: false);
-                  },
-                ),
-              ),
-              Material(
-                color: c.card,
-                child: ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: c.goldLight,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(LucideIcons.image, color: _profileGold, size: 20),
-                  ),
-                  title: Text('Choose from Gallery', style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: Text('Upload JPG or PNG from storage', style: TextStyle(color: c.muted, fontSize: 11)),
-                  trailing: Icon(LucideIcons.chevronRight, color: c.muted, size: 18),
-                  onTap: () {
-                    unawaited(AppHaptics.selectionClick());
-                    Navigator.pop(ctx);
-                    _pickAndSaveImage(source: ImageSource.gallery, isBanner: false);
-                  },
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Avatar Color Accent',
-                style: TextStyle(color: c.text, fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _colorCircle(const Color(0xFF0B2B60), 'VT Navy'),
-                  _colorCircle(const Color(0xFF154C89), 'Deep Navy'),
-                  _colorCircle(const Color(0xFFF4C84A), 'Gold'),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _colorCircle(Color color, String name) {
-    final selected = _avatarBg.toARGB32() == color.toARGB32();
-    return GestureDetector(
-      onTap: () {
-        unawaited(AppHaptics.selectionClick());
-        setState(() => _avatarBg = color);
-        Navigator.pop(context);
-        _showSnack('Avatar color set to $name');
-      },
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? _profileBlue : const Color(0xFFE2E8F0),
-            width: selected ? 3.5 : 2.0,
-          ),
-          boxShadow: selected
-              ? [BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 10, spreadRadius: 2)]
-              : null,
+      builder: (ctx) => _CustomizePhotoSheet(
+        name: _name,
+        email: _email,
+        bannerTheme: _bannerTheme,
+        bannerImagePath: _bannerImagePath,
+        initialAvatarBg: _avatarBg,
+        initialProfileImagePath: _profileImagePath,
+        onPickImage: (source) => _stagePickedImage(
+          source: source,
+          isBanner: false,
         ),
-        child: selected
-            ? const Icon(LucideIcons.check, color: Colors.white, size: 20)
-            : null,
+        onUploadPhoto: (stagedPath, mimeType) => _uploadStagedImage(
+          stagedPath: stagedPath,
+          mimeType: mimeType,
+          isBanner: false,
+        ),
+        onSelectColor: (color, colorName) {
+          if (!mounted) return;
+          setState(() => _avatarBg = color);
+          _showSnack('Avatar color set to $colorName');
+        },
       ),
     );
   }
@@ -862,8 +879,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             _country = _stringValue(updated['country'], fallback: country);
             _zipCode = _stringValue(updated['zip_code'], fallback: zipCode);
             _location = [_city, _country].where((part) => part.isNotEmpty).join(', ');
-            _selectedTabIndex = 2;
+            _hasLoadedProfile = true;
           });
+          _selectTab(2);
           saved = true;
           _showSnack(
             _stringValue(
@@ -897,36 +915,41 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 580),
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 132),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      AppSkeletonizer(
-                        enabled: _isLoadingProfile,
-                        child: _buildMobileProfileHeader(),
-                      ),
-                      const SizedBox(height: 18),
-                      _buildProfilePageTitle(),
-                      const SizedBox(height: 18),
-                      _buildMobileSectionNavigation(),
-                      const SizedBox(height: 20),
-                      AppSkeletonizer(
-                        enabled: _isLoadingProfile,
-                        child: _selectedTabIndex == 0
-                            ? _buildOverviewTab()
-                            : _selectedTabIndex == 1
-                                ? _buildPersonalDetailsTab()
-                                : _selectedTabIndex == 2
-                                    ? _buildVerificationTab()
-                                    : _buildPaymentMethodsTab(),
-                      ),
-                    ]),
-                  ),
+            child: RefreshIndicator(
+              onRefresh: () => _loadDataForTab(_selectedTabIndex, forceRefresh: true),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
                 ),
-              ],
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 132),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        AppSkeletonizer(
+                          enabled: _isLoadingProfile && !_hasLoadedProfile,
+                          child: _buildMobileProfileHeader(),
+                        ),
+                        const SizedBox(height: 18),
+                        _buildProfilePageTitle(),
+                        const SizedBox(height: 18),
+                        _buildMobileSectionNavigation(),
+                        const SizedBox(height: 20),
+                        AppSkeletonizer(
+                          enabled: _isActiveTabLoading,
+                          child: _selectedTabIndex == 0
+                              ? _buildOverviewTab()
+                              : _selectedTabIndex == 1
+                                  ? _buildPersonalDetailsTab()
+                                  : _selectedTabIndex == 2
+                                      ? _buildVerificationTab()
+                                      : _buildPaymentMethodsTab(),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -993,79 +1016,27 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // Cover area
+          // Cover area (tap to preview banner)
           Positioned(
             left: 0,
             right: 0,
             top: 0,
             height: coverHeight,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF091A33),
-                        Color(0xFF0B2B60),
-                        Color(0xFF154C89),
-                      ],
-                    ),
-                  ),
+            child: Semantics(
+              button: true,
+              label: 'Preview profile banner',
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: const ValueKey('profile_banner_preview_trigger'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _tapWithHaptic(
+                  () => _showMediaPreview(initialIsBanner: true),
                 ),
-                if (_bannerImagePath != null)
-                  Image.file(
-                    File(_bannerImagePath!),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    gaplessPlayback: true,
-                    errorBuilder: (context, error, stackTrace) {
-                      debugPrint('Profile cover image render error: $error');
-                      return const SizedBox.shrink();
-                    },
-                  ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x2607182F),
-                        Color(0x9907182F),
-                      ],
-                    ),
-                  ),
+                child: _ProfileBannerArtwork(
+                  theme: _bannerTheme,
+                  imagePath: _bannerImagePath,
                 ),
-                Positioned(
-                  right: -34,
-                  top: -70,
-                  child: Container(
-                    width: 176,
-                    height: 176,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: .10),
-                        width: 22,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 18,
-                  bottom: 12,
-                  child: Container(
-                    width: 58,
-                    height: 2,
-                    decoration: BoxDecoration(
-                      color: _profileGold,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
 
@@ -1105,36 +1076,30 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             ),
           ),
 
-          // Profile avatar overlaps the cover and identity surface.
+          // Profile avatar overlaps the cover and identity surface (tap to preview photo).
           Positioned(
             left: 16,
             top: coverHeight - 30,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Container(
-                  width: avatarSize,
-                  height: avatarSize,
-                  decoration: BoxDecoration(
-                    color: _avatarBg,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: _c.card, width: 3.5),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x2607182F),
-                        blurRadius: 10,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
+                Semantics(
+                  button: true,
+                  label: 'Preview profile photo',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    key: const ValueKey('profile_avatar_preview_trigger'),
+                    onTap: () => _tapWithHaptic(
+                      () => _showMediaPreview(initialIsBanner: false),
+                    ),
+                    child: _ProfileAvatarVisual(
+                      name: _name,
+                      backgroundColor: _avatarBg,
+                      imagePath: _profileImagePath,
+                      size: avatarSize,
+                      borderColor: _c.card,
+                    ),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _profileImagePath != null
-                      ? Image.file(
-                          File(_profileImagePath!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => _profileInitial(),
-                        )
-                      : _profileInitial(),
                 ),
                 Positioned(
                   right: -1,
@@ -1276,9 +1241,6 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     );
   }
 
-  Widget _profileInitial() => Center(child: Text(_name.isNotEmpty ? _name[0].toUpperCase() : 'U',
-    style: const TextStyle(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w800)));
-
   Widget _buildMobileSectionNavigation() {
     final compact = MediaQuery.sizeOf(context).width < 380;
     final tabs = [
@@ -1300,9 +1262,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             Expanded(
               child: GestureDetector(
                 onTap: () {
-                  _tapWithHaptic(() {
-                    setState(() => _selectedTabIndex = i);
-                  });
+                  _tapWithHaptic(() => _selectTab(i));
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 240),
@@ -1392,28 +1352,28 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
               title: 'Identity verification',
               detail: 'Identity proof',
               status: _identityDocumentStatus,
-              onTap: () => setState(() => _selectedTabIndex = 2),
+              onTap: () => _selectTab(2),
             ),
             _overviewStatusCard(
               icon: LucideIcons.house,
               title: 'Address verification',
               detail: 'Address proof',
               status: _residenceDocumentStatus,
-              onTap: () => setState(() => _selectedTabIndex = 2),
+              onTap: () => _selectTab(2),
             ),
             _overviewStatusCard(
               icon: LucideIcons.landmark,
               title: 'Bank account',
               detail: _bankName,
               status: _bankStatus,
-              onTap: () => setState(() => _selectedTabIndex = 3),
+              onTap: () => _selectTab(3),
             ),
             _overviewStatusCard(
               icon: LucideIcons.wallet,
               title: 'Crypto wallet',
               detail: _cryptoCurrency,
               status: _cryptoStatus,
-              onTap: () => setState(() => _selectedTabIndex = 3),
+              onTap: () => _selectTab(3),
             ),
           ],
         ),
@@ -1539,13 +1499,13 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         _profileOverviewLink(
           icon: LucideIcons.userRound, title: 'Personal information',
           subtitle: 'Contact details and personal profile',
-          onTap: () => setState(() => _selectedTabIndex = 1),
+          onTap: () => _selectTab(1),
         ),
         Divider(height: 1, color: _c.border),
         _profileOverviewLink(
           icon: LucideIcons.shieldCheck, title: 'Identity verification',
           subtitle: 'Review submitted verification details',
-          onTap: () => setState(() => _selectedTabIndex = 2),
+          onTap: () => _selectTab(2),
         ),
         Divider(height: 1, color: _c.border),
         _profileOverviewLink(
@@ -1563,7 +1523,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         _profileOverviewLink(
           icon: LucideIcons.creditCard, title: 'Payment methods',
           subtitle: 'View all payment settings',
-          onTap: () => setState(() => _selectedTabIndex = 3),
+          onTap: () => _selectTab(3),
         ),
       ]),
     );
@@ -1797,7 +1757,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _DocumentViewerModal(documentType: docType),
+      builder: (context) => _DocumentViewerModal(
+        documentType: docType,
+        biometricSignIn: widget.biometricSignIn,
+      ),
     );
   }
 
@@ -2339,6 +2302,7 @@ class _EditVerificationDocumentModal extends StatefulWidget {
     required this.hasExistingDocument,
     required this.onPickFile,
     required this.onSave,
+    this.biometricSignIn,
   });
 
   final String documentType;
@@ -2347,6 +2311,7 @@ class _EditVerificationDocumentModal extends StatefulWidget {
   final bool hasExistingDocument;
   final Future<String?> Function() onPickFile;
   final Future<void> Function(String filePath) onSave;
+  final BiometricSignIn? biometricSignIn;
 
   @override
   State<_EditVerificationDocumentModal> createState() =>
@@ -2358,9 +2323,30 @@ class _EditVerificationDocumentModalState
   String? _selectedPath;
   bool _saving = false;
   bool _picking = false;
+  late bool _unlocked;
   String? _error;
 
   bool get _isIdentity => widget.documentType == 'identity';
+
+  @override
+  void initState() {
+    super.initState();
+    _unlocked = !widget.hasExistingDocument;
+  }
+
+  Future<void> _verifyPasswordForEdit(String password) async {
+    final response = await AuthApi.instance.verifyProfilePassword(password);
+    if (response['verified'] != true) {
+      final message =
+          (response['error'] ?? response['message'] ?? '').toString().trim();
+      throw AuthApiException(
+        message.isNotEmpty ? message : 'Password verification failed.',
+      );
+    }
+    if (!mounted) return;
+    unawaited(AppHaptics.mediumImpact());
+    setState(() => _unlocked = true);
+  }
 
   Future<void> _handlePickFile() async {
     if (_saving || _picking) return;
@@ -2526,105 +2512,127 @@ class _EditVerificationDocumentModalState
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Select a document file and tap Save Changes to submit it for verification.',
-                  style: TextStyle(color: c.muted, fontSize: 12, height: 1.4),
-                ),
-                const SizedBox(height: 14),
-                _VerificationDocumentPickerCard(
-                  badge: badge,
-                  title: _isIdentity
-                      ? 'Identity Verification'
-                      : 'Address Verification',
-                  icon: _isIdentity ? LucideIcons.idCard : LucideIcons.house,
-                  currentStatus: widget.currentStatus,
-                  currentReason: widget.currentReason,
-                  hasExistingDocument: widget.hasExistingDocument,
-                  selectedPath: _selectedPath,
-                  acceptedHint: acceptedHint,
-                  picking: _picking,
-                  enabled: !_saving,
-                  onPick: _handlePickFile,
-                  onClear: _selectedPath != null && !_saving
-                      ? () => setState(() {
-                            _selectedPath = null;
-                            _error = null;
-                          })
-                      : null,
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.redAccent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-                    ),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                if (!_unlocked) ...[
+                  _DocumentSecurityAuthGate(
+                    biometricSignIn: widget.biometricSignIn,
+                    biometricReason:
+                        'Verify your identity to edit this document',
+                    biometricSubtitle:
+                        'Authenticate with your fingerprint or face ID to edit this verification document.',
+                    biometricCancelledMessage:
+                        'Biometric verification was not completed. Enter your CRM password to edit.',
+                    biometricUnavailableMessage:
+                        'Biometric verification unavailable. Enter your CRM password to edit.',
+                    passwordDescription:
+                        'Confirm your CRM password to edit this verification document.',
+                    passwordButtonLabel: 'Verify password and continue',
+                    onBiometricAuthenticated: () async {
+                      if (!mounted) return;
+                      setState(() => _unlocked = true);
+                    },
+                    onSubmitPassword: _verifyPasswordForEdit,
                   ),
-                ],
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: c.border),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: _saving ? null : () => Navigator.pop(context),
-                        child: Text(
-                          'Cancel',
-                          style: TextStyle(
-                            color: c.text,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                ] else ...[
+                  Text(
+                    'Select a document file and tap Save Changes to submit it for verification.',
+                    style: TextStyle(color: c.muted, fontSize: 12, height: 1.4),
+                  ),
+                  const SizedBox(height: 14),
+                  _VerificationDocumentPickerCard(
+                    badge: badge,
+                    title: _isIdentity
+                        ? 'Identity Verification'
+                        : 'Address Verification',
+                    icon: _isIdentity ? LucideIcons.idCard : LucideIcons.house,
+                    currentStatus: widget.currentStatus,
+                    currentReason: widget.currentReason,
+                    hasExistingDocument: widget.hasExistingDocument,
+                    selectedPath: _selectedPath,
+                    acceptedHint: acceptedHint,
+                    picking: _picking,
+                    enabled: !_saving,
+                    onPick: _handlePickFile,
+                    onClear: _selectedPath != null && !_saving
+                        ? () => setState(() {
+                              _selectedPath = null;
+                              _error = null;
+                            })
+                        : null,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: c.accentBlue,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          elevation: 1,
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
-                        onPressed: _saving ? null : _handleSave,
-                        child: _saving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Save Changes',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
                       ),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: c.border),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: _saving ? null : () => Navigator.pop(context),
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(
+                              color: c.text,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: c.accentBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 1,
+                          ),
+                          onPressed: _saving ? null : _handleSave,
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Save Changes',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -3343,25 +3351,55 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
   }
 }
 
-class _DocumentViewerModal extends StatefulWidget {
-  const _DocumentViewerModal({required this.documentType});
+/// Shared biometric-first verification gate with CRM password fallback for
+/// viewing or editing protected verification documents.
+class _DocumentSecurityAuthGate extends StatefulWidget {
+  const _DocumentSecurityAuthGate({
+    required this.biometricReason,
+    required this.biometricSubtitle,
+    required this.biometricCancelledMessage,
+    required this.biometricUnavailableMessage,
+    required this.passwordDescription,
+    required this.passwordButtonLabel,
+    required this.onBiometricAuthenticated,
+    required this.onSubmitPassword,
+    this.biometricSignIn,
+  });
 
-  final String documentType;
+  final String biometricReason;
+  final String biometricSubtitle;
+  final String biometricCancelledMessage;
+  final String biometricUnavailableMessage;
+  final String passwordDescription;
+  final String passwordButtonLabel;
+  final Future<void> Function() onBiometricAuthenticated;
+  final Future<void> Function(String password) onSubmitPassword;
+  final BiometricSignIn? biometricSignIn;
 
   @override
-  State<_DocumentViewerModal> createState() => _DocumentViewerModalState();
+  State<_DocumentSecurityAuthGate> createState() =>
+      _DocumentSecurityAuthGateState();
 }
 
-class _DocumentViewerModalState extends State<_DocumentViewerModal> {
+class _DocumentSecurityAuthGateState extends State<_DocumentSecurityAuthGate> {
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _loading = false;
+  bool _biometricCanUse = false;
+  bool _biometricChecking = true;
+  bool _showPasswordForm = false;
+  int _biometricAttemptId = 0;
   String? _error;
-  Uint8List? _documentBytes;
-  String _contentType = '';
-  String _fileName = '';
 
-  bool get _isIdentity => widget.documentType == 'identity';
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(_initializeVerification());
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -3369,7 +3407,94 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
     super.dispose();
   }
 
-  Future<void> _verifyAndLoadDocument() async {
+  Future<void> _initializeVerification() async {
+    final bio = widget.biometricSignIn ?? BiometricSignIn.instance;
+    bool enabled = false;
+    bool available = false;
+    try {
+      enabled = await bio.isEnabled();
+      available = enabled ? await bio.isAvailable() : false;
+    } catch (_) {
+      enabled = false;
+      available = false;
+    }
+    if (!mounted) return;
+    final canUse = enabled && available;
+    setState(() {
+      _biometricCanUse = canUse;
+      _biometricChecking = canUse;
+      _showPasswordForm = !canUse;
+    });
+    if (canUse) {
+      await _verifyWithBiometrics();
+    }
+  }
+
+  void _switchToPasswordForm() {
+    _biometricAttemptId += 1;
+    setState(() {
+      _loading = false;
+      _biometricChecking = false;
+      _showPasswordForm = true;
+      _error = null;
+    });
+  }
+
+  Future<void> _verifyWithBiometrics() async {
+    if (_loading && !_biometricChecking) return;
+    final attemptId = ++_biometricAttemptId;
+    final bio = widget.biometricSignIn ?? BiometricSignIn.instance;
+
+    setState(() {
+      _loading = true;
+      _biometricChecking = true;
+      _showPasswordForm = false;
+      _error = null;
+    });
+
+    try {
+      final hasSigningKey = await bio.isSigningKeyAvailable();
+      if (!mounted || attemptId != _biometricAttemptId) return;
+
+      if (hasSigningKey) {
+        await AuthApi.instance.verifyBiometricSession(bio.signMessage);
+      } else {
+        final authenticated = await bio.authenticate(
+          localizedReason: widget.biometricReason,
+        );
+        if (!mounted || attemptId != _biometricAttemptId) return;
+        if (!authenticated) {
+          setState(() {
+            _loading = false;
+            _biometricChecking = false;
+            _showPasswordForm = true;
+            _error = widget.biometricCancelledMessage;
+          });
+          return;
+        }
+      }
+
+      if (!mounted || attemptId != _biometricAttemptId) return;
+      await widget.onBiometricAuthenticated();
+      if (!mounted || attemptId != _biometricAttemptId) return;
+      setState(() {
+        _loading = false;
+        _biometricChecking = false;
+      });
+    } catch (error) {
+      if (!mounted || attemptId != _biometricAttemptId) return;
+      setState(() {
+        _loading = false;
+        _biometricChecking = false;
+        _showPasswordForm = true;
+        _error = error is AuthApiException && error.message.isNotEmpty
+            ? '${error.message} Enter your CRM password to continue.'
+            : widget.biometricUnavailableMessage;
+      });
+    }
+  }
+
+  Future<void> _verifyPassword() async {
     final password = _passwordController.text;
     if (password.isEmpty) {
       setState(() => _error = 'Enter your CRM password to continue.');
@@ -3381,26 +3506,236 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
       _error = null;
     });
     try {
-      final document = await AuthApi.instance.getSecureProfileDocument(
-        documentType: widget.documentType,
-        password: password,
-      );
-      if (!mounted) return;
-      setState(() {
-        _documentBytes = document.bytes;
-        _contentType = document.contentType;
-        _fileName = document.fileName;
-      });
+      await widget.onSubmitPassword(password);
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error is AuthApiException
+        _error = error is AuthApiException && error.message.isNotEmpty
             ? error.message
-            : 'Unable to retrieve this document securely.';
+            : 'Unable to verify your CRM password. Please try again.';
       });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _ProfileColors.of(context);
+    if (!_showPasswordForm) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: c.border),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: c.blueLight,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                LucideIcons.fingerprint,
+                color: c.iconBlue,
+                size: 26,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Verifying with biometrics...',
+              style: TextStyle(
+                color: c.text,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              widget.biometricSubtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.muted, fontSize: 12, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: c.iconBlue,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextButton(
+              onPressed: _switchToPasswordForm,
+              child: Text(
+                'Use CRM password instead',
+                style: TextStyle(
+                  color: c.iconBlue,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.passwordDescription,
+          style: TextStyle(color: c.muted, fontSize: 12, height: 1.4),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _passwordController,
+          obscureText: _obscurePassword,
+          enabled: !_loading,
+          style: TextStyle(color: c.text, fontSize: 13.5),
+          cursorColor: c.iconBlue,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: c.card,
+            labelText: 'CRM password',
+            labelStyle: TextStyle(color: c.muted),
+            prefixIcon: Icon(LucideIcons.lock, color: c.iconBlue),
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              icon: Icon(
+                _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
+                color: c.muted,
+              ),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: c.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: c.iconBlue, width: 1.5),
+            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _error!,
+            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+          ),
+        ],
+        if (_biometricCanUse) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : _verifyWithBiometrics,
+              icon: Icon(LucideIcons.fingerprint, size: 17, color: c.iconBlue),
+              label: Text(
+                'Use Biometrics instead',
+                style: TextStyle(
+                  color: c.iconBlue,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: c.border),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _loading ? null : _verifyPassword,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accentBlue,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: _loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Text(
+                    widget.passwordButtonLabel,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DocumentViewerModal extends StatefulWidget {
+  const _DocumentViewerModal({
+    required this.documentType,
+    this.biometricSignIn,
+  });
+
+  final String documentType;
+  final BiometricSignIn? biometricSignIn;
+
+  @override
+  State<_DocumentViewerModal> createState() => _DocumentViewerModalState();
+}
+
+class _DocumentViewerModalState extends State<_DocumentViewerModal> {
+  Uint8List? _documentBytes;
+  String _contentType = '';
+  String _fileName = '';
+
+  bool get _isIdentity => widget.documentType == 'identity';
+
+  Future<void> _loadWithBiometrics() async {
+    final document = await AuthApi.instance.getSecureProfileDocument(
+      documentType: widget.documentType,
+      biometricVerified: true,
+    );
+    if (!mounted) return;
+    unawaited(AppHaptics.mediumImpact());
+    setState(() {
+      _documentBytes = document.bytes;
+      _contentType = document.contentType;
+      _fileName = document.fileName;
+    });
+  }
+
+  Future<void> _loadWithPassword(String password) async {
+    final document = await AuthApi.instance.getSecureProfileDocument(
+      documentType: widget.documentType,
+      password: password,
+    );
+    if (!mounted) return;
+    setState(() {
+      _documentBytes = document.bytes;
+      _contentType = document.contentType;
+      _fileName = document.fileName;
+    });
   }
 
   @override
@@ -3450,63 +3785,24 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
               ],
             ),
             const SizedBox(height: 16),
-            if (bytes == null) ...[
-              Text(
-                'Confirm your CRM password to retrieve this document from the secure backend.',
-                style: TextStyle(color: c.muted, fontSize: 12, height: 1.4),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                enabled: !_loading,
-                style: TextStyle(color: c.text, fontSize: 13.5),
-                cursorColor: c.iconBlue,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: c.card,
-                  labelText: 'CRM password',
-                  labelStyle: TextStyle(color: c.muted),
-                  prefixIcon: Icon(LucideIcons.lock, color: c.iconBlue),
-                  suffixIcon: IconButton(
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                    icon: Icon(
-                      _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
-                      color: c.muted,
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.iconBlue, width: 1.5),
-                  ),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
-              ],
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _loading ? null : _verifyAndLoadDocument,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: c.accentBlue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: _loading
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Text('Verify password and view', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ] else ...[
+            if (bytes == null)
+              _DocumentSecurityAuthGate(
+                biometricSignIn: widget.biometricSignIn,
+                biometricReason:
+                    'Verify your identity to preview this document',
+                biometricSubtitle:
+                    'Authenticate with your fingerprint or face ID to unlock this document preview.',
+                biometricCancelledMessage:
+                    'Biometric verification was not completed. Enter your CRM password to view.',
+                biometricUnavailableMessage:
+                    'Biometric verification unavailable. Enter your CRM password to view.',
+                passwordDescription:
+                    'Confirm your CRM password to retrieve this document from the secure backend.',
+                passwordButtonLabel: 'Verify password and view',
+                onBiometricAuthenticated: _loadWithBiometrics,
+                onSubmitPassword: _loadWithPassword,
+              )
+            else ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -5040,6 +5336,1270 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
   }
 }
 
+List<Color> _bannerGradientColorsForTheme(String theme) {
+  switch (theme) {
+    case 'Deep Ocean Aurora':
+      return const [Color(0xFF041C32), Color(0xFF0A4D68), Color(0xFF088395)];
+    case 'Astral Cyber Gold':
+      return const [Color(0xFF1A1423), Color(0xFF4B2E1E), Color(0xFFB57B1C)];
+    case 'Cosmic Landscape':
+    default:
+      return const [Color(0xFF091A33), Color(0xFF0B2B60), Color(0xFF154C89)];
+  }
+}
+
+/// Shared cover artwork supporting preset gradient themes and custom files.
+class _ProfileBannerArtwork extends StatelessWidget {
+  const _ProfileBannerArtwork({
+    required this.theme,
+    this.imagePath,
+    this.showDecorations = true,
+  });
+
+  final String theme;
+  final String? imagePath;
+  final bool showDecorations;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: _bannerGradientColorsForTheme(theme),
+            ),
+          ),
+        ),
+        if (imagePath != null)
+          Image.file(
+            File(imagePath!),
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stackTrace) {
+              debugPrint('Profile cover image render error: $error');
+              return const SizedBox.shrink();
+            },
+          ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0x2607182F),
+                Color(0x9907182F),
+              ],
+            ),
+          ),
+        ),
+        if (showDecorations) ...[
+          Positioned(
+            right: -34,
+            top: -70,
+            child: Container(
+              width: 176,
+              height: 176,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: .10),
+                  width: 22,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 18,
+            bottom: 12,
+            child: Container(
+              width: 58,
+              height: 2,
+              decoration: BoxDecoration(
+                color: _profileGold,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Shared circular avatar renderer for header, preview dialog, and edit sheets.
+class _ProfileAvatarVisual extends StatelessWidget {
+  const _ProfileAvatarVisual({
+    required this.name,
+    required this.backgroundColor,
+    required this.size,
+    this.imagePath,
+    this.borderColor = Colors.white,
+    this.borderWidth = 3.5,
+    this.initialFontSize,
+  });
+
+  final String name;
+  final Color backgroundColor;
+  final double size;
+  final String? imagePath;
+  final Color borderColor;
+  final double borderWidth;
+  final double? initialFontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final initial = trimmed.isNotEmpty && trimmed != '—'
+        ? trimmed[0].toUpperCase()
+        : 'U';
+    final fontSize = initialFontSize ?? (size * 0.41);
+
+    Widget buildFallback() => Center(
+          child: Text(
+            initial,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        );
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        shape: BoxShape.circle,
+        border: borderWidth > 0
+            ? Border.all(color: borderColor, width: borderWidth)
+            : null,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x2607182F),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: imagePath != null
+          ? Image.file(
+              File(imagePath!),
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => buildFallback(),
+            )
+          : buildFallback(),
+    );
+  }
+}
+
+/// Compact live profile + banner header preview card shared by preview and edit modals.
+class _ProfileHeaderPreviewCard extends StatelessWidget {
+  const _ProfileHeaderPreviewCard({
+    required this.name,
+    required this.email,
+    required this.bannerTheme,
+    required this.avatarBg,
+    this.bannerImagePath,
+    this.profileImagePath,
+    this.badgeLabel,
+  });
+
+  final String name;
+  final String email;
+  final String bannerTheme;
+  final Color avatarBg;
+  final String? bannerImagePath;
+  final String? profileImagePath;
+  final String? badgeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _ProfileColors.of(context);
+    const coverHeight = 82.0;
+    const avatarSize = 54.0;
+
+    return Container(
+      height: 146,
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.border),
+        boxShadow: c.isDark ? null : _profileShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: coverHeight,
+            child: _ProfileBannerArtwork(
+              theme: bannerTheme,
+              imagePath: bannerImagePath,
+            ),
+          ),
+          if (badgeLabel != null)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                ),
+                child: Text(
+                  badgeLabel!,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 14,
+            top: coverHeight - 24,
+            child: _ProfileAvatarVisual(
+              name: name,
+              backgroundColor: avatarBg,
+              imagePath: profileImagePath,
+              size: avatarSize,
+              borderColor: c.card,
+              borderWidth: 3,
+              initialFontSize: 22,
+            ),
+          ),
+          Positioned(
+            left: 14 + avatarSize + 12,
+            right: 12,
+            top: coverHeight + 8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.muted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Interactive full-screen lightbox for inspecting both profile photo and banner.
+class _ProfileMediaPreviewDialog extends StatefulWidget {
+  const _ProfileMediaPreviewDialog({
+    required this.initialIsBanner,
+    required this.name,
+    required this.email,
+    required this.avatarBg,
+    required this.bannerTheme,
+    this.profileImagePath,
+    this.bannerImagePath,
+  });
+
+  final bool initialIsBanner;
+  final String name;
+  final String email;
+  final Color avatarBg;
+  final String bannerTheme;
+  final String? profileImagePath;
+  final String? bannerImagePath;
+
+  @override
+  State<_ProfileMediaPreviewDialog> createState() =>
+      _ProfileMediaPreviewDialogState();
+}
+
+class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog> {
+  late bool _showingBanner;
+
+  @override
+  void initState() {
+    super.initState();
+    _showingBanner = widget.initialIsBanner;
+  }
+
+  Widget _modeTab({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        unawaited(AppHaptics.selectionClick());
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? _profileNavy : Colors.white70,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? _profileNavy : Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final avatarPreviewSize = (screenWidth * 0.62).clamp(180.0, 260.0);
+
+    return Material(
+      color: Colors.transparent,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _modeTab(
+                          label: 'Profile',
+                          icon: LucideIcons.userRound,
+                          selected: !_showingBanner,
+                          onTap: () => setState(() => _showingBanner = false),
+                        ),
+                        _modeTab(
+                          label: 'Banner',
+                          icon: LucideIcons.image,
+                          selected: _showingBanner,
+                          onTap: () => setState(() => _showingBanner = true),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Close preview',
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    ),
+                    icon: const Icon(LucideIcons.x, color: Colors.white, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: _showingBanner
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: AspectRatio(
+                                    aspectRatio: 16 / 7,
+                                    child: widget.bannerImagePath != null
+                                        ? InteractiveViewer(
+                                            minScale: 1,
+                                            maxScale: 4,
+                                            child: _ProfileBannerArtwork(
+                                              theme: widget.bannerTheme,
+                                              imagePath: widget.bannerImagePath,
+                                              showDecorations: false,
+                                            ),
+                                          )
+                                        : _ProfileBannerArtwork(
+                                            theme: widget.bannerTheme,
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  widget.bannerImagePath != null
+                                      ? 'Custom Profile Banner · Pinch to zoom'
+                                      : '${widget.bannerTheme} Theme',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                _ProfileHeaderPreviewCard(
+                                  name: widget.name,
+                                  email: widget.email,
+                                  bannerTheme: widget.bannerTheme,
+                                  avatarBg: widget.avatarBg,
+                                  bannerImagePath: widget.bannerImagePath,
+                                  profileImagePath: widget.profileImagePath,
+                                  badgeLabel: 'Profile Card Preview',
+                                ),
+                              ],
+                            )
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.profileImagePath != null)
+                                  ClipOval(
+                                    child: SizedBox(
+                                      width: avatarPreviewSize,
+                                      height: avatarPreviewSize,
+                                      child: InteractiveViewer(
+                                        minScale: 1,
+                                        maxScale: 4,
+                                        child: _ProfileAvatarVisual(
+                                          name: widget.name,
+                                          backgroundColor: widget.avatarBg,
+                                          imagePath: widget.profileImagePath,
+                                          size: avatarPreviewSize,
+                                          borderWidth: 4,
+                                          borderColor: Colors.white
+                                              .withValues(alpha: 0.85),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  _ProfileAvatarVisual(
+                                    name: widget.name,
+                                    backgroundColor: widget.avatarBg,
+                                    size: avatarPreviewSize,
+                                    borderWidth: 4,
+                                    borderColor:
+                                        Colors.white.withValues(alpha: 0.85),
+                                  ),
+                                const SizedBox(height: 18),
+                                Text(
+                                  widget.name,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  widget.email,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    widget.profileImagePath != null
+                                        ? 'Custom Photo · Pinch to zoom'
+                                        : 'Avatar Accent Preview',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.35),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text(
+                          'Close',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _profileGold,
+                          foregroundColor: _profileNavy,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          unawaited(AppHaptics.selectionClick());
+                          Navigator.of(context).pop(
+                            _showingBanner ? 'edit_banner' : 'edit_photo',
+                          );
+                        },
+                        icon: Icon(
+                          _showingBanner
+                              ? LucideIcons.imageUp
+                              : LucideIcons.camera,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _showingBanner ? 'Edit Cover' : 'Change Photo',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomizeBannerSheet extends StatefulWidget {
+  const _CustomizeBannerSheet({
+    required this.name,
+    required this.email,
+    required this.avatarBg,
+    required this.initialBannerTheme,
+    required this.onPickImage,
+    required this.onUploadBanner,
+    required this.onApplyTheme,
+    this.profileImagePath,
+    this.initialBannerImagePath,
+  });
+
+  final String name;
+  final String email;
+  final Color avatarBg;
+  final String? profileImagePath;
+  final String initialBannerTheme;
+  final String? initialBannerImagePath;
+  final Future<({String path, String mimeType})?> Function(ImageSource source)
+      onPickImage;
+  final Future<void> Function(String path, String mimeType) onUploadBanner;
+  final ValueChanged<String> onApplyTheme;
+
+  @override
+  State<_CustomizeBannerSheet> createState() => _CustomizeBannerSheetState();
+}
+
+class _CustomizeBannerSheetState extends State<_CustomizeBannerSheet> {
+  late String _previewTheme;
+  String? _previewBannerPath;
+  ({String path, String mimeType})? _stagedImage;
+  bool _saving = false;
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _previewTheme = widget.initialBannerTheme;
+    _previewBannerPath = widget.initialBannerImagePath;
+  }
+
+  @override
+  void dispose() {
+    if (!_saved && _stagedImage != null) {
+      unawaited(_deleteTempFile(_stagedImage!.path));
+    }
+    super.dispose();
+  }
+
+  Future<void> _deleteTempFile(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickImageForPreview() async {
+    if (_saving) return;
+    final previousStaged = _stagedImage;
+    final picked = await widget.onPickImage(ImageSource.gallery);
+    if (!mounted || picked == null) return;
+    if (previousStaged != null && previousStaged.path != picked.path) {
+      unawaited(_deleteTempFile(previousStaged.path));
+    }
+    setState(() {
+      _stagedImage = picked;
+      _previewBannerPath = picked.path;
+    });
+  }
+
+  void _selectTheme(String theme) {
+    unawaited(AppHaptics.selectionClick());
+    final previousStaged = _stagedImage;
+    if (previousStaged != null) {
+      unawaited(_deleteTempFile(previousStaged.path));
+    }
+    setState(() {
+      _stagedImage = null;
+      _previewBannerPath = null;
+      _previewTheme = theme;
+    });
+  }
+
+  Future<void> _saveStagedBanner() async {
+    final staged = _stagedImage;
+    if (staged == null || _saving) return;
+    unawaited(AppHaptics.selectionClick());
+    setState(() => _saving = true);
+    try {
+      await widget.onUploadBanner(staged.path, staged.mimeType);
+      _saved = true;
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _applyThemeChoice() {
+    unawaited(AppHaptics.selectionClick());
+    widget.onApplyTheme(_previewTheme);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _ProfileColors.of(context);
+    final hasStagedImage = _stagedImage != null;
+    final hasThemeChange =
+        !hasStagedImage &&
+        (_previewTheme != widget.initialBannerTheme ||
+            _previewBannerPath != widget.initialBannerImagePath);
+
+    return PopScope(
+      canPop: !_saving,
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: c.border, width: 1.5)),
+          boxShadow: c.isDark ? null : _profileSheetShadow,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.muted.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Customize Profile Banner',
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Preview a cosmic theme or custom banner image before saving.',
+                style: TextStyle(color: c.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              _ProfileHeaderPreviewCard(
+                name: widget.name,
+                email: widget.email,
+                bannerTheme: _previewTheme,
+                avatarBg: widget.avatarBg,
+                bannerImagePath: _previewBannerPath,
+                profileImagePath: widget.profileImagePath,
+                badgeLabel: hasStagedImage
+                    ? 'New Image Preview'
+                    : _previewBannerPath != null
+                        ? 'Current Cover'
+                        : 'Live Theme Preview',
+              ),
+              const SizedBox(height: 16),
+              _BannerOptionTile(
+                title: 'Cosmic Landscape (Default)',
+                subtitle: 'Midnight sapphire with stars and mountain ridges',
+                icon: LucideIcons.sparkles,
+                gradientColors:
+                    _bannerGradientColorsForTheme('Cosmic Landscape'),
+                selected:
+                    _previewBannerPath == null &&
+                    _previewTheme == 'Cosmic Landscape',
+                onTap: () => _selectTheme('Cosmic Landscape'),
+              ),
+              const SizedBox(height: 10),
+              _BannerOptionTile(
+                title: 'Deep Ocean Aurora',
+                subtitle: 'Cyan and deep cobalt planetary glow',
+                icon: LucideIcons.waves,
+                gradientColors:
+                    _bannerGradientColorsForTheme('Deep Ocean Aurora'),
+                selected:
+                    _previewBannerPath == null &&
+                    _previewTheme == 'Deep Ocean Aurora',
+                onTap: () => _selectTheme('Deep Ocean Aurora'),
+              ),
+              const SizedBox(height: 10),
+              _BannerOptionTile(
+                title: 'Astral Cyber Gold',
+                subtitle: 'Warm celestial nebula with gold horizon',
+                icon: LucideIcons.sun,
+                gradientColors:
+                    _bannerGradientColorsForTheme('Astral Cyber Gold'),
+                selected:
+                    _previewBannerPath == null &&
+                    _previewTheme == 'Astral Cyber Gold',
+                onTap: () => _selectTheme('Astral Cyber Gold'),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: c.iconBlue),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    backgroundColor: c.blueLight,
+                  ),
+                  onPressed: _saving
+                      ? null
+                      : () {
+                          unawaited(AppHaptics.selectionClick());
+                          _pickImageForPreview();
+                        },
+                  icon: Icon(LucideIcons.imageUp, size: 18, color: c.iconBlue),
+                  label: Text(
+                    hasStagedImage
+                        ? 'Choose Another Image'
+                        : 'Upload Custom Image',
+                    style: TextStyle(
+                      color: c.isDark ? c.text : _profileBlueDark,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              if (hasStagedImage || hasThemeChange) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: c.border),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _saving ? null : () => Navigator.pop(context),
+                        child: Text(
+                          'Cancel',
+                          style: TextStyle(
+                            color: c.text,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: c.accentBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _saving
+                            ? null
+                            : (hasStagedImage
+                                ? _saveStagedBanner
+                                : _applyThemeChoice),
+                        child: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                hasStagedImage ? 'Save Banner' : 'Apply Theme',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomizePhotoSheet extends StatefulWidget {
+  const _CustomizePhotoSheet({
+    required this.name,
+    required this.email,
+    required this.bannerTheme,
+    required this.initialAvatarBg,
+    required this.onPickImage,
+    required this.onUploadPhoto,
+    required this.onSelectColor,
+    this.bannerImagePath,
+    this.initialProfileImagePath,
+  });
+
+  final String name;
+  final String email;
+  final String bannerTheme;
+  final String? bannerImagePath;
+  final Color initialAvatarBg;
+  final String? initialProfileImagePath;
+  final Future<({String path, String mimeType})?> Function(ImageSource source)
+      onPickImage;
+  final Future<void> Function(String path, String mimeType) onUploadPhoto;
+  final void Function(Color color, String name) onSelectColor;
+
+  @override
+  State<_CustomizePhotoSheet> createState() => _CustomizePhotoSheetState();
+}
+
+class _CustomizePhotoSheetState extends State<_CustomizePhotoSheet> {
+  late Color _previewColor;
+  String? _previewPhotoPath;
+  ({String path, String mimeType})? _stagedImage;
+  bool _saving = false;
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _previewColor = widget.initialAvatarBg;
+    _previewPhotoPath = widget.initialProfileImagePath;
+  }
+
+  @override
+  void dispose() {
+    if (!_saved && _stagedImage != null) {
+      unawaited(_deleteTempFile(_stagedImage!.path));
+    }
+    super.dispose();
+  }
+
+  Future<void> _deleteTempFile(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickImageForPreview(ImageSource source) async {
+    if (_saving) return;
+    final previousStaged = _stagedImage;
+    final picked = await widget.onPickImage(source);
+    if (!mounted || picked == null) return;
+    if (previousStaged != null && previousStaged.path != picked.path) {
+      unawaited(_deleteTempFile(previousStaged.path));
+    }
+    setState(() {
+      _stagedImage = picked;
+      _previewPhotoPath = picked.path;
+    });
+  }
+
+  Future<void> _saveStagedPhoto() async {
+    final staged = _stagedImage;
+    if (staged == null || _saving) return;
+    unawaited(AppHaptics.selectionClick());
+    setState(() => _saving = true);
+    try {
+      await widget.onUploadPhoto(staged.path, staged.mimeType);
+      _saved = true;
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _colorCircle(Color color, String name) {
+    final selected = _previewColor.toARGB32() == color.toARGB32();
+    return GestureDetector(
+      onTap: _saving
+          ? null
+          : () {
+              unawaited(AppHaptics.selectionClick());
+              setState(() => _previewColor = color);
+              widget.onSelectColor(color, name);
+            },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? _profileBlue : const Color(0xFFE2E8F0),
+                width: selected ? 3.5 : 2.0,
+              ),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.4),
+                        blurRadius: 10,
+                        spreadRadius: 2,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: selected
+                ? const Icon(LucideIcons.check, color: Colors.white, size: 20)
+                : null,
+          ),
+          const SizedBox(height: 5),
+          Text(
+            name,
+            style: TextStyle(
+              color: _ProfileColors.of(context).muted,
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _ProfileColors.of(context);
+    final hasStagedImage = _stagedImage != null;
+
+    return PopScope(
+      canPop: !_saving,
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: c.border, width: 1.5)),
+          boxShadow: c.isDark ? null : _profileSheetShadow,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.muted.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Change Profile Picture',
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Preview your profile avatar and banner together before saving.',
+                style: TextStyle(color: c.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              _ProfileHeaderPreviewCard(
+                name: widget.name,
+                email: widget.email,
+                bannerTheme: widget.bannerTheme,
+                avatarBg: _previewColor,
+                bannerImagePath: widget.bannerImagePath,
+                profileImagePath: _previewPhotoPath,
+                badgeLabel:
+                    hasStagedImage ? 'New Photo Preview' : 'Live Avatar Preview',
+              ),
+              const SizedBox(height: 14),
+              Material(
+                color: c.card,
+                child: ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: c.blueLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(LucideIcons.camera, color: c.iconBlue, size: 20),
+                  ),
+                  title: Text(
+                    'Take Photo',
+                    style: TextStyle(
+                      color: c.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Use camera for instant snapshot',
+                    style: TextStyle(color: c.muted, fontSize: 11),
+                  ),
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    color: c.muted,
+                    size: 18,
+                  ),
+                  onTap: _saving
+                      ? null
+                      : () {
+                          unawaited(AppHaptics.selectionClick());
+                          _pickImageForPreview(ImageSource.camera);
+                        },
+                ),
+              ),
+              Material(
+                color: c.card,
+                child: ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: c.goldLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      LucideIcons.image,
+                      color: _profileGold,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    'Choose from Gallery',
+                    style: TextStyle(
+                      color: c.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Upload JPG or PNG from storage',
+                    style: TextStyle(color: c.muted, fontSize: 11),
+                  ),
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    color: c.muted,
+                    size: 18,
+                  ),
+                  onTap: _saving
+                      ? null
+                      : () {
+                          unawaited(AppHaptics.selectionClick());
+                          _pickImageForPreview(ImageSource.gallery);
+                        },
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Avatar Color Accent',
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _colorCircle(const Color(0xFF0B2B60), 'VT Navy'),
+                  _colorCircle(const Color(0xFF154C89), 'Deep Navy'),
+                  _colorCircle(const Color(0xFFF4C84A), 'Gold'),
+                ],
+              ),
+              if (hasStagedImage) ...[
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: c.border),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _saving ? null : () => Navigator.pop(context),
+                        child: Text(
+                          'Cancel',
+                          style: TextStyle(
+                            color: c.text,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: c.accentBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _saving ? null : _saveStagedPhoto,
+                        child: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Save Photo',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _BannerOptionTile extends StatelessWidget {
   const _BannerOptionTile({
     required this.title,
@@ -5047,6 +6607,7 @@ class _BannerOptionTile extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.gradientColors,
   });
 
   final String title;
@@ -5054,6 +6615,7 @@ class _BannerOptionTile extends StatelessWidget {
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
+  final List<Color>? gradientColors;
 
   @override
   Widget build(BuildContext context) {
@@ -5080,10 +6642,23 @@ class _BannerOptionTile extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: selected ? c.card : c.blueLight,
+                  color: gradientColors == null
+                      ? (selected ? c.card : c.blueLight)
+                      : null,
+                  gradient: gradientColors != null
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: gradientColors!,
+                        )
+                      : null,
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, color: c.iconBlue, size: 19),
+                child: Icon(
+                  icon,
+                  color: gradientColors != null ? Colors.white : c.iconBlue,
+                  size: 19,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

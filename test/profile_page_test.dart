@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crm_app/app_notifications.dart';
+import 'package:crm_app/biometric_sign_in.dart';
 import 'package:crm_app/pages/profile_page.dart';
 import 'package:crm_app/services/auth_api.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,34 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pointycastle/export.dart' hide Padding, State;
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeDocumentBiometricSignIn extends BiometricSignIn {
+  _FakeDocumentBiometricSignIn({
+    this.enabled = false,
+    this.available = false,
+    this.authenticated = false,
+  });
+
+  bool enabled;
+  bool available;
+  bool authenticated;
+  int authenticateCalls = 0;
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+
+  @override
+  Future<bool> isAvailable({TargetPlatform? platform}) async => available;
+
+  @override
+  Future<bool> isSigningKeyAvailable() async => false;
+
+  @override
+  Future<bool> authenticate({required String localizedReason}) async {
+    authenticateCalls += 1;
+    return authenticated;
+  }
+}
 
 class _TestRsaKeypair {
   _TestRsaKeypair({required this.publicKeyPem, required this.privateKey});
@@ -138,6 +167,16 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
   }
 }
 
+Future<void> _pumpUntilGone(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 40; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    if (finder.evaluate().isEmpty) return;
+  }
+}
+
 void _noop() {}
 void _noopSelect(String _) {}
 
@@ -145,6 +184,8 @@ Widget _buildProfile({
   ThemeData? theme,
   int initialTabIndex = 0,
   Future<String?> Function(String documentType)? pickVerificationFile,
+  ProfileImagePickerCallback? pickProfileImage,
+  BiometricSignIn? biometricSignIn,
 }) => MaterialApp(
   theme: theme,
   scaffoldMessengerKey: appScaffoldMessengerKey,
@@ -154,6 +195,8 @@ Widget _buildProfile({
       onSelectPage: _noopSelect,
       initialTabIndex: initialTabIndex,
       pickVerificationFile: pickVerificationFile,
+      pickProfileImage: pickProfileImage,
+      biometricSignIn: biometricSignIn,
     ),
   ),
 );
@@ -609,4 +652,896 @@ void main() {
       contains('content-type: application/pdf'),
     );
   });
+
+  testWidgets(
+    'tapping profile avatar or banner opens preview lightbox and switches between Profile and Banner',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(_buildProfile());
+      await _pumpUntilFound(tester, find.text('Alex Mercer'));
+      await _pumpUi(tester);
+
+      // Tap the profile avatar to open the preview in Profile mode.
+      await tester.tap(find.bySemanticsLabel('Preview profile photo'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Avatar Accent Preview'), findsOneWidget);
+      expect(find.text('Change Photo'), findsOneWidget);
+
+      // Switch to Banner preview inside the lightbox.
+      await tester.tap(find.text('Banner'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('Cosmic Landscape Theme'), findsOneWidget);
+      expect(find.text('Profile Card Preview'), findsOneWidget);
+      expect(find.text('Edit Cover'), findsOneWidget);
+
+      // Tapping Edit Cover closes preview and opens Customize Profile Banner sheet.
+      await tester.tap(find.text('Edit Cover'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Customize Profile Banner'), findsOneWidget);
+      expect(find.text('Live Theme Preview'), findsOneWidget);
+
+      // Selecting Deep Ocean Aurora updates preview and reveals Apply Theme.
+      await tester.tap(find.text('Deep Ocean Aurora'));
+      await tester.pump();
+      expect(find.text('Apply Theme'), findsOneWidget);
+
+      await tester.tap(find.text('Apply Theme'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Customize Profile Banner'), findsNothing);
+
+      // Tapping the header banner opens preview showing the applied theme.
+      await tester.tap(find.bySemanticsLabel('Preview profile banner'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Deep Ocean Aurora Theme'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'customize photo and banner sheets preview selected images before uploading',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final tempDir = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('crm_profile_media_preview_'),
+      );
+      addTearDown(() async {
+        if (tempDir != null) {
+          await tester.runAsync(() async {
+            if (await tempDir.exists()) {
+              await tempDir.delete(recursive: true);
+            }
+          });
+        }
+      });
+
+      const valid1x1Png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+      ];
+      final avatarFile = File('${tempDir!.path}/avatar_preview.png');
+      final bannerFile = File('${tempDir.path}/banner_preview.png');
+      await tester.runAsync(() async {
+        await avatarFile.writeAsBytes(valid1x1Png);
+        await bannerFile.writeAsBytes(valid1x1Png);
+      });
+
+      var uploadedAvatar = false;
+      var uploadedBanner = false;
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/image/')) {
+            uploadedAvatar = true;
+            return http.Response(
+              jsonEncode(<String, dynamic>{'status': 'ok'}),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/banner/') && request.method == 'POST') {
+            uploadedBanner = true;
+            return http.Response(
+              jsonEncode(<String, dynamic>{'status': 'ok'}),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        _buildProfile(
+          pickProfileImage: ({required source, required isBanner}) async => (
+            path: isBanner ? bannerFile.path : avatarFile.path,
+            mimeType: 'image/png',
+          ),
+        ),
+      );
+      await _pumpUntilFound(tester, find.text('Alex Mercer'));
+      await _pumpUi(tester);
+
+      // Open banner customization via "Edit cover".
+      await tester.tap(find.text('Edit cover'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Customize Profile Banner'), findsOneWidget);
+      await tester.tap(find.text('Upload Custom Image'));
+      await _pumpUntilFound(tester, find.text('New Image Preview'));
+
+      // Image is staged in preview only; not uploaded until Save Banner is tapped.
+      expect(uploadedBanner, isFalse);
+      expect(find.text('Save Banner'), findsOneWidget);
+
+      await tester.tap(find.text('Save Banner'));
+      await _pumpUntilGone(tester, find.text('Customize Profile Banner'));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(uploadedBanner, isTrue);
+      expect(find.text('Customize Profile Banner'), findsNothing);
+
+      // Open photo preview, tap Change Photo, stage an avatar image, and save.
+      await tester.tap(find.byKey(const ValueKey('profile_avatar_preview_trigger')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Change Photo'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Change Profile Picture'), findsOneWidget);
+      expect(find.text('Live Avatar Preview'), findsOneWidget);
+
+      await tester.tap(find.text('Choose from Gallery'));
+      await _pumpUntilFound(tester, find.text('New Photo Preview'));
+
+      expect(uploadedAvatar, isFalse);
+      expect(find.text('Save Photo'), findsOneWidget);
+
+      await tester.tap(find.text('Save Photo'));
+      await _pumpUntilGone(tester, find.text('Change Profile Picture'));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(uploadedAvatar, isTrue);
+      expect(find.text('Change Profile Picture'), findsNothing);
+
+      // Re-opening preview now reflects both custom banner and custom photo.
+      await tester.tap(find.byKey(const ValueKey('profile_avatar_preview_trigger')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Custom Photo · Pinch to zoom'), findsOneWidget);
+
+      await tester.tap(find.text('Banner'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Custom Profile Banner · Pinch to zoom'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'document viewer uses biometrics when enabled to open preview directly',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const valid1x1Png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+      ];
+
+      Map<String, dynamic>? viewPayload;
+      final fakeBio = _FakeDocumentBiometricSignIn(
+        enabled: true,
+        available: true,
+        authenticated: true,
+      );
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'documents': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'document_type': 'identity',
+                    'status': 'approved',
+                    'document': 'id_card.png',
+                  },
+                ],
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/identity/view/')) {
+            viewPayload = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response.bytes(
+              valid1x1Png,
+              200,
+              headers: const <String, String>{
+                'content-type': 'image/png',
+                'content-disposition': 'inline; filename="id_card.png"',
+              },
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        _buildProfile(
+          initialTabIndex: 2,
+          biometricSignIn: fakeBio,
+        ),
+      );
+      await _pumpUntilFound(tester, find.text('View securely'));
+      await _pumpUi(tester);
+
+      await tester.tap(find.text('View securely'));
+      await _pumpUntilFound(tester, find.text('id_card.png'));
+
+      expect(fakeBio.authenticateCalls, 1);
+      expect(viewPayload?['biometric_verified'], isTrue);
+      expect(find.text('Verify password and view'), findsNothing);
+      expect(find.text('id_card.png'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'document viewer shows CRM password view when biometric is disabled or cancelled',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const valid1x1Png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+      ];
+
+      String? submittedPassword;
+      final disabledBio = _FakeDocumentBiometricSignIn(
+        enabled: false,
+        available: true,
+        authenticated: false,
+      );
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'documents': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'document_type': 'identity',
+                    'status': 'approved',
+                    'document': 'id_card.png',
+                  },
+                ],
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/identity/view/')) {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            submittedPassword = body['password'] as String?;
+            return http.Response.bytes(
+              valid1x1Png,
+              200,
+              headers: const <String, String>{
+                'content-type': 'image/png',
+                'content-disposition': 'inline; filename="id_card.png"',
+              },
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      // Case 1: Biometric disabled -> opens CRM password view directly.
+      await tester.pumpWidget(
+        _buildProfile(
+          initialTabIndex: 2,
+          biometricSignIn: disabledBio,
+        ),
+      );
+      await _pumpUntilFound(tester, find.text('View securely'));
+      await _pumpUi(tester);
+
+      await tester.tap(find.text('View securely'));
+      await _pumpUntilFound(tester, find.text('Verify password and view'));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(disabledBio.authenticateCalls, 0);
+      expect(find.text('CRM password'), findsOneWidget);
+      expect(find.text('Use Biometrics instead'), findsNothing);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'CRM password'),
+        'MySecretPass123',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Verify password and view'));
+      await tester.tap(find.text('Verify password and view'));
+      await _pumpUntilFound(tester, find.text('id_card.png'));
+
+      expect(submittedPassword, 'MySecretPass123');
+      expect(find.text('id_card.png'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'document viewer falls back to CRM password view when biometric is cancelled',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final cancelledBio = _FakeDocumentBiometricSignIn(
+        enabled: true,
+        available: true,
+        authenticated: false,
+      );
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'documents': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'document_type': 'identity',
+                    'status': 'approved',
+                    'document': 'id_card.png',
+                  },
+                ],
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        _buildProfile(
+          initialTabIndex: 2,
+          biometricSignIn: cancelledBio,
+        ),
+      );
+      await _pumpUntilFound(tester, find.text('View securely'));
+      await _pumpUi(tester);
+
+      await tester.tap(find.text('View securely'));
+      await _pumpUntilFound(tester, find.text('Verify password and view'));
+
+      expect(cancelledBio.authenticateCalls, 1);
+      expect(
+        find.text(
+          'Biometric verification was not completed. Enter your CRM password to view.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Use Biometrics instead'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'loads only active tab APIs on startup and lazily fetches Verification and Payments when switched',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var profileCalls = 0;
+      var documentCalls = 0;
+      var bankCalls = 0;
+      var cryptoCalls = 0;
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            profileCalls += 1;
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Tab Tester',
+                  'email': 'tabs@example.com',
+                  'city': 'Mumbai',
+                  'country': 'India',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/')) {
+            documentCalls += 1;
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'documents': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'document_type': 'identity',
+                    'status': 'approved',
+                    'document': 'id.pdf',
+                  },
+                ],
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/bank-details/')) {
+            bankCalls += 1;
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'bank_name': 'Axis Bank',
+                'account_number': '1234567890',
+                'ifsc_code': 'UTIB0000123',
+                'branch_name': 'Fort',
+                'status': 'approved',
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/crypto-details/')) {
+            cryptoCalls += 1;
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'wallet_address': 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+                'currency': 'USDT-TRC20',
+                'status': 'approved',
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      // Start on Personal tab (index 1): only /profile/ is requested.
+      await tester.pumpWidget(_buildProfile(initialTabIndex: 1));
+      await _pumpUntilFound(tester, find.text('Tab Tester'));
+      await _pumpUi(tester);
+
+      expect(profileCalls, 1);
+      expect(documentCalls, 0);
+      expect(bankCalls, 0);
+      expect(cryptoCalls, 0);
+
+      // Switching to Verification triggers /profile/documents/ only.
+      await tester.tap(find.text('Verification'));
+      await _pumpUntilFound(tester, find.text('View securely'));
+      await _pumpUi(tester);
+
+      expect(profileCalls, 1);
+      expect(documentCalls, 1);
+      expect(bankCalls, 0);
+      expect(cryptoCalls, 0);
+
+      // Switching to Payments triggers /profile/bank-details/ and /profile/crypto-details/.
+      await tester.tap(find.text('Payments'));
+      await _pumpUntilFound(tester, find.text('Axis Bank'));
+      await _pumpUi(tester);
+
+      expect(profileCalls, 1);
+      expect(documentCalls, 1);
+      expect(bankCalls, 1);
+      expect(cryptoCalls, 1);
+      expect(find.text('USDT-TRC20'), findsOneWidget);
+
+      // Switching to Overview reuses loaded data without duplicate calls.
+      await tester.tap(find.text('Overview'));
+      await _pumpUi(tester);
+
+      expect(profileCalls, 1);
+      expect(documentCalls, 1);
+      expect(bankCalls, 1);
+      expect(cryptoCalls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'edit existing identity document uses biometrics when enabled to unlock edit modal',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final fakeBio = _FakeDocumentBiometricSignIn(
+        enabled: true,
+        available: true,
+        authenticated: true,
+      );
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'documents': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'document_type': 'identity',
+                    'status': 'approved',
+                    'document': 'existing_id.pdf',
+                  },
+                ],
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        _buildProfile(
+          initialTabIndex: 2,
+          biometricSignIn: fakeBio,
+        ),
+      );
+      await _pumpUntilFound(tester, find.text('Edit document'));
+      await _pumpUi(tester);
+
+      await tester.tap(find.text('Edit document').first);
+      await _pumpUntilFound(tester, find.text('Choose replacement document'));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(fakeBio.authenticateCalls, 1);
+      expect(find.text('Edit Identity Verification'), findsOneWidget);
+      expect(find.text('Verify password and continue'), findsNothing);
+      expect(find.text('Save Changes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'edit existing identity document requires CRM password when biometric is disabled and saves after verification',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final tempDir = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('crm_edit_doc_auth_'),
+      );
+      addTearDown(() async {
+        if (tempDir != null) {
+          await tester.runAsync(() async {
+            if (await tempDir.exists()) {
+              await tempDir.delete(recursive: true);
+            }
+          });
+        }
+      });
+      final docFile = File('${tempDir!.path}/updated_id.pdf');
+      await tester.runAsync(
+        () => docFile.writeAsBytes(utf8.encode('%PDF-1.4 updated')),
+      );
+
+      Map<String, dynamic>? verifiedPasswordPayload;
+      var uploadedIdentity = false;
+      final disabledBio = _FakeDocumentBiometricSignIn(
+        enabled: false,
+        available: true,
+        authenticated: false,
+      );
+
+      AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/profile/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'user': <String, dynamic>{
+                  'name': 'Alex Mercer',
+                  'email': 'alex@example.com',
+                },
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'documents': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'document_type': 'identity',
+                    'status': uploadedIdentity ? 'pending' : 'approved',
+                    'document': 'existing_id.pdf',
+                  },
+                ],
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('request-encryption-key')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'key_id': 'kid-doc-edit-1',
+                'public_key': rsaKeypair.publicKeyPem,
+              }),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/security/verify-password/')) {
+            verifiedPasswordPayload = _decryptProfileRequestBody(
+              request.body,
+              rsaKeypair.privateKey,
+            );
+            return http.Response(
+              jsonEncode(<String, dynamic>{'verified': true}),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.endsWith('/profile/documents/identity/')) {
+            uploadedIdentity = true;
+            return http.Response(
+              jsonEncode(<String, dynamic>{'message': 'Uploaded', 'status': 'pending'}),
+              200,
+              headers: const <String, String>{'content-type': 'application/json'},
+            );
+          }
+          if (path.contains('/profile/banner/')) {
+            return http.Response('', 404);
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: const <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        _buildProfile(
+          initialTabIndex: 2,
+          biometricSignIn: disabledBio,
+          pickVerificationFile: (_) async => docFile.path,
+        ),
+      );
+      await _pumpUntilFound(tester, find.text('Edit document'));
+      await _pumpUi(tester);
+
+      await tester.tap(find.text('Edit document').first);
+      await _pumpUntilFound(tester, find.text('Verify password and continue'));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(disabledBio.authenticateCalls, 0);
+      expect(
+        find.text('Confirm your CRM password to edit this verification document.'),
+        findsOneWidget,
+      );
+      expect(find.text('Choose replacement document'), findsNothing);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'CRM password'),
+        'EditDocPass123',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Verify password and continue'));
+      await tester.tap(find.text('Verify password and continue'));
+      await _pumpUntilFound(tester, find.text('Choose replacement document'));
+
+      expect(verifiedPasswordPayload?['password'], 'EditDocPass123');
+      expect(find.text('Save Changes'), findsOneWidget);
+
+      await tester.tap(find.text('Choose replacement document'));
+      await _pumpUntilFound(tester, find.text('updated_id.pdf'));
+
+      await tester.ensureVisible(find.text('Save Changes'));
+      await tester.tap(find.text('Save Changes'));
+      await _pumpUntilGone(tester, find.text('Edit Identity Verification'));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(uploadedIdentity, isTrue);
+      expect(find.text('Pending'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

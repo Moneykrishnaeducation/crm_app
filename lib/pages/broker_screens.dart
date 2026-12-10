@@ -5612,7 +5612,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     item['source_account'] ??
                     (isTransfer ? null : rawTradingAccount))
                 ?.toString();
-        final amountValue = item['amount'] ?? item['raw_amount'] ?? 0;
+        final partialPaid = item['partially_paid'] ?? item['finalamount'];
+        final hasPartialPaid =
+            partialPaid != null && _asDouble(partialPaid).abs() > 0;
+        final amountValue = hasPartialPaid
+            ? partialPaid
+            : (item['amount'] ?? item['raw_amount'] ?? 0);
         final amount = _asDouble(amountValue).abs();
         final date =
             item['created_at'] ??

@@ -1,15 +1,17 @@
 import 'dart:async';
 import 'dart:io';
+
 import '../app_notifications.dart';
 import '../biometric_sign_in.dart';
 import '../services/auth_api.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
+
+import '../services/profile_image_storage.dart';
 
 const _profileNavy = Color(0xFF10264A);
 const _profileBlue = Color(0xFF0B2B60);
@@ -17,18 +19,10 @@ const _profileGold = Color(0xFFF4C84A);
 const _profileGreen = Color(0xFF174A8B);
 const _profileBlueDark = Color(0xFF0B2B60);
 const _profileShadow = [
-  BoxShadow(
-    color: Color(0x0D10264A),
-    blurRadius: 16,
-    offset: Offset(0, 5),
-  ),
+  BoxShadow(color: Color(0x0D10264A), blurRadius: 16, offset: Offset(0, 5)),
 ];
 const _profileSheetShadow = [
-  BoxShadow(
-    color: Color(0x1A10264A),
-    blurRadius: 24,
-    offset: Offset(0, -5),
-  ),
+  BoxShadow(color: Color(0x1A10264A), blurRadius: 24, offset: Offset(0, -5)),
 ];
 
 class _ProfileColors {
@@ -94,10 +88,11 @@ class _ProfileColors {
   }
 }
 
-typedef ProfileImagePickerCallback = Future<({String path, String? mimeType})?> Function({
-  required ImageSource source,
-  required bool isBanner,
-});
+typedef ProfileImagePickerCallback =
+    Future<({String path, String? mimeType})?> Function({
+      required ImageSource source,
+      required bool isBanner,
+    });
 
 class BrokerProfilePage extends StatefulWidget {
   const BrokerProfilePage({
@@ -122,7 +117,8 @@ class BrokerProfilePage extends StatefulWidget {
 }
 
 class _BrokerProfilePageState extends State<BrokerProfilePage> {
-  int _selectedTabIndex = 0; // Overview, Personal Details, Verification, Payment Methods
+  int _selectedTabIndex =
+      0; // Overview, Personal Details, Verification, Payment Methods
 
   // Values below are populated from the authenticated Django profile endpoint.
   String _name = '—';
@@ -206,7 +202,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     unawaited(_loadDataForTab(target, forceRefresh: forceRefresh));
   }
 
-  Future<void> _loadDataForTab(int tabIndex, {bool forceRefresh = false}) async {
+  Future<void> _loadDataForTab(
+    int tabIndex, {
+    bool forceRefresh = false,
+  }) async {
     final tasks = <Future<void>>[
       _ensureProfileLoaded(forceRefresh: forceRefresh),
     ];
@@ -264,12 +263,16 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
 
   Future<void> _loadProfileDocuments() async {
     final response = await AuthApi.instance.getProfileDocuments();
-    dynamic rows = response['data'] ?? response['documents'] ?? response['results'];
+    dynamic rows =
+        response['data'] ?? response['documents'] ?? response['results'];
     if (rows is Map) {
       rows = rows['documents'] ?? rows['results'] ?? rows['data'];
     }
     final documents = rows is List
-        ? rows.whereType<Map>().map((item) => item.cast<String, dynamic>()).toList()
+        ? rows
+              .whereType<Map>()
+              .map((item) => item.cast<String, dynamic>())
+              .toList()
         : <Map<String, dynamic>>[];
     Map<String, dynamic> findDocument(String type) {
       for (final document in documents) {
@@ -282,10 +285,18 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     final residence = findDocument('residence');
     if (!mounted) return;
     setState(() {
-      _identityDocumentStatus = _statusLabel(identity['status'] ?? identity['verification_status']);
-      _residenceDocumentStatus = _statusLabel(residence['status'] ?? residence['verification_status']);
-      _identityDocumentReason = _stringValue(identity['verification_reason'] ?? identity['human_readable_reason']);
-      _residenceDocumentReason = _stringValue(residence['verification_reason'] ?? residence['human_readable_reason']);
+      _identityDocumentStatus = _statusLabel(
+        identity['status'] ?? identity['verification_status'],
+      );
+      _residenceDocumentStatus = _statusLabel(
+        residence['status'] ?? residence['verification_status'],
+      );
+      _identityDocumentReason = _stringValue(
+        identity['verification_reason'] ?? identity['human_readable_reason'],
+      );
+      _residenceDocumentReason = _stringValue(
+        residence['verification_reason'] ?? residence['human_readable_reason'],
+      );
       _hasIdentityDocument = _stringValue(identity['document']).isNotEmpty;
       _hasResidenceDocument = _stringValue(residence['document']).isNotEmpty;
       _hasLoadedDocuments = true;
@@ -344,14 +355,19 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     );
   }
 
-  Future<void> _showEditVerificationSheet({required String documentType}) async {
+  Future<void> _showEditVerificationSheet({
+    required String documentType,
+  }) async {
     final isIdentity = documentType == 'identity';
-    final currentStatus =
-        isIdentity ? _identityDocumentStatus : _residenceDocumentStatus;
-    final currentReason =
-        isIdentity ? _identityDocumentReason : _residenceDocumentReason;
-    final hasExisting =
-        isIdentity ? _hasIdentityDocument : _hasResidenceDocument;
+    final currentStatus = isIdentity
+        ? _identityDocumentStatus
+        : _residenceDocumentStatus;
+    final currentReason = isIdentity
+        ? _identityDocumentReason
+        : _residenceDocumentReason;
+    final hasExisting = isIdentity
+        ? _hasIdentityDocument
+        : _hasResidenceDocument;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -372,8 +388,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           if (!mounted) return;
           await _loadProfileDocuments();
           if (!mounted) return;
-          final updatedStatus =
-              isIdentity ? _identityDocumentStatus : _residenceDocumentStatus;
+          final updatedStatus = isIdentity
+              ? _identityDocumentStatus
+              : _residenceDocumentStatus;
           _showSnack(
             'Document saved. Current status: $updatedStatus.',
             type: AppFeedbackType.success,
@@ -384,9 +401,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   }
 
   String _statusLabel(dynamic value) {
-    final raw = _stringValue(value, fallback: 'not submitted')
-        .replaceAll('_', ' ')
-        .replaceAll('-', ' ');
+    final raw = _stringValue(
+      value,
+      fallback: 'not submitted',
+    ).replaceAll('_', ' ').replaceAll('-', ' ');
     return raw
         .split(' ')
         .where((part) => part.isNotEmpty)
@@ -394,24 +412,11 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         .join(' ');
   }
 
-  Future<Directory> _resolveProfileImagesDirectory() async {
-    Directory baseDirectory;
-    try {
-      baseDirectory = await getApplicationDocumentsDirectory();
-    } on MissingPluginException {
-      baseDirectory = Directory.systemTemp;
-    }
-    final imageDirectory = Directory('${baseDirectory.path}/profile_images');
-    if (!await imageDirectory.exists()) {
-      await imageDirectory.create(recursive: true);
-    }
-    return imageDirectory;
-  }
-
   Future<String?> _cacheRemoteImage(Uint8List bytes, String fileName) async {
     if (bytes.isEmpty) return null;
-    final imageDirectory = await _resolveProfileImagesDirectory();
+    final imageDirectory = await getProfileImagesDirectory();
     final file = File('${imageDirectory.path}/$fileName');
+    await FileImage(file).evict();
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
   }
@@ -420,7 +425,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     if (!forceRefresh && _hasLoadedProfile) return Future<void>.value();
     final existing = _profileLoadFuture;
     if (existing != null) return existing;
-    final future = _fetchProfileFromApi(showSkeleton: !_hasLoadedProfile || forceRefresh);
+    final future = _fetchProfileFromApi(
+      showSkeleton: !_hasLoadedProfile || forceRefresh,
+    );
     _profileLoadFuture = future;
     return future.whenComplete(() {
       if (identical(_profileLoadFuture, future)) {
@@ -433,7 +440,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     if (!forceRefresh && _hasLoadedDocuments) return Future<void>.value();
     final existing = _documentsLoadFuture;
     if (existing != null) return existing;
-    final future = _fetchDocumentsFromApi(showSkeleton: !_hasLoadedDocuments || forceRefresh);
+    final future = _fetchDocumentsFromApi(
+      showSkeleton: !_hasLoadedDocuments || forceRefresh,
+    );
     _documentsLoadFuture = future;
     return future.whenComplete(() {
       if (identical(_documentsLoadFuture, future)) {
@@ -446,7 +455,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     if (!forceRefresh && _hasLoadedPayments) return Future<void>.value();
     final existing = _paymentsLoadFuture;
     if (existing != null) return existing;
-    final future = _fetchPaymentsFromApi(showSkeleton: !_hasLoadedPayments || forceRefresh);
+    final future = _fetchPaymentsFromApi(
+      showSkeleton: !_hasLoadedPayments || forceRefresh,
+    );
     _paymentsLoadFuture = future;
     return future.whenComplete(() {
       if (identical(_paymentsLoadFuture, future)) {
@@ -513,7 +524,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     } catch (error) {
       debugPrint('Profile API load failed: $error');
       if (mounted) {
-        _showSnack('Unable to load your latest profile details. Please try again.');
+        _showSnack(
+          'Unable to load your latest profile details. Please try again.',
+        );
       }
     } finally {
       if (mounted) setState(() => _isLoadingProfile = false);
@@ -548,11 +561,17 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       if (!mounted) return;
       setState(() {
         _bankName = _stringValue(bank['bank_name'], fallback: '—');
-        _bankAccountNumber = _stringValue(bank['account_number'], fallback: '—');
+        _bankAccountNumber = _stringValue(
+          bank['account_number'],
+          fallback: '—',
+        );
         _bankIfscCode = _stringValue(bank['ifsc_code'], fallback: '—');
         _bankBranch = _stringValue(bank['branch_name'], fallback: '—');
         _bankStatus = _statusLabel(bank['status']);
-        _cryptoWalletAddress = _stringValue(crypto['wallet_address'], fallback: '—');
+        _cryptoWalletAddress = _stringValue(
+          crypto['wallet_address'],
+          fallback: '—',
+        );
         _cryptoCurrency = _stringValue(crypto['currency'], fallback: '—');
         _cryptoStatus = _statusLabel(crypto['status']);
         _hasLoadedPayments = true;
@@ -601,9 +620,15 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       return (mimeType: 'image/gif', extension: 'gif');
     }
     final lower = path.toLowerCase();
-    if (lower.endsWith('.png')) return (mimeType: 'image/png', extension: 'png');
-    if (lower.endsWith('.webp')) return (mimeType: 'image/webp', extension: 'webp');
-    if (lower.endsWith('.gif')) return (mimeType: 'image/gif', extension: 'gif');
+    if (lower.endsWith('.png')) {
+      return (mimeType: 'image/png', extension: 'png');
+    }
+    if (lower.endsWith('.webp')) {
+      return (mimeType: 'image/webp', extension: 'webp');
+    }
+    if (lower.endsWith('.gif')) {
+      return (mimeType: 'image/gif', extension: 'gif');
+    }
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
       return (mimeType: 'image/jpeg', extension: 'jpg');
     }
@@ -658,7 +683,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
 
       // Stage to a temporary filename with the verified extension so the preview
       // and server both see a verified image file with matching Content-Type.
-      final imageFolder = await _resolveProfileImagesDirectory();
+      final imageFolder = await getProfileImagesDirectory();
       final imageName = isBanner ? 'profile_banner' : 'profile_avatar';
       final savedFile = File(
         '${imageFolder.path}/${imageName}_${DateTime.now().millisecondsSinceEpoch}.${detected.extension}',
@@ -734,14 +759,14 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (ctx, animation, secondaryAnimation) =>
           _ProfileMediaPreviewDialog(
-        initialIsBanner: initialIsBanner,
-        name: _name,
-        email: _email,
-        avatarBg: _avatarBg,
-        bannerTheme: _bannerTheme,
-        profileImagePath: _profileImagePath,
-        bannerImagePath: _bannerImagePath,
-      ),
+            initialIsBanner: initialIsBanner,
+            name: _name,
+            email: _email,
+            avatarBg: _avatarBg,
+            bannerTheme: _bannerTheme,
+            profileImagePath: _profileImagePath,
+            bannerImagePath: _bannerImagePath,
+          ),
       transitionBuilder: (ctx, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
@@ -776,10 +801,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         profileImagePath: _profileImagePath,
         initialBannerTheme: _bannerTheme,
         initialBannerImagePath: _bannerImagePath,
-        onPickImage: (source) => _stagePickedImage(
-          source: source,
-          isBanner: true,
-        ),
+        onPickImage: (source) =>
+            _stagePickedImage(source: source, isBanner: true),
         onUploadBanner: (stagedPath, mimeType) => _uploadStagedImage(
           stagedPath: stagedPath,
           mimeType: mimeType,
@@ -809,10 +832,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         bannerImagePath: _bannerImagePath,
         initialAvatarBg: _avatarBg,
         initialProfileImagePath: _profileImagePath,
-        onPickImage: (source) => _stagePickedImage(
-          source: source,
-          isBanner: false,
-        ),
+        onPickImage: (source) =>
+            _stagePickedImage(source: source, isBanner: false),
         onUploadPhoto: (stagedPath, mimeType) => _uploadStagedImage(
           stagedPath: stagedPath,
           mimeType: mimeType,
@@ -845,52 +866,56 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         initialZipCode: _zipCode,
         identityStatus: _identityDocumentStatus,
         residenceStatus: _residenceDocumentStatus,
-        onSave: ({
-          required String phone,
-          required String dob,
-          required String address,
-          required String city,
-          required String state,
-          required String country,
-          required String zipCode,
-        }) async {
-          final result = await AuthApi.instance.updatePersonalInfo(
-            phoneNumber: phone,
-            dateOfBirth: dob,
-            address: address,
-            city: city,
-            state: state,
-            country: country,
-            zipCode: zipCode,
-          );
-          final updated = _profileMap(result);
-          if (!mounted) return;
-          setState(() {
-            _phone = _stringValue(
-              updated['phone_number'] ?? updated['phone'],
-              fallback: phone,
-            );
-            _dob = _formatDateForForm(
-              _stringValue(updated['dob'], fallback: dob),
-            );
-            _address = _stringValue(updated['address'], fallback: address);
-            _city = _stringValue(updated['city'], fallback: city);
-            _state = _stringValue(updated['state'], fallback: state);
-            _country = _stringValue(updated['country'], fallback: country);
-            _zipCode = _stringValue(updated['zip_code'], fallback: zipCode);
-            _location = [_city, _country].where((part) => part.isNotEmpty).join(', ');
-            _hasLoadedProfile = true;
-          });
-          _selectTab(2);
-          saved = true;
-          _showSnack(
-            _stringValue(
-              result['message'],
-              fallback: 'Profile information updated successfully',
-            ),
-            type: AppFeedbackType.success,
-          );
-        },
+        onSave:
+            ({
+              required String phone,
+              required String dob,
+              required String address,
+              required String city,
+              required String state,
+              required String country,
+              required String zipCode,
+            }) async {
+              final result = await AuthApi.instance.updatePersonalInfo(
+                phoneNumber: phone,
+                dateOfBirth: dob,
+                address: address,
+                city: city,
+                state: state,
+                country: country,
+                zipCode: zipCode,
+              );
+              final updated = _profileMap(result);
+              if (!mounted) return;
+              setState(() {
+                _phone = _stringValue(
+                  updated['phone_number'] ?? updated['phone'],
+                  fallback: phone,
+                );
+                _dob = _formatDateForForm(
+                  _stringValue(updated['dob'], fallback: dob),
+                );
+                _address = _stringValue(updated['address'], fallback: address);
+                _city = _stringValue(updated['city'], fallback: city);
+                _state = _stringValue(updated['state'], fallback: state);
+                _country = _stringValue(updated['country'], fallback: country);
+                _zipCode = _stringValue(updated['zip_code'], fallback: zipCode);
+                _location = [
+                  _city,
+                  _country,
+                ].where((part) => part.isNotEmpty).join(', ');
+                _hasLoadedProfile = true;
+              });
+              _selectTab(2);
+              saved = true;
+              _showSnack(
+                _stringValue(
+                  result['message'],
+                  fallback: 'Profile information updated successfully',
+                ),
+                type: AppFeedbackType.success,
+              );
+            },
       ),
     );
     if (saved && mounted) {
@@ -898,7 +923,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     }
   }
 
-  void _showSnack(String message, {AppFeedbackType type = AppFeedbackType.info}) {
+  void _showSnack(
+    String message, {
+    AppFeedbackType type = AppFeedbackType.info,
+  }) {
     if (!mounted) return;
     showAppMessage(message, type: type);
   }
@@ -906,7 +934,11 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = screenWidth < 360 ? 12.0 : screenWidth < 420 ? 14.0 : 18.0;
+    final horizontalPadding = screenWidth < 360
+        ? 12.0
+        : screenWidth < 420
+        ? 14.0
+        : 18.0;
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
@@ -916,14 +948,20 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 580),
             child: RefreshIndicator(
-              onRefresh: () => _loadDataForTab(_selectedTabIndex, forceRefresh: true),
+              onRefresh: () =>
+                  _loadDataForTab(_selectedTabIndex, forceRefresh: true),
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
                 ),
                 slivers: [
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 132),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      12,
+                      horizontalPadding,
+                      132,
+                    ),
                     sliver: SliverList(
                       delegate: SliverChildListDelegate([
                         AppSkeletonizer(
@@ -940,10 +978,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                           child: _selectedTabIndex == 0
                               ? _buildOverviewTab()
                               : _selectedTabIndex == 1
-                                  ? _buildPersonalDetailsTab()
-                                  : _selectedTabIndex == 2
-                                      ? _buildVerificationTab()
-                                      : _buildPaymentMethodsTab(),
+                              ? _buildPersonalDetailsTab()
+                              : _selectedTabIndex == 2
+                              ? _buildVerificationTab()
+                              : _buildPaymentMethodsTab(),
                         ),
                       ]),
                     ),
@@ -966,14 +1004,34 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('ACCOUNT SETTINGS', style: TextStyle(
-                color: _c.accentBlue, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.8)),
+              Text(
+                'ACCOUNT SETTINGS',
+                style: TextStyle(
+                  color: _c.accentBlue,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.8,
+                ),
+              ),
               const SizedBox(height: 5),
-              Text('My profile', style: TextStyle(
-                color: _c.text, fontSize: compact ? 25 : 28, fontWeight: FontWeight.w800, letterSpacing: -1.1)),
+              Text(
+                'My profile',
+                style: TextStyle(
+                  color: _c.text,
+                  fontSize: compact ? 25 : 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.1,
+                ),
+              ),
               const SizedBox(height: 3),
-              Text('Personal details, verification and payment preferences',
-                style: TextStyle(color: _c.muted, fontSize: compact ? 10 : 11.5, height: 1.3)),
+              Text(
+                'Personal details, verification and payment preferences',
+                style: TextStyle(
+                  color: _c.muted,
+                  fontSize: compact ? 10 : 11.5,
+                  height: 1.3,
+                ),
+              ),
             ],
           ),
         ),
@@ -1051,10 +1109,15 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                 onTap: () => _tapWithHaptic(_showChangeBannerSheet),
                 borderRadius: BorderRadius.circular(18),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.white.withValues(alpha: .32)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: .32),
+                    ),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1177,11 +1240,7 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             child: Row(
               children: [
                 Expanded(
-                  child: _profileHeroMetric(
-                    LucideIcons.phone,
-                    'PHONE',
-                    _phone,
-                  ),
+                  child: _profileHeroMetric(LucideIcons.phone, 'PHONE', _phone),
                 ),
                 Container(
                   width: 1,
@@ -1246,7 +1305,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     final tabs = [
       (icon: LucideIcons.layoutDashboard, label: 'Overview'),
       (icon: LucideIcons.userRound, label: 'Personal'),
-      (icon: LucideIcons.shieldCheck, label: compact ? 'Verify' : 'Verification'),
+      (
+        icon: LucideIcons.shieldCheck,
+        label: compact ? 'Verify' : 'Verification',
+      ),
       (icon: LucideIcons.wallet, label: 'Payments'),
     ];
     return Container(
@@ -1268,24 +1330,43 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
                   constraints: const BoxConstraints(minHeight: 54),
-                  padding: EdgeInsets.symmetric(vertical: compact ? 8 : 10, horizontal: 1),
+                  padding: EdgeInsets.symmetric(
+                    vertical: compact ? 8 : 10,
+                    horizontal: 1,
+                  ),
                   decoration: BoxDecoration(
-                    color: _selectedTabIndex == i ? _c.card : Colors.transparent,
+                    color: _selectedTabIndex == i
+                        ? _c.card
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(11),
                     border: _selectedTabIndex == i
                         ? Border.all(color: _c.border)
                         : null,
-                    boxShadow: _selectedTabIndex == i && !_c.isDark ? _profileShadow : null,
+                    boxShadow: _selectedTabIndex == i && !_c.isDark
+                        ? _profileShadow
+                        : null,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(tabs[i].icon, size: 16,
-                        color: _selectedTabIndex == i ? _c.accentBlue : _c.muted),
+                      Icon(
+                        tabs[i].icon,
+                        size: 16,
+                        color: _selectedTabIndex == i
+                            ? _c.accentBlue
+                            : _c.muted,
+                      ),
                       const SizedBox(height: 5),
-                      Text(tabs[i].label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: compact ? 9 : 10, fontWeight: FontWeight.w700,
-                          color: _selectedTabIndex == i ? _c.text : _c.muted)),
+                      Text(
+                        tabs[i].label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 9 : 10,
+                          fontWeight: FontWeight.w700,
+                          color: _selectedTabIndex == i ? _c.text : _c.muted,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1305,23 +1386,37 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       children: [
         Row(
           children: [
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Account overview', style: TextStyle(
-                  color: _c.text, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.5)),
-                const SizedBox(height: 4),
-                Text('A clear view of your account information',
-                  style: TextStyle(color: _c.muted, fontSize: 10.5)),
-              ],
-            )),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Account overview',
+                    style: TextStyle(
+                      color: _c.text,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'A clear view of your account information',
+                    style: TextStyle(color: _c.muted, fontSize: 10.5),
+                  ),
+                ],
+              ),
+            ),
             TextButton.icon(
               onPressed: () => _tapWithHaptic(_showEditDetailsSheet),
               icon: const Icon(LucideIcons.pencil, size: 13),
               label: const Text('Edit details'),
               style: TextButton.styleFrom(
                 foregroundColor: _c.accentBlue,
-                textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                textStyle: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -1388,7 +1483,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
     required String status,
     required VoidCallback onTap,
   }) {
-    final isApproved = status.toLowerCase() == 'approved' ||
+    final isApproved =
+        status.toLowerCase() == 'approved' ||
         status.toLowerCase() == 'connected';
     final statusColor = isApproved ? const Color(0xFF23845B) : _c.accentBlue;
     return Material(
@@ -1398,7 +1494,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         onTap: () => _tapWithHaptic(onTap),
         borderRadius: BorderRadius.circular(15),
         child: Container(
-          padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 380 ? 10 : 12),
+          padding: EdgeInsets.all(
+            MediaQuery.sizeOf(context).width < 380 ? 10 : 12,
+          ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
             border: Border.all(color: _c.border),
@@ -1429,7 +1527,9 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: _c.text,
-                  fontSize: MediaQuery.sizeOf(context).width < 380 ? 10.5 : 11.5,
+                  fontSize: MediaQuery.sizeOf(context).width < 380
+                      ? 10.5
+                      : 11.5,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1482,50 +1582,85 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         border: Border.all(color: _c.border),
         boxShadow: _c.isDark ? null : _profileShadow,
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 38, height: 38,
-            decoration: BoxDecoration(color: _c.blueLight, borderRadius: BorderRadius.circular(12)),
-            child: Icon(LucideIcons.contactRound, color: _c.accentBlue, size: 19)),
-          const SizedBox(width: 11),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Manage your profile', style: TextStyle(color: _c.text, fontSize: 14, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 3),
-            Text('Your account settings and payment details', style: TextStyle(color: _c.muted, fontSize: 10)),
-          ])),
-        ]),
-        const SizedBox(height: 14),
-        Divider(height: 1, color: _c.border),
-        _profileOverviewLink(
-          icon: LucideIcons.userRound, title: 'Personal information',
-          subtitle: 'Contact details and personal profile',
-          onTap: () => _selectTab(1),
-        ),
-        Divider(height: 1, color: _c.border),
-        _profileOverviewLink(
-          icon: LucideIcons.shieldCheck, title: 'Identity verification',
-          subtitle: 'Review submitted verification details',
-          onTap: () => _selectTab(2),
-        ),
-        Divider(height: 1, color: _c.border),
-        _profileOverviewLink(
-          icon: LucideIcons.landmark, title: 'Bank account',
-          subtitle: 'Manage your payout bank details',
-          onTap: _showBankDetailsSheet,
-        ),
-        Divider(height: 1, color: _c.border),
-        _profileOverviewLink(
-          icon: LucideIcons.wallet, title: 'Crypto wallet',
-          subtitle: 'Manage your wallet details',
-          onTap: _showCryptoWalletSheet,
-        ),
-        Divider(height: 1, color: _c.border),
-        _profileOverviewLink(
-          icon: LucideIcons.creditCard, title: 'Payment methods',
-          subtitle: 'View all payment settings',
-          onTap: () => _selectTab(3),
-        ),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: _c.blueLight,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  LucideIcons.contactRound,
+                  color: _c.accentBlue,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Manage your profile',
+                      style: TextStyle(
+                        color: _c.text,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Your account settings and payment details',
+                      style: TextStyle(color: _c.muted, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: _c.border),
+          _profileOverviewLink(
+            icon: LucideIcons.userRound,
+            title: 'Personal information',
+            subtitle: 'Contact details and personal profile',
+            onTap: () => _selectTab(1),
+          ),
+          Divider(height: 1, color: _c.border),
+          _profileOverviewLink(
+            icon: LucideIcons.shieldCheck,
+            title: 'Identity verification',
+            subtitle: 'Review submitted verification details',
+            onTap: () => _selectTab(2),
+          ),
+          Divider(height: 1, color: _c.border),
+          _profileOverviewLink(
+            icon: LucideIcons.landmark,
+            title: 'Bank account',
+            subtitle: 'Manage your payout bank details',
+            onTap: _showBankDetailsSheet,
+          ),
+          Divider(height: 1, color: _c.border),
+          _profileOverviewLink(
+            icon: LucideIcons.wallet,
+            title: 'Crypto wallet',
+            subtitle: 'Manage your wallet details',
+            onTap: _showCryptoWalletSheet,
+          ),
+          Divider(height: 1, color: _c.border),
+          _profileOverviewLink(
+            icon: LucideIcons.creditCard,
+            title: 'Payment methods',
+            subtitle: 'View all payment settings',
+            onTap: () => _selectTab(3),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1540,16 +1675,33 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(children: [
-          Icon(icon, color: _c.accentBlue, size: 17),
-          const SizedBox(width: 11),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(color: _c.text, fontSize: 11, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 3),
-            Text(subtitle, style: TextStyle(color: _c.muted, fontSize: 9.5)),
-          ])),
-          Icon(LucideIcons.chevronRight, color: _c.muted, size: 17),
-        ]),
+        child: Row(
+          children: [
+            Icon(icon, color: _c.accentBlue, size: 17),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: _c.text,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: _c.muted, fontSize: 9.5),
+                  ),
+                ],
+              ),
+            ),
+            Icon(LucideIcons.chevronRight, color: _c.muted, size: 17),
+          ],
+        ),
       ),
     );
   }
@@ -1584,8 +1736,16 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       status: _bankStatus,
       details: [
         _PaymentDetailItem(label: 'Bank Name', value: _bankName),
-        _PaymentDetailItem(label: 'Account Number', value: _bankAccountNumber, copyable: true),
-        _PaymentDetailItem(label: 'IFSC Code', value: _bankIfscCode, copyable: true),
+        _PaymentDetailItem(
+          label: 'Account Number',
+          value: _bankAccountNumber,
+          copyable: true,
+        ),
+        _PaymentDetailItem(
+          label: 'IFSC Code',
+          value: _bankIfscCode,
+          copyable: true,
+        ),
         _PaymentDetailItem(label: 'Branch Name', value: _bankBranch),
       ],
       onEdit: () {
@@ -1605,7 +1765,11 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       iconBgColor: _profileNavy,
       status: _cryptoStatus,
       details: [
-        _PaymentDetailItem(label: 'Wallet Address', value: _shortWalletAddress, copyable: true),
+        _PaymentDetailItem(
+          label: 'Wallet Address',
+          value: _shortWalletAddress,
+          copyable: true,
+        ),
         _PaymentDetailItem(label: 'Currency', value: _cryptoCurrency),
       ],
       onEdit: () {
@@ -1658,14 +1822,21 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _c.navy,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                   elevation: 1,
                 ),
                 onPressed: () => _tapWithHaptic(_showEditDetailsSheet),
-                icon: const Icon(LucideIcons.filePenLine, size: 14, color: Color(0xFFFDE68A)),
+                icon: const Icon(
+                  LucideIcons.filePenLine,
+                  size: 14,
+                  color: Color(0xFFFDE68A),
+                ),
                 label: const Text(
                   'Edit Details',
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
@@ -1748,7 +1919,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       hasIdentityDocument: _hasIdentityDocument,
       hasResidenceDocument: _hasResidenceDocument,
       onViewDocument: (docType) => _showDocumentViewerSheet(context, docType),
-      onUploadDocument: (docType) => _showEditVerificationSheet(documentType: docType),
+      onUploadDocument: (docType) =>
+          _showEditVerificationSheet(documentType: docType),
     );
   }
 
@@ -1787,8 +1959,16 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         status: _bankStatus,
         details: [
           _PaymentDetailItem(label: 'Bank Name', value: _bankName),
-          _PaymentDetailItem(label: 'Account Number', value: _bankAccountNumber, copyable: true),
-          _PaymentDetailItem(label: 'IFSC Code', value: _bankIfscCode, copyable: true),
+          _PaymentDetailItem(
+            label: 'Account Number',
+            value: _bankAccountNumber,
+            copyable: true,
+          ),
+          _PaymentDetailItem(
+            label: 'IFSC Code',
+            value: _bankIfscCode,
+            copyable: true,
+          ),
           _PaymentDetailItem(label: 'Branch Name', value: _bankBranch),
         ],
         onEdit: () {
@@ -1804,20 +1984,32 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             if (!mounted) return;
             setState(() {
               _bankName = _stringValue(bank['bank_name'], fallback: '—');
-              _bankAccountNumber = _stringValue(bank['account_number'], fallback: '—');
+              _bankAccountNumber = _stringValue(
+                bank['account_number'],
+                fallback: '—',
+              );
               _bankIfscCode = _stringValue(bank['ifsc_code'], fallback: '—');
               _bankBranch = _stringValue(bank['branch_name'], fallback: '—');
               _bankStatus = _statusLabel(bank['status']);
             });
             _showSnack('Bank details refreshed.');
           } catch (error) {
-            if (mounted) _showSnack(error is AuthApiException ? error.message : 'Unable to refresh bank details.');
+            if (mounted) {
+              _showSnack(
+                error is AuthApiException
+                    ? error.message
+                    : 'Unable to refresh bank details.',
+              );
+            }
           }
         } else if (action == 'copy') {
           unawaited(AppHaptics.lightImpact());
-          await Clipboard.setData(ClipboardData(
-            text: 'Bank: $_bankName\nAccount: $_bankAccountNumber\nIFSC: $_bankIfscCode\nBranch: $_bankBranch',
-          ));
+          await Clipboard.setData(
+            ClipboardData(
+              text:
+                  'Bank: $_bankName\nAccount: $_bankAccountNumber\nIFSC: $_bankIfscCode\nBranch: $_bankBranch',
+            ),
+          );
           _showSnack('Bank details copied to clipboard.');
         }
       },
@@ -1830,8 +2022,15 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         iconBgColor: const Color(0xFF10264A),
         status: _cryptoStatus,
         details: [
-          _PaymentDetailItem(label: 'Wallet Address', value: _cryptoWalletAddress, copyable: true),
-          _PaymentDetailItem(label: 'Settlement Currency', value: _cryptoCurrency),
+          _PaymentDetailItem(
+            label: 'Wallet Address',
+            value: _cryptoWalletAddress,
+            copyable: true,
+          ),
+          _PaymentDetailItem(
+            label: 'Settlement Currency',
+            value: _cryptoCurrency,
+          ),
         ],
         onEdit: () {
           Navigator.pop(context);
@@ -1842,22 +2041,35 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
       onCryptoMenuAction: (action) async {
         if (action == 'refresh') {
           try {
-            final crypto = _profileMap(await AuthApi.instance.getCryptoDetails());
+            final crypto = _profileMap(
+              await AuthApi.instance.getCryptoDetails(),
+            );
             if (!mounted) return;
             setState(() {
-              _cryptoWalletAddress = _stringValue(crypto['wallet_address'], fallback: '—');
+              _cryptoWalletAddress = _stringValue(
+                crypto['wallet_address'],
+                fallback: '—',
+              );
               _cryptoCurrency = _stringValue(crypto['currency'], fallback: '—');
               _cryptoStatus = _statusLabel(crypto['status']);
             });
             _showSnack('Crypto wallet details refreshed.');
           } catch (error) {
-            if (mounted) _showSnack(error is AuthApiException ? error.message : 'Unable to refresh crypto details.');
+            if (mounted) {
+              _showSnack(
+                error is AuthApiException
+                    ? error.message
+                    : 'Unable to refresh crypto details.',
+              );
+            }
           }
         } else if (action == 'copy') {
           unawaited(AppHaptics.lightImpact());
-          await Clipboard.setData(ClipboardData(
-            text: 'Wallet: $_cryptoWalletAddress\nCurrency: $_cryptoCurrency',
-          ));
+          await Clipboard.setData(
+            ClipboardData(
+              text: 'Wallet: $_cryptoWalletAddress\nCurrency: $_cryptoCurrency',
+            ),
+          );
           _showSnack('Crypto wallet details copied to clipboard.');
         }
       },
@@ -1912,7 +2124,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           if (!mounted) return;
           setState(() {
             _bankName = _stringValue(result['bank_name'], fallback: name);
-            _bankAccountNumber = _stringValue(result['account_number'], fallback: accNum);
+            _bankAccountNumber = _stringValue(
+              result['account_number'],
+              fallback: accNum,
+            );
             _bankIfscCode = _stringValue(result['ifsc_code'], fallback: ifsc);
             _bankBranch = _stringValue(result['branch_name'], fallback: branch);
             _bankStatus = _statusLabel(result['status'] ?? 'pending');
@@ -1938,8 +2153,14 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
           );
           if (!mounted) return;
           setState(() {
-            _cryptoWalletAddress = _stringValue(result['wallet_address'], fallback: address);
-            _cryptoCurrency = _stringValue(result['currency'], fallback: currency);
+            _cryptoWalletAddress = _stringValue(
+              result['wallet_address'],
+              fallback: address,
+            );
+            _cryptoCurrency = _stringValue(
+              result['currency'],
+              fallback: currency,
+            );
             _cryptoStatus = _statusLabel(result['status'] ?? 'pending');
           });
           _showSnack('Crypto wallet submitted. Awaiting admin approval.');
@@ -2070,7 +2291,11 @@ class _VerificationTabView extends StatelessWidget {
               children: [
                 Text(
                   'Your documents stay protected.',
-                  style: TextStyle(color: c.text, fontSize: 12.5, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -2121,9 +2346,13 @@ class _VerificationDocCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = _ProfileColors.of(context);
-    final approved = status.toLowerCase() == 'approved' || status.toLowerCase() == 'verified';
+    final approved =
+        status.toLowerCase() == 'approved' ||
+        status.toLowerCase() == 'verified';
     final rejected = status.toLowerCase() == 'rejected';
-    final statusColor = approved ? c.successText : (rejected ? Colors.redAccent : c.iconBlue);
+    final statusColor = approved
+        ? c.successText
+        : (rejected ? Colors.redAccent : c.iconBlue);
     final statusBackground = approved ? c.greenLight : c.blueLight;
 
     return Container(
@@ -2143,7 +2372,10 @@ class _VerificationDocCard extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: iconBgColor, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(
+                  color: iconBgColor,
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 child: Icon(icon, color: iconColor, size: 18),
               ),
               const SizedBox(width: 10),
@@ -2152,7 +2384,12 @@ class _VerificationDocCard extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: c.text, fontSize: 14, height: 1.2, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 14,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -2161,11 +2398,17 @@ class _VerificationDocCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: statusBackground,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: approved ? c.greenBorder : c.blueBorder),
+                  border: Border.all(
+                    color: approved ? c.greenBorder : c.blueBorder,
+                  ),
                 ),
                 child: Text(
                   status,
-                  style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -2175,7 +2418,12 @@ class _VerificationDocCard extends StatelessWidget {
             badgeLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: badgeTagColor, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4),
+            style: TextStyle(
+              color: badgeTagColor,
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
           ),
           const SizedBox(height: 9),
           Text(
@@ -2202,12 +2450,24 @@ class _VerificationDocCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        hasDocument ? 'Document uploaded' : 'No document uploaded',
-                        style: TextStyle(color: c.text, fontSize: 10, fontWeight: FontWeight.w600),
+                        hasDocument
+                            ? 'Document uploaded'
+                            : 'No document uploaded',
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       Text(
-                        hasDocument ? 'Stored securely on your account' : 'PDF / JPG / PNG / WEBP',
-                        style: TextStyle(color: c.muted, fontSize: 9, fontWeight: FontWeight.w600),
+                        hasDocument
+                            ? 'Stored securely on your account'
+                            : 'PDF / JPG / PNG / WEBP',
+                        style: TextStyle(
+                          color: c.muted,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -2235,7 +2495,11 @@ class _VerificationDocCard extends StatelessWidget {
                   reason.isNotEmpty ? reason : 'Verification status: $status',
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: c.text, fontSize: 10, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -2253,12 +2517,25 @@ class _VerificationDocCard extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: c.iconBlue,
                       side: BorderSide(color: c.blueBorder),
-                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 9,
+                        horizontal: 4,
+                      ),
                       minimumSize: const Size(0, 38),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
                     ),
-                    child: const Text('View securely', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'View securely',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -2272,17 +2549,25 @@ class _VerificationDocCard extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: c.accentBlue,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 9,
+                      horizontal: 4,
+                    ),
                     minimumSize: const Size(0, 38),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
                   child: Text(
                     hasDocument ? 'Edit document' : 'Upload document',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -2337,8 +2622,9 @@ class _EditVerificationDocumentModalState
   Future<void> _verifyPasswordForEdit(String password) async {
     final response = await AuthApi.instance.verifyProfilePassword(password);
     if (response['verified'] != true) {
-      final message =
-          (response['error'] ?? response['message'] ?? '').toString().trim();
+      final message = (response['error'] ?? response['message'] ?? '')
+          .toString()
+          .trim();
       throw AuthApiException(
         message.isNotEmpty ? message : 'Password verification failed.',
       );
@@ -2411,7 +2697,9 @@ class _EditVerificationDocumentModalState
     return PopScope(
       canPop: !_saving,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Container(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.85,
@@ -2440,7 +2728,10 @@ class _EditVerificationDocumentModalState
                 ),
                 const SizedBox(height: 14),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: c.blueLight,
                     borderRadius: BorderRadius.circular(20),
@@ -2449,7 +2740,11 @@ class _EditVerificationDocumentModalState
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.shieldCheck, size: 12, color: c.iconBlue),
+                      Icon(
+                        LucideIcons.shieldCheck,
+                        size: 12,
+                        color: c.iconBlue,
+                      ),
                       const SizedBox(width: 5),
                       Text(
                         badge,
@@ -2517,14 +2812,10 @@ class _EditVerificationDocumentModalState
                     biometricSignIn: widget.biometricSignIn,
                     biometricReason:
                         'Verify your identity to edit this document',
-                    biometricSubtitle:
-                        'Authenticate with your fingerprint or face ID to edit this verification document.',
-                    biometricCancelledMessage:
-                        'Biometric verification was not completed. Enter your CRM password to edit.',
-                    biometricUnavailableMessage:
-                        'Biometric verification unavailable. Enter your CRM password to edit.',
-                    passwordDescription:
-                        'Confirm your CRM password to edit this verification document.',
+                    biometricSubtitle: 'Authenticate with your fingerprint or face ID to edit this verification document.',
+                    biometricCancelledMessage: 'Biometric verification was not completed. Enter your CRM password to edit.',
+                    biometricUnavailableMessage: 'Biometric verification unavailable. Enter your CRM password to edit.',
+                    passwordDescription: 'Confirm your CRM password to edit this verification document.',
                     passwordButtonLabel: 'Verify password and continue',
                     onBiometricAuthenticated: () async {
                       if (!mounted) return;
@@ -2554,20 +2845,25 @@ class _EditVerificationDocumentModalState
                     onPick: _handlePickFile,
                     onClear: _selectedPath != null && !_saving
                         ? () => setState(() {
-                              _selectedPath = null;
-                              _error = null;
-                            })
+                            _selectedPath = null;
+                            _error = null;
+                          })
                         : null,
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.redAccent.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                        border: Border.all(
+                          color: Colors.redAccent.withValues(alpha: 0.4),
+                        ),
                       ),
                       child: Text(
                         _error!,
@@ -2591,7 +2887,9 @@ class _EditVerificationDocumentModalState
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _saving ? null : () => Navigator.pop(context),
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.pop(context),
                           child: Text(
                             'Cancel',
                             style: TextStyle(
@@ -2662,7 +2960,7 @@ class _VerificationDocumentsModal extends StatefulWidget {
   final bool hasResidenceDocument;
   final Future<String?> Function(String documentType) onPickFile;
   final Future<void> Function({String? identityPath, String? residencePath})
-      onSave;
+  onSave;
 
   @override
   State<_VerificationDocumentsModal> createState() =>
@@ -2718,7 +3016,8 @@ class _VerificationDocumentsModalState
     if ((_identityPath == null || _identityPath!.isEmpty) &&
         (_residencePath == null || _residencePath!.isEmpty)) {
       setState(
-        () => _error = 'Please choose at least one document file before saving.',
+        () =>
+            _error = 'Please choose at least one document file before saving.',
       );
       return;
     }
@@ -2753,7 +3052,9 @@ class _VerificationDocumentsModalState
     return PopScope(
       canPop: !_saving,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Container(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.85,
@@ -2781,7 +3082,10 @@ class _VerificationDocumentsModalState
               ),
               const SizedBox(height: 14),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: c.blueLight,
                   borderRadius: BorderRadius.circular(20),
@@ -2860,16 +3164,15 @@ class _VerificationDocumentsModalState
                         currentReason: widget.identityReason,
                         hasExistingDocument: widget.hasIdentityDocument,
                         selectedPath: _identityPath,
-                        acceptedHint:
-                            'Aadhaar, PAN, passport or driving licence (PDF, JPG, PNG, WEBP)',
+                        acceptedHint: 'Aadhaar, PAN, passport or driving licence (PDF, JPG, PNG, WEBP)',
                         picking: _pickingIdentity,
                         enabled: !_saving,
                         onPick: () => _pickFor('identity'),
                         onClear: _identityPath != null && !_saving
                             ? () => setState(() {
-                                  _identityPath = null;
-                                  _error = null;
-                                })
+                                _identityPath = null;
+                                _error = null;
+                              })
                             : null,
                       ),
                       const SizedBox(height: 14),
@@ -2881,16 +3184,15 @@ class _VerificationDocumentsModalState
                         currentReason: widget.residenceReason,
                         hasExistingDocument: widget.hasResidenceDocument,
                         selectedPath: _residencePath,
-                        acceptedHint:
-                            'Bank statement or utility bill (PDF, JPG, PNG, WEBP)',
+                        acceptedHint: 'Bank statement or utility bill (PDF, JPG, PNG, WEBP)',
                         picking: _pickingResidence,
                         enabled: !_saving,
                         onPick: () => _pickFor('residence'),
                         onClear: _residencePath != null && !_saving
                             ? () => setState(() {
-                                  _residencePath = null;
-                                  _error = null;
-                                })
+                                _residencePath = null;
+                                _error = null;
+                              })
                             : null,
                       ),
                       const SizedBox(height: 14),
@@ -2902,15 +3204,24 @@ class _VerificationDocumentsModalState
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.redAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(LucideIcons.circleAlert, color: Colors.redAccent, size: 16),
+                      const Icon(
+                        LucideIcons.circleAlert,
+                        color: Colors.redAccent,
+                        size: 16,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -3054,30 +3365,30 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
     final statusFg = approved
         ? c.successText
         : rejected
-            ? Colors.redAccent
-            : pending
-                ? (c.isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309))
-                : c.iconBlue;
+        ? Colors.redAccent
+        : pending
+        ? (c.isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309))
+        : c.iconBlue;
     final statusBg = approved
         ? c.greenLight
         : rejected
-            ? Colors.redAccent.withValues(alpha: 0.14)
-            : pending
-                ? (c.isDark ? const Color(0xFF2B2212) : const Color(0xFFFFFBEB))
-                : c.blueLight;
+        ? Colors.redAccent.withValues(alpha: 0.14)
+        : pending
+        ? (c.isDark ? const Color(0xFF2B2212) : const Color(0xFFFFFBEB))
+        : c.blueLight;
     final statusBorder = approved
         ? c.greenBorder
         : rejected
-            ? Colors.redAccent.withValues(alpha: 0.4)
-            : pending
-                ? (c.isDark ? const Color(0xFF6B4F1A) : const Color(0xFFFDE68A))
-                : c.blueBorder;
+        ? Colors.redAccent.withValues(alpha: 0.4)
+        : pending
+        ? (c.isDark ? const Color(0xFF6B4F1A) : const Color(0xFFFDE68A))
+        : c.blueBorder;
 
     final cardBorder = selectedPath != null
         ? c.iconBlue
         : rejected
-            ? Colors.redAccent.withValues(alpha: 0.45)
-            : c.border;
+        ? Colors.redAccent.withValues(alpha: 0.45)
+        : c.border;
 
     return Container(
       width: double.infinity,
@@ -3176,15 +3487,15 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                 color: approved
                     ? c.greenLight.withValues(alpha: 0.55)
                     : rejected
-                        ? Colors.redAccent.withValues(alpha: 0.10)
-                        : c.card,
+                    ? Colors.redAccent.withValues(alpha: 0.10)
+                    : c.card,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: approved
                       ? c.greenBorder
                       : rejected
-                          ? Colors.redAccent.withValues(alpha: 0.35)
-                          : c.border,
+                      ? Colors.redAccent.withValues(alpha: 0.35)
+                      : c.border,
                 ),
               ),
               child: Row(
@@ -3194,8 +3505,8 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                     approved
                         ? LucideIcons.circleCheck
                         : rejected
-                            ? LucideIcons.circleAlert
-                            : LucideIcons.info,
+                        ? LucideIcons.circleAlert
+                        : LucideIcons.info,
                     size: 14,
                     color: statusFg,
                   ),
@@ -3205,7 +3516,9 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                       currentReason,
                       style: TextStyle(
                         color: rejected
-                            ? (c.isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C))
+                            ? (c.isDark
+                                  ? const Color(0xFFFCA5A5)
+                                  : const Color(0xFFB91C1C))
                             : c.text,
                         fontSize: 11.5,
                         height: 1.35,
@@ -3243,14 +3556,18 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            color: selectedPath != null ? c.greenLight : c.blueLight,
+                            color: selectedPath != null
+                                ? c.greenLight
+                                : c.blueLight,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
                             selectedPath != null
                                 ? LucideIcons.fileCheck
                                 : LucideIcons.upload,
-                            color: selectedPath != null ? c.successText : c.iconBlue,
+                            color: selectedPath != null
+                                ? c.successText
+                                : c.iconBlue,
                             size: 18,
                           ),
                         ),
@@ -3263,8 +3580,8 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                                 selectedPath != null
                                     ? _fileName
                                     : (hasExistingDocument
-                                        ? 'Choose replacement document'
-                                        : 'Choose verification document'),
+                                          ? 'Choose replacement document'
+                                          : 'Choose verification document'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -3279,7 +3596,9 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                                     ? 'Ready to upload · Tap Save Changes'
                                     : acceptedHint,
                                 style: TextStyle(
-                                  color: selectedPath != null ? c.successText : c.muted,
+                                  color: selectedPath != null
+                                      ? c.successText
+                                      : c.muted,
                                   fontSize: 10.5,
                                   height: 1.3,
                                   fontWeight: selectedPath != null
@@ -3297,7 +3616,11 @@ class _VerificationDocumentPickerCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(8),
                             child: Padding(
                               padding: const EdgeInsets.all(4),
-                              child: Icon(LucideIcons.x, size: 15, color: c.muted),
+                              child: Icon(
+                                LucideIcons.x,
+                                size: 15,
+                                color: c.muted,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -3540,11 +3863,7 @@ class _DocumentSecurityAuthGateState extends State<_DocumentSecurityAuthGate> {
                 color: c.blueLight,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                LucideIcons.fingerprint,
-                color: c.iconBlue,
-                size: 26,
-              ),
+              child: Icon(LucideIcons.fingerprint, color: c.iconBlue, size: 26),
             ),
             const SizedBox(height: 12),
             Text(
@@ -3741,12 +4060,19 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
   @override
   Widget build(BuildContext context) {
     final c = _ProfileColors.of(context);
-    final title = _isIdentity ? 'Identity Verification' : 'Address Verification';
+    final title = _isIdentity
+        ? 'Identity Verification'
+        : 'Address Verification';
     final badge = _isIdentity ? 'IDENTITY PROOF' : 'ADDRESS PROOF';
     final bytes = _documentBytes;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        14,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
       decoration: BoxDecoration(
         color: c.subCard,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -3761,20 +4087,41 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
               child: Container(
                 width: 38,
                 height: 4,
-                decoration: BoxDecoration(color: c.muted.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(
+                  color: c.muted.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             const SizedBox(height: 16),
             Row(
               children: [
-                Icon(_isIdentity ? LucideIcons.idCard : LucideIcons.house, color: c.accentBlue, size: 20),
+                Icon(
+                  _isIdentity ? LucideIcons.idCard : LucideIcons.house,
+                  color: c.accentBlue,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: TextStyle(color: c.text, fontSize: 16, fontWeight: FontWeight.bold)),
-                      Text(badge, style: TextStyle(color: c.muted, fontSize: 10, fontWeight: FontWeight.bold)),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        badge,
+                        style: TextStyle(
+                          color: c.muted,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -3790,14 +4137,10 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
                 biometricSignIn: widget.biometricSignIn,
                 biometricReason:
                     'Verify your identity to preview this document',
-                biometricSubtitle:
-                    'Authenticate with your fingerprint or face ID to unlock this document preview.',
-                biometricCancelledMessage:
-                    'Biometric verification was not completed. Enter your CRM password to view.',
-                biometricUnavailableMessage:
-                    'Biometric verification unavailable. Enter your CRM password to view.',
-                passwordDescription:
-                    'Confirm your CRM password to retrieve this document from the secure backend.',
+                biometricSubtitle: 'Authenticate with your fingerprint or face ID to unlock this document preview.',
+                biometricCancelledMessage: 'Biometric verification was not completed. Enter your CRM password to view.',
+                biometricUnavailableMessage: 'Biometric verification unavailable. Enter your CRM password to view.',
+                passwordDescription: 'Confirm your CRM password to retrieve this document from the secure backend.',
                 passwordButtonLabel: 'Verify password and view',
                 onBiometricAuthenticated: _loadWithBiometrics,
                 onSubmitPassword: _loadWithPassword,
@@ -3819,12 +4162,26 @@ class _DocumentViewerModalState extends State<_DocumentViewerModal> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_fileName, style: TextStyle(color: c.text, fontSize: 12, fontWeight: FontWeight.w700)),
-                          Text(_contentType, style: TextStyle(color: c.muted, fontSize: 10)),
+                          Text(
+                            _fileName,
+                            style: TextStyle(
+                              color: c.text,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            _contentType,
+                            style: TextStyle(color: c.muted, fontSize: 10),
+                          ),
                         ],
                       ),
                     ),
-                    Icon(LucideIcons.shieldCheck, color: c.accentBlue, size: 18),
+                    Icon(
+                      LucideIcons.shieldCheck,
+                      color: c.accentBlue,
+                      size: 18,
+                    ),
                   ],
                 ),
               ),
@@ -4034,11 +4391,7 @@ class _PaymentMethodsTabView extends StatelessWidget {
             description,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: c.muted,
-              fontSize: 10,
-              height: 1.3,
-            ),
+            style: TextStyle(color: c.muted, fontSize: 10, height: 1.3),
           ),
           const SizedBox(height: 9),
           Column(
@@ -4053,7 +4406,10 @@ class _PaymentMethodsTabView extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: c.iconBlue,
                     side: BorderSide(color: c.blueBorder),
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 6,
+                    ),
                     minimumSize: const Size(0, 40),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
@@ -4074,7 +4430,10 @@ class _PaymentMethodsTabView extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: c.accentBlue,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 6,
+                    ),
                     minimumSize: const Size(0, 40),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     elevation: 0,
@@ -4156,11 +4515,7 @@ class _PaymentMethodsTabView extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: c.blueBorder),
             ),
-            child: Icon(
-              LucideIcons.shieldCheck,
-              color: c.accentBlue,
-              size: 20,
-            ),
+            child: Icon(LucideIcons.shieldCheck, color: c.accentBlue, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -4195,9 +4550,14 @@ class _PaymentMethodsTabView extends StatelessWidget {
   Widget _connectedBadge(BuildContext context, String status) {
     final c = _ProfileColors.of(context);
     final normalized = status.toLowerCase();
-    final approved = normalized == 'approved' || normalized == 'verified' || normalized == 'connected';
+    final approved =
+        normalized == 'approved' ||
+        normalized == 'verified' ||
+        normalized == 'connected';
     final rejected = normalized == 'rejected' || normalized == 'failed';
-    final foreground = approved ? c.successText : (rejected ? Colors.redAccent : c.iconBlue);
+    final foreground = approved
+        ? c.successText
+        : (rejected ? Colors.redAccent : c.iconBlue);
     final background = approved ? c.greenLight : c.blueLight;
     final border = approved ? c.greenBorder : c.blueBorder;
     return Container(
@@ -4213,19 +4573,29 @@ class _PaymentMethodsTabView extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(color: foreground, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: foreground,
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(width: 5),
           Text(
             status,
-            style: TextStyle(color: foreground, fontSize: 11.5, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: foreground,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildEllipsisMenu(BuildContext context, ValueChanged<String> onAction) {
+  Widget _buildEllipsisMenu(
+    BuildContext context,
+    ValueChanged<String> onAction,
+  ) {
     final c = _ProfileColors.of(context);
     return PopupMenuButton<String>(
       icon: Icon(
@@ -4249,7 +4619,10 @@ class _PaymentMethodsTabView extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 'Refresh status',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
@@ -4266,7 +4639,10 @@ class _PaymentMethodsTabView extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 'Copy details',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
@@ -4274,10 +4650,7 @@ class _PaymentMethodsTabView extends StatelessWidget {
       ],
     );
   }
-
-
 }
-
 
 // ------------------------------------------
 // PAYMENT METHOD MODALS
@@ -4320,9 +4693,15 @@ class _PaymentDestinationDetailsModal extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = _ProfileColors.of(context);
     final normalizedStatus = status.toLowerCase();
-    final approved = normalizedStatus == 'approved' || normalizedStatus == 'verified' || normalizedStatus == 'connected';
-    final rejected = normalizedStatus == 'rejected' || normalizedStatus == 'failed';
-    final statusColor = approved ? c.successText : (rejected ? Colors.redAccent : c.iconBlue);
+    final approved =
+        normalizedStatus == 'approved' ||
+        normalizedStatus == 'verified' ||
+        normalizedStatus == 'connected';
+    final rejected =
+        normalizedStatus == 'rejected' || normalizedStatus == 'failed';
+    final statusColor = approved
+        ? c.successText
+        : (rejected ? Colors.redAccent : c.iconBlue);
     final statusBackground = approved ? c.greenLight : c.blueLight;
     final statusBorder = approved ? c.greenBorder : c.blueBorder;
     return Container(
@@ -4377,10 +4756,7 @@ class _PaymentDestinationDetailsModal extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        color: c.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: c.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -4447,10 +4823,18 @@ class _PaymentDestinationDetailsModal extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: c.border),
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: () => Navigator.pop(context),
-                  child: Text('Close', style: TextStyle(color: c.text, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    'Close',
+                    style: TextStyle(
+                      color: c.text,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -4460,12 +4844,17 @@ class _PaymentDestinationDetailsModal extends StatelessWidget {
                     backgroundColor: c.accentBlue,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     elevation: 1,
                   ),
                   onPressed: onEdit,
                   icon: const Icon(LucideIcons.penLine, size: 16),
-                  label: const Text('Edit Details', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'Edit Details',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
             ],
@@ -4539,10 +4928,17 @@ class _EditBankDestinationModal extends StatefulWidget {
   final String currentAccountNumber;
   final String currentIfscCode;
   final String currentBranchName;
-  final Future<void> Function(String name, String accountNumber, String ifsc, String branch) onSave;
+  final Future<void> Function(
+    String name,
+    String accountNumber,
+    String ifsc,
+    String branch,
+  )
+  onSave;
 
   @override
-  State<_EditBankDestinationModal> createState() => _EditBankDestinationModalState();
+  State<_EditBankDestinationModal> createState() =>
+      _EditBankDestinationModalState();
 }
 
 class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
@@ -4555,10 +4951,20 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.currentBankName == '—' ? '' : widget.currentBankName);
-    _accountController = TextEditingController(text: widget.currentAccountNumber == '—' ? '' : widget.currentAccountNumber);
-    _ifscController = TextEditingController(text: widget.currentIfscCode == '—' ? '' : widget.currentIfscCode);
-    _branchController = TextEditingController(text: widget.currentBranchName == '—' ? '' : widget.currentBranchName);
+    _nameController = TextEditingController(
+      text: widget.currentBankName == '—' ? '' : widget.currentBankName,
+    );
+    _accountController = TextEditingController(
+      text: widget.currentAccountNumber == '—'
+          ? ''
+          : widget.currentAccountNumber,
+    );
+    _ifscController = TextEditingController(
+      text: widget.currentIfscCode == '—' ? '' : widget.currentIfscCode,
+    );
+    _branchController = TextEditingController(
+      text: widget.currentBranchName == '—' ? '' : widget.currentBranchName,
+    );
   }
 
   @override
@@ -4574,9 +4980,13 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
   Widget build(BuildContext context) {
     final c = _ProfileColors.of(context);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: Container(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.9),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.9,
+        ),
         decoration: BoxDecoration(
           color: c.card,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -4594,10 +5004,21 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Bank Details', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Bank Details',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   IconButton(
                     onPressed: _saving ? null : () => Navigator.pop(context),
-                    icon: const Icon(LucideIcons.x, color: Colors.white, size: 18),
+                    icon: const Icon(
+                      LucideIcons.x,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
                 ],
               ),
@@ -4613,17 +5034,34 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
                         Container(
                           width: 44,
                           height: 44,
-                          decoration: BoxDecoration(color: c.blueLight, borderRadius: BorderRadius.circular(12)),
-                          child: Icon(LucideIcons.landmark, color: c.accentBlue, size: 22),
+                          decoration: BoxDecoration(
+                            color: c.blueLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            LucideIcons.landmark,
+                            color: c.accentBlue,
+                            size: 22,
+                          ),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Bank payout information', style: TextStyle(color: c.text, fontSize: 15, fontWeight: FontWeight.bold)),
+                              Text(
+                                'Bank payout information',
+                                style: TextStyle(
+                                  color: c.text,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                               const SizedBox(height: 3),
-                              Text('Updates are submitted for admin approval.', style: TextStyle(color: c.muted, fontSize: 12)),
+                              Text(
+                                'Updates are submitted for admin approval.',
+                                style: TextStyle(color: c.muted, fontSize: 12),
+                              ),
                             ],
                           ),
                         ),
@@ -4632,16 +5070,33 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
                     const SizedBox(height: 16),
                     Divider(color: c.border, thickness: 1, height: 1),
                     const SizedBox(height: 16),
-                    _inputField(label: 'Bank name', controller: _nameController),
+                    _inputField(
+                      label: 'Bank name',
+                      controller: _nameController,
+                    ),
                     const SizedBox(height: 14),
-                    _inputField(label: 'Account number', controller: _accountController, keyboardType: TextInputType.number),
+                    _inputField(
+                      label: 'Account number',
+                      controller: _accountController,
+                      keyboardType: TextInputType.number,
+                    ),
                     const SizedBox(height: 14),
-                    _inputField(label: 'IFSC code', controller: _ifscController, textCapitalization: TextCapitalization.characters),
+                    _inputField(
+                      label: 'IFSC code',
+                      controller: _ifscController,
+                      textCapitalization: TextCapitalization.characters,
+                    ),
                     const SizedBox(height: 14),
-                    _inputField(label: 'Branch name', controller: _branchController),
+                    _inputField(
+                      label: 'Branch name',
+                      controller: _branchController,
+                    ),
                     const SizedBox(height: 18),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: c.blueLight,
                         borderRadius: BorderRadius.circular(12),
@@ -4649,12 +5104,22 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
                       ),
                       child: Row(
                         children: [
-                          Icon(LucideIcons.shieldCheck, color: c.accentBlue, size: 18),
+                          Icon(
+                            LucideIcons.shieldCheck,
+                            color: c.accentBlue,
+                            size: 18,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'The backend does not accept an account-holder field. Use the registered account holder details when submitting.',
-                              style: TextStyle(color: c.isDark ? c.accentBlue : _profileBlueDark, fontSize: 12, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                color: c.isDark
+                                    ? c.accentBlue
+                                    : _profileBlueDark,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                         ],
@@ -4668,13 +5133,28 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _profileBlue,
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                           elevation: 1,
                         ),
                         onPressed: _saving ? null : _handleSave,
                         child: _saving
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Text('Submit bank details', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Submit bank details',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                       ),
                     ),
                   ],
@@ -4691,7 +5171,11 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
     final name = _nameController.text.trim();
     final account = _accountController.text.trim();
     if (name.isEmpty || account.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bank name and account number are required.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bank name and account number are required.'),
+        ),
+      );
       return;
     }
     unawaited(AppHaptics.selectionClick());
@@ -4707,7 +5191,13 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error is AuthApiException ? error.message : 'Unable to submit bank details.')),
+          SnackBar(
+            content: Text(
+              error is AuthApiException
+                  ? error.message
+                  : 'Unable to submit bank details.',
+            ),
+          ),
         );
       }
     } finally {
@@ -4725,22 +5215,45 @@ class _EditBankDestinationModalState extends State<_EditBankDestinationModal> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(color: c.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: TextStyle(
+            color: c.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: controller,
           keyboardType: keyboardType,
           textCapitalization: textCapitalization,
           cursorColor: c.accentBlue,
-          style: TextStyle(color: c.text, fontSize: 14, fontWeight: FontWeight.w500),
+          style: TextStyle(
+            color: c.text,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
           decoration: InputDecoration(
             isDense: true,
             filled: true,
             fillColor: c.subCard,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.accentBlue, width: 1.5)),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.accentBlue, width: 1.5),
+            ),
           ),
         ),
       ],
@@ -4760,10 +5273,12 @@ class _EditCryptoDestinationModal extends StatefulWidget {
   final Future<void> Function(String address, String currency) onSave;
 
   @override
-  State<_EditCryptoDestinationModal> createState() => _EditCryptoDestinationModalState();
+  State<_EditCryptoDestinationModal> createState() =>
+      _EditCryptoDestinationModalState();
 }
 
-class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal> {
+class _EditCryptoDestinationModalState
+    extends State<_EditCryptoDestinationModal> {
   late final TextEditingController _addressController;
   late final TextEditingController _currencyController;
   bool _saving = false;
@@ -4771,8 +5286,14 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
   @override
   void initState() {
     super.initState();
-    _addressController = TextEditingController(text: widget.currentWalletAddress == '—' ? '' : widget.currentWalletAddress);
-    _currencyController = TextEditingController(text: widget.currentCurrency == '—' ? '' : widget.currentCurrency);
+    _addressController = TextEditingController(
+      text: widget.currentWalletAddress == '—'
+          ? ''
+          : widget.currentWalletAddress,
+    );
+    _currencyController = TextEditingController(
+      text: widget.currentCurrency == '—' ? '' : widget.currentCurrency,
+    );
   }
 
   @override
@@ -4786,7 +5307,12 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
   Widget build(BuildContext context) {
     final c = _ProfileColors.of(context);
     return Container(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 28),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 28,
+      ),
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -4801,17 +5327,37 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
               child: Container(
                 width: 44,
                 height: 4,
-                decoration: BoxDecoration(color: c.muted.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(
+                  color: c.muted.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             const SizedBox(height: 16),
-            Text('Edit Crypto Wallet', style: TextStyle(color: c.text, fontSize: 18, fontWeight: FontWeight.bold)),
+            Text(
+              'Edit Crypto Wallet',
+              style: TextStyle(
+                color: c.text,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text('Update the wallet address and currency. Changes require admin approval.', style: TextStyle(color: c.muted, fontSize: 12)),
+            Text(
+              'Update the wallet address and currency. Changes require admin approval.',
+              style: TextStyle(color: c.muted, fontSize: 12),
+            ),
             const SizedBox(height: 18),
-            _inputField(label: 'Wallet Address', controller: _addressController),
+            _inputField(
+              label: 'Wallet Address',
+              controller: _addressController,
+            ),
             const SizedBox(height: 12),
-            _inputField(label: 'Currency', controller: _currencyController, textCapitalization: TextCapitalization.characters),
+            _inputField(
+              label: 'Currency',
+              controller: _currencyController,
+              textCapitalization: TextCapitalization.characters,
+            ),
             const SizedBox(height: 22),
             Row(
               children: [
@@ -4820,10 +5366,18 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: c.border),
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: _saving ? null : () => Navigator.pop(context),
-                    child: Text('Cancel', style: TextStyle(color: c.text, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'Cancel',
+                      style: TextStyle(
+                        color: c.text,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -4833,13 +5387,25 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
                       backgroundColor: c.accentBlue,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       elevation: 1,
                     ),
                     onPressed: _saving ? null : _handleSave,
                     child: _saving
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Submit Changes', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Submit Changes',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                   ),
                 ),
               ],
@@ -4854,7 +5420,11 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
     final address = _addressController.text.trim();
     final currency = _currencyController.text.trim();
     if (address.isEmpty || currency.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wallet address and currency are required.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Wallet address and currency are required.'),
+        ),
+      );
       return;
     }
     unawaited(AppHaptics.selectionClick());
@@ -4865,7 +5435,13 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error is AuthApiException ? error.message : 'Unable to submit crypto details.')),
+          SnackBar(
+            content: Text(
+              error is AuthApiException
+                  ? error.message
+                  : 'Unable to submit crypto details.',
+            ),
+          ),
         );
       }
     } finally {
@@ -4883,7 +5459,14 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(color: c.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: TextStyle(
+            color: c.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: controller,
@@ -4895,10 +5478,22 @@ class _EditCryptoDestinationModalState extends State<_EditCryptoDestinationModal
             isDense: true,
             filled: true,
             fillColor: c.subCard,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.border)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: c.accentBlue, width: 1.5)),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.accentBlue, width: 1.5),
+            ),
           ),
         ),
       ],
@@ -4942,7 +5537,8 @@ class _EditPersonalDetailsModal extends StatefulWidget {
     required String state,
     required String country,
     required String zipCode,
-  }) onSave;
+  })
+  onSave;
 
   @override
   State<_EditPersonalDetailsModal> createState() =>
@@ -5046,7 +5642,11 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
       children: [
         Text(
           label,
-          style: TextStyle(color: colors.muted, fontSize: 12, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: colors.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 6),
         TextField(
@@ -5070,7 +5670,10 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
               color: readOnly ? colors.muted : colors.iconBlue,
               size: 18,
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(color: colors.border),
@@ -5098,7 +5701,9 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
     return PopScope(
       canPop: !_saving,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Container(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.85,
@@ -5239,7 +5844,11 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
                         ),
                         child: Row(
                           children: [
-                            Icon(LucideIcons.shieldCheck, color: c.iconBlue, size: 18),
+                            Icon(
+                              LucideIcons.shieldCheck,
+                              color: c.iconBlue,
+                              size: 18,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -5256,7 +5865,10 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
                                   const SizedBox(height: 2),
                                   Text(
                                     'Identity: ${widget.identityStatus} · Address: ${widget.residenceStatus}',
-                                    style: TextStyle(color: c.muted, fontSize: 11),
+                                    style: TextStyle(
+                                      color: c.muted,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -5273,11 +5885,16 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.redAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Text(
                     _sheetError!,
@@ -5296,12 +5913,17 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: c.border),
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: _saving ? null : _closeSheet,
                       child: Text(
                         'Cancel',
-                        style: TextStyle(color: c.text, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: c.text,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -5313,7 +5935,9 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
                         backgroundColor: c.accentBlue,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         elevation: 1,
                       ),
                       onPressed: _saving ? null : _handleSave,
@@ -5321,9 +5945,15 @@ class _EditPersonalDetailsModalState extends State<_EditPersonalDetailsModal> {
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
-                          : const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.bold)),
+                          : const Text(
+                              'Save Changes',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
                     ),
                   ),
                 ],
@@ -5390,10 +6020,7 @@ class _ProfileBannerArtwork extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
-                Color(0x2607182F),
-                Color(0x9907182F),
-              ],
+              colors: [Color(0x2607182F), Color(0x9907182F)],
             ),
           ),
         ),
@@ -5460,15 +6087,15 @@ class _ProfileAvatarVisual extends StatelessWidget {
     final fontSize = initialFontSize ?? (size * 0.41);
 
     Widget buildFallback() => Center(
-          child: Text(
-            initial,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: fontSize,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        );
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
 
     return Container(
       width: size,
@@ -5556,7 +6183,9 @@ class _ProfileHeaderPreviewCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: Text(
                   badgeLabel!,
@@ -5644,7 +6273,8 @@ class _ProfileMediaPreviewDialog extends StatefulWidget {
       _ProfileMediaPreviewDialogState();
 }
 
-class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog> {
+class _ProfileMediaPreviewDialogState
+    extends State<_ProfileMediaPreviewDialog> {
   late bool _showingBanner;
 
   @override
@@ -5742,7 +6372,11 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog> 
                     style: IconButton.styleFrom(
                       backgroundColor: Colors.white.withValues(alpha: 0.12),
                     ),
-                    icon: const Icon(LucideIcons.x, color: Colors.white, size: 20),
+                    icon: const Icon(
+                      LucideIcons.x,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
@@ -5815,8 +6449,9 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog> 
                                           imagePath: widget.profileImagePath,
                                           size: avatarPreviewSize,
                                           borderWidth: 4,
-                                          borderColor: Colors.white
-                                              .withValues(alpha: 0.85),
+                                          borderColor: Colors.white.withValues(
+                                            alpha: 0.85,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -5827,8 +6462,9 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog> 
                                     backgroundColor: widget.avatarBg,
                                     size: avatarPreviewSize,
                                     borderWidth: 4,
-                                    borderColor:
-                                        Colors.white.withValues(alpha: 0.85),
+                                    borderColor: Colors.white.withValues(
+                                      alpha: 0.85,
+                                    ),
                                   ),
                                 const SizedBox(height: 18),
                                 Text(
@@ -5914,9 +6550,9 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog> 
                         ),
                         onPressed: () {
                           unawaited(AppHaptics.selectionClick());
-                          Navigator.of(context).pop(
-                            _showingBanner ? 'edit_banner' : 'edit_photo',
-                          );
+                          Navigator.of(
+                            context,
+                          ).pop(_showingBanner ? 'edit_banner' : 'edit_photo');
                         },
                         icon: Icon(
                           _showingBanner
@@ -5961,7 +6597,7 @@ class _CustomizeBannerSheet extends StatefulWidget {
   final String initialBannerTheme;
   final String? initialBannerImagePath;
   final Future<({String path, String mimeType})?> Function(ImageSource source)
-      onPickImage;
+  onPickImage;
   final Future<void> Function(String path, String mimeType) onUploadBanner;
   final ValueChanged<String> onApplyTheme;
 
@@ -6109,16 +6745,17 @@ class _CustomizeBannerSheetState extends State<_CustomizeBannerSheet> {
                 badgeLabel: hasStagedImage
                     ? 'New Image Preview'
                     : _previewBannerPath != null
-                        ? 'Current Cover'
-                        : 'Live Theme Preview',
+                    ? 'Current Cover'
+                    : 'Live Theme Preview',
               ),
               const SizedBox(height: 16),
               _BannerOptionTile(
                 title: 'Cosmic Landscape (Default)',
                 subtitle: 'Midnight sapphire with stars and mountain ridges',
                 icon: LucideIcons.sparkles,
-                gradientColors:
-                    _bannerGradientColorsForTheme('Cosmic Landscape'),
+                gradientColors: _bannerGradientColorsForTheme(
+                  'Cosmic Landscape',
+                ),
                 selected:
                     _previewBannerPath == null &&
                     _previewTheme == 'Cosmic Landscape',
@@ -6129,8 +6766,9 @@ class _CustomizeBannerSheetState extends State<_CustomizeBannerSheet> {
                 title: 'Deep Ocean Aurora',
                 subtitle: 'Cyan and deep cobalt planetary glow',
                 icon: LucideIcons.waves,
-                gradientColors:
-                    _bannerGradientColorsForTheme('Deep Ocean Aurora'),
+                gradientColors: _bannerGradientColorsForTheme(
+                  'Deep Ocean Aurora',
+                ),
                 selected:
                     _previewBannerPath == null &&
                     _previewTheme == 'Deep Ocean Aurora',
@@ -6141,8 +6779,9 @@ class _CustomizeBannerSheetState extends State<_CustomizeBannerSheet> {
                 title: 'Astral Cyber Gold',
                 subtitle: 'Warm celestial nebula with gold horizon',
                 icon: LucideIcons.sun,
-                gradientColors:
-                    _bannerGradientColorsForTheme('Astral Cyber Gold'),
+                gradientColors: _bannerGradientColorsForTheme(
+                  'Astral Cyber Gold',
+                ),
                 selected:
                     _previewBannerPath == null &&
                     _previewTheme == 'Astral Cyber Gold',
@@ -6192,7 +6831,9 @@ class _CustomizeBannerSheetState extends State<_CustomizeBannerSheet> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: _saving ? null : () => Navigator.pop(context),
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.pop(context),
                         child: Text(
                           'Cancel',
                           style: TextStyle(
@@ -6217,8 +6858,8 @@ class _CustomizeBannerSheetState extends State<_CustomizeBannerSheet> {
                         onPressed: _saving
                             ? null
                             : (hasStagedImage
-                                ? _saveStagedBanner
-                                : _applyThemeChoice),
+                                  ? _saveStagedBanner
+                                  : _applyThemeChoice),
                         child: _saving
                             ? const SizedBox(
                                 width: 18,
@@ -6267,7 +6908,7 @@ class _CustomizePhotoSheet extends StatefulWidget {
   final Color initialAvatarBg;
   final String? initialProfileImagePath;
   final Future<({String path, String mimeType})?> Function(ImageSource source)
-      onPickImage;
+  onPickImage;
   final Future<void> Function(String path, String mimeType) onUploadPhoto;
   final void Function(Color color, String name) onSelectColor;
 
@@ -6440,8 +7081,9 @@ class _CustomizePhotoSheetState extends State<_CustomizePhotoSheet> {
                 avatarBg: _previewColor,
                 bannerImagePath: widget.bannerImagePath,
                 profileImagePath: _previewPhotoPath,
-                badgeLabel:
-                    hasStagedImage ? 'New Photo Preview' : 'Live Avatar Preview',
+                badgeLabel: hasStagedImage
+                    ? 'New Photo Preview'
+                    : 'Live Avatar Preview',
               ),
               const SizedBox(height: 14),
               Material(
@@ -6453,7 +7095,11 @@ class _CustomizePhotoSheetState extends State<_CustomizePhotoSheet> {
                       color: c.blueLight,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(LucideIcons.camera, color: c.iconBlue, size: 20),
+                    child: Icon(
+                      LucideIcons.camera,
+                      color: c.iconBlue,
+                      size: 20,
+                    ),
                   ),
                   title: Text(
                     'Take Photo',
@@ -6551,7 +7197,9 @@ class _CustomizePhotoSheetState extends State<_CustomizePhotoSheet> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: _saving ? null : () => Navigator.pop(context),
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.pop(context),
                         child: Text(
                           'Cancel',
                           style: TextStyle(
@@ -6620,7 +7268,9 @@ class _BannerOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = _ProfileColors.of(context);
-    final foreground = selected ? (c.isDark ? c.text : _profileBlueDark) : c.text;
+    final foreground = selected
+        ? (c.isDark ? c.text : _profileBlueDark)
+        : c.text;
     return Material(
       color: selected ? c.blueLight : c.card,
       borderRadius: BorderRadius.circular(14),
@@ -6676,10 +7326,7 @@ class _BannerOptionTile extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        color: c.muted,
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: c.muted, fontSize: 11),
                     ),
                   ],
                 ),

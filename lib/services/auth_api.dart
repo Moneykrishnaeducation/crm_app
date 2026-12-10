@@ -17,6 +17,7 @@ import '../utils/app_error_message.dart';
 import 'app_attestation_headers.dart';
 import 'auth_http_client.dart';
 import 'flutter_app_websocket_service.dart';
+import 'profile_image_storage.dart';
 
 typedef _RawKeyPairData = ({
   String publicKey,
@@ -315,12 +316,12 @@ class AuthApi {
     if (_isLoggingOut) return null;
     final token = _accessToken;
     if (token != null && token.isNotEmpty) return token;
-    final cookieToken = _cookies['client_access_token'] ??
+    final cookieToken =
+        _cookies['client_access_token'] ??
         _cookies['access_token'] ??
         _cookies['jwt_token'];
     return (cookieToken != null && cookieToken.isNotEmpty) ? cookieToken : null;
   }
-
 
   Future<void> restoreSession() {
     return _restoreFuture ??= _restoreStoredSession();
@@ -512,10 +513,7 @@ class AuthApi {
       headers.addAll(
         AppAttestationHeaders.build(method: method, path: uri.path),
       );
-      final request = http.Request(
-        method,
-        uri,
-      )..headers.addAll(headers);
+      final request = http.Request(method, uri)..headers.addAll(headers);
       if (wireBody != null) request.body = jsonEncode(wireBody);
       final streamed = await _httpClient.send(request).timeout(timeout);
       response = await http.Response.fromStream(streamed).timeout(timeout);
@@ -1374,10 +1372,18 @@ class AuthApi {
     required double takeProfit,
   }) {
     final id = Uri.encodeComponent(accountId);
-    return _request('POST', 'modify-pending-order/$id/',
-      body: <String, dynamic>{'account_id': accountId, 'ticket': ticket,
-        'order_price': orderPrice, 'trigger_price': triggerPrice,
-        'stop_loss': stopLoss, 'take_profit': takeProfit});
+    return _request(
+      'POST',
+      'modify-pending-order/$id/',
+      body: <String, dynamic>{
+        'account_id': accountId,
+        'ticket': ticket,
+        'order_price': orderPrice,
+        'trigger_price': triggerPrice,
+        'stop_loss': stopLoss,
+        'take_profit': takeProfit,
+      },
+    );
   }
 
   Future<List<Map<String, dynamic>>> getMobileAccounts({
@@ -1640,8 +1646,7 @@ class AuthApi {
       includeSessionHeaders: false,
     );
     final nested = data['data'];
-    final url = data['auth_url'] ??
-        (nested is Map ? nested['auth_url'] : null);
+    final url = data['auth_url'] ?? (nested is Map ? nested['auth_url'] : null);
     if (url is! String || url.trim().isEmpty) {
       throw const AuthApiException(
         'The server did not return a Google authorization URL.',
@@ -1791,6 +1796,11 @@ class AuthApi {
         try {
           await _secureStorage.delete(key: _secureAccessTokenStorageKey);
         } catch (_) {}
+        try {
+          await clearProfileImages();
+        } catch (error) {
+          debugPrint('Profile image cleanup during logout failed: $error');
+        }
         _restoreFuture = null;
       }
     }
@@ -2017,9 +2027,12 @@ class AuthApi {
     required String newPassword,
     required String confirmPassword,
   }) async {
-    final encryptedNewPassword = await encryptPasswordForPasswordFlow(newPassword);
-    final encryptedConfirmPassword =
-        await encryptPasswordForPasswordFlow(confirmPassword);
+    final encryptedNewPassword = await encryptPasswordForPasswordFlow(
+      newPassword,
+    );
+    final encryptedConfirmPassword = await encryptPasswordForPasswordFlow(
+      confirmPassword,
+    );
     final response = await _request(
       'POST',
       'reset-current-password/',

@@ -693,14 +693,6 @@ class _BrokerVersionManagementPageState
     });
   }
 
-  void _cancelUpdateCheck() {
-    if (!_isBusy) return;
-    _cancelRequested = true;
-    unawaited(_activeTransfer?.cancel());
-    _activeTransfer = null;
-    _resetToMenu();
-  }
-
   Future<void> _checkForUpdates() async {
     if (_isBusy) return;
     if (!io.Platform.isAndroid) {
@@ -792,6 +784,7 @@ class _BrokerVersionManagementPageState
             if (mounted) {
               setState(() {
                 _phase = _UpdatePhase.upToDate;
+                _availableDescription = advertisedReleaseDescription;
                 _updateMessage = 'You’re up to date!';
                 _resultDetail =
                     'Installed version ${installedInfo.version} is the latest release.';
@@ -1084,10 +1077,10 @@ class _BrokerVersionManagementPageState
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
 
     return ColoredBox(
-      color: colors.surface,
+      color: theme.scaffoldBackgroundColor,
       child: SafeArea(
         child: Column(
           children: [
@@ -1657,7 +1650,7 @@ class _BrokerVersionManagementPageState
                                               Color(0xFF1D4ED8),
                                               Color(0xFF3B82F6),
                                               Color(0xFFD6AD55),
-                                              Color(0xFFFFFFFF),
+                                              Color(0xFF60A5FA),
                                               Color(0xFF246BFD),
                                             ],
                                             stops: const [
@@ -1692,7 +1685,7 @@ class _BrokerVersionManagementPageState
                                       orbAt(
                                         angle + math.pi,
                                         r3,
-                                        Colors.white,
+                                        const Color(0xFF60A5FA),
                                         canvasSize * 0.112 -
                                             canvasSize *
                                                 0.024 *
@@ -1774,11 +1767,6 @@ class _BrokerVersionManagementPageState
                       ),
                     ),
                   ],
-                  const SizedBox(height: 24),
-                  TextButton(
-                    onPressed: _cancelUpdateCheck,
-                    child: const Text('Cancel'),
-                  ),
                 ],
               ),
             ),
@@ -1956,6 +1944,56 @@ class _BrokerVersionManagementPageState
                             height: 1.5,
                           ),
                         ),
+                      if ((isReady || isLatest) &&
+                          _availableDescription != null &&
+                          _availableDescription!.trim().isNotEmpty &&
+                          subtitle.trim() != _availableDescription!.trim()) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: theme.dividerColor.withValues(alpha: .65),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.sparkles,
+                                    size: 15,
+                                    color: _SettingsPalette.blue(context),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    'Release notes',
+                                    style: TextStyle(
+                                      color: colors.onSurface,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                _availableDescription!.trim(),
+                                textAlign: TextAlign.start,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: 12.5,
+                                  height: 1.55,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (isReady && _installPermissionRequired) ...[
                         const SizedBox(height: 16),
                         Container(

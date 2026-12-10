@@ -36,30 +36,37 @@ class MarketInsightsPage extends StatelessWidget {
         initialIndex: 1,
         child: Column(
           children: [
-            Material(
-              color: colors.card,
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelColor: colors.blue,
-                unselectedLabelColor: colors.muted,
-                indicatorColor: colors.blue,
-                indicatorWeight: 2,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-                labelStyle: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.card,
+                border: Border(bottom: BorderSide(color: colors.border)),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  labelColor: colors.blue,
+                  unselectedLabelColor: colors.muted,
+                  indicatorColor: colors.blue,
+                  indicatorWeight: 2,
+                  dividerHeight: 0,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  labelStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  tabs: const [
+                    Tab(text: 'Analytics'),
+                    Tab(text: 'Financial Calendar'),
+                    Tab(text: 'Events'),
+                    Tab(text: 'Market Timing'),
+                  ],
                 ),
-                unselectedLabelStyle: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-                tabs: const [
-                  Tab(text: 'Analytics'),
-                  Tab(text: 'Financial Calendar'),
-                  Tab(text: 'Events'),
-                  Tab(text: 'Market Timing'),
-                ],
               ),
             ),
             Expanded(
@@ -119,8 +126,15 @@ class _AnalyticsTabState extends State<_AnalyticsTab>
   void _applySymbol() {
     final value = _symbolController.text.trim().toUpperCase();
     if (value.isEmpty) return;
+    final resolved = value.contains(':')
+        ? value
+        : value.endsWith('USDT')
+        ? 'BINANCE:$value'
+        : RegExp(r'^[A-Z]{6}$').hasMatch(value)
+        ? 'OANDA:$value'
+        : 'NASDAQ:$value';
     setState(() {
-      _symbol = value.contains(':') ? value : 'OANDA:$value';
+      _symbol = resolved;
       _symbolController.clear();
     });
   }
@@ -527,7 +541,7 @@ String _technicalAnalysisHtml(String symbol, {required bool isDark}) =>
       'interval': '15m',
       'disableInterval': false,
       'width': '100%',
-      'height': '100%',
+      'height': 556,
       'symbol': symbol,
       'showIntervalTabs': true,
     }, isDark: isDark);
@@ -1280,7 +1294,7 @@ class _MarketInsightsColors {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return _MarketInsightsColors(
       isDark: dark,
-      background: dark ? const Color(0xFF081426) : const Color(0xFFF7F9FD),
+      background: Theme.of(context).scaffoldBackgroundColor,
       card: Theme.of(context).cardColor,
       border: dark ? const Color(0xFF263A56) : const Color(0xFFE5EBF5),
       text: Theme.of(context).colorScheme.onSurface,

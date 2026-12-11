@@ -3605,19 +3605,17 @@ class _BrokerAccountSettingsSheetState extends State<_BrokerAccountSettingsSheet
 
 
 class BrokerAccountDetailsPage extends StatefulWidget {
-  const BrokerAccountDetailsPage({super.key, required this.account, required this.onBack, required this.onSelectPage, required this.isFavorite, required this.onToggleFavorite, required this.onSetPrimary});
+  const BrokerAccountDetailsPage({super.key, required this.account, required this.onBack, required this.onSelectPage, required this.isFavorite, required this.onToggleFavorite});
   final BrokerAccount account;
   final VoidCallback onBack;
   final ValueChanged<String> onSelectPage;
   final bool isFavorite;
   final VoidCallback onToggleFavorite;
-  final Future<void> Function(BrokerAccount) onSetPrimary;
   @override
   State<BrokerAccountDetailsPage> createState() => _BrokerAccountDetailsPageState();
 }
 
 class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
-  bool _settingPrimary = false;
   String _tab = 'Overview';
   String _range = '1W';
   late BrokerAccount _account = widget.account;
@@ -3639,16 +3637,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
   int _positionsRequestId = 0;
   int _historyRequestId = 0;
   int _closedPositionsRequestId = 0;
-
-  Future<void> _makePrimary() async {
-    if (_account.isPrimary || _settingPrimary) return;
-    setState(() => _settingPrimary = true);
-    try {
-      await widget.onSetPrimary(_account);
-    } finally {
-      if (mounted) setState(() => _settingPrimary = false);
-    }
-  }
 
   @override
   void initState() {
@@ -4347,45 +4335,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: _account.isPrimary
-                          ? Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFFD34D).withValues(alpha: .13),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFFFD34D).withValues(alpha: .55)),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.star_rounded, color: Color(0xFFFFD34D), size: 14),
-                                  SizedBox(width: 5),
-                                  Text('PRIMARY ACCOUNT', style: TextStyle(color: Color(0xFFFFD34D), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .45)),
-                                ],
-                              ),
-                            )
-                          : TextButton.icon(
-                              onPressed: _settingPrimary ? null : _makePrimary,
-                              style: TextButton.styleFrom(
-                                foregroundColor: const Color(0xFFFFD34D),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                minimumSize: const Size(0, 30),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                visualDensity: VisualDensity.compact,
-                                backgroundColor: const Color(0xFFFFD34D).withValues(alpha: .10),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  side: BorderSide(color: const Color(0xFFFFD34D).withValues(alpha: .48)),
-                                ),
-                              ),
-                              icon: _settingPrimary
-                                  ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: Color(0xFFFFD34D)))
-                                  : const Icon(Icons.star_outline_rounded, size: 15),
-                              label: Text(_settingPrimary ? 'UPDATING…' : 'SET AS PRIMARY', style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .35)),
-                            ),
-                    ),
                     const SizedBox(height: 11),
                     const SizedBox(height: 11),
                     Container(

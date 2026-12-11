@@ -4258,7 +4258,11 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     child: Icon(
                       widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                       key: ValueKey<bool>(widget.isFavorite),
-                      color: widget.isFavorite ? accent : Colors.white.withValues(alpha: .75),
+                      // Keep the active favorite star gold on the navy card;
+                      // the theme accent can become dark blue and disappear.
+                      color: widget.isFavorite
+                          ? const Color(0xFFFFC533)
+                          : Colors.white.withValues(alpha: .82),
                       size: 25,
                     ),
                   ),

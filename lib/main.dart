@@ -1746,6 +1746,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         for (var i = 0; i < _demoAccounts.length; i++) {
           _demoAccounts[i] = _demoAccounts[i].copyWith(isPrimary: false);
         }
+        if (_selectedAccount != null) {
+          final selectedLogin = _selectedAccount!.login;
+          for (final updated in <BrokerAccount>[..._accounts, ..._demoAccounts]) {
+            if (updated.login == selectedLogin) {
+              _selectedAccount = updated;
+              break;
+            }
+          }
+        }
       });
       showAppMessage('Account #${account.login} is now your primary account.');
 
@@ -2301,6 +2310,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
               onToggleFavorite: () =>
                   _toggleFavoriteAccount(_selectedAccount!.login),
+              onSetPrimary: _setPrimaryTradingAccount,
             ),
           'Profile' ||
           'Profile Verification' ||

@@ -1888,6 +1888,9 @@ class AuthApi {
         body: const <String, dynamic>{},
       );
 
+  Future<Map<String, dynamic>> getMyPrimaryTradingAccount() =>
+      _request('GET', 'trading-accounts/primary/');
+
   Future<Map<String, dynamic>> getDashboardSymbols(String accountId) =>
       _request(
         'GET',

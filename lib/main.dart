@@ -1397,6 +1397,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(PushMessagingService.instance.initializeAndRegister());
     _loadFavoriteAccounts();
     unawaited(_loadTradingAccounts());
+    // Admin/Manager selections are stored on the server. Poll while the app is
+    // foregrounded so an open client session picks up changes without requiring
+    // the user to leave and reopen the screen.
+    _primaryAccountRefreshTimer?.cancel();
+    _primaryAccountRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (_appIsInForeground &&
+            mounted &&
+            _settingPrimaryAccountLogin == null) {
+          unawaited(_refreshPrimaryTradingAccountStatus());
+        }
+      },
+    );
     unawaited(_checkMandatoryAppUpdateOnLogin());
     // Portfolio monitoring is required by the active Dashboard. Notifications
     // are fetched lazily when the notification center is opened.
@@ -1559,6 +1573,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _applyLivePortfolioPnl,
     );
     _unauthorizedSubscription?.cancel();
+    _primaryAccountRefreshTimer?.cancel();
+    _primaryAccountRefreshTimer = null;
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_handleFocusChange);
@@ -1582,14 +1598,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      // Re-read the account list after returning to the app so Primary changes
-      // made by Admin/Manager are reflected on the client device.
+      _appIsInForeground = true;
+      // Re-read immediately after returning to the app, then continue polling
+      // while foregrounded for changes made by Admin/Manager.
       unawaited(_loadTradingAccounts(refresh: true));
       // Notification data is fetched when the user opens the notification center.
       unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
-    } else if (state == AppLifecycleState.paused) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _appIsInForeground = false;
       // `inactive` is transient (system UI, permission prompts, notification
-      // shade). Keep the WebSocket alive until the app is actually backgrounded.
+      // shade). Stop polling only after the app is actually backgrounded.
       unawaited(AppNotificationCenter.instance.pausePositionMonitoring());
     }
   }
@@ -1655,6 +1674,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   final List<BrokerAccount> _accounts = <BrokerAccount>[];
   Future<void>? _accountsLoadFuture;
+  Timer? _primaryAccountRefreshTimer;
+  bool _appIsInForeground = true;
   bool _accountsLoading = false;
   String? _settingPrimaryAccountLogin;
   String? _accountsError;
@@ -1709,6 +1730,45 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _refreshPrimaryTradingAccountStatus() async {
+    try {
+      final response =
+          await AuthApi.instance.getMyPrimaryTradingAccount();
+      if (response['success'] != true || !mounted) return;
+
+      final primaryLogin = (response['account_id'] ?? '').toString();
+      if (primaryLogin.isEmpty) return;
+
+      setState(() {
+        for (var i = 0; i < _accounts.length; i++) {
+          _accounts[i] = _accounts[i].copyWith(
+            isPrimary: _accounts[i].login == primaryLogin,
+          );
+        }
+        for (var i = 0; i < _demoAccounts.length; i++) {
+          _demoAccounts[i] = _demoAccounts[i].copyWith(
+            isPrimary: _demoAccounts[i].login == primaryLogin,
+          );
+        }
+
+        final selectedLogin = _selectedAccount?.login;
+        if (selectedLogin != null) {
+          for (final account in <BrokerAccount>[
+            ..._accounts,
+            ..._demoAccounts,
+          ]) {
+            if (account.login == selectedLogin) {
+              _selectedAccount = account;
+              break;
+            }
+          }
+        }
+      });
+    } catch (error) {
+      debugPrint('[PrimaryAccount] Status refresh failed: $error');
+    }
+  }
+
   Future<void> _setPrimaryTradingAccount(BrokerAccount account) async {
     if (account.isPrimary || _settingPrimaryAccountLogin != null) return;
 
@@ -1737,8 +1797,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
       });
 
-      // Refresh from the API to keep the local state aligned with the database.
-      await _loadTradingAccounts(refresh: true);
+      // Confirm the server's authoritative value without reloading every MT5 account.
+      await _refreshPrimaryTradingAccountStatus();
       if (mounted) {
         showAppMessage('Account #${account.login} is now your primary account.');
       }

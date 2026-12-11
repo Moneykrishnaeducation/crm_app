@@ -834,16 +834,10 @@ class _DemoEmptyState extends StatelessWidget {
 
 class _ReferenceAccountCard extends StatelessWidget {
   const _ReferenceAccountCard({
-    required this.account,
-    this.isFavorite = false,
-    this.onToggleFavorite,
-    required this.onTap,
-    bool? selected,
-    this.accentColor = const Color(0xFF0875E8),
-    this.statusLabel = 'Live',
-    this.onOpenQuotes,
-    this.onSetPrimary,
-    this.isSettingPrimary = false,
+    required this.account, this.isFavorite = false, this.onToggleFavorite,
+    required this.onTap, bool? selected,
+    this.accentColor = const Color(0xFF0875E8), this.statusLabel = 'Live',
+    this.onOpenQuotes, this.onSetPrimary, this.isSettingPrimary = false,
   }) : _legacySelected = selected;
 
   final BrokerAccount account;
@@ -866,178 +860,141 @@ class _ReferenceAccountCard extends StatelessWidget {
     const gold = Color(0xFFFFC533);
     const green = Color(0xFF08B779);
     const red = Color(0xFFE45C68);
-    final pnl = account.floatingPnl ?? 0;
-    final pnlColor = pnl > 0 ? green : pnl < 0 ? red : theme.colorScheme.onSurface;
     final fg = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final fav = effectiveFavorite;
-    final border = fav ? gold.withValues(alpha: .9) : theme.dividerColor.withValues(alpha: dark ? .75 : .9);
-    return Padding(padding: const EdgeInsets.only(bottom: 10), child: Material(
-      color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20),
-      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: border),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: dark ? .10 : .035), blurRadius: 14, offset: const Offset(0, 5)),
-            if (fav) BoxShadow(color: gold.withValues(alpha: dark ? .08 : .06), blurRadius: 14),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 3,
-                child: ColoredBox(color: accentColor),
-              ),
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _AccountSummaryWavePainter(color: accentColor),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(width: 43, height: 43, padding: const EdgeInsets.all(7), decoration: BoxDecoration(
-              gradient: LinearGradient(colors: statusLabel == 'Demo' ? const [Color(0xFF2563EB), Color(0xFF1E40AF)] : const [Color(0xFF1B4E82), Color(0xFF102B4B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              borderRadius: BorderRadius.circular(14)),
-              child: Image.network('https://image.vtindex.com/Logo-img.png', fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) => Image.asset('assets/images/vtindex_logo_img.png', fit: BoxFit.contain, cacheWidth: 120, cacheHeight: 120,
-                  errorBuilder: (context, error, stackTrace) => const Icon(LucideIcons.chartNoAxesColumnIncreasing, color: Color(0xFF39B5FF)))),
+    final pnl = account.floatingPnl ?? 0;
+    final pnlColor = pnl > 0 ? green : pnl < 0 ? red : fg;
+    final border = account.isPrimary ? gold.withValues(alpha: .75) : theme.dividerColor.withValues(alpha: dark ? .72 : .85);
+
+    Widget metric(String label, String value, Color valueColor) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 5),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+            child: Text(value, style: TextStyle(color: valueColor, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: -.2))),
+        ]),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Material(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(19),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(19),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(19),
+              border: Border.all(color: border, width: account.isPrimary ? 1.25 : 1),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: dark ? .13 : .035), blurRadius: 15, offset: const Offset(0, 5)),
+                if (account.isPrimary) BoxShadow(color: gold.withValues(alpha: .07), blurRadius: 14),
+              ],
             ),
-            const SizedBox(width: 11),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
-                const SizedBox(width: 7),
-                _AccountPill(label: statusLabel, color: statusLabel == 'Demo' ? const Color(0xFFEAF3FF) : const Color(0xFFE2F7E9), foreground: statusLabel == 'Demo' ? const Color(0xFF1D4ED8) : const Color(0xFF15803D)),
-                if (account.isPrimary) ...[
-                  const SizedBox(width: 7),
-                  const _AccountPill(
-                    label: 'PRIMARY',
-                    color: Color(0xFFFFF1C2),
-                    foreground: Color(0xFF916300),
-                  ),
-                ],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(19),
+              child: Stack(children: [
+                Positioned(left: 0, top: 0, bottom: 0, width: 3,
+                  child: ColoredBox(color: account.isPrimary ? gold : accentColor)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 12, 12, 11),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(
+                        width: 43, height: 43, padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: statusLabel == 'Demo'
+                              ? const [Color(0xFF2563EB), Color(0xFF1E40AF)]
+                              : const [Color(0xFF1B4E82), Color(0xFF102B4B)],
+                            begin: Alignment.topLeft, end: Alignment.bottomRight),
+                          borderRadius: BorderRadius.circular(13)),
+                        child: Image.network('https://image.vtindex.com/Logo-img.png', fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) => Image.asset('assets/images/vtindex_logo_img.png',
+                            fit: BoxFit.contain, cacheWidth: 120, cacheHeight: 120,
+                            errorBuilder: (context, error, stackTrace) => const Icon(LucideIcons.chartNoAxesColumnIncreasing, color: Color(0xFF39B5FF)))),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
+                          _AccountPill(label: statusLabel,
+                            color: statusLabel == 'Demo' ? const Color(0xFFEAF3FF) : const Color(0xFFE2F7E9),
+                            foreground: statusLabel == 'Demo' ? const Color(0xFF1D4ED8) : const Color(0xFF15803D)),
+                          if (account.isPrimary) const _AccountPill(label: 'PRIMARY', color: Color(0xFFFFF1C2), foreground: Color(0xFF916300)),
+                        ]),
+                        const SizedBox(height: 5),
+                        Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: fg, fontSize: 15, height: 1, fontWeight: FontWeight.w900, letterSpacing: .1)),
+                        const SizedBox(height: 4),
+                        Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                      ])),
+                      const SizedBox(width: 4),
+                      if (onSetPrimary != null || account.isPrimary)
+                        IconButton(
+                          tooltip: account.isPrimary ? 'Primary trading account' : 'Set as primary trading account',
+                          onPressed: account.isPrimary || isSettingPrimary ? null : onSetPrimary,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 34, height: 38),
+                          padding: EdgeInsets.zero,
+                          icon: isSettingPrimary
+                            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 1.8))
+                            : Icon(account.isPrimary ? Icons.star_rounded : Icons.star_outline_rounded,
+                                color: account.isPrimary ? gold : muted, size: 21)),
+                      Icon(LucideIcons.chevronRight, color: muted, size: 19),
+                    ]),
+                    const SizedBox(height: 12),
+                    Container(height: 1, color: theme.dividerColor.withValues(alpha: .65)),
+                    const SizedBox(height: 11),
+                    Row(children: [
+                      metric('Balance', account.balance, fg),
+                      Container(width: 1, height: 34, color: theme.dividerColor),
+                      metric('Equity', account.equity, fg),
+                      Container(width: 1, height: 34, color: theme.dividerColor),
+                      metric('Floating P/L', account.floatingPnl == null ? '—' :
+                        '${pnl > 0 ? "+" : pnl < 0 ? "-" : ""}\$${pnl.abs().toStringAsFixed(2)}', pnlColor),
+                    ]),
+                    const SizedBox(height: 10),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: muted.withValues(alpha: .09), borderRadius: BorderRadius.circular(9)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(LucideIcons.gauge, color: muted, size: 11),
+                          const SizedBox(width: 5),
+                          Text(account.leverage, style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w700)),
+                        ])),
+                      if (onOpenQuotes != null)
+                        InkWell(
+                          onTap: onOpenQuotes, borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(alpha: dark ? .20 : .09),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: accentColor.withValues(alpha: .30))),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(LucideIcons.candlestickChart, color: accentColor, size: 12),
+                              const SizedBox(width: 5),
+                              Text('Quotes', style: TextStyle(color: accentColor, fontSize: 10, fontWeight: FontWeight.w800)),
+                            ]))),
+                    ]),
+                  ]),
+                ),
               ]),
-              const SizedBox(height: 3),
-              Text(account.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 15, height: 1, fontWeight: FontWeight.w900, letterSpacing: .1)),
-              const SizedBox(height: 3),
-              Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
-            ])),
-            const SizedBox(width: 4),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              if (onSetPrimary != null || account.isPrimary)
-                IconButton(
-                  tooltip: account.isPrimary
-                      ? 'Primary trading account'
-                      : 'Set as primary trading account',
-                  onPressed: account.isPrimary || isSettingPrimary
-                      ? null
-                      : onSetPrimary,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
-                  padding: EdgeInsets.zero,
-                  icon: isSettingPrimary
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 1.8),
-                        )
-                      : Icon(
-                          account.isPrimary
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          color: account.isPrimary ? gold : muted,
-                          size: 20,
-                        ),
-                ),
-              Icon(LucideIcons.chevronRight, color: muted, size: 20),
-            ]),
-          ]),
-          const SizedBox(height: 8),
-          Container(height: 1, color: theme.dividerColor.withValues(alpha: .65)),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(child: _ReferenceMetric(label: 'Balance', value: account.balance, color: fg, muted: muted)),
-            Container(width: 1, height: 34, color: theme.dividerColor),
-            Expanded(child: _ReferenceMetric(label: 'Equity', value: account.equity, color: fg, muted: muted)),
-            Container(width: 1, height: 34, color: theme.dividerColor),
-            Expanded(child: _ReferenceMetric(label: 'Floating P/L', value: account.floatingPnl == null ? '—' : '${pnl > 0 ? "+" : pnl < 0 ? "-" : ""}\$${pnl.abs().toStringAsFixed(2)}', color: pnlColor, muted: muted)),
-          ]),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: muted.withValues(alpha: .09),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(LucideIcons.gauge, color: muted, size: 11),
-                    const SizedBox(width: 4),
-                    Text(
-                      account.leverage,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (onOpenQuotes != null)
-                InkWell(
-                  onTap: onOpenQuotes,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: dark ? .20 : .10),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: accentColor.withValues(alpha: .35),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(LucideIcons.candlestickChart, color: accentColor, size: 12),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Quotes',
-                          style: TextStyle(
-                            color: accentColor,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-                ]),
-              ),
-            ],
+            ),
           ),
         ),
-      )),
-    ));
+      ),
+    );
   }
 }
-
 
 /// Lightweight portfolio sparkline used by account cards and account details.
 class _PortfolioLinePainter extends CustomPainter {
@@ -4221,64 +4178,59 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, bottomNavPadding),
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: dark ? const [Color(0xFF102C49), Color(0xFF091B30)] : const [Color(0xFF173A60), Color(0xFF0D2745)],
+              gradient: const LinearGradient(
+                colors: [Color(0xFF173A60), Color(0xFF0B223D), Color(0xFF071629)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: accent.withValues(alpha: .42), width: 1.1),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? .18 : .08), blurRadius: 18, offset: const Offset(0, 7))],
+              borderRadius: BorderRadius.circular(23),
+              border: Border.all(color: Colors.white.withValues(alpha: .12)),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFF0C2B68).withValues(alpha: dark ? .20 : .13), blurRadius: 22, offset: const Offset(0, 8)),
+              ],
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Container(width: 56, height: 56, padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(15)),
-                  child: const _AccountLogoBadge(size: 46)),
+                const _AccountLogoBadge(size: 48),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(a.login, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .68), fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .45)),
-                  const SizedBox(height: 5),
-                  Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                  Wrap(spacing: 6, runSpacing: 5, children: [
+                    const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
+                    _AccountPill(label: isLive ? 'LIVE' : 'DEMO',
+                      color: isLive ? const Color(0xFFDDF8E9) : const Color(0xFFEAF3FF),
+                      foreground: isLive ? const Color(0xFF15803D) : const Color(0xFF1D4ED8)),
+                    if (a.isPrimary) const _AccountPill(label: 'PRIMARY', color: Color(0xFFFFF1C2), foreground: Color(0xFF916300)),
+                  ]),
+                  const SizedBox(height: 7),
+                  Text('#${a.login}', style: TextStyle(color: Colors.white.withValues(alpha: .70), fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4)),
+                  const SizedBox(height: 3),
+                  Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
                 ])),
                 IconButton(
                   onPressed: widget.onToggleFavorite,
                   tooltip: widget.isFavorite ? 'Remove from favorites' : 'Add to favorites',
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 42, height: 42),
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                   padding: EdgeInsets.zero,
-                  icon: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 280),
-                    switchInCurve: Curves.elasticOut,
-                    switchOutCurve: Curves.easeIn,
-                    transitionBuilder: (child, animation) => RotationTransition(
-                      turns: Tween<double>(begin: -.12, end: 0).animate(animation),
-                      child: ScaleTransition(scale: animation, child: child),
-                    ),
-                    child: Icon(
-                      widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                      key: ValueKey<bool>(widget.isFavorite),
-                      // Keep the active favorite star gold on the navy card;
-                      // the theme accent can become dark blue and disappear.
-                      color: widget.isFavorite
-                          ? const Color(0xFFFFC533)
-                          : Colors.white.withValues(alpha: .82),
-                      size: 25,
-                    ),
-                  ),
+                  icon: Icon(widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: widget.isFavorite ? const Color(0xFFFFC533) : Colors.white.withValues(alpha: .85), size: 24),
                 ),
               ]),
-              const SizedBox(height: 14),
-              Text('ACCOUNT BALANCE', style: TextStyle(color: Colors.white.withValues(alpha: .68), fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.15)),
+              const SizedBox(height: 17),
+              Text('ACCOUNT BALANCE', style: TextStyle(color: Colors.white.withValues(alpha: .65), fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
               const SizedBox(height: 5),
-              Text(a.balance, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -.7)),
-              const SizedBox(height: 13),
-              Container(height: 1, color: accent.withValues(alpha: .28)),
-              const SizedBox(height: 10),
+              Text(a.balance, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: -.8)),
+              const SizedBox(height: 16),
+              Container(height: 1, color: Colors.white.withValues(alpha: .14)),
+              const SizedBox(height: 12),
               Row(children: [
                 metric('EQUITY', a.equity, valueColor: Colors.white),
-                Container(width: 1, height: 34, color: Colors.white.withValues(alpha: .2)),
-                metric('FLOATING P/L', pnl == null ? '—' : _money(pnl), valueColor: pnlColor == muted ? Colors.white70 : pnlColor),
+                Container(width: 1, height: 36, color: Colors.white.withValues(alpha: .20)),
+                metric('FLOATING P/L', pnl == null ? '—' : _money(pnl),
+                  valueColor: pnlColor == muted ? Colors.white70 : pnlColor),
               ]),
             ]),
           ),

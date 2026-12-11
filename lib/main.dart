@@ -2310,7 +2310,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
               onToggleFavorite: () =>
                   _toggleFavoriteAccount(_selectedAccount!.login),
-              onSetPrimary: _setPrimaryTradingAccount,
             ),
           'Profile' ||
           'Profile Verification' ||

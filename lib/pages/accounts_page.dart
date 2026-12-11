@@ -4335,28 +4335,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                       ],
                     ),
                     const SizedBox(height: 11),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 5,
-                      children: [
-                        _AccountPill(
-                          label: 'MT5',
-                          color: const Color(0xFFE2F4FF),
-                          foreground: const Color(0xFF07549A),
-                        ),
-                        _AccountPill(
-                          label: isLive ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT',
-                          color: const Color(0xFFD7FBE9),
-                          foreground: const Color(0xFF087847),
-                        ),
-                        if (a.isPrimary)
-                          const _AccountPill(
-                            label: '♛  PRIMARY',
-                            color: Color(0xFFFFE16A),
-                            foreground: Color(0xFF674500),
-                          ),
-                      ],
-                    ),
                     const SizedBox(height: 11),
                     Container(
                       padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),

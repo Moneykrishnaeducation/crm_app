@@ -931,34 +931,30 @@ class _ReferenceAccountCard extends StatelessWidget {
               Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
             ])),
             const SizedBox(width: 4),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              if (onSetPrimary != null || account.isPrimary)
-                IconButton(
-                  tooltip: account.isPrimary
-                      ? 'Primary trading account'
-                      : 'Set as primary trading account',
-                  onPressed: account.isPrimary || isSettingPrimary
-                      ? null
-                      : onSetPrimary,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
-                  padding: EdgeInsets.zero,
-                  icon: isSettingPrimary
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 1.8),
-                        )
-                      : Icon(
-                          account.isPrimary
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          color: account.isPrimary ? gold : muted,
-                          size: 20,
-                        ),
-                ),
-              Icon(LucideIcons.chevronRight, color: muted, size: 20),
-            ]),
+            IconButton(
+              tooltip: account.isPrimary
+                  ? 'Primary trading account'
+                  : 'Set as primary trading account',
+              onPressed: account.isPrimary || isSettingPrimary
+                  ? null
+                  : onSetPrimary,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+              padding: EdgeInsets.zero,
+              icon: isSettingPrimary
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 1.8),
+                    )
+                  : Icon(
+                      account.isPrimary
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      color: account.isPrimary ? gold : muted,
+                      size: 20,
+                    ),
+            ),
           ]),
           const SizedBox(height: 8),
           Container(height: 1, color: theme.dividerColor.withValues(alpha: .65)),

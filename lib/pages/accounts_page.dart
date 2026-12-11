@@ -4178,37 +4178,60 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
         padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, bottomNavPadding),
         children: [
           Container(
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF102E50), Color(0xFF0A2039), Color(0xFF071629)],
+                colors: [Color(0xFF061A38), Color(0xFF082B59), Color(0xFF04152F)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(23),
-              border: Border.all(color: const Color(0xFF6DA9F5).withValues(alpha: .24)),
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(color: const Color(0xFF36BDFB).withValues(alpha: .48), width: 1.15),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF0C2B68).withValues(alpha: dark ? .24 : .14),
-                  blurRadius: 22,
-                  offset: const Offset(0, 8),
+                  color: const Color(0xFF0875E8).withValues(alpha: dark ? .25 : .18),
+                  blurRadius: 24,
+                  offset: const Offset(0, 9),
                 ),
               ],
             ),
             child: Stack(
               children: [
                 Positioned(
-                  right: -24,
-                  top: -28,
+                  right: -28,
+                  top: 72,
                   child: Container(
-                    width: 132,
-                    height: 132,
+                    width: 150,
+                    height: 150,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
                         colors: [
-                          const Color(0xFF3B82F6).withValues(alpha: .17),
-                          const Color(0xFF3B82F6).withValues(alpha: 0),
+                          const Color(0xFF00B7FF).withValues(alpha: .16),
+                          const Color(0xFF00B7FF).withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -18,
+                  bottom: 4,
+                  child: Transform.rotate(
+                    angle: -.22,
+                    child: Container(
+                      width: 115,
+                      height: 2,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            const Color(0xFF00C8FF).withValues(alpha: 0),
+                            const Color(0xFF00C8FF).withValues(alpha: .65),
+                            const Color(0xFFFFD34D).withValues(alpha: .85),
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: const Color(0xFF00BFFF).withValues(alpha: .55), blurRadius: 9),
                         ],
                       ),
                     ),
@@ -4218,20 +4241,28 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Container(
-                          width: 47,
-                          height: 47,
+                          width: 54,
+                          height: 54,
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .08),
-                            borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: Colors.white.withValues(alpha: .12)),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF123D73), Color(0xFF071A38)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(17),
+                            border: Border.all(color: const Color(0xFF16BFFF).withValues(alpha: .75), width: 1.3),
+                            boxShadow: [
+                              BoxShadow(color: const Color(0xFF00BFFF).withValues(alpha: .20), blurRadius: 12),
+                            ],
                           ),
-                          child: const _AccountLogoBadge(size: 35),
+                          child: const _AccountLogoBadge(size: 40),
                         ),
-                        const SizedBox(width: 11),
+                        const SizedBox(width: 13),
+                        Container(width: 1, height: 53, color: Colors.white.withValues(alpha: .25)),
+                        const SizedBox(width: 13),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -4242,22 +4273,49 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 14,
+                                  fontSize: 17,
                                   fontWeight: FontWeight.w900,
-                                  letterSpacing: -.15,
+                                  letterSpacing: -.25,
                                 ),
                               ),
-                              const SizedBox(height: 5),
-                              Text(
-                                'ACCOUNT  #${a.login}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .58),
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: .85,
-                                ),
+                              const SizedBox(height: 7),
+                              Row(
+                                children: [
+                                  Text(
+                                    'ACCOUNT ID',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: .70),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: .7,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF0D4A86).withValues(alpha: .75),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: const Color(0xFF19C8FF).withValues(alpha: .65)),
+                                        boxShadow: [
+                                          BoxShadow(color: const Color(0xFF00BFFF).withValues(alpha: .16), blurRadius: 9),
+                                        ],
+                                      ),
+                                      child: Text(
+                                        a.login,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: .6,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -4270,178 +4328,217 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           padding: EdgeInsets.zero,
                           icon: Icon(
                             widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                            color: widget.isFavorite ? const Color(0xFFFFC533) : Colors.white.withValues(alpha: .82),
-                            size: 23,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 13),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        const _AccountPill(
-                          label: 'MT5',
-                          color: Color(0xFFDCEEFF),
-                          foreground: Color(0xFF17569D),
-                        ),
-                        _AccountPill(
-                          label: isLive ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT',
-                          color: isLive ? const Color(0xFFDDF8E9) : const Color(0xFFEAF3FF),
-                          foreground: isLive ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
-                        ),
-                        if (a.isPrimary)
-                          const _AccountPill(
-                            label: 'PRIMARY',
-                            color: Color(0xFFFFF1C2),
-                            foreground: Color(0xFF916300),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 19),
-                    Text(
-                      'TOTAL BALANCE',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .58),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.25,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              a.balance,
-                              maxLines: 1,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 32,
-                                height: 1.05,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -1.1,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: Text(
-                            a.currency,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: .55),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            color: widget.isFavorite ? const Color(0xFFFFD34D) : Colors.white.withValues(alpha: .85),
+                            size: 24,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 17),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 7,
                       children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        _AccountPill(
+                          label: 'MT5',
+                          color: const Color(0xFFE2F4FF),
+                          foreground: const Color(0xFF07549A),
+                        ),
+                        _AccountPill(
+                          label: isLive ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT',
+                          color: const Color(0xFFD7FBE9),
+                          foreground: const Color(0xFF087847),
+                        ),
+                        if (a.isPrimary)
+                          const _AccountPill(
+                            label: '♛  PRIMARY',
+                            color: Color(0xFFFFE16A),
+                            foreground: Color(0xFF674500),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF0D3972), Color(0xFF06458B), Color(0xFF082957)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(19),
+                        border: Border.all(color: const Color(0xFF26BFFF).withValues(alpha: .85), width: 1.2),
+                        boxShadow: [
+                          BoxShadow(color: const Color(0xFF008DFF).withValues(alpha: .18), blurRadius: 15),
+                          BoxShadow(color: const Color(0xFFFFD84D).withValues(alpha: .08), blurRadius: 18, offset: const Offset(-4, 4)),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 49,
+                            height: 49,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .055),
+                              color: const Color(0xFF092A57),
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white.withValues(alpha: .10)),
+                              border: Border.all(color: const Color(0xFFFFD34D).withValues(alpha: .75)),
                             ),
+                            child: const Icon(Icons.monetization_on_rounded, color: Color(0xFFFFD34D), size: 29),
+                          ),
+                          const SizedBox(width: 12),
+                          Container(width: 1, height: 54, color: Colors.white.withValues(alpha: .23)),
+                          const SizedBox(width: 13),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
                                   children: [
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF60A5FA),
-                                        shape: BoxShape.circle,
+                                    Text(
+                                      'TOTAL BALANCE',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: .86),
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: .85,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      'EQUITY',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: .57),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: .7,
-                                      ),
-                                    ),
+                                    Icon(Icons.info_outline_rounded, color: Colors.white.withValues(alpha: .7), size: 14),
                                   ],
                                 ),
-                                const SizedBox(height: 7),
+                                const SizedBox(height: 4),
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    a.equity,
+                                    a.balance,
+                                    maxLines: 1,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 16,
+                                      fontSize: 29,
+                                      height: 1.05,
                                       fontWeight: FontWeight.w900,
+                                      letterSpacing: -.8,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 9),
+                          const SizedBox(width: 7),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF092B58).withValues(alpha: .9),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFF55C8FF).withValues(alpha: .65)),
+                            ),
+                            child: Text(
+                              a.currency,
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
                         Expanded(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            padding: const EdgeInsets.fromLTRB(12, 12, 10, 13),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .055),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white.withValues(alpha: .10)),
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF073B78), Color(0xFF05234B)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(17),
+                              border: Border.all(color: const Color(0xFF168BFF).withValues(alpha: .95), width: 1.15),
+                              boxShadow: [
+                                BoxShadow(color: const Color(0xFF008DFF).withValues(alpha: .14), blurRadius: 13),
+                              ],
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: pnl == null ? Colors.white54 : pnlColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'FLOATING P/L',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: .57),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: .55,
-                                      ),
-                                    ),
-                                  ],
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0879D8).withValues(alpha: .25),
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(color: const Color(0xFF24BFFF).withValues(alpha: .8)),
+                                  ),
+                                  child: const Icon(Icons.bar_chart_rounded, color: Color(0xFF83D9FF), size: 25),
                                 ),
-                                const SizedBox(height: 7),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    pnl == null ? '—' : _money(pnl),
-                                    style: TextStyle(
-                                      color: pnl == null ? Colors.white70 : pnlColor,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w900,
-                                    ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('EQUITY', style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .7)),
+                                      const SizedBox(height: 6),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(a.equity, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 10, 13),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF034D4C), Color(0xFF032D39)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(17),
+                              border: Border.all(color: const Color(0xFF00D5B1).withValues(alpha: .95), width: 1.15),
+                              boxShadow: [
+                                BoxShadow(color: const Color(0xFF00D5B1).withValues(alpha: .13), blurRadius: 13),
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF00BFA5).withValues(alpha: .18),
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(color: const Color(0xFF00E2C0).withValues(alpha: .8)),
+                                  ),
+                                  child: const Icon(Icons.layers_rounded, color: Color(0xFF65F4D9), size: 24),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('FLOATING P/L', style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .45)),
+                                      const SizedBox(height: 6),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          pnl == null ? '—' : _money(pnl),
+                                          style: TextStyle(
+                                            color: pnl == null ? Colors.white70 : pnl >= 0 ? const Color(0xFF00E5A8) : const Color(0xFFFF7880),
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],

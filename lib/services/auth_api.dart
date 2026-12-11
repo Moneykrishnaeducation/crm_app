@@ -996,14 +996,14 @@ class AuthApi {
     } catch (_) {}
 
     try {
-      final tokenFuture = FirebaseMessaging.instance.onRegistered
-          .where((token) => token.isNotEmpty)
-          .first
-          .timeout(const Duration(seconds: 2));
-      await FirebaseMessaging.instance.register();
-      final resolved = await tokenFuture;
-      _pushToken = resolved;
-      return resolved;
+      // The API unregisters an FCM token, not a Firebase Installation ID.
+      // ignore: deprecated_member_use
+      final tokenFuture = FirebaseMessaging.instance.getToken();
+      final token = await tokenFuture.timeout(const Duration(seconds: 2));
+      if (token != null && token.isNotEmpty) {
+        _pushToken = token;
+        return token;
+      }
     } catch (_) {}
     return '';
   }

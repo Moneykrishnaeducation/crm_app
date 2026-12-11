@@ -77,7 +77,10 @@ class PushMessagingService {
         _foregroundSubscription = FirebaseMessaging.onMessage.listen(_showForegroundPush);
         _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_handlePushOpen);
         _acceptingEvents = true;
-        _tokenSubscription = FirebaseMessaging.instance.onRegistered.listen(
+        // The backend sends with Firebase Admin's token target, so register
+        // the FCM registration token rather than the Firebase Installation ID.
+        // ignore: deprecated_member_use
+        _tokenSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
           (token) {
             if (token.isNotEmpty) _scheduleTokenRegistration(token);
           },
@@ -85,9 +88,13 @@ class PushMessagingService {
         _initialized = true;
       }
       try {
-        await FirebaseMessaging.instance.register();
+        // ignore: deprecated_member_use
+        final token = await FirebaseMessaging.instance.getToken();
+        if (token != null && token.isNotEmpty) {
+          _scheduleTokenRegistration(token);
+        }
       } catch (error) {
-        debugPrint('PushMessagingService: register failed: $error');
+        debugPrint('PushMessagingService: token retrieval failed: $error');
       }
       final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
       if (initialMessage != null) _handlePushOpen(initialMessage);

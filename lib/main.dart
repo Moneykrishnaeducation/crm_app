@@ -1364,7 +1364,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   BrokerAccount? _selectedAccount;
   String _accountDetailsReturnPage = 'Trading Accounts';
   bool _balanceVisible = true;
-  final Set<String> _favoriteAccountLogins = <String>{};
   final Map<String, List<ActivityFundTransaction>> _appFundTransactions = {};
   final ScrollController _dashboardScrollController = ScrollController(
     keepScrollOffset: false,
@@ -1395,7 +1394,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _applyLivePortfolioPnl,
     );
     unawaited(PushMessagingService.instance.initializeAndRegister());
-    _loadFavoriteAccounts();
     unawaited(_loadTradingAccounts());
     unawaited(_checkMandatoryAppUpdateOnLogin());
     // Portfolio monitoring is required by the active Dashboard. Notifications
@@ -1490,42 +1488,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _selectPage('Trading Accounts');
     } else {
       _selectPage('Dashboard');
-    }
-  }
-
-  Future<void> _loadFavoriteAccounts() async {
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      final stored =
-          preferences.getStringList('vtindex_favorite_account_logins') ??
-          const <String>[];
-      if (!mounted) return;
-      setState(() {
-        _favoriteAccountLogins
-          ..clear()
-          ..addAll(stored);
-      });
-    } catch (_) {
-      // Favorites are optional; the accounts page remains usable.
-    }
-  }
-
-  Future<void> _toggleFavoriteAccount(String login) async {
-    setState(() {
-      if (!_favoriteAccountLogins.add(login)) {
-        _favoriteAccountLogins.remove(login);
-      }
-    });
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setStringList(
-        'vtindex_favorite_account_logins',
-        _favoriteAccountLogins.toList(),
-      );
-    } catch (_) {
-      if (mounted) {
-        showAppMessage('Could not save account favorites on this device.');
-      }
     }
   }
 
@@ -2305,11 +2267,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               account: _selectedAccount!,
               onBack: _handleBack,
               onSelectPage: _selectPage,
-              isFavorite: _favoriteAccountLogins.contains(
-                _selectedAccount!.login,
-              ),
-              onToggleFavorite: () =>
-                  _toggleFavoriteAccount(_selectedAccount!.login),
+              onSetPrimary:
+                  _selectedAccount!.type.toLowerCase().contains('demo') ||
+                      _selectedAccount!.accountType.toLowerCase() == 'demo'
+                  ? null
+                  : () => _setPrimaryTradingAccount(_selectedAccount!),
+              isSettingPrimary:
+                  _settingPrimaryAccountLogin == _selectedAccount!.login,
             ),
           'Profile' ||
           'Profile Verification' ||
@@ -2587,9 +2551,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         onAccountCreated: _addAccount,
                                         onDemoAccountCreated: _addDemoAccount,
                                         onAccountSelected: _openTradingAccount,
-                                        favoriteLogins: _favoriteAccountLogins,
-                                        onToggleFavorite:
-                                            _toggleFavoriteAccount,
                                         scrollController:
                                             _accountsScrollController,
                                         isLoading: _accountsLoading,

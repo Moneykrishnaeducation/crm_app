@@ -65,8 +65,6 @@ void main() {
           ],
           onAccountCreated: (_) {},
           onAccountSelected: (_) {},
-          favoriteLogins: const {},
-          onToggleFavorite: (_) {},
         ),
       ),
     ));
@@ -105,8 +103,6 @@ void main() {
           accounts: const [],
           onAccountCreated: (_) {},
           onAccountSelected: (_) {},
-          favoriteLogins: const {},
-          onToggleFavorite: (_) {},
         ),
       ),
     ));

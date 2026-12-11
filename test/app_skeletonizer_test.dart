@@ -52,11 +52,9 @@ void main() {
           BrokerAccountsPage(
             isLoading: true,
             accounts: const [],
-            favoriteLogins: const {},
             onAccountCreated: (_) {},
             onAccountSelected: (_) {},
             onSelectPage: (_) {},
-            onToggleFavorite: (_) {},
           ),
         ),
       );

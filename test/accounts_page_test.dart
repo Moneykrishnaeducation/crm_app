@@ -42,74 +42,88 @@ void main() {
   tearDown(() async {
     await AuthApi.instance.resetForTesting();
   });
-  testWidgets('account list uses compact cards and detail retains the performance chart', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'account list uses compact cards and detail retains the performance chart',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    const listAccount = BrokerAccount('List Trader', '1001', '1:100', '\$1,000.00', '\$1,000.00', 'Live MT5', equityHistory: [1000]);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrokerAccountsPage(
-          onSelectPage: (_) {},
-          accounts: const [listAccount],
-          onAccountCreated: (_) {},
-          onAccountSelected: (_) {},
-          favoriteLogins: const {},
-          onToggleFavorite: (_) {},
+      const listAccount = BrokerAccount(
+        'List Trader',
+        '1001',
+        '1:100',
+        '\$1,000.00',
+        '\$1,000.00',
+        'Live MT5',
+        equityHistory: [1000],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerAccountsPage(
+              onSelectPage: (_) {},
+              accounts: const [listAccount],
+              onAccountCreated: (_) {},
+              onAccountSelected: (_) {},
+            ),
+          ),
         ),
-      ),
-    ));
-    await _pumpUi(tester);
-    expect(find.text('Live'), findsOneWidget);
-    expect(find.text('Balance'), findsOneWidget);
-    expect(find.text('Equity'), findsOneWidget);
-    expect(find.text('Floating P/L'), findsOneWidget);
-    expect(find.byKey(const ValueKey('account_list_performance_chart')), findsNothing);
+      );
+      await _pumpUi(tester);
+      expect(find.text('Live'), findsOneWidget);
+      expect(find.text('Balance'), findsOneWidget);
+      expect(find.text('Equity'), findsOneWidget);
+      expect(find.text('Floating P/L'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('account_list_performance_chart')),
+        findsNothing,
+      );
 
-    const detailAccount = BrokerAccount('Detail Trader', '1002', '1:100', '\$1,000.00', '\$1,020.00', 'Live MT5', equityHistory: [1000, 1012, 1008, 1020]);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrokerAccountDetailsPage(
-          account: detailAccount,
-          onBack: () {},
-          onSelectPage: (_) {},
-          isFavorite: false,
-          onToggleFavorite: () {},
+      const detailAccount = BrokerAccount(
+        'Detail Trader',
+        '1002',
+        '1:100',
+        '\$1,000.00',
+        '\$1,020.00',
+        'Live MT5',
+        equityHistory: [1000, 1012, 1008, 1020],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerAccountDetailsPage(
+              account: detailAccount,
+              onBack: () {},
+              onSelectPage: (_) {},
+            ),
+          ),
         ),
-      ),
-    ));
-    await _pumpUi(tester);
-    expect(find.text('Account performance'), findsOneWidget);
-    expect(find.byKey(const ValueKey('account_detail_performance_chart')), findsOneWidget);
-    expect(find.text('1D'), findsOneWidget);
-  });
+      );
+      await _pumpUi(tester);
+      expect(find.text('Account performance'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('account_detail_performance_chart')),
+        findsOneWidget,
+      );
+      expect(find.text('1D'), findsOneWidget);
+    },
+  );
 
-  testWidgets('account details page does not call the account-details endpoint', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    var accountDetailsRequests = 0;
-    AuthApi.instance.setHttpClientForTesting(
-      MockClient((request) async {
-        if (request.url.path.contains('/account-details/')) {
-          accountDetailsRequests++;
-        }
-        return http.Response('{}', 200);
-      }),
-    );
-
+  testWidgets('account details star indicates and sets the primary account', (
+    tester,
+  ) async {
     const account = BrokerAccount(
       'Detail Trader',
       '1002',
       '1:100',
       '\$1,000.00',
-      '\$1,020.00',
+      '\$1,000.00',
       'Live MT5',
     );
+    var setPrimaryCalls = 0;
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -117,19 +131,88 @@ void main() {
             account: account,
             onBack: () {},
             onSelectPage: (_) {},
-            isFavorite: false,
-            onToggleFavorite: () {},
+            onSetPrimary: () => setPrimaryCalls++,
           ),
         ),
       ),
     );
     await _pumpUi(tester);
 
-    expect(accountDetailsRequests, 0);
-    expect(find.text('The request failed. Please try again.'), findsNothing);
+    final setPrimaryButton = find.byTooltip('Set as primary trading account');
+    expect(setPrimaryButton, findsOneWidget);
+    expect(find.byTooltip('Add to favorites'), findsNothing);
+    await tester.tap(setPrimaryButton);
+    expect(setPrimaryCalls, 1);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrokerAccountDetailsPage(
+            account: account.copyWith(isPrimary: true),
+            onBack: () {},
+            onSelectPage: (_) {},
+          ),
+        ),
+      ),
+    );
+    await _pumpUi(tester);
+
+    final primaryButton = find.byTooltip('Primary trading account');
+    expect(primaryButton, findsOneWidget);
+    final primaryIconButton = find.ancestor(
+      of: primaryButton,
+      matching: find.byType(IconButton),
+    );
+    expect(tester.widget<IconButton>(primaryIconButton).onPressed, isNull);
   });
 
-  testWidgets('Demo tab includes demo accounts and selects them', (tester) async {
+  testWidgets(
+    'account details page does not call the account-details endpoint',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var accountDetailsRequests = 0;
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          if (request.url.path.contains('/account-details/')) {
+            accountDetailsRequests++;
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+
+      const account = BrokerAccount(
+        'Detail Trader',
+        '1002',
+        '1:100',
+        '\$1,000.00',
+        '\$1,020.00',
+        'Live MT5',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerAccountDetailsPage(
+              account: account,
+              onBack: () {},
+              onSelectPage: (_) {},
+            ),
+          ),
+        ),
+      );
+      await _pumpUi(tester);
+
+      expect(accountDetailsRequests, 0);
+      expect(find.text('The request failed. Please try again.'), findsNothing);
+    },
+  );
+
+  testWidgets('Demo tab includes demo accounts and selects them', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -163,8 +246,6 @@ void main() {
             onAccountCreated: (_) {},
             onDemoAccountCreated: (_) {},
             onAccountSelected: (account) => selectedAccount = account,
-            favoriteLogins: const {},
-            onToggleFavorite: (_) {},
           ),
         ),
       ),
@@ -195,7 +276,9 @@ void main() {
     expect(selectedAccount, demoAccount);
   });
 
-  testWidgets('Demo page Live tab includes live accounts and selects them', (tester) async {
+  testWidgets('Demo page Live tab includes live accounts and selects them', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -260,204 +343,246 @@ void main() {
     expect(selectedAccount, liveAccount);
   });
 
-  testWidgets('live account creation requires a server-confirmed account number', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    BrokerAccount? createdAccount;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BrokerAccountsPage(
-      onSelectPage: (_) {}, accounts: const [],
-      onAccountCreated: (account) => createdAccount = account,
-      onAccountSelected: (_) {}, favoriteLogins: const {},
-      onToggleFavorite: (_) {},
-    ))));
-    await _pumpUi(tester);
-    expect(find.byTooltip('Open live account'), findsNothing);
-    await tester.tap(find.text('Create Live account'));
-    await _pumpUi(tester);
-    await tester.enterText(find.byType(TextField).last, 'Test Trader');
-    await tester.tap(find.text('CREATE LIVE ACCOUNT'));
-    await _pumpUi(tester);
-    expect(createdAccount, isNull);
-    expect(find.text('Account Created'), findsNothing);
-    expect(find.text('Account number'), findsNothing);
-    expect(find.text('Master password'), findsNothing);
-    expect(find.text('Investor password'), findsNothing);
-    expect(find.text('Open Live Account'), findsOneWidget);
-  });
-
-  testWidgets('demo account creation requires a server-confirmed account number', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    BrokerAccount? createdAccount;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BrokerDemoAccountsPage(
-      onAccountCreated: (account) => createdAccount = account,
-    ))));
-    await _pumpUi(tester);
-    await tester.tap(find.text('Create Demo account'));
-    await _pumpUi(tester);
-    await tester.enterText(find.byType(TextField).at(1), 'Practice Trader');
-    await tester.tap(find.text('CREATE DEMO ACCOUNT'));
-    await _pumpUi(tester);
-    expect(createdAccount, isNull);
-    expect(find.text('Demo Account Created'), findsNothing);
-    expect(find.text('Account number'), findsNothing);
-    expect(find.text('Master password'), findsNothing);
-    expect(find.text('Investor password'), findsNothing);
-    expect(find.text('Create Demo Account'), findsNWidgets(2));
-  });
-
-  testWidgets('settings button opens change investor password bottom popup and flows through continue, confirm, and done in same sheet', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    const testAccount = BrokerAccount('Standard Trader', '3419921', '1:500', '\$2,500.00', '\$2,500.00', 'Live MT5');
-
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrokerAccountDetailsPage(
-          account: testAccount,
-          onBack: () {},
-          onSelectPage: (_) {},
-          isFavorite: false,
-          onToggleFavorite: () {},
+  testWidgets(
+    'live account creation requires a server-confirmed account number',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      BrokerAccount? createdAccount;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerAccountsPage(
+              onSelectPage: (_) {},
+              accounts: const [],
+              onAccountCreated: (account) => createdAccount = account,
+              onAccountSelected: (_) {},
+            ),
+          ),
         ),
-      ),
-    ));
-    await _pumpUi(tester);
+      );
+      await _pumpUi(tester);
+      expect(find.byTooltip('Open live account'), findsNothing);
+      await tester.tap(find.text('Create Live account'));
+      await _pumpUi(tester);
+      await tester.enterText(find.byType(TextField).last, 'Test Trader');
+      await tester.tap(find.text('CREATE LIVE ACCOUNT'));
+      await _pumpUi(tester);
+      expect(createdAccount, isNull);
+      expect(find.text('Account Created'), findsNothing);
+      expect(find.text('Account number'), findsNothing);
+      expect(find.text('Master password'), findsNothing);
+      expect(find.text('Investor password'), findsNothing);
+      expect(find.text('Open Live Account'), findsOneWidget);
+    },
+  );
 
-    final settingsBtn = find.text('Settings');
-    expect(settingsBtn, findsOneWidget);
-
-    await tester.tap(settingsBtn);
-    await _pumpUi(tester);
-
-    // Step 0: Settings Menu view with functions listed one by one
-    expect(find.text('Account Settings'), findsOneWidget);
-    expect(find.text('Change Investor Password'), findsOneWidget);
-    expect(find.text('Update Leverage'), findsOneWidget);
-
-    // Tap Change Investor Password to open the selected function
-    await tester.tap(find.text('Change Investor Password'));
-    await _pumpUi(tester);
-
-    // Step 1: Input view
-    expect(find.text('Change Investor Password'), findsOneWidget);
-    expect(find.text('Account #3419921 (Standard Trader)'), findsOneWidget);
-    expect(find.text('CONTINUE'), findsOneWidget);
-
-    await tester.tap(find.text('Generate Strong Password'));
-    await _pumpUi(tester);
-
-    // Tap CONTINUE -> Step 2: Confirm view
-    await tester.tap(find.text('CONTINUE'));
-    await _pumpUi(tester);
-
-    expect(find.text('Confirm Password Change'), findsOneWidget);
-    expect(find.text('SUMMARY OF CHANGES'), findsOneWidget);
-    expect(find.text('CANCEL'), findsOneWidget);
-    expect(find.text('CONFIRM'), findsOneWidget);
-
-    // Test CANCEL button returns to input step
-    await tester.tap(find.text('CANCEL'));
-    await _pumpUi(tester);
-
-    expect(find.text('Change Investor Password'), findsOneWidget);
-    expect(find.text('CONTINUE'), findsOneWidget);
-
-    // Move to confirm again
-    await tester.tap(find.text('CONTINUE'));
-    await _pumpUi(tester);
-
-    expect(find.text('Confirm Password Change'), findsOneWidget);
-
-    // Tap CONFIRM -> Step 3: Success view
-    await tester.tap(find.text('CONFIRM'));
-    for (var i = 0; i < 6; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-
-    expect(find.text('Password Updated'), findsOneWidget);
-    expect(find.text('New investor password'), findsOneWidget);
-    expect(find.text('Access permission'), findsNothing);
-    expect(find.text('Read-only (No trading execution)'), findsNothing);
-    expect(find.text('DONE'), findsOneWidget);
-
-    // Tap DONE -> closes sheet
-    await tester.tap(find.text('DONE'));
-    await _pumpUi(tester);
-
-    expect(find.text('Password Updated'), findsNothing);
-    expect(find.text('Trading snapshot'), findsOneWidget);
-  });
-
-  testWidgets('settings button opens update leverage function, selects new leverage, and updates account leverage', (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    const testAccount = BrokerAccount('Standard Trader', '3419921', '1:500', '\$2,500.00', '\$2,500.00', 'Live MT5');
-
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrokerAccountDetailsPage(
-          account: testAccount,
-          onBack: () {},
-          onSelectPage: (_) {},
-          isFavorite: false,
-          onToggleFavorite: () {},
+  testWidgets(
+    'demo account creation requires a server-confirmed account number',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      BrokerAccount? createdAccount;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerDemoAccountsPage(
+              onAccountCreated: (account) => createdAccount = account,
+            ),
+          ),
         ),
-      ),
-    ));
-    await _pumpUi(tester);
+      );
+      await _pumpUi(tester);
+      await tester.tap(find.text('Create Demo account'));
+      await _pumpUi(tester);
+      await tester.enterText(find.byType(TextField).at(1), 'Practice Trader');
+      await tester.tap(find.text('CREATE DEMO ACCOUNT'));
+      await _pumpUi(tester);
+      expect(createdAccount, isNull);
+      expect(find.text('Demo Account Created'), findsNothing);
+      expect(find.text('Account number'), findsNothing);
+      expect(find.text('Master password'), findsNothing);
+      expect(find.text('Investor password'), findsNothing);
+      expect(find.text('Create Demo Account'), findsNWidgets(2));
+    },
+  );
 
-    // Verify initial leverage
-    expect(find.text('1:500'), findsWidgets);
+  testWidgets(
+    'settings button opens change investor password bottom popup and flows through continue, confirm, and done in same sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Open Settings bottom sheet
-    await tester.tap(find.text('Settings'));
-    await _pumpUi(tester);
+      const testAccount = BrokerAccount(
+        'Standard Trader',
+        '3419921',
+        '1:500',
+        '\$2,500.00',
+        '\$2,500.00',
+        'Live MT5',
+      );
 
-    // Menu shows functions
-    expect(find.text('Account Settings'), findsOneWidget);
-    expect(find.text('Update Leverage'), findsOneWidget);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerAccountDetailsPage(
+              account: testAccount,
+              onBack: () {},
+              onSelectPage: (_) {},
+            ),
+          ),
+        ),
+      );
+      await _pumpUi(tester);
 
-    // Select Update Leverage
-    await tester.tap(find.text('Update Leverage'));
-    await _pumpUi(tester);
+      final settingsBtn = find.text('Settings');
+      expect(settingsBtn, findsOneWidget);
 
-    // In Update Leverage view
-    expect(find.text('CHOOSE NEW LEVERAGE RATIO'), findsOneWidget);
-    expect(find.text('CONFIRM LEVERAGE'), findsOneWidget);
+      await tester.tap(settingsBtn);
+      await _pumpUi(tester);
 
-    // Select 1:200
-    await tester.tap(find.text('1:200'));
-    await _pumpUi(tester);
+      // Step 0: Settings Menu view with functions listed one by one
+      expect(find.text('Account Settings'), findsOneWidget);
+      expect(find.text('Change Investor Password'), findsOneWidget);
+      expect(find.text('Update Leverage'), findsOneWidget);
 
-    // Confirm leverage change
-    await tester.tap(find.text('CONFIRM LEVERAGE'));
-    for (var i = 0; i < 6; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      // Tap Change Investor Password to open the selected function
+      await tester.tap(find.text('Change Investor Password'));
+      await _pumpUi(tester);
 
-    // Success view
-    expect(find.text('Leverage Updated'), findsOneWidget);
-    expect(find.text('Active New Leverage'), findsOneWidget);
-    expect(find.text('DONE'), findsOneWidget);
+      // Step 1: Input view
+      expect(find.text('Change Investor Password'), findsOneWidget);
+      expect(find.text('Account #3419921 (Standard Trader)'), findsOneWidget);
+      expect(find.text('CONTINUE'), findsOneWidget);
 
-    // Close sheet
-    await tester.tap(find.text('DONE'));
-    await _pumpUi(tester);
+      await tester.tap(find.text('Generate Strong Password'));
+      await _pumpUi(tester);
 
-    // Leverage on account details page updated to 1:200
-    expect(find.text('1:200'), findsWidgets);
-  });
+      // Tap CONTINUE -> Step 2: Confirm view
+      await tester.tap(find.text('CONTINUE'));
+      await _pumpUi(tester);
+
+      expect(find.text('Confirm Password Change'), findsOneWidget);
+      expect(find.text('SUMMARY OF CHANGES'), findsOneWidget);
+      expect(find.text('CANCEL'), findsOneWidget);
+      expect(find.text('CONFIRM'), findsOneWidget);
+
+      // Test CANCEL button returns to input step
+      await tester.tap(find.text('CANCEL'));
+      await _pumpUi(tester);
+
+      expect(find.text('Change Investor Password'), findsOneWidget);
+      expect(find.text('CONTINUE'), findsOneWidget);
+
+      // Move to confirm again
+      await tester.tap(find.text('CONTINUE'));
+      await _pumpUi(tester);
+
+      expect(find.text('Confirm Password Change'), findsOneWidget);
+
+      // Tap CONFIRM -> Step 3: Success view
+      await tester.tap(find.text('CONFIRM'));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text('Password Updated'), findsOneWidget);
+      expect(find.text('New investor password'), findsOneWidget);
+      expect(find.text('Access permission'), findsNothing);
+      expect(find.text('Read-only (No trading execution)'), findsNothing);
+      expect(find.text('DONE'), findsOneWidget);
+
+      // Tap DONE -> closes sheet
+      await tester.tap(find.text('DONE'));
+      await _pumpUi(tester);
+
+      expect(find.text('Password Updated'), findsNothing);
+      expect(find.text('Trading snapshot'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'settings button opens update leverage function, selects new leverage, and updates account leverage',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const testAccount = BrokerAccount(
+        'Standard Trader',
+        '3419921',
+        '1:500',
+        '\$2,500.00',
+        '\$2,500.00',
+        'Live MT5',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrokerAccountDetailsPage(
+              account: testAccount,
+              onBack: () {},
+              onSelectPage: (_) {},
+            ),
+          ),
+        ),
+      );
+      await _pumpUi(tester);
+
+      // Verify initial leverage
+      expect(find.text('1:500'), findsWidgets);
+
+      // Open Settings bottom sheet
+      await tester.tap(find.text('Settings'));
+      await _pumpUi(tester);
+
+      // Menu shows functions
+      expect(find.text('Account Settings'), findsOneWidget);
+      expect(find.text('Update Leverage'), findsOneWidget);
+
+      // Select Update Leverage
+      await tester.tap(find.text('Update Leverage'));
+      await _pumpUi(tester);
+
+      // In Update Leverage view
+      expect(find.text('CHOOSE NEW LEVERAGE RATIO'), findsOneWidget);
+      expect(find.text('CONFIRM LEVERAGE'), findsOneWidget);
+
+      // Select 1:200
+      await tester.tap(find.text('1:200'));
+      await _pumpUi(tester);
+
+      // Confirm leverage change
+      await tester.tap(find.text('CONFIRM LEVERAGE'));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Success view
+      expect(find.text('Leverage Updated'), findsOneWidget);
+      expect(find.text('Active New Leverage'), findsOneWidget);
+      expect(find.text('DONE'), findsOneWidget);
+
+      // Close sheet
+      await tester.tap(find.text('DONE'));
+      await _pumpUi(tester);
+
+      // Leverage on account details page updated to 1:200
+      expect(find.text('1:200'), findsWidgets);
+    },
+  );
 }

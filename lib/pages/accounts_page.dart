@@ -8,8 +8,6 @@ class BrokerAccountsPage extends StatefulWidget {
     required this.onAccountCreated,
     this.onDemoAccountCreated,
     required this.onAccountSelected,
-    required this.favoriteLogins,
-    required this.onToggleFavorite,
     this.scrollController,
     this.isLoading = false,
     this.loadError,
@@ -24,8 +22,6 @@ class BrokerAccountsPage extends StatefulWidget {
   final ValueChanged<BrokerAccount> onAccountCreated;
   final ValueChanged<BrokerAccount>? onDemoAccountCreated;
   final ValueChanged<BrokerAccount> onAccountSelected;
-  final Set<String> favoriteLogins;
-  final ValueChanged<String> onToggleFavorite;
   final ScrollController? scrollController;
   final bool isLoading;
   final String? loadError;
@@ -103,9 +99,7 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
     final visibleAccounts = isDemoSelected ? demoAccounts : liveAccounts;
     final filtered = visibleAccounts.where((a) =>
       query.isEmpty || a.login.toLowerCase().contains(query) || a.name.toLowerCase().contains(query)
-    ).toList()
-      ..sort((a, b) => (widget.favoriteLogins.contains(b.login) ? 1 : 0)
-        .compareTo(widget.favoriteLogins.contains(a.login) ? 1 : 0));
+    ).toList();
     final totalEquity = liveAccounts.fold<double>(0, (sum, a) =>
       sum + (double.tryParse(a.equity.replaceAll(RegExp(r'[^0-9.-]'), '')) ?? 0));
     final totalDemoBalance = demoAccounts.fold<double>(
@@ -295,8 +289,6 @@ class _BrokerAccountsPageState extends State<BrokerAccountsPage> {
                       enabled: loadingSkeleton,
                       child: _ReferenceAccountCard(
                         account: account,
-                        isFavorite: widget.favoriteLogins.contains(account.login),
-                        onToggleFavorite: () => widget.onToggleFavorite(account.login),
                         onTap: () => widget.onAccountSelected(account),
                         onOpenQuotes: !loadingSkeleton &&
                                 !_isDemoAccount(account) &&
@@ -834,24 +826,19 @@ class _DemoEmptyState extends StatelessWidget {
 
 class _ReferenceAccountCard extends StatelessWidget {
   const _ReferenceAccountCard({
-    required this.account, this.isFavorite = false, this.onToggleFavorite,
-    required this.onTap, bool? selected,
+    required this.account,
+    required this.onTap,
     this.accentColor = const Color(0xFF0875E8), this.statusLabel = 'Live',
     this.onOpenQuotes, this.onSetPrimary, this.isSettingPrimary = false,
-  }) : _legacySelected = selected;
+  });
 
   final BrokerAccount account;
-  final bool isFavorite;
-  final bool? _legacySelected;
-  final VoidCallback? onToggleFavorite;
   final VoidCallback onTap;
   final Color accentColor;
   final String statusLabel;
   final VoidCallback? onOpenQuotes;
   final VoidCallback? onSetPrimary;
   final bool isSettingPrimary;
-
-  bool get effectiveFavorite => isFavorite || (_legacySelected ?? false);
 
   @override
   Widget build(BuildContext context) {
@@ -3605,12 +3592,19 @@ class _BrokerAccountSettingsSheetState extends State<_BrokerAccountSettingsSheet
 
 
 class BrokerAccountDetailsPage extends StatefulWidget {
-  const BrokerAccountDetailsPage({super.key, required this.account, required this.onBack, required this.onSelectPage, required this.isFavorite, required this.onToggleFavorite});
+  const BrokerAccountDetailsPage({
+    super.key,
+    required this.account,
+    required this.onBack,
+    required this.onSelectPage,
+    this.onSetPrimary,
+    this.isSettingPrimary = false,
+  });
   final BrokerAccount account;
   final VoidCallback onBack;
   final ValueChanged<String> onSelectPage;
-  final bool isFavorite;
-  final VoidCallback onToggleFavorite;
+  final VoidCallback? onSetPrimary;
+  final bool isSettingPrimary;
   @override
   State<BrokerAccountDetailsPage> createState() => _BrokerAccountDetailsPageState();
 }
@@ -4321,16 +4315,34 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           ),
                         ),
                         IconButton(
-                          onPressed: widget.onToggleFavorite,
-                          tooltip: widget.isFavorite ? 'Remove from favorites' : 'Add to favorites',
+                          onPressed: a.isPrimary || widget.isSettingPrimary
+                              ? null
+                              : widget.onSetPrimary,
+                          tooltip: a.isPrimary
+                              ? 'Primary trading account'
+                              : widget.onSetPrimary == null
+                              ? 'Not a primary trading account'
+                              : 'Set as primary trading account',
                           visualDensity: VisualDensity.compact,
                           constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                           padding: EdgeInsets.zero,
-                          icon: Icon(
-                            widget.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                            color: widget.isFavorite ? const Color(0xFFFFD34D) : Colors.white.withValues(alpha: .85),
-                            size: 20,
-                          ),
+                          icon: widget.isSettingPrimary
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                  ),
+                                )
+                              : Icon(
+                                  a.isPrimary
+                                      ? Icons.star_rounded
+                                      : Icons.star_outline_rounded,
+                                  color: a.isPrimary
+                                      ? const Color(0xFFFFD34D)
+                                      : Colors.white.withValues(alpha: .85),
+                                  size: 20,
+                                ),
                         ),
                       ],
                     ),

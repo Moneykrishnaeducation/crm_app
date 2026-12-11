@@ -1740,6 +1740,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       // Refresh from the API to keep the local state aligned with the database.
       await _loadTradingAccounts(refresh: true);
       if (mounted) {
+        final persistedPrimary = _accounts.any(
+          (item) => item.login == account.login && item.isPrimary,
+        );
+        if (!persistedPrimary) {
+          throw StateError(
+            'The server did not return the updated primary account. Refresh and try again.',
+          );
+        }
         showAppMessage('Account #${account.login} is now your primary account.');
       }
     } on AuthApiException catch (error) {

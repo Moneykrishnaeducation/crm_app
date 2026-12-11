@@ -112,6 +112,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('VOLUME (LOTS)'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).last).controller?.text,
+        '0.01',
+      );
       expect(find.text('SELL'), findsOneWidget);
       expect(find.text('BUY'), findsOneWidget);
       expect(find.text('Pending Order (Limit / Stop)'), findsOneWidget);

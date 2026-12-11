@@ -4188,8 +4188,8 @@ void _showQuickTradeDialog(
   String accountLogin = '',
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
-  double lotSize = 0.10;
-  final volumeController = TextEditingController(text: '0.10');
+  double lotSize = 0.01;
+  final volumeController = TextEditingController(text: '0.01');
   var currentSellDisplay =
       sellDisplay ??
       (sellPrice >= 100
@@ -4774,7 +4774,7 @@ void _showPendingTradeDialog(
 }) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final priceDigits = digits.clamp(0, 10).toInt();
-  final volumeController = TextEditingController(text: '0.10');
+  final volumeController = TextEditingController(text: '0.01');
   final spread = (buyPrice - sellPrice).abs();
   double suggestedEntry(String type) {
     if (sellPrice <= 0 || buyPrice <= 0) return 0;
@@ -4988,7 +4988,7 @@ void _showPendingTradeDialog(
                   ],
                   decoration: const InputDecoration(
                     labelText: 'Volume (lots)',
-                    hintText: '0.10',
+                    hintText: '0.01',
                     prefixIcon: Icon(LucideIcons.slidersHorizontal, size: 18),
                     border: OutlineInputBorder(),
                   ),

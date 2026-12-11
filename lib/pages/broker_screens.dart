@@ -134,17 +134,27 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       _selectPrimaryLiveAccount(widget.accounts);
 
   BrokerAccount? _selectPrimaryLiveAccount(List<BrokerAccount> accounts) {
-    final live = accounts.where(
-      (account) =>
-          account.type.toLowerCase().contains('live') &&
-          !account.type.toLowerCase().contains('demo') &&
-          account.accountType.toLowerCase() != 'demo',
-    );
-    if (live.isEmpty) return null;
+    if (accounts.isEmpty) return null;
+    bool isStandardAccount(BrokerAccount account) =>
+        !account.type.toLowerCase().contains('demo') &&
+        account.accountType.toLowerCase() == 'standard';
+    bool isLiveAccount(BrokerAccount account) =>
+        account.type.toLowerCase().contains('live') &&
+        !account.type.toLowerCase().contains('demo') &&
+        account.accountType.toLowerCase() != 'demo';
+
+    final standard = accounts.where(isStandardAccount);
+    for (final account in standard) {
+      if (account.isPrimary) return account;
+    }
+    if (standard.isNotEmpty) return standard.first;
+
+    final live = accounts.where(isLiveAccount);
     for (final account in live) {
       if (account.isPrimary) return account;
     }
-    return live.first;
+    if (live.isNotEmpty) return live.first;
+    return accounts.first;
   }
 
   Future<void> _loadDashboardSymbols({bool force = false}) async {
@@ -157,7 +167,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         _symbolsAccountLogin = '';
         _symbolsGroupName = '';
         _symbolsLoading = false;
-        _symbolsError = 'Add a live MT5 account to load its market symbols.';
+        _symbolsError = 'Add an MT5 account to load its market symbols.';
       });
       return;
     }

@@ -2604,20 +2604,6 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
     }
   }
 
-  void _selectAccount(BrokerAccount account) {
-    if (_selectedAccount?.login == account.login) return;
-    AppHaptics.selectionClick();
-    if (_flutterWs.isConnected) {
-      _flutterWs.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
-    }
-    setState(() {
-      _selectedAccount = account;
-      _orderStatusMessage = null;
-      _orderStatusSuccess = null;
-    });
-    _startQuoteSubscription();
-  }
-
   void _startQuoteSubscription({bool preserveInitialItemQuote = false}) {
     final account = _selectedAccount;
     if (account == null) return;
@@ -3141,16 +3127,6 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    Text(
-                      'TRADING ACCOUNT',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.85,
-                        color: muted,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     if (_loadingAccounts)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -3217,66 +3193,9 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
                         ),
                       )
                     else ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF17263D)
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(
-                            color: border.withValues(alpha: 0.75),
-                          ),
-                        ),
-                        child: _accounts.length > 1
-                            ? DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: account.login,
-                                  isExpanded: true,
-                                  dropdownColor: isDark
-                                      ? const Color(0xFF17263D)
-                                      : Colors.white,
-                                  icon: Icon(
-                                    LucideIcons.chevronsUpDown,
-                                    size: 16,
-                                    color: muted,
-                                  ),
-                                  items: _accounts
-                                      .map(
-                                        (acc) => DropdownMenuItem<String>(
-                                          value: acc.login,
-                                          child: _AccountSelectorItemRow(
-                                            account: acc,
-                                          ),
-                                        ),
-                                      )
-                                      .toList(growable: false),
-                                  onChanged: _submitting
-                                      ? null
-                                      : (login) {
-                                          if (login == null) return;
-                                          final selected = _accounts.firstWhere(
-                                            (acc) => acc.login == login,
-                                            orElse: () => account,
-                                          );
-                                          _selectAccount(selected);
-                                        },
-                                ),
-                              )
-                            : _AccountSelectorItemRow(account: account),
-                      ),
-                      const SizedBox(height: 14),
                       _MarketQuotePriceCard(
                         sellDisplay: _sellDisplay,
                         buyDisplay: _buyDisplay,
-                        spreadDisplay: _sellPrice > 0 && _buyPrice > 0
-                            ? (_buyPrice - _sellPrice).abs().toStringAsFixed(
-                                _digits.clamp(0, 10).toInt(),
-                              )
-                            : '—',
                         isLive: _hasLiveQuote,
                         isClosed: _marketClosed,
                         isLoading: _quoteLoading,
@@ -3594,59 +3513,6 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
   }
 }
 
-class _AccountSelectorItemRow extends StatelessWidget {
-  const _AccountSelectorItemRow({required this.account});
-
-  final BrokerAccount account;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final muted = cs.onSurfaceVariant;
-    final groupLabel = account.groupAlias.isNotEmpty
-        ? account.groupAlias
-        : account.accountType;
-    return Row(
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: cs.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(LucideIcons.wallet, size: 15, color: cs.primary),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${account.name} · #${account.login}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: cs.onSurface,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                '$groupLabel · ${account.balance}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: muted, fontSize: 10.5),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _QuoteStatusBadge extends StatelessWidget {
   const _QuoteStatusBadge({
     required this.isLive,
@@ -3691,7 +3557,6 @@ class _MarketQuotePriceCard extends StatelessWidget {
   const _MarketQuotePriceCard({
     required this.sellDisplay,
     required this.buyDisplay,
-    required this.spreadDisplay,
     required this.isLive,
     required this.isClosed,
     required this.isLoading,
@@ -3700,7 +3565,6 @@ class _MarketQuotePriceCard extends StatelessWidget {
 
   final String sellDisplay;
   final String buyDisplay;
-  final String spreadDisplay;
   final bool isLive;
   final bool isClosed;
   final bool isLoading;
@@ -3807,32 +3671,31 @@ class _MarketQuotePriceCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      isClosed ? 'STATUS' : 'SPREAD',
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
+              if (isClosed)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        'STATUS',
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isClosed ? 'Closed' : spreadDisplay,
-                      style: TextStyle(
-                        color: isClosed
-                            ? const Color(0xFFE39A24)
-                            : cs.onSurface,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Closed',
+                        style: TextStyle(
+                          color: Color(0xFFE39A24),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,

@@ -101,10 +101,12 @@ void main() {
       );
       expect(find.text('Open Trading Accounts'), findsNothing);
 
-      // Verify account-linked trade controls are shown.
+      // Verify account-linked trade controls are shown without trading account list or spread.
       expect(find.text('XAUUSD'), findsOneWidget);
-      expect(find.text('TRADING ACCOUNT'), findsOneWidget);
-      expect(find.text('Primary Standard · #3503'), findsOneWidget);
+      expect(find.text('TRADING ACCOUNT'), findsNothing);
+      expect(find.text('Primary Standard · #3503'), findsNothing);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.text('SPREAD'), findsNothing);
       expect(
         find.text('Account: 3503 · Order will be sent to MT5.'),
         findsOneWidget,
@@ -113,17 +115,6 @@ void main() {
       expect(find.text('SELL'), findsOneWidget);
       expect(find.text('BUY'), findsOneWidget);
       expect(find.text('Pending Order (Limit / Stop)'), findsOneWidget);
-
-      // Switch to second live account and verify account updates.
-      await tester.tap(find.byType(DropdownButton<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Raw ECN · #3508').last);
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Account: 3508 · Order will be sent to MT5.'),
-        findsOneWidget,
-      );
     },
   );
 
@@ -342,9 +333,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('MARKET PRICE · QUOTES'), findsOneWidget);
+      expect(find.text('SPREAD'), findsNothing);
       expect(find.text('2655.00'), findsNWidgets(2));
       expect(find.text('2655.50'), findsNWidgets(2));
-      expect(find.text('0.50'), findsWidgets);
+      expect(find.text('0.50'), findsOneWidget);
     },
   );
 
@@ -434,11 +426,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Live prices & spread from Quotes cache appear immediately without waiting.
+      // Live prices from Quotes cache appear immediately without spread or account selector.
       expect(find.text('MARKET PRICE · QUOTES'), findsOneWidget);
       expect(find.text('SELL (BID)'), findsOneWidget);
       expect(find.text('BUY (ASK)'), findsOneWidget);
-      expect(find.text('0.00015'), findsOneWidget);
+      expect(find.text('SPREAD'), findsNothing);
+      expect(find.text('0.00015'), findsNothing);
       expect(find.text('1.08425'), findsNWidgets(2));
       expect(find.text('1.08440'), findsNWidgets(2));
 
@@ -529,7 +522,8 @@ void main() {
 
       expect(find.text('150.123'), findsNWidgets(2));
       expect(find.text('150.145'), findsNWidgets(2));
-      expect(find.text('0.022'), findsOneWidget);
+      expect(find.text('SPREAD'), findsNothing);
+      expect(find.text('0.022'), findsNothing);
     },
   );
 

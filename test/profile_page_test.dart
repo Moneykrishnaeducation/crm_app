@@ -697,42 +697,41 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Avatar Accent Preview'), findsOneWidget);
-      expect(find.text('1.0x'), findsOneWidget);
+      expect(find.text('Avatar Accent Preview'), findsNothing);
+      expect(find.text('1.0x'), findsNothing);
+      expect(find.byKey(const ValueKey('profile_avatar_zoom_in')), findsNothing);
+      expect(find.byKey(const ValueKey('profile_avatar_zoom_out')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('profile_avatar_zoom_reset')),
+        findsNothing,
+      );
       expect(find.text('Change Photo'), findsOneWidget);
 
-      // Zoom in and out on the circular profile preview itself.
+      // Double-tap to zoom in and double-tap again to reset on the circular profile preview.
       final initialCircleRect = tester.getRect(
         find.byKey(const ValueKey('profile_avatar_zoom_surface')),
       );
+      final initialCenter = initialCircleRect.center;
 
-      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_in')));
+      await tester.tapAt(initialCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(initialCenter);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
-      expect(find.text('1.5x'), findsOneWidget);
       final zoomedInCircleRect = tester.getRect(
         find.byKey(const ValueKey('profile_avatar_zoom_surface')),
       );
-      expect(zoomedInCircleRect.width, greaterThan(initialCircleRect.width * 1.4));
+      expect(zoomedInCircleRect.width, greaterThan(initialCircleRect.width * 2.0));
 
-      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_out')));
+      await tester.tapAt(initialCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(initialCenter);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
-      expect(find.text('1.0x'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_out')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 220));
-      expect(find.text('0.5x'), findsOneWidget);
-      final zoomedOutCircleRect = tester.getRect(
+      final resetCircleRect = tester.getRect(
         find.byKey(const ValueKey('profile_avatar_zoom_surface')),
       );
-      expect(zoomedOutCircleRect.width, lessThan(initialCircleRect.width * 0.6));
-
-      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_reset')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 220));
-      expect(find.text('1.0x'), findsOneWidget);
+      expect(resetCircleRect.width, closeTo(initialCircleRect.width, 0.5));
 
       // Switch to Banner preview inside the lightbox.
       await tester.tap(find.text('Banner'));
@@ -919,10 +918,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('profile_avatar_preview_trigger')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Custom Photo · Pinch to zoom'), findsOneWidget);
-      expect(find.text('1.0x'), findsOneWidget);
+      expect(find.text('Custom Photo · Pinch to zoom'), findsNothing);
+      expect(find.text('1.0x'), findsNothing);
 
-      // Double-tap the circle to zoom in, then tap the zoom readout to reset.
+      // Double-tap the circle to zoom in, then double-tap again to reset.
       final customInitialRect = tester.getRect(
         find.byKey(const ValueKey('profile_avatar_zoom_surface')),
       );
@@ -932,16 +931,20 @@ void main() {
       await tester.tapAt(avatarCenter);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
-      expect(find.text('2.2x'), findsOneWidget);
       final doubleTapRect = tester.getRect(
         find.byKey(const ValueKey('profile_avatar_zoom_surface')),
       );
       expect(doubleTapRect.width, greaterThan(customInitialRect.width * 2.0));
 
-      await tester.tap(find.byKey(const ValueKey('profile_avatar_zoom_reset')));
+      await tester.tapAt(avatarCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(avatarCenter);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
-      expect(find.text('1.0x'), findsOneWidget);
+      final resetRect = tester.getRect(
+        find.byKey(const ValueKey('profile_avatar_zoom_surface')),
+      );
+      expect(resetRect.width, closeTo(customInitialRect.width, 0.5));
 
       await tester.tap(find.text('Banner'));
       await tester.pump();

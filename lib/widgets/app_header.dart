@@ -2501,7 +2501,7 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
   final FlutterAppWebSocketService _flutterWs =
       FlutterAppWebSocketService.instance;
   final TextEditingController _volumeController = TextEditingController(
-    text: '0.10',
+    text: '0.01',
   );
 
   List<BrokerAccount> _accounts = const <BrokerAccount>[];
@@ -2518,7 +2518,7 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
   bool _hasLiveQuote = false;
   bool _quoteLoading = false;
 
-  double _lotSize = 0.10;
+  double _lotSize = 0.01;
   bool _submitting = false;
   String? _orderStatusMessage;
   bool? _orderStatusSuccess;

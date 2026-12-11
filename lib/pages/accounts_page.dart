@@ -888,6 +888,13 @@ class _ReferenceAccountCard extends StatelessWidget {
               child: Stack(children: [
                 Positioned(left: 0, top: 0, bottom: 0, width: 3,
                   child: ColoredBox(color: account.isPrimary ? gold : accentColor)),
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _AccountSummaryWavePainter(
+                      color: account.isPrimary ? gold : accentColor,
+                    ),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(13, 12, 12, 11),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

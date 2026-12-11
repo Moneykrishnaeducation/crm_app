@@ -584,7 +584,8 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
 
       final tradeResults = await tradesFuture;
       if (!mounted || requestId != _detailsRequestId) return;
-      final weekly = <String, double>{};
+      final closedPositions = <({DateTime closedAt, double profit})>[];
+      final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 90));
       for (final trades in tradeResults) {
         for (final row in trades) {
           final rawDate =
@@ -592,52 +593,45 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               row['time_close'] ??
               row['closeTime'] ??
               row['closed_at'] ??
-              row['created_at'] ??
-              row['time'] ??
-              row['date'];
+              row['close_date'] ??
+              row['date'] ??
+              row['time'];
           final normalizedDate = rawDate?.toString().replaceFirstMapped(
             RegExp(r'^(\d{4})\.(\d{2})\.(\d{2})'),
             (match) => '${match[1]}-${match[2]}-${match[3]}',
           );
           final parsedDate = normalizedDate == null
               ? null
-              : DateTime.tryParse(normalizedDate);
-          if (parsedDate == null) continue;
-          final utcDate = parsedDate.toUtc();
-          final weekStart = DateTime.utc(
-            utcDate.year,
-            utcDate.month,
-            utcDate.day - (utcDate.weekday - 1),
-          );
-          final date = weekStart.toIso8601String().substring(0, 10);
-          final value = _number(
-            row['profit'] ??
-                row['net_profit'] ??
-                row['pnl'] ??
-                row['closed_profit'],
-          );
-          weekly[date] = (weekly[date] ?? 0) + value;
+              : DateTime.tryParse(normalizedDate)?.toUtc();
+          if (parsedDate == null || parsedDate.isBefore(cutoff)) continue;
+          closedPositions.add((
+            closedAt: parsedDate,
+            profit: _number(
+              row['profit'] ??
+                  row['net_profit'] ??
+                  row['pnl'] ??
+                  row['closed_profit'],
+            ),
+          ));
         }
       }
-      var cumulative = 0.0;
-      final series = weekly.keys.toList()..sort();
+      closedPositions.sort((a, b) => a.closedAt.compareTo(b.closedAt));
       final points = <double>[];
-      for (final key in series) {
-        cumulative += weekly[key]!;
+      final chartDates = <String>[];
+      if (closedPositions.isNotEmpty) {
+        var cumulative = 0.0;
         points.add(cumulative);
-      }
-      var chartPoints = points.length > 40
-          ? points.sublist(points.length - 40)
-          : points;
-      var chartDates = series.length > 40
-          ? series.sublist(series.length - 40)
-          : series;
-      if (chartPoints.length == 1 && chartPoints.single != 0) {
-        chartPoints = [0, chartPoints.single];
-        chartDates = [chartDates.first, chartDates.first];
+        chartDates.add(
+          closedPositions.first.closedAt.toIso8601String().substring(0, 10),
+        );
+        for (final position in closedPositions) {
+          cumulative += position.profit;
+          points.add(cumulative);
+          chartDates.add(position.closedAt.toIso8601String().substring(0, 10));
+        }
       }
       setState(() {
-        _realizedPerformance = chartPoints;
+        _realizedPerformance = points;
         _realizedPerformanceDates = chartDates;
         _loadingPerformance = false;
         _performanceError = performanceError;
@@ -2441,7 +2435,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
               ? theme.colorScheme.error
               : const Color(0xFF16A36A)
         : theme.colorScheme.primary;
-    final uniqueDateCount = dates.toSet().length;
+    final closedPositionCount = values.isEmpty ? 0 : values.length - 1;
 
     Widget chartSurface(List<double> chartValues, List<String> chartDates) =>
         Container(
@@ -2506,7 +2500,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Closed trades · cumulative',
+                      'Closed positions · cumulative',
                       style: TextStyle(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 10,
@@ -2605,7 +2599,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 Icon(Icons.circle, size: 7, color: pnlColor),
                 const SizedBox(width: 6),
                 Text(
-                  '$uniqueDateCount ${uniqueDateCount == 1 ? 'week' : 'weeks'} plotted',
+                  '$closedPositionCount ${closedPositionCount == 1 ? 'position' : 'positions'} plotted',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 9,
@@ -2613,7 +2607,7 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  'Weekly totals',
+                  'Closed position totals',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 9,
@@ -2791,13 +2785,18 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..color = lineColor,
     );
-    for (final point in points) {
-      canvas.drawCircle(point, 2.2, Paint()..color = lineColor);
-    }
     canvas.drawCircle(points.last, 3.5, Paint()..color = lineColor);
 
     if (dates.isNotEmpty) {
-      for (var i = 0; i < dates.length; i++) {
+      const maxDateLabels = 5;
+      final labelStep = dates.length <= maxDateLabels
+          ? 1
+          : (dates.length - 1) / (maxDateLabels - 1);
+      for (var labelIndex = 0; labelIndex < maxDateLabels; labelIndex++) {
+        final i = dates.length <= maxDateLabels
+            ? labelIndex
+            : (labelIndex * labelStep).round();
+        if (i >= dates.length) break;
         final x = dates.length == 1
             ? plot.center.dx
             : plot.left + plot.width * i / (dates.length - 1);

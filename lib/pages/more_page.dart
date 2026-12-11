@@ -169,7 +169,6 @@ class _MoreProfileCard extends StatefulWidget {
 class _MoreProfileCardState extends State<_MoreProfileCard> {
   String _displayName = 'Loading profile…';
   String _displayEmail = '';
-  String _clientId = '';
   String _kycStatusLabel = 'Checking KYC…';
   String? _tierLabel;
   bool? _kycVerified;
@@ -233,9 +232,7 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
         'name', 'full_name', 'fullName', 'username', 'first_name',
       ]);
       final email = _firstValue(profile, const ['email', 'email_address']);
-      final clientId = _firstValue(profile, const [
-        'client_id', 'clientId', 'user_id', 'userId', 'id',
-      ]);
+      
       final verificationStatus = _firstValue(profile, const [
         'verification_status', 'kyc_status', 'verificationStatus',
       ]).toLowerCase();
@@ -267,7 +264,6 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
       setState(() {
         _displayName = name.isNotEmpty ? name : '—';
         _displayEmail = email;
-        _clientId = clientId;
         _kycVerified = kycVerified;
         _kycStatusLabel = kycStatusLabel;
         _tierLabel = rawTier.isNotEmpty ? rawTier : null;
@@ -287,7 +283,6 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
       setState(() {
         _displayName = '—';
         _displayEmail = '';
-        _clientId = '';
         _kycVerified = null;
         _kycStatusLabel = 'KYC status unavailable';
         _isLoading = false;
@@ -469,54 +464,6 @@ class _MoreProfileCardState extends State<_MoreProfileCard> {
                                 ),
                                 const SizedBox(height: 5),
                                 // Client ID Chip
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF1E2D44)
-                                        : const Color(0xFFEEF2F8),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? const Color(0xFF283B55)
-                                          : const Color(0xFFDFE6F1),
-                                      width: 0.9,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        LucideIcons.idCard,
-                                        size: 11,
-                                        color: isDark
-                                            ? const Color(0xFF90A3BF)
-                                            : const Color(0xFF5A6E88),
-                                      ),
-                                      const SizedBox(width: 4.5),
-                                      Flexible(
-                                        child: Text(
-                                          _clientId.isNotEmpty
-                                              ? 'Client ID: $_clientId'
-                                              : (_isLoading ? 'Client ID: —' : 'Client ID unavailable'),
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? const Color(0xFFBAC7D9)
-                                                : const Color(0xFF384961),
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 0.2,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ],
                             ),
                           ),

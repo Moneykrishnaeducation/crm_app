@@ -1725,6 +1725,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       }
 
+      // Trust the write endpoint's explicit confirmation. A subsequent list
+      // refresh is useful, but it must not convert a successful write into a
+      // misleading "set primary failed" message when the list API is offline.
+      final confirmedAccountId = (response['account_id'] ?? account.login)
+          .toString();
+      if (confirmedAccountId != account.login || response['is_primary'] != true) {
+        throw StateError(
+          'The server did not confirm the selected primary account.',
+        );
+      }
+
       if (!mounted) return;
       setState(() {
         for (var i = 0; i < _accounts.length; i++) {
@@ -1736,19 +1747,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           _demoAccounts[i] = _demoAccounts[i].copyWith(isPrimary: false);
         }
       });
+      showAppMessage('Account #${account.login} is now your primary account.');
 
-      // Refresh from the API to keep the local state aligned with the database.
-      await _loadTradingAccounts(refresh: true);
-      if (mounted) {
-        final persistedPrimary = _accounts.any(
-          (item) => item.login == account.login && item.isPrimary,
-        );
-        if (!persistedPrimary) {
-          throw StateError(
-            'The server did not return the updated primary account. Refresh and try again.',
-          );
-        }
-        showAppMessage('Account #${account.login} is now your primary account.');
+      try {
+        await _loadTradingAccounts(refresh: true);
+      } catch (_) {
+        // Primary was already confirmed by the write API; retain optimistic state.
       }
     } on AuthApiException catch (error) {
       if (mounted) showAppMessage(error.message);

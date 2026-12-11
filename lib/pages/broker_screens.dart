@@ -281,7 +281,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         final isOffline = _isDashboardMarketOfflinePayload(row);
         items.add(
           _DashboardMarketItem(
-            badge: _DashboardSymbolBadge(symbol: symbol, category: category),
+            badge: _DashboardSymbolBadge(symbol: symbol, tab: tab),
             accountLogin: symbolsAccountLogin,
             symbol: symbol,
             change: 'Offline',
@@ -3477,37 +3477,13 @@ List<_DashboardMarketItem> _getDashboardMarketItemsForTab(
 }
 
 class _DashboardSymbolBadge extends StatelessWidget {
-  const _DashboardSymbolBadge({required this.symbol, required this.category});
+  const _DashboardSymbolBadge({required this.symbol, required this.tab});
   final String symbol;
-  final String category;
+  final String tab;
 
   @override
   Widget build(BuildContext context) {
-    final color = category == 'crypto'
-        ? const Color(0xFF7C5CE7)
-        : category == 'commodities'
-        ? const Color(0xFFD8A82E)
-        : const Color(0xFF174A8B);
-    return Container(
-      width: 25,
-      height: 25,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        symbol.length > 3 ? symbol.substring(0, 3) : symbol,
-        maxLines: 1,
-        overflow: TextOverflow.clip,
-        style: TextStyle(
-          color: color,
-          fontSize: 8,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
+    return InstrumentFlagBadge(symbol: symbol, tab: tab);
   }
 }
 
@@ -3739,9 +3715,17 @@ class _MarketsSectionState extends State<_MarketsSection> {
                         item.time == 'LIVE' &&
                         item.sellPrice > 0 &&
                         item.buyPrice > 0;
+                    final tab = item.categories.isNotEmpty
+                        ? item.categories.first
+                        : 'Other';
+                    final isFavorite = widget.favoriteSymbols.contains(
+                      item.symbol.toUpperCase(),
+                    );
                     return _MarketQuoteRow(
                       badge: item.badge,
                       symbol: item.symbol,
+                      tab: tab,
+                      isFavorite: isFavorite,
                       change: isLive ? 'LIVE' : 'Offline',
                       isChangePositive: isLive,
                       time: '',
@@ -4046,6 +4030,8 @@ class _MarketQuoteRow extends StatelessWidget {
   const _MarketQuoteRow({
     required this.badge,
     required this.symbol,
+    this.tab = 'Other',
+    this.isFavorite = false,
     required this.change,
     required this.isChangePositive,
     required this.time,
@@ -4059,6 +4045,8 @@ class _MarketQuoteRow extends StatelessWidget {
 
   final Widget badge;
   final String symbol;
+  final String tab;
+  final bool isFavorite;
   final String change;
   final bool isChangePositive;
   final String time;
@@ -4071,13 +4059,14 @@ class _MarketQuoteRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    final isOfflineStatus = change.toLowerCase() == 'offline';
-    final changeColor = isOfflineStatus
-        ? Theme.of(context).colorScheme.onSurfaceVariant
-        : (isChangePositive
-              ? const Color(0xFF16A34A)
-              : const Color(0xFFDC2626));
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final scheme = theme.colorScheme;
+    final onSurface = scheme.onSurface;
+    final isOnlineLive = isChangePositive && change.toLowerCase() == 'live';
+    final statusColor = isOnlineLive
+        ? const Color(0xFF22C55E)
+        : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -4097,8 +4086,12 @@ class _MarketQuoteRow extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  badge,
-                  SizedBox(width: compact ? 6 : 8),
+                  InstrumentFlagBadge(
+                    symbol: symbol,
+                    tab: tab,
+                    compact: compact,
+                  ),
+                  SizedBox(width: compact ? 7 : 9),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
@@ -4112,23 +4105,37 @@ class _MarketQuoteRow extends StatelessWidget {
                               symbol,
                               maxLines: 1,
                               softWrap: false,
-                              style: TextStyle(
-                                fontSize: compact ? 12 : 13.5,
+                              style: GoogleFonts.inter(
+                                fontSize: compact ? 13 : 13.5,
                                 fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
                                 color: onSurface,
                               ),
                             ),
-                            if (change.isNotEmpty) ...[
-                              const SizedBox(width: 5),
-                              Text(
-                                change,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: TextStyle(
-                                  fontSize: compact ? 9.5 : 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: changeColor,
-                                ),
+                            const SizedBox(width: 5),
+                            Container(
+                              width: 4.5,
+                              height: 4.5,
+                              decoration: BoxDecoration(
+                                color: statusColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              isOnlineLive ? 'LIVE' : 'Offline',
+                              style: GoogleFonts.inter(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: statusColor,
+                              ),
+                            ),
+                            if (isFavorite) ...[
+                              const SizedBox(width: 4),
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 11,
+                                color: Color(0xFFFBBF24),
                               ),
                             ],
                           ],

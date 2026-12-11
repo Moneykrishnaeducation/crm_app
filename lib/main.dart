@@ -43,6 +43,7 @@ import 'services/auth_api.dart';
 import 'services/flutter_app_websocket_service.dart';
 import 'services/market_favorites.dart';
 import 'utils/financial_value_parser.dart';
+import 'widgets/instrument_flag_badge.dart';
 
 part 'widgets/app_header.dart';
 part 'generated/app_route_search_index.g.dart';

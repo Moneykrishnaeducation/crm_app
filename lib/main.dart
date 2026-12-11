@@ -1407,7 +1407,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         if (_appIsInForeground &&
             mounted &&
             _settingPrimaryAccountLogin == null) {
-          unawaited(_loadTradingAccounts(refresh: true));
+          unawaited(_refreshPrimaryTradingAccountStatus());
         }
       },
     );
@@ -1730,6 +1730,45 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _refreshPrimaryTradingAccountStatus() async {
+    try {
+      final response =
+          await AuthApi.instance.getMyPrimaryTradingAccount();
+      if (response['success'] != true || !mounted) return;
+
+      final primaryLogin = (response['account_id'] ?? '').toString();
+      if (primaryLogin.isEmpty) return;
+
+      setState(() {
+        for (var i = 0; i < _accounts.length; i++) {
+          _accounts[i] = _accounts[i].copyWith(
+            isPrimary: _accounts[i].login == primaryLogin,
+          );
+        }
+        for (var i = 0; i < _demoAccounts.length; i++) {
+          _demoAccounts[i] = _demoAccounts[i].copyWith(
+            isPrimary: _demoAccounts[i].login == primaryLogin,
+          );
+        }
+
+        final selectedLogin = _selectedAccount?.login;
+        if (selectedLogin != null) {
+          for (final account in <BrokerAccount>[
+            ..._accounts,
+            ..._demoAccounts,
+          ]) {
+            if (account.login == selectedLogin) {
+              _selectedAccount = account;
+              break;
+            }
+          }
+        }
+      });
+    } catch (error) {
+      debugPrint('[PrimaryAccount] Status refresh failed: $error');
+    }
+  }
+
   Future<void> _setPrimaryTradingAccount(BrokerAccount account) async {
     if (account.isPrimary || _settingPrimaryAccountLogin != null) return;
 
@@ -1758,8 +1797,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
       });
 
-      // Refresh from the API to keep the local state aligned with the database.
-      await _loadTradingAccounts(refresh: true);
+      // Confirm the server's authoritative value without reloading every MT5 account.
+      await _refreshPrimaryTradingAccountStatus();
       if (mounted) {
         showAppMessage('Account #${account.login} is now your primary account.');
       }

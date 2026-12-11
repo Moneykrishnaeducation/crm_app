@@ -17,7 +17,7 @@ void main() {
     expect(isDefaultFavoriteSymbol('BTCUSD'), isFalse);
   });
 
-  test('seedDefaultMarketFavoritesIfNeeded seeds once when unset and respects user edits', () async {
+  test('seedDefaultMarketFavoritesIfNeeded seeds when empty/mismatched and preserves matching user picks', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
 
     final seeded = await seedDefaultMarketFavoritesIfNeeded(<String>[
@@ -28,13 +28,21 @@ void main() {
     ]);
     expect(seeded, equals(<String>{'EURUSD.R', 'GBPUSD.R', 'USDCNH'}));
 
-    // Once saved, even if user clears all favorites, defaults are not re-seeded.
+    // When user already has a matching favorite (e.g. XAUUSD.R), defaults are not re-seeded.
+    await saveMarketFavorites(<String>{'XAUUSD.R'});
+    final withMatch = await seedDefaultMarketFavoritesIfNeeded(<String>[
+      'EURUSD.r',
+      'XAUUSD.r',
+    ]);
+    expect(withMatch, isNull);
+    expect(await loadMarketFavorites(), equals(<String>{'XAUUSD.R'}));
+
+    // When stored list is empty, defaults are seeded for the loaded symbols.
     await saveMarketFavorites(<String>{});
-    final afterClear = await seedDefaultMarketFavoritesIfNeeded(<String>[
+    final afterEmpty = await seedDefaultMarketFavoritesIfNeeded(<String>[
       'EURUSD.r',
       'USDJPY.r',
     ]);
-    expect(afterClear, isNull);
-    expect(await loadMarketFavorites(), isEmpty);
+    expect(afterEmpty, equals(<String>{'EURUSD.R', 'USDJPY.R'}));
   });
 }

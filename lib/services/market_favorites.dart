@@ -32,24 +32,29 @@ Future<Set<String>> loadMarketFavorites() async {
   return normalizeMarketFavorites(stored);
 }
 
-/// Seeds default favorites from [availableSymbols] when no user preference has
-/// been saved yet (`getStringList` is `null`).
+/// Seeds default favorites from [availableSymbols] when no matching favorites
+/// exist for the active symbol set (or when stored favorites are unset/empty).
 Future<Set<String>?> seedDefaultMarketFavoritesIfNeeded(
   Iterable<String> availableSymbols,
 ) async {
   final prefs = await SharedPreferences.getInstance();
-  if (prefs.getStringList(kMarketFavoritesStorageKey) != null) {
+  final existing = prefs.getStringList(kMarketFavoritesStorageKey);
+  final normalizedExisting = normalizeMarketFavorites(existing ?? const <String>[]);
+  final availableSet = normalizeMarketFavorites(availableSymbols);
+  final hasAnyMatch = normalizedExisting.any(availableSet.contains);
+  if (normalizedExisting.isNotEmpty && hasAnyMatch) {
     return null;
   }
   final matched = normalizeMarketFavorites(
     availableSymbols.where(isDefaultFavoriteSymbol),
   );
   if (matched.isEmpty) return null;
+  final merged = <String>{...normalizedExisting, ...matched};
   await prefs.setStringList(
     kMarketFavoritesStorageKey,
-    matched.toList()..sort(),
+    merged.toList()..sort(),
   );
-  return matched;
+  return merged;
 }
 
 Future<void> saveMarketFavorites(Set<String> favorites) async {

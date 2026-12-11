@@ -10,18 +10,6 @@ const _loginMutedBlueText = Color(0xFF5A718F);
 const _loginPlaceholderText = Color(0xFF7E92A8);
 const _loginErrorColor = Color(0xFFE53935);
 
-Future<void>? _googleSignInInitialization;
-
-Future<void> _ensureGoogleSignInInitialized() {
-  const serverClientId = String.fromEnvironment(
-    'GOOGLE_SERVER_CLIENT_ID',
-    defaultValue: '240178505448-5a07860jqdludkcfe7riival6018cgv6.apps.googleusercontent.com',
-  );
-  return _googleSignInInitialization ??= GoogleSignIn.instance.initialize(
-    serverClientId: serverClientId.isEmpty ? null : serverClientId,
-  );
-}
-
 class LoginPage extends StatefulWidget {
   const LoginPage({
     super.key,
@@ -80,8 +68,6 @@ class _LoginPageState extends State<LoginPage> {
   bool _biometricBusy = false;
   bool _loginBusy = false;
   bool _signUpBusy = false;
-  bool _googleBusy = false;
-
   Map<String, dynamic>? _captchaConfig;
   bool _captchaEnabled = false;
   bool _captchaConfigUnavailable = false;
@@ -313,110 +299,6 @@ class _LoginPageState extends State<LoginPage> {
     _signUpEmailController.dispose();
     _signUpPasswordController.dispose();
     super.dispose();
-  }
-
-  Future<void> _startGoogleAuth() async {
-    if (_googleBusy || _loginBusy || _signUpBusy || _biometricBusy) return;
-    final isSigningUp = _isSignUp;
-    if (isSigningUp && !_acceptedTerms) {
-      setState(
-        () => _signUpTermsError =
-            'Please accept the Terms & Conditions and Privacy Policy.',
-      );
-      showAppMessage(
-        'Please accept the Terms & Conditions and Privacy Policy to continue.',
-      );
-      return;
-    }
-
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _googleBusy = true;
-      if (isSigningUp) {
-        _signUpBusy = true;
-      } else {
-        _loginBusy = true;
-      }
-    });
-
-    try {
-      if (kIsWeb) {
-        final authUrl = await AuthApi.instance.startGoogleOAuth(
-          isSigningUp ? 'signup' : 'login',
-        );
-        final uri = Uri.tryParse(authUrl);
-        if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
-          throw const AuthApiException(
-            'The Google authorization URL is invalid.',
-          );
-        }
-        await launchUrl(uri, mode: LaunchMode.platformDefault);
-        return;
-      }
-
-      await _ensureGoogleSignInInitialized();
-      final google = GoogleSignIn.instance;
-      if (!google.supportsAuthenticate()) {
-        throw const AuthApiException(
-          'Google sign-in is not supported on this device. Use email and password instead.',
-        );
-      }
-
-      final account = await google.authenticate();
-      final idToken = account.authentication.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw const AuthApiException(
-          'Google did not provide an identity token. Check the Google OAuth client configuration.',
-        );
-      }
-
-      final response = await AuthApi.instance.googleOAuth(
-        idToken: idToken,
-        referralCode: isSigningUp ? _referralController.text.trim() : null,
-      );
-      final maps = _responseMaps(response);
-      if (maps.any(
-        (map) => map['success'] == false || map['authenticated'] == false,
-      )) {
-        throw AuthApiException(_apiResponseMessage(response));
-      }
-      if (!AuthApi.instance.hasToken ||
-          !await AuthApi.instance.isAuthenticated()) {
-        throw const AuthApiException(
-          'Google sign-in completed, but the server did not confirm the app session.',
-        );
-      }
-
-      if (account.email.isNotEmpty) {
-        _emailController.text = account.email;
-        await _saveRememberedLogin();
-      }
-      if (!mounted) return;
-      AppHaptics.selectionClick();
-      widget.onLogin?.call();
-    } catch (error) {
-      debugPrint('[GoogleAuth] Sign-in error: $error');
-      final message = error.toString().toLowerCase();
-      final cancelled =
-          message.contains('cancelled') ||
-          message.contains('canceled') ||
-          message.contains('sign_in_canceled') ||
-          message.contains('user_cancelled');
-      if (!cancelled && mounted) {
-        final detail = error is GoogleSignInException
-            ? 'Google sign-in failed (${error.code.name}): ${error.description ?? 'check Firebase SHA-1 / OAuth client config.'}'
-            : 'Google sign-in failed. Check your Google OAuth configuration and try again.';
-        showAppMessage(error is AuthApiException ? error.message : detail);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _googleBusy = false;
-          _loginBusy = false;
-          _signUpBusy = false;
-        });
-      }
-    }
   }
 
   Future<void> _submit() async {
@@ -1516,11 +1398,6 @@ class _LoginPageState extends State<LoginPage> {
           busy: _loginBusy || _biometricBusy,
           slideToSubmit: true,
         ),
-        const SizedBox(height: 12),
-        _buildGoogleContinueSection(
-          isDark: isDark,
-          subtitleColor: subtitleColor,
-        ),
         const SizedBox(height: 18),
 
         // Sign up link
@@ -2022,11 +1899,6 @@ class _LoginPageState extends State<LoginPage> {
           isDark: isDark,
           busy: _signUpBusy,
         ),
-        const SizedBox(height: 20),
-        _buildGoogleContinueSection(
-          isDark: isDark,
-          subtitleColor: subtitleColor,
-        ),
         const SizedBox(height: 16),
 
         Center(
@@ -2058,156 +1930,6 @@ class _LoginPageState extends State<LoginPage> {
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGoogleContinueSection({
-    required bool isDark,
-    required Color subtitleColor,
-  }) {
-    final buttonText = isDark ? Colors.white : const Color(0xFF24364B);
-    final borderColor = isDark
-        ? const Color(0x55D6B65C)
-        : const Color(0x99D7B64F);
-    final surfaceTop = isDark
-        ? const Color(0xFF1D2D45)
-        : const Color(0xFFF4F8FF);
-    final surfaceBottom = isDark
-        ? const Color(0xFF172338)
-        : const Color(0xFFE5EEFC);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Divider(
-                color: isDark
-                    ? const Color(0x35FFFFFF)
-                    : const Color(0xFFD9E2ED),
-                thickness: 1,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(
-                'OR CONTINUE WITH',
-                style: TextStyle(
-                  color: subtitleColor,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.25,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Divider(
-                color: isDark
-                    ? const Color(0x35FFFFFF)
-                    : const Color(0xFFD9E2ED),
-                thickness: 1,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 15),
-        Container(
-          height: 56,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [surfaceTop, surfaceBottom],
-            ),
-            border: Border.all(color: borderColor, width: 1),
-            boxShadow: isDark
-                ? const []
-                : [
-                    BoxShadow(
-                      color: const Color(0xFF174A82).withValues(alpha: 0.12),
-                      blurRadius: 16,
-                      offset: const Offset(0, 5),
-                    ),
-                    BoxShadow(
-                      color: const Color(0xFFFFC857).withValues(alpha: 0.16),
-                      blurRadius: 7,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-          ),
-          child: OutlinedButton(
-            onPressed: _googleBusy ? null : _startGoogleAuth,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              foregroundColor: buttonText,
-              side: BorderSide.none,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              overlayColor: isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : const Color(0xFF174A82).withValues(alpha: 0.04),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFFE0C66D),
-                      width: 1.1,
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x180D3973),
-                        blurRadius: 4,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text(
-                    'G',
-                    style: TextStyle(
-                      color: Color(0xFF4285F4),
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'Arial',
-                      height: 1,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _googleBusy
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(buttonText),
-                        ),
-                      )
-                    : Text(
-                        'Continue with Google',
-                        style: TextStyle(
-                          color: buttonText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.05,
-                        ),
-                      ),
-              ],
             ),
           ),
         ),

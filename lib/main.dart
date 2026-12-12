@@ -1018,6 +1018,7 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       title: 'VTIndex',
       scaffoldMessengerKey: appScaffoldMessengerKey,
+      navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
       theme: _lightTheme,
       darkTheme: _darkTheme,

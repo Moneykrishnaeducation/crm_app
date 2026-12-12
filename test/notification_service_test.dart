@@ -92,10 +92,11 @@ void main() {
       await center.stopLiveUpdate(9999);
     });
 
-    testWidgets('showAppMessage displays a floating SnackBar', (tester) async {
+    testWidgets('showAppMessage displays a top-centered toast', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           scaffoldMessengerKey: appScaffoldMessengerKey,
+          navigatorKey: appNavigatorKey,
           home: const Scaffold(body: Center(child: Text('Home Page'))),
         ),
       );
@@ -104,7 +105,14 @@ void main() {
       await tester.pump();
 
       expect(find.text('Trade order executed successfully'), findsOneWidget);
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Trade order executed successfully')).dy,
+        lessThan(80),
+      );
+
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Trade order executed successfully'), findsNothing);
     });
   });
 }

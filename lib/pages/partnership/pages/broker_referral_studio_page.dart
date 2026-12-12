@@ -347,6 +347,7 @@ class _BrokerReferralStudioPageState extends State<BrokerReferralStudioPage> {
                                   value: url,
                                   label: 'Referral link',
                                   buttonLabel: 'Copy Link',
+                                  successMessage: 'Copied to clipboard',
                                   buttonStyle: OutlinedButton.styleFrom(
                                     side: BorderSide(color: colors.border),
                                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -361,6 +362,7 @@ class _BrokerReferralStudioPageState extends State<BrokerReferralStudioPage> {
                                   label: 'Referral code',
                                   buttonLabel: 'Copy Code',
                                   defaultIcon: LucideIcons.code,
+                                  successMessage: 'Copied to clipboard',
                                   buttonStyle: OutlinedButton.styleFrom(
                                     side: BorderSide(color: colors.border),
                                     padding: const EdgeInsets.symmetric(vertical: 12),

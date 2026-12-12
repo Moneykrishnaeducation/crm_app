@@ -23,6 +23,7 @@ void main() {
   Widget buildTestable(Widget child) {
     return MaterialApp(
       scaffoldMessengerKey: appScaffoldMessengerKey,
+      navigatorKey: appNavigatorKey,
       home: Scaffold(
         body: Center(child: child),
       ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
@@ -29,6 +30,7 @@ class AppCopyButton extends StatefulWidget {
     this.isOutlined = false,
     this.buttonStyle,
     this.showMessage = true,
+    this.successMessage,
     this.onCopied,
   });
 
@@ -45,13 +47,14 @@ class AppCopyButton extends StatefulWidget {
     this.defaultIcon = LucideIcons.copy,
     this.buttonStyle,
     this.showMessage = true,
+    this.successMessage,
     this.onCopied,
   }) : isOutlined = true;
 
   /// The text content to copy to the clipboard.
   final String value;
 
-  /// Human-readable label for tooltip and snackbar (e.g. "Account number").
+  /// Human-readable label for tooltip and default success message.
   final String label;
 
   /// Size of the copy/check icon.
@@ -84,6 +87,9 @@ class AppCopyButton extends StatefulWidget {
   /// Whether to trigger [showAppMessage] upon successful copy.
   final bool showMessage;
 
+  /// Optional success notification text, overriding the default label message.
+  final String? successMessage;
+
   /// Optional callback invoked when copy succeeds.
   final VoidCallback? onCopied;
 
@@ -91,7 +97,8 @@ class AppCopyButton extends StatefulWidget {
   State<AppCopyButton> createState() => _AppCopyButtonState();
 }
 
-class _AppCopyButtonState extends State<AppCopyButton> with SingleTickerProviderStateMixin {
+class _AppCopyButtonState extends State<AppCopyButton>
+    with SingleTickerProviderStateMixin {
   bool _copied = false;
   Timer? _resetTimer;
 
@@ -107,7 +114,10 @@ class _AppCopyButtonState extends State<AppCopyButton> with SingleTickerProvider
     await Clipboard.setData(ClipboardData(text: widget.value));
 
     if (widget.showMessage) {
-      showAppMessage('${widget.label} copied to clipboard.', type: AppFeedbackType.success);
+      showAppMessage(
+        widget.successMessage ?? '${widget.label} copied to clipboard.',
+        type: AppFeedbackType.success,
+      );
     }
 
     widget.onCopied?.call();
@@ -129,7 +139,8 @@ class _AppCopyButtonState extends State<AppCopyButton> with SingleTickerProvider
 
     final iconWidget = AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
-      transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
+      transitionBuilder: (child, animation) =>
+          ScaleTransition(scale: animation, child: child),
       child: Icon(
         _copied ? LucideIcons.check : widget.defaultIcon,
         key: ValueKey<bool>(_copied),

@@ -1109,21 +1109,6 @@ class _AccountPill extends StatelessWidget {
   );
 }
 
-class _ReferenceMetric extends StatelessWidget {
-  const _ReferenceMetric({required this.label, required this.value, required this.color, required this.muted});
-  final String label, value;
-  final Color color, muted;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 7),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w500)),
-      const SizedBox(height: 5),
-      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w800))),
-    ]),
-  );
-}
-
 class _AccountLoadError extends StatelessWidget {
   const _AccountLoadError({required this.message, this.onRetry});
 
@@ -4033,6 +4018,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final border = dark ? const Color(0xFF29415F) : const Color(0xFFDCE6F2);
     final fg = dark ? const Color(0xFFF5F7FC) : const Color(0xFF10213A);
     final muted = dark ? const Color(0xFFA9B9CE) : const Color(0xFF718096);
+    final heroText = dark ? Colors.white : fg;
+    final heroMuted = dark ? Colors.white.withValues(alpha: .70) : muted;
     final pnl = a.floatingPnl;
     final pnlColor = pnl == null ? muted : pnl >= 0 ? green : red;
     final cutoff = DateTime.now().toUtc().subtract(
@@ -4058,17 +4045,6 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
     final horizontalPadding = screenWidth < 360 ? 12.0 : 14.0;
     final bottomNavPadding = 116.0 + MediaQuery.paddingOf(context).bottom;
     final actionWidth = (screenWidth - horizontalPadding * 2 - 8) / 2;
-
-    Widget metric(String label, String value, {Color? valueColor, bool prominent = false}) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: .35)),
-          const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: TextStyle(color: valueColor ?? fg, fontSize: prominent ? 21 : 16, fontWeight: FontWeight.w900, letterSpacing: -.4))),
-        ]),
-      ),
-    );
 
     Widget infoCell(IconData icon, String label, String value) => Expanded(
       child: Row(children: [
@@ -4176,13 +4152,20 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF061A38), Color(0xFF082B59), Color(0xFF04152F)],
+              gradient: LinearGradient(
+                colors: dark
+                    ? const [Color(0xFF061A38), Color(0xFF082B59), Color(0xFF04152F)]
+                    : const [Color(0xFFF7FAFF), Color(0xFFFFFFFF), Color(0xFFEAF2FD)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: const Color(0xFF36BDFB).withValues(alpha: .48), width: 1.15),
+              border: Border.all(
+                color: dark
+                    ? const Color(0xFF36BDFB).withValues(alpha: .48)
+                    : const Color(0xFFC9D8ED),
+                width: 1.15,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: const Color(0xFF0875E8).withValues(alpha: dark ? .25 : .18),
@@ -4257,7 +4240,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           child: const _AccountLogoBadge(size: 33),
                         ),
                         const SizedBox(width: 13),
-                        Container(width: 1, height: 43, color: Colors.white.withValues(alpha: .25)),
+                        Container(width: 1, height: 43, color: heroMuted.withValues(alpha: dark ? .25 : .35)),
                         const SizedBox(width: 13),
                         Expanded(
                           child: Column(
@@ -4267,8 +4250,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                 a.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: heroText,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: -.25,
@@ -4280,7 +4263,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                   Text(
                                     'ACCOUNT ID',
                                     style: TextStyle(
-                                      color: Colors.white.withValues(alpha: .70),
+                                      color: heroMuted,
                                       fontSize: 8,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: .7,
@@ -4291,9 +4274,15 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF0D4A86).withValues(alpha: .75),
+                                        color: dark
+                                            ? const Color(0xFF0D4A86).withValues(alpha: .75)
+                                            : const Color(0xFFE8F1FC),
                                         borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: const Color(0xFF19C8FF).withValues(alpha: .65)),
+                                        border: Border.all(
+                                          color: dark
+                                              ? const Color(0xFF19C8FF).withValues(alpha: .65)
+                                              : const Color(0xFFB6CAE5),
+                                        ),
                                         boxShadow: [
                                           BoxShadow(color: const Color(0xFF00BFFF).withValues(alpha: .16), blurRadius: 9),
                                         ],
@@ -4302,8 +4291,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                         a.login,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
+                                        style: TextStyle(
+                                          color: heroText,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w900,
                                           letterSpacing: .6,
@@ -4342,7 +4331,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                       : Icons.star_outline_rounded,
                                   color: a.isPrimary
                                       ? const Color(0xFFFFD34D)
-                                      : Colors.white.withValues(alpha: .85),
+                                      : heroText.withValues(alpha: .85),
                                   size: 20,
                                 ),
                         ),
@@ -4354,13 +4343,20 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     Container(
                       padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF0D3972), Color(0xFF06458B), Color(0xFF082957)],
+                        gradient: LinearGradient(
+                          colors: dark
+                              ? const [Color(0xFF0D3972), Color(0xFF06458B), Color(0xFF082957)]
+                              : const [Color(0xFFF1F6FF), Color(0xFFE7F0FE), Color(0xFFF7FAFF)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(15),
-                        border: Border.all(color: const Color(0xFF26BFFF).withValues(alpha: .85), width: 1.2),
+                        border: Border.all(
+                          color: dark
+                              ? const Color(0xFF26BFFF).withValues(alpha: .85)
+                              : const Color(0xFFAFC7E8),
+                          width: 1.2,
+                        ),
                         boxShadow: [
                           BoxShadow(color: const Color(0xFF008DFF).withValues(alpha: .18), blurRadius: 15),
                           BoxShadow(color: const Color(0xFFFFD84D).withValues(alpha: .08), blurRadius: 18, offset: const Offset(-4, 4)),
@@ -4372,14 +4368,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                             width: 38,
                             height: 38,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF092A57),
+                              color: dark ? const Color(0xFF092A57) : const Color(0xFFE1ECFC),
                               borderRadius: BorderRadius.circular(11),
                               border: Border.all(color: const Color(0xFFFFD34D).withValues(alpha: .75)),
                             ),
                             child: const Icon(Icons.monetization_on_rounded, color: Color(0xFFFFD34D), size: 29),
                           ),
                           const SizedBox(width: 12),
-                          Container(width: 1, height: 43, color: Colors.white.withValues(alpha: .23)),
+                          Container(width: 1, height: 43, color: heroMuted.withValues(alpha: dark ? .23 : .35)),
                           const SizedBox(width: 13),
                           Expanded(
                             child: Column(
@@ -4390,14 +4386,14 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                     Text(
                                       'TOTAL BALANCE',
                                       style: TextStyle(
-                                        color: Colors.white.withValues(alpha: .86),
+                                        color: heroMuted,
                                         fontSize: 8,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: .85,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
-                                    Icon(Icons.info_outline_rounded, color: Colors.white.withValues(alpha: .7), size: 12),
+                                    Icon(Icons.info_outline_rounded, color: heroMuted, size: 12),
                                   ],
                                 ),
                                 const SizedBox(height: 4),
@@ -4407,8 +4403,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                   child: Text(
                                     a.balance,
                                     maxLines: 1,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: heroText,
                                       fontSize: 23,
                                       height: 1.05,
                                       fontWeight: FontWeight.w900,
@@ -4423,13 +4419,19 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF092B58).withValues(alpha: .9),
+                              color: dark
+                                  ? const Color(0xFF092B58).withValues(alpha: .9)
+                                  : const Color(0xFFE5EFFC),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFF55C8FF).withValues(alpha: .65)),
+                              border: Border.all(
+                                color: dark
+                                    ? const Color(0xFF55C8FF).withValues(alpha: .65)
+                                    : const Color(0xFFADC8E8),
+                              ),
                             ),
                             child: Text(
                               a.currency,
-                              style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900),
+                              style: TextStyle(color: heroText, fontSize: 8, fontWeight: FontWeight.w900),
                             ),
                           ),
                         ],
@@ -4442,13 +4444,20 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           child: Container(
                             padding: const EdgeInsets.fromLTRB(8, 8, 7, 9),
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF073B78), Color(0xFF05234B)],
+                              gradient: LinearGradient(
+                                colors: dark
+                                    ? const [Color(0xFF073B78), Color(0xFF05234B)]
+                                    : const [Color(0xFFF0F6FF), Color(0xFFE6F0FC)],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               ),
                               borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: const Color(0xFF168BFF).withValues(alpha: .95), width: 1.15),
+                              border: Border.all(
+                                color: dark
+                                    ? const Color(0xFF168BFF).withValues(alpha: .95)
+                                    : const Color(0xFFABC8E8),
+                                width: 1.15,
+                              ),
                               boxShadow: [
                                 BoxShadow(color: const Color(0xFF008DFF).withValues(alpha: .14), blurRadius: 13),
                               ],
@@ -4470,12 +4479,12 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text('EQUITY', style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .7)),
+                                      Text('EQUITY', style: TextStyle(color: heroMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .7)),
                                       const SizedBox(height: 4),
                                       FittedBox(
                                         fit: BoxFit.scaleDown,
                                         alignment: Alignment.centerLeft,
-                                        child: Text(a.equity, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                                        child: Text(a.equity, style: TextStyle(color: heroText, fontSize: 15, fontWeight: FontWeight.w900)),
                                       ),
                                     ],
                                   ),
@@ -4489,13 +4498,20 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           child: Container(
                             padding: const EdgeInsets.fromLTRB(8, 8, 7, 9),
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF034D4C), Color(0xFF032D39)],
+                              gradient: LinearGradient(
+                                colors: dark
+                                    ? const [Color(0xFF034D4C), Color(0xFF032D39)]
+                                    : const [Color(0xFFECF9F6), Color(0xFFE3F5F1)],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               ),
                               borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: const Color(0xFF00D5B1).withValues(alpha: .95), width: 1.15),
+                              border: Border.all(
+                                color: dark
+                                    ? const Color(0xFF00D5B1).withValues(alpha: .95)
+                                    : const Color(0xFFA7DCD2),
+                                width: 1.15,
+                              ),
                               boxShadow: [
                                 BoxShadow(color: const Color(0xFF00D5B1).withValues(alpha: .13), blurRadius: 13),
                               ],
@@ -4517,7 +4533,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text('FLOATING P/L', style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .45)),
+                                      Text('FLOATING P/L', style: TextStyle(color: heroMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .45)),
                                       const SizedBox(height: 4),
                                       FittedBox(
                                         fit: BoxFit.scaleDown,
@@ -4525,7 +4541,11 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                         child: Text(
                                           pnl == null ? '—' : _money(pnl),
                                           style: TextStyle(
-                                            color: pnl == null ? Colors.white70 : pnl >= 0 ? const Color(0xFF00E5A8) : const Color(0xFFFF7880),
+                                            color: pnl == null
+                                                ? heroMuted
+                                                : pnl >= 0
+                                                    ? (dark ? const Color(0xFF00E5A8) : const Color(0xFF067A5C))
+                                                    : (dark ? const Color(0xFFFF7880) : const Color(0xFFC43B48)),
                                             fontSize: 15,
                                             fontWeight: FontWeight.w900,
                                           ),

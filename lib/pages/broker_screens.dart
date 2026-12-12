@@ -6158,7 +6158,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final key = '$accountId:$ticket';
     if (_modifyingPositionTickets.contains(key)) return;
 
-    final values = await showModalBottomSheet<Map<String, double>>(
+    final values = await showModalBottomSheet<Map<String, double?>>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -6179,8 +6179,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final result = await AuthApi.instance.modifyPosition(
         accountId: accountId,
         ticket: ticket,
-        stopLoss: values['sl']!,
-        takeProfit: values['tp']!,
+        stopLoss: values['sl'],
+        takeProfit: values['tp'],
       );
       if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
@@ -6559,7 +6559,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         decoration: const InputDecoration(
                           labelText: 'Stop Loss (S/L)',
-                          hintText: '0 = remove stop loss',
+                          hintText: 'Current: ${position.sl > 0 ? position.sl : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -6570,7 +6570,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         decoration: const InputDecoration(
                           labelText: 'Take Profit (T/P)',
-                          hintText: '0 = remove take profit',
+                          hintText: 'Current: ${position.tp > 0 ? position.tp : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -12476,10 +12476,10 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
   void initState() {
     super.initState();
     _slController = TextEditingController(
-      text: widget.position.sl > 0 ? widget.position.sl.toString() : '',
+      text: '',
     );
     _tpController = TextEditingController(
-      text: widget.position.tp > 0 ? widget.position.tp.toString() : '',
+      text: '',
     );
   }
 
@@ -12493,20 +12493,22 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
   void _submit() {
     final slText = _slController.text.trim();
     final tpText = _tpController.text.trim();
-    final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
-    final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-    if (sl == null ||
-        tp == null ||
-        !sl.isFinite ||
-        !tp.isFinite ||
-        sl < 0 ||
-        tp < 0) {
+    final sl = slText.isEmpty ? null : double.tryParse(slText);
+    final tp = tpText.isEmpty ? null : double.tryParse(tpText);
+    if ((slText.isNotEmpty && (sl == null || !sl.isFinite || sl < 0)) ||
+        (tpText.isNotEmpty && (tp == null || !tp.isFinite || tp < 0))) {
       setState(() {
-        _validationError = 'Enter valid non-negative S/L and T/P prices.';
+        _validationError = 'Enter valid non-negative S/L or T/P prices.';
       });
       return;
     }
-    Navigator.of(context).pop(<String, double>{'sl': sl, 'tp': tp});
+    if (sl == null && tp == null) {
+      setState(() {
+        _validationError = 'Enter a new S/L or T/P value to modify.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(<String, double?>{'sl': sl, 'tp': tp});
   }
 
   @override
@@ -12602,7 +12604,7 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
                 ],
                 const SizedBox(height: 8),
                 Text(
-                  'Blank or 0 removes that protection level. MT5 validates the prices.',
+                  'Leave a field blank to keep its current value. Enter 0 to remove that level. MT5 validates the prices.',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 11,

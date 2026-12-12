@@ -6559,7 +6559,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         decoration: InputDecoration(
                           labelText: 'Stop Loss (S/L)',
-                          hintText: 'Current: ${position.sl > 0 ? position.sl : 'Not set'} · 0 = remove',
+                          hintText: 'Current: ${_asDouble(rawSl) > 0 ? _asDouble(rawSl) : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -6570,7 +6570,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         decoration: InputDecoration(
                           labelText: 'Take Profit (T/P)',
-                          hintText: 'Current: ${position.tp > 0 ? position.tp : 'Not set'} · 0 = remove',
+                          hintText: 'Current: ${_asDouble(rawTp) > 0 ? _asDouble(rawTp) : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 8),

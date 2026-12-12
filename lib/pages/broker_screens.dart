@@ -4131,6 +4131,8 @@ void _showQuickTradeDialog(
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.01;
   final volumeController = TextEditingController(text: '0.01');
+  final stopLossController = TextEditingController();
+  final takeProfitController = TextEditingController();
   var currentSellDisplay =
       sellDisplay ??
       (sellPrice >= 100
@@ -4160,6 +4162,20 @@ void _showQuickTradeDialog(
       showAppMessage('Enter a valid volume greater than 0.');
       return;
     }
+    double? parseOptionalLevel(String value) {
+      final trimmed = value.trim();
+      if (trimmed.isEmpty) return 0;
+      final parsed = double.tryParse(trimmed);
+      if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+      return parsed;
+    }
+
+    final stopLoss = parseOptionalLevel(stopLossController.text);
+    final takeProfit = parseOptionalLevel(takeProfitController.text);
+    if (stopLoss == null || takeProfit == null) {
+      showAppMessage('S/L and T/P must be positive prices or left blank.');
+      return;
+    }
     lotSize = parsedVolume;
     // Execute immediately when the user taps Buy or Sell; no extra confirmation.
     setModalState(() => submitting = true);
@@ -4169,6 +4185,8 @@ void _showQuickTradeDialog(
         symbol: symbol,
         side: side,
         volume: lotSize,
+        stopLoss: stopLoss,
+        takeProfit: takeProfit,
       );
       final orderData = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
@@ -4393,6 +4411,38 @@ void _showQuickTradeDialog(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: stopLossController,
+                        enabled: !submitting,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'S/L price (optional)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: takeProfitController,
+                        enabled: !submitting,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'T/P price (optional)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Container(
@@ -9158,6 +9208,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final volumeController = TextEditingController(
       text: position.lots > 0 ? position.lots.toString() : '0.01',
     );
+    final stopLossController = TextEditingController();
+    final takeProfitController = TextEditingController();
     var submitting = false;
     String? statusMessage;
     bool? statusSuccess;
@@ -9171,6 +9223,20 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final volume = double.tryParse(volumeController.text.trim());
       if (volume == null || !volume.isFinite || volume <= 0) {
         showAppMessage('Enter a valid volume greater than zero.');
+        return;
+      }
+      double? parseOptionalLevel(String value) {
+        final trimmed = value.trim();
+        if (trimmed.isEmpty) return 0;
+        final parsed = double.tryParse(trimmed);
+        if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+        return parsed;
+      }
+
+      final stopLoss = parseOptionalLevel(stopLossController.text);
+      final takeProfit = parseOptionalLevel(takeProfitController.text);
+      if (stopLoss == null || takeProfit == null) {
+        showAppMessage('S/L and T/P must be positive prices or left blank.');
         return;
       }
       if (_selectedLogin.trim() != accountId) {
@@ -9189,6 +9255,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           symbol: position.symbol,
           side: side,
           volume: volume,
+          stopLoss: stopLoss,
+          takeProfit: takeProfit,
         );
         final orderData = response['data'] is Map
             ? (response['data'] as Map).cast<String, dynamic>()
@@ -9300,6 +9368,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         Row(
                           children: [
                             Expanded(
+                              child: TextField(
+                                controller: stopLossController,
+                                enabled: !submitting,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: 'S/L price (optional)',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: takeProfitController,
+                                enabled: !submitting,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: 'T/P price (optional)',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
                               child: FilledButton(
                                 onPressed: submitting
                                     ? null
@@ -9365,6 +9471,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     } finally {
       sheetMounted = false;
       volumeController.dispose();
+      stopLossController.dispose();
+      takeProfitController.dispose();
     }
   }
 
@@ -9815,7 +9923,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         const SizedBox(height: 4),
                         Text(
                           '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
-                          maxLines: 1,
+                      maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: profitColor,

@@ -1279,6 +1279,8 @@ class AuthApi {
     required String symbol,
     required String side,
     required double volume,
+    double stopLoss = 0,
+    double takeProfit = 0,
   }) async {
     final response = await FlutterAppWebSocketService.instance.request(
       <String, dynamic>{
@@ -1287,6 +1289,8 @@ class AuthApi {
         'symbol': symbol,
         'side': side.toLowerCase(),
         'volume': volume,
+        'stop_loss': stopLoss,
+        'take_profit': takeProfit,
       },
       responseType: 'place_market_order_result',
     );

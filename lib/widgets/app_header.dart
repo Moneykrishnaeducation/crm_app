@@ -759,6 +759,14 @@ double _parseQuoteDouble(dynamic raw) {
   return 0;
 }
 
+double? _parseOptionalTradeLevel(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return 0;
+  final parsed = double.tryParse(trimmed);
+  if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+  return parsed;
+}
+
 List<BrokerAccount> _filterLiveTradingAccounts(List<BrokerAccount> accounts) {
   return accounts
       .where(
@@ -2503,6 +2511,8 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
   final TextEditingController _volumeController = TextEditingController(
     text: '0.01',
   );
+  final TextEditingController _stopLossController = TextEditingController();
+  final TextEditingController _takeProfitController = TextEditingController();
 
   List<BrokerAccount> _accounts = const <BrokerAccount>[];
   BrokerAccount? _selectedAccount;
@@ -2577,6 +2587,8 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
     _wsMessagesSub?.cancel();
     _flutterWs.connectionState.removeListener(_handleWsConnectionChanged);
     _volumeController.dispose();
+    _stopLossController.dispose();
+    _takeProfitController.dispose();
     super.dispose();
   }
 
@@ -2926,6 +2938,12 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
       showAppMessage('Enter a valid volume greater than 0.');
       return;
     }
+    final stopLoss = _parseOptionalTradeLevel(_stopLossController.text);
+    final takeProfit = _parseOptionalTradeLevel(_takeProfitController.text);
+    if (stopLoss == null || takeProfit == null) {
+      showAppMessage('S/L and T/P must be positive prices or left blank.');
+      return;
+    }
     _lotSize = parsedVolume;
     setState(() {
       _submitting = true;
@@ -2939,6 +2957,8 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
         symbol: _resolvedSymbol,
         side: side,
         volume: _lotSize,
+        stopLoss: stopLoss,
+        takeProfit: takeProfit,
       );
       final orderData = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
@@ -3300,6 +3320,40 @@ class _MarketSearchTradeSheetState extends State<_MarketSearchTradeSheet> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _stopLossController,
+                              enabled: !_submitting,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'S/L price (optional)',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _takeProfitController,
+                              enabled: !_submitting,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'T/P price (optional)',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       Container(

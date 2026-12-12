@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crm_app/app_notifications.dart';
 import 'package:crm_app/pages/partnership/models/partnership_models.dart';
 import 'package:crm_app/pages/partnership/widgets/partnership_dashboard_view.dart';
 import 'package:crm_app/pages/partnership/widgets/partnership_modals.dart';
@@ -8,6 +9,7 @@ import 'package:crm_app/pages/partnership/widgets/partnership_theme.dart';
 import 'package:crm_app/pages/partnership_page.dart';
 import 'package:crm_app/services/auth_api.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -190,8 +192,12 @@ void main() {
   Widget buildTestableWidget({
     Brightness brightness = Brightness.light,
     Widget child = const BrokerPartnershipPage(),
+    GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey,
+    GlobalKey<NavigatorState>? navigatorKey,
   }) {
     return MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      navigatorKey: navigatorKey,
       theme: ThemeData(
         brightness: brightness,
         scaffoldBackgroundColor: brightness == Brightness.dark
@@ -473,6 +479,62 @@ void main() {
         expect(find.text('IB Approval Required'), findsNothing);
       },
     );
+
+    testWidgets('copying a referral link shows the compact confirmation toast', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null,
+      );
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('com.vtindex.crm/haptics'),
+        (call) async => true,
+      );
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('com.vtindex.crm/haptics'),
+          null,
+        );
+      });
+
+      AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
+      await tester.pumpWidget(
+        buildTestableWidget(
+          child: const BrokerReferralStudioPage(),
+          scaffoldMessengerKey: appScaffoldMessengerKey,
+          navigatorKey: appNavigatorKey,
+        ),
+      );
+      await settleMockRequests(tester);
+
+      await tester.ensureVisible(find.text('Copy Link'));
+      await tester.tap(find.text('Copy Link'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+
+      expect(find.text('Copied to clipboard'), findsOneWidget);
+      expect(find.text('Referral link copied to clipboard.'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Copied to clipboard')).dy,
+        lessThan(80),
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Copied to clipboard'), findsNothing);
+    });
   });
 
   group('Sub-pages & Demo Account Filtering', () {

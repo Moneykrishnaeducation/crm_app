@@ -18,10 +18,14 @@ export 'widgets/shake_feedback.dart';
 
 final GlobalKey<ScaffoldMessengerState> appScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 enum AppFeedbackType { info, success, error, warning }
 
-/// Displays standard in-app feedback message via SnackBar with tactile and visual confirmation
+OverlayEntry? _appMessageEntry;
+Timer? _appMessageTimer;
+
+/// Shows a top-centered app toast with tactile and visual confirmation.
 void showAppMessage(
   String message, {
   AppFeedbackType type = AppFeedbackType.info,
@@ -41,63 +45,135 @@ void showAppMessage(
       break;
   }
 
-  final messenger = appScaffoldMessengerKey.currentState;
-  if (messenger == null) return;
+  final overlay = appNavigatorKey.currentState?.overlay;
+  if (overlay == null) return;
 
-  final (bgColor, icon, iconColor) = switch (type) {
+  _dismissAppMessage();
+  final (icon, iconColor) = switch (type) {
     AppFeedbackType.success => (
-      const Color(0xFF0F291E),
-      LucideIcons.circleCheck,
-      const Color(0xFF34D399),
+      Icons.check_rounded,
+      const Color(0xFF2B292E),
     ),
     AppFeedbackType.error => (
-      const Color(0xFF2E1014),
       LucideIcons.circleAlert,
       const Color(0xFFF87171),
     ),
     AppFeedbackType.warning => (
-      const Color(0xFF2C2009),
       LucideIcons.triangleAlert,
       const Color(0xFFFBBF24),
     ),
     AppFeedbackType.info => (
-      const Color(0xFF101F34),
       LucideIcons.info,
       const Color(0xFF60A5FA),
     ),
   };
+  final screenWidth =
+      MediaQuery.maybeOf(overlay.context)?.size.width ?? 360;
+  final toastWidth = (screenWidth - 32).clamp(0.0, 320.0).toDouble();
 
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(icon, color: iconColor, size: 18),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+  final entry = OverlayEntry(
+    builder: (context) => Positioned(
+      top: MediaQuery.of(context).padding.top + 8,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: Center(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            builder: (context, progress, child) => Opacity(
+              opacity: progress,
+              child: Transform.translate(
+                offset: Offset(0, -8 * (1 - progress)),
+                child: child,
+              ),
+            ),
+            child: Semantics(
+              liveRegion: true,
+              child: SizedBox(
+                width: toastWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xF02B292E),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.1),
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x40000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 13,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            icon,
+                            color: iconColor,
+                            size: type == AppFeedbackType.success ? 16 : 14,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            message,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
-        backgroundColor: bgColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: iconColor.withValues(alpha: 0.35), width: 1),
-        ),
-        elevation: 6,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        duration: Duration(seconds: type == AppFeedbackType.error ? 4 : 3),
       ),
-    );
+    ),
+  );
+
+  _appMessageEntry = entry;
+  overlay.insert(entry);
+  _appMessageTimer = Timer(
+    Duration(
+      seconds: type == AppFeedbackType.error
+          ? 4
+          : type == AppFeedbackType.success
+          ? 2
+          : 3,
+    ),
+    _dismissAppMessage,
+  );
+}
+
+void _dismissAppMessage() {
+  _appMessageTimer?.cancel();
+  _appMessageTimer = null;
+  _appMessageEntry?.remove();
+  _appMessageEntry?.dispose();
+  _appMessageEntry = null;
 }
 
 class AppNotificationItem {

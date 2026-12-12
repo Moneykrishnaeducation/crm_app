@@ -6647,6 +6647,67 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
   }
 
+  Map<String, dynamic> _normalizeClosedTradeProtection(
+    Map<String, dynamic> source,
+  ) {
+    final normalized = Map<String, dynamic>.from(source);
+
+    // Closed-trade responses can wrap MT5 fields under data/order/position
+    // objects. Flatten these maps without overwriting non-empty top-level data.
+    const nestedKeys = <String>[
+      'raw_data',
+      'rawData',
+      'mt5_data',
+      'mt5Data',
+      'complete_mt5_data',
+      'completeMt5Data',
+      'position',
+      'order',
+      'trade',
+      'details',
+      'data',
+    ];
+    for (final key in nestedKeys) {
+      final nested = source[key];
+      if (nested is Map) {
+        for (final entry in nested.entries) {
+          final name = entry.key.toString();
+          final existing = normalized[name];
+          if (existing == null ||
+              existing.toString().trim().isEmpty ||
+              _parseOptionalTradeLevel(existing) == 0) {
+            normalized[name] = entry.value;
+          }
+        }
+      }
+    }
+
+    // Normalize common MT5 Manager / API spellings into the keys consumed by
+    // ActivityClosedPosition. Prefer the first positive value, not a zero
+    // placeholder supplied by an intermediate serializer.
+    final sl = _extractOptionalTradeLevel(
+      normalized,
+      _slKeys,
+      canonicalKeys: _canonicalSlKeys,
+    );
+    final tp = _extractOptionalTradeLevel(
+      normalized,
+      _tpKeys,
+      canonicalKeys: _canonicalTpKeys,
+    );
+    if (sl != null && sl > 0) {
+      normalized['sl'] = sl;
+      normalized['stop_loss'] = sl;
+      normalized['PriceSL'] = sl;
+    }
+    if (tp != null && tp > 0) {
+      normalized['tp'] = tp;
+      normalized['take_profit'] = tp;
+      normalized['PriceTP'] = tp;
+    }
+    return normalized;
+  }
+
   Future<void> _loadClosedPositions(String accountId) async {
     if (!AuthApi.instance.hasToken) return;
     final requestId = ++_closedPositionsRequestId;
@@ -6675,16 +6736,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
         accountId,
         daysBack: daysBack,
       );
-      final positions = rows.map((item) {
-        final type = '${item['type'] ?? item['position_type'] ?? ''}'
+      final positions = rows.map((source) {
+        final item = _normalizeClosedTradeProtection(source);
+        final type = '${item['type'] ?? item['position_type'] ?? item['action'] ?? ''}'
             .toLowerCase();
         return ActivityClosedPosition(
-          id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
+          id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['position'] ?? item['id'] ?? ''}',
           symbol: '${item['symbol'] ?? ''}',
-          isBuy: type.contains('buy'),
-          lots: _asDouble(item['volume'] ?? item['volume_closed']),
-          openPrice: _asDouble(item['open_price'] ?? item['price_open']),
-          closePrice: _asDouble(item['close_price'] ?? item['price_close']),
+          isBuy: type.contains('buy') || type == '0',
+          lots: _asDouble(item['volume'] ?? item['volume_closed'] ?? item['lots']),
+          openPrice: _asDouble(item['open_price'] ?? item['price_open'] ?? item['openPrice']),
+          closePrice: _asDouble(item['close_price'] ?? item['price_close'] ?? item['closePrice']),
           netProfit: _asDouble(item['profit'] ?? item['net_profit']),
           closeTime:
               '${item['close_time'] ?? item['time_close'] ?? item['closeTime'] ?? ''}',

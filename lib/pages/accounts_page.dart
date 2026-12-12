@@ -4341,225 +4341,293 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     const SizedBox(height: 11),
                     const SizedBox(height: 11),
                     Container(
-                      padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 13),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: dark
-                              ? const [Color(0xFF0D3972), Color(0xFF06458B), Color(0xFF082957)]
-                              : const [Color(0xFFF1F6FF), Color(0xFFE7F0FE), Color(0xFFF7FAFF)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
+                          colors: dark
+                              ? const [Color(0xFF102A4B), Color(0xFF0B1C32), Color(0xFF102B4D)]
+                              : const [Color(0xFFFBFDFF), Color(0xFFF0F6FF), Color(0xFFFBFDFF)],
                         ),
-                        borderRadius: BorderRadius.circular(15),
+                        borderRadius: BorderRadius.circular(17),
                         border: Border.all(
-                          color: dark
-                              ? const Color(0xFF26BFFF).withValues(alpha: .85)
-                              : const Color(0xFFAFC7E8),
-                          width: 1.2,
+                          color: dark ? const Color(0xFF31577F) : const Color(0xFFD7E5F7),
+                          width: 1.1,
                         ),
                         boxShadow: [
-                          BoxShadow(color: const Color(0xFF008DFF).withValues(alpha: .18), blurRadius: 15),
-                          BoxShadow(color: const Color(0xFFFFD84D).withValues(alpha: .08), blurRadius: 18, offset: const Offset(-4, 4)),
+                          BoxShadow(
+                            color: accent.withValues(alpha: dark ? .16 : .09),
+                            blurRadius: 17,
+                            offset: const Offset(0, 5),
+                          ),
                         ],
                       ),
-                      child: Row(
+                      child: Stack(
                         children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: dark ? const Color(0xFF092A57) : const Color(0xFFE1ECFC),
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: const Color(0xFFFFD34D).withValues(alpha: .75)),
-                            ),
-                            child: const Icon(Icons.monetization_on_rounded, color: Color(0xFFFFD34D), size: 29),
-                          ),
-                          const SizedBox(width: 12),
-                          Container(width: 1, height: 43, color: heroMuted.withValues(alpha: dark ? .23 : .35)),
-                          const SizedBox(width: 13),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      'TOTAL BALANCE',
-                                      style: TextStyle(
-                                        color: heroMuted,
-                                        fontSize: 8,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: .85,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Icon(Icons.info_outline_rounded, color: heroMuted, size: 12),
-                                  ],
+                          Positioned(
+                            right: -28,
+                            top: -34,
+                            child: Container(
+                              width: 145,
+                              height: 100,
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: const Color(0xFFFFD34D).withValues(alpha: .22),
+                                  width: 2,
                                 ),
-                                const SizedBox(height: 4),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    a.balance,
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      color: heroText,
-                                      fontSize: 23,
-                                      height: 1.05,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -.8,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                                borderRadius: BorderRadius.circular(100),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 7),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? const Color(0xFF092B58).withValues(alpha: .9)
-                                  : const Color(0xFFE5EFFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: dark
-                                    ? const Color(0xFF55C8FF).withValues(alpha: .65)
-                                    : const Color(0xFFADC8E8),
-                              ),
-                            ),
-                            child: Text(
-                              a.currency,
-                              style: TextStyle(color: heroText, fontSize: 8, fontWeight: FontWeight.w900),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(8, 8, 7, 9),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: dark
-                                    ? const [Color(0xFF073B78), Color(0xFF05234B)]
-                                    : const [Color(0xFFF0F6FF), Color(0xFFE6F0FC)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(
-                                color: dark
-                                    ? const Color(0xFF168BFF).withValues(alpha: .95)
-                                    : const Color(0xFFABC8E8),
-                                width: 1.15,
-                              ),
-                              boxShadow: [
-                                BoxShadow(color: const Color(0xFF008DFF).withValues(alpha: .14), blurRadius: 13),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF0879D8).withValues(alpha: .25),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: const Color(0xFF24BFFF).withValues(alpha: .8)),
-                                  ),
-                                  child: const Icon(Icons.bar_chart_rounded, color: Color(0xFF83D9FF), size: 20),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('EQUITY', style: TextStyle(color: heroMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .7)),
-                                      const SizedBox(height: 4),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(a.equity, style: TextStyle(color: heroText, fontSize: 15, fontWeight: FontWeight.w900)),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(8, 8, 7, 9),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: dark
-                                    ? const [Color(0xFF034D4C), Color(0xFF032D39)]
-                                    : const [Color(0xFFECF9F6), Color(0xFFE3F5F1)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(
-                                color: dark
-                                    ? const Color(0xFF00D5B1).withValues(alpha: .95)
-                                    : const Color(0xFFA7DCD2),
-                                width: 1.15,
-                              ),
-                              boxShadow: [
-                                BoxShadow(color: const Color(0xFF00D5B1).withValues(alpha: .13), blurRadius: 13),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF00BFA5).withValues(alpha: .18),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: const Color(0xFF00E2C0).withValues(alpha: .8)),
-                                  ),
-                                  child: const Icon(Icons.layers_rounded, color: Color(0xFF65F4D9), size: 20),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('FLOATING P/L', style: TextStyle(color: heroMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .45)),
-                                      const SizedBox(height: 4),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          pnl == null ? '—' : _money(pnl),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  _AccountLogoBadge(size: 42),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          a.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            color: pnl == null
-                                                ? heroMuted
-                                                : pnl >= 0
-                                                    ? (dark ? const Color(0xFF00E5A8) : const Color(0xFF067A5C))
-                                                    : (dark ? const Color(0xFFFF7880) : const Color(0xFFC43B48)),
-                                            fontSize: 15,
+                                            color: heroText,
+                                            fontSize: 13,
                                             fontWeight: FontWeight.w900,
+                                            letterSpacing: -.2,
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 5),
+                                        Row(
+                                          children: [
+                                            Text(
+                                              'ACCOUNT ID',
+                                              style: TextStyle(
+                                                color: heroMuted,
+                                                fontSize: 7,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: .8,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 7),
+                                            Text(
+                                              a.login,
+                                              style: TextStyle(
+                                                color: dark ? const Color(0xFFBBD8FF) : const Color(0xFF124A91),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: .35,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                  IconButton(
+                                    onPressed: a.isPrimary || widget.isSettingPrimary
+                                        ? null
+                                        : widget.onSetPrimary,
+                                    tooltip: a.isPrimary
+                                        ? 'Primary trading account'
+                                        : widget.onSetPrimary == null
+                                            ? 'Not a primary trading account'
+                                            : 'Set as primary trading account',
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                                    padding: EdgeInsets.zero,
+                                    icon: widget.isSettingPrimary
+                                        ? const SizedBox(
+                                            width: 15,
+                                            height: 15,
+                                            child: CircularProgressIndicator(strokeWidth: 1.8),
+                                          )
+                                        : Icon(
+                                            a.isPrimary ? Icons.star_rounded : Icons.star_outline_rounded,
+                                            color: a.isPrimary ? const Color(0xFFFFC533) : heroMuted,
+                                            size: 21,
+                                          ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 43,
+                                    height: 43,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: const Color(0xFFFFD34D).withValues(alpha: dark ? .12 : .10),
+                                      border: Border.all(
+                                        color: const Color(0xFFFFD34D).withValues(alpha: .55),
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.account_balance_wallet_rounded,
+                                      color: Color(0xFFFFC533),
+                                      size: 23,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              'TOTAL BALANCE',
+                                              style: TextStyle(
+                                                color: heroMuted,
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 1.15,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Icon(Icons.info_outline_rounded, color: heroMuted, size: 13),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 3),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            a.balance,
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              color: heroText,
+                                              fontSize: 29,
+                                              height: 1.05,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: -1.1,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: dark ? const Color(0xFF183A61) : const Color(0xFFE6F0FF),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: dark ? const Color(0xFF4778A9) : const Color(0xFFBBD2F1),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      a.currency,
+                                      style: TextStyle(
+                                        color: heroText,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 15),
+                              Container(height: 1, color: heroMuted.withValues(alpha: .18)),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 3,
+                                          height: 48,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF258BFF),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 9),
+                                        const Icon(Icons.layers_rounded, color: Color(0xFF258BFF), size: 24),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text('EQUITY', style: TextStyle(color: heroMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .8)),
+                                              const SizedBox(height: 4),
+                                              FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  a.equity,
+                                                  maxLines: 1,
+                                                  style: TextStyle(color: heroText, fontSize: 16, fontWeight: FontWeight.w900),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(width: 1, height: 42, color: heroMuted.withValues(alpha: .2)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 3,
+                                          height: 48,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF11B98B),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 9),
+                                        const Icon(Icons.trending_up_rounded, color: Color(0xFF2998E8), size: 24),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text('FLOATING P/L', style: TextStyle(color: heroMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .55)),
+                                              const SizedBox(height: 4),
+                                              FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  pnl == null ? '—' : _money(pnl),
+                                                  maxLines: 1,
+                                                  style: TextStyle(
+                                                    color: pnl == null
+                                                        ? heroMuted
+                                                        : pnl >= 0
+                                                            ? (dark ? const Color(0xFF36DEA9) : const Color(0xFF078451))
+                                                            : (dark ? const Color(0xFFFF7880) : const Color(0xFFC43B48)),
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ),,
                   ],
                 ),
               ],

@@ -11373,31 +11373,31 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
     int detailPriority(String key) {
       switch (_canonicalActivityFieldKey(key)) {
-        case 'ticket':
-          return 0;
-        case 'symbol':
-          return 1;
-        case 'type':
-          return 2;
-        case 'volume':
-          return 3;
-        case 'openprice':
-          return 4;
-        case 'orderprice':
-          return 5;
-        case 'currentprice':
-          return 6;
-        case 'closeprice':
-          return 7;
-        case 'stoploss':
-          return 8;
-        case 'takeprofit':
-          return 9;
-        case 'placedtime':
-          return 10;
         case 'opentime':
-          return 11;
+          return 0;
+        case 'placedtime':
+          return 1;
+        case 'ticket':
+          return 2;
+        case 'type':
+          return 3;
+        case 'volume':
+          return 4;
+        case 'symbol':
+          return 5;
+        case 'openprice':
+          return 6;
+        case 'orderprice':
+          return 7;
+        case 'currentprice':
+          return 8;
+        case 'stoploss':
+          return 9;
+        case 'takeprofit':
+          return 10;
         case 'closetime':
+          return 11;
+        case 'closeprice':
           return 12;
         case 'commission':
           return 13;
@@ -11690,15 +11690,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                   isDark: isDark,
                   details: <String, dynamic>{
                     'Ticket': pos.id,
-                    'Symbol': pos.symbol,
                     'Order Type': pos.isBuy ? 'Buy' : 'Sell',
                     'Volume': pos.lots,
+                    'Symbol': pos.symbol,
                     'Open Price': pos.openPrice,
-                    'Close Price': pos.closePrice,
                     'SL': pos.sl > 0 ? pos.sl : '—',
                     'TP': pos.tp > 0 ? pos.tp : '—',
-                    'Net Profit': pos.netProfit,
                     'Close Time': pos.closeTime,
+                    'Close Price': pos.closePrice,
+                    'Net Profit': pos.netProfit,
                   },
                   rawData: pos.rawData,
                 ),

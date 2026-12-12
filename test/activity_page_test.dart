@@ -611,16 +611,16 @@ void main() {
         expect(find.text('Effective Volume'), findsNothing);
 
         const expectedOrder = [
+          'Open Time',
           'Ticket',
-          'Symbol',
           'Order Type',
           'Volume',
+          'Symbol',
           'Open Price',
-          'Close Price',
           'SL',
           'TP',
-          'Open Time',
           'Close Time',
+          'Close Price',
           'Commission',
           'Swap',
           'Net Profit',

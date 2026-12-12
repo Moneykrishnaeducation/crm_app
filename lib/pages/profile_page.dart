@@ -124,7 +124,6 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   String _name = '—';
   String _email = '—';
   String _phone = '';
-  String _location = '';
   String _dob = '';
   String _address = '';
   String _city = '';
@@ -555,13 +554,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
         }(),
     ]);
 
-    final city = _stringValue(profile['city']);
-    final country = _stringValue(profile['country']);
     if (!mounted) return;
     setState(() {
       _name = _stringValue(profile['name'], fallback: '—');
       _email = _stringValue(profile['email'], fallback: '—');
-      _location = [city, country].where((part) => part.isNotEmpty).join(', ');
       if (remoteAvatarPath != null) _profileImagePath = remoteAvatarPath;
       if (remoteBannerPath != null) _bannerImagePath = remoteBannerPath;
     });
@@ -976,10 +972,6 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                 _state = _stringValue(updated['state'], fallback: state);
                 _country = _stringValue(updated['country'], fallback: country);
                 _zipCode = _stringValue(updated['zip_code'], fallback: zipCode);
-                _location = [
-                  _city,
-                  _country,
-                ].where((part) => part.isNotEmpty).join(', ');
                 _hasLoadedProfile = true;
               });
               _selectTab(2);
@@ -1140,10 +1132,11 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
   Widget _buildMobileProfileHeader() {
     final compact = MediaQuery.sizeOf(context).width < 380;
     final avatarSize = compact ? 68.0 : 76.0;
-    final coverHeight = compact ? 96.0 : 108.0;
+    final coverHeight = (compact ? 96.0 : 108.0) * 1.4;
+    final cardHeight = compact ? 216.0 : 230.0;
 
     return Container(
-      height: compact ? 224 : 236,
+      height: cardHeight,
       decoration: BoxDecoration(
         color: _c.card,
         borderRadius: BorderRadius.circular(22),
@@ -1311,71 +1304,8 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
             ),
           ),
 
-          // Contact details remain part of the banner, in a compact footer.
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: 11,
-            child: Row(
-              children: [
-                Expanded(
-                  child: _profileHeroMetric(LucideIcons.phone, 'PHONE', _phone),
-                ),
-                Container(
-                  width: 1,
-                  height: 28,
-                  margin: const EdgeInsets.symmetric(horizontal: 10),
-                  color: _c.border,
-                ),
-                Expanded(
-                  child: _profileHeroMetric(
-                    LucideIcons.mapPin,
-                    'LOCATION',
-                    _location,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
-    );
-  }
-
-  Widget _profileHeroMetric(IconData icon, String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: _c.accentBlue, size: 15),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: _c.muted,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: .8,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value.isNotEmpty ? value : 'Not provided',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _c.text,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -6063,30 +5993,35 @@ class _ProfileBannerArtwork extends StatelessWidget {
     required this.theme,
     this.imagePath,
     this.showDecorations = true,
+    this.imageFit = BoxFit.cover,
+    this.showBackground = true,
   });
 
   final String theme;
   final String? imagePath;
   final bool showDecorations;
+  final BoxFit imageFit;
+  final bool showBackground;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: _bannerGradientColorsForTheme(theme),
+        if (showBackground)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: _bannerGradientColorsForTheme(theme),
+              ),
             ),
           ),
-        ),
         if (imagePath != null)
           Image.file(
             File(imagePath!),
-            fit: BoxFit.cover,
+            fit: imageFit,
             alignment: Alignment.center,
             gaplessPlayback: true,
             errorBuilder: (context, error, stackTrace) {
@@ -6094,15 +6029,16 @@ class _ProfileBannerArtwork extends StatelessWidget {
               return const SizedBox.shrink();
             },
           ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x2607182F), Color(0x9907182F)],
+        if (showBackground)
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x2607182F), Color(0x9907182F)],
+              ),
             ),
           ),
-        ),
         if (showDecorations) ...[
           Positioned(
             right: -34,
@@ -6356,13 +6292,20 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
   static const double _minAvatarZoom = 0.5;
   static const double _maxAvatarZoom = 4.0;
   static const double _doubleTapAvatarZoom = 2.2;
+  static const double _minBannerZoom = 1.0;
+  static const double _maxBannerZoom = 4.0;
+  static const double _doubleTapBannerZoom = 2.2;
 
   late bool _showingBanner;
   final TransformationController _avatarTransformController =
       TransformationController();
+  final TransformationController _bannerTransformController =
+      TransformationController();
   late final AnimationController _avatarZoomAnimController;
   Animation<Matrix4>? _avatarZoomAnimation;
+  TransformationController? _animatingTransformController;
   Offset? _avatarDoubleTapPosition;
+  Offset? _bannerDoubleTapPosition;
 
   @override
   void initState() {
@@ -6373,8 +6316,9 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
       duration: const Duration(milliseconds: 180),
     )..addListener(() {
         final anim = _avatarZoomAnimation;
-        if (anim != null) {
-          _avatarTransformController.value = anim.value;
+        final controller = _animatingTransformController;
+        if (anim != null && controller != null) {
+          controller.value = anim.value;
         }
       });
   }
@@ -6383,12 +6327,17 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
   void dispose() {
     _avatarZoomAnimController.dispose();
     _avatarTransformController.dispose();
+    _bannerTransformController.dispose();
     super.dispose();
   }
 
-  void _animateAvatarTransform(Matrix4 target) {
+  void _animateTransform(
+    TransformationController controller,
+    Matrix4 target,
+  ) {
+    _animatingTransformController = controller;
     _avatarZoomAnimation = Matrix4Tween(
-      begin: _avatarTransformController.value.clone(),
+      begin: controller.value.clone(),
       end: target,
     ).animate(
       CurvedAnimation(
@@ -6407,11 +6356,12 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
     required Offset defaultFocalPoint,
     Offset? focalPoint,
   }) {
+    final controller = _avatarTransformController;
     final clampedScale = targetScale.clamp(_minAvatarZoom, _maxAvatarZoom);
     if ((clampedScale - 1.0).abs() < 0.001) {
       return Matrix4.identity();
     }
-    final current = _avatarTransformController.value;
+    final current = controller.value;
     final currentScale = _avatarScale(current).clamp(
       _minAvatarZoom,
       _maxAvatarZoom,
@@ -6439,9 +6389,10 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
     unawaited(AppHaptics.selectionClick());
     final currentScale = _avatarScale(_avatarTransformController.value);
     if ((currentScale - 1.0).abs() > 0.05) {
-      _animateAvatarTransform(Matrix4.identity());
+      _animateTransform(_avatarTransformController, Matrix4.identity());
     } else {
-      _animateAvatarTransform(
+      _animateTransform(
+        _avatarTransformController,
         _buildAvatarZoomMatrix(
           targetScale: _doubleTapAvatarZoom,
           viewportSize: viewportSize,
@@ -6450,6 +6401,31 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
         ),
       );
     }
+  }
+
+  void _toggleBannerZoom(Size viewportSize) {
+    unawaited(AppHaptics.selectionClick());
+    final currentScale = _avatarScale(_bannerTransformController.value);
+    if ((currentScale - 1.0).abs() > 0.05) {
+      _animateTransform(_bannerTransformController, Matrix4.identity());
+    } else {
+      _animateTransform(
+        _bannerTransformController,
+        _buildBannerZoomMatrix(viewportSize),
+      );
+    }
+  }
+
+  Matrix4 _buildBannerZoomMatrix(Size viewportSize) {
+    const scale = _doubleTapBannerZoom;
+    final focus = _bannerDoubleTapPosition ??
+        Offset(viewportSize.width / 2, viewportSize.height / 2);
+    return Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(
+        focus.dx * (1 - scale),
+        focus.dy * (1 - scale),
+        0,
+      );
   }
 
   Widget _modeTab({
@@ -6552,47 +6528,69 @@ class _ProfileMediaPreviewDialogState extends State<_ProfileMediaPreviewDialog>
               const SizedBox(height: 16),
               Expanded(
                 child: _showingBanner
-                    ? Center(
-                        child: SingleChildScrollView(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 520),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(20),
-                                  child: AspectRatio(
-                                    aspectRatio: 16 / 7,
-                                    child: widget.bannerImagePath != null
-                                        ? InteractiveViewer(
-                                            minScale: 1,
-                                            maxScale: 4,
-                                            child: _ProfileBannerArtwork(
-                                              theme: widget.bannerTheme,
-                                              imagePath: widget.bannerImagePath,
-                                              showDecorations: false,
-                                            ),
-                                          )
-                                        : _ProfileBannerArtwork(
+                    ? LayoutBuilder(
+                        builder: (context, constraints) {
+                          final viewportSize = Size(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                          );
+                          return Column(
+                            children: [
+                              Expanded(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onDoubleTapDown: (details) =>
+                                      _bannerDoubleTapPosition =
+                                          details.localPosition,
+                                  onDoubleTap: () =>
+                                      _toggleBannerZoom(viewportSize),
+                                  child: InteractiveViewer(
+                                    key: const ValueKey(
+                                      'profile_banner_interactive_viewer',
+                                    ),
+                                    transformationController:
+                                        _bannerTransformController,
+                                    boundaryMargin: EdgeInsets.symmetric(
+                                      horizontal: viewportSize.width * .5,
+                                      vertical: viewportSize.height * .5,
+                                    ),
+                                    minScale: _minBannerZoom,
+                                    maxScale: _maxBannerZoom,
+                                    onInteractionStart: (_) =>
+                                        _avatarZoomAnimController.stop(),
+                                    child: SizedBox.expand(
+                                      child: Center(
+                                        child: AspectRatio(
+                                          aspectRatio: 16 / 7,
+                                          child: _ProfileBannerArtwork(
                                             theme: widget.bannerTheme,
+                                            imagePath: widget.bannerImagePath,
+                                            showDecorations:
+                                                widget.bannerImagePath == null,
+                                            imageFit: BoxFit.contain,
+                                            showBackground:
+                                                widget.bannerImagePath == null,
                                           ),
-                                  ),
-                                ),
-                                if (widget.bannerImagePath == null) ...[
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    '${widget.bannerTheme} Theme',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ],
+                                ),
+                              ),
+                              if (widget.bannerImagePath == null) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  '${widget.bannerTheme} Theme',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ],
-                            ),
-                          ),
-                        ),
+                            ],
+                          );
+                        },
                       )
                     : Center(
                         child: ConstrainedBox(

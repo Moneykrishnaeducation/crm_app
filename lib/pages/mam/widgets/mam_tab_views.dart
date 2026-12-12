@@ -83,7 +83,7 @@ class MamManagerTabView extends StatelessWidget {
         (selectedFilter.isNotEmpty && selectedFilter != 'All Masters');
 
     return RefreshIndicator(
-      color: MamColors.brandBlue,
+      color: c.blue,
       onRefresh: () {
         AppHaptics.selectionClick();
         return onRefresh();
@@ -292,7 +292,7 @@ class MamInvestorTabView extends StatelessWidget {
     );
 
     return RefreshIndicator(
-      color: MamColors.brandBlue,
+      color: c.blue,
       onRefresh: () {
         AppHaptics.selectionClick();
         return onRefresh();
@@ -553,7 +553,7 @@ class MamAvailableTabView extends StatelessWidget {
         !showSkeleton && error == null && totalCount > pageSize;
 
     return RefreshIndicator(
-      color: MamColors.brandBlue,
+      color: c.blue,
       onRefresh: () {
         AppHaptics.selectionClick();
         return onRefresh();

@@ -472,6 +472,7 @@ class MamColors {
   });
 
   static const Color brandBlue = Color(0xFF0B2B60);
+  static const Color brandBlueDark = Color(0xFF6DA2F5);
   static const Color brandDeepBlue = Color(0xFF154C89);
   static const Color brandNavy = Color(0xFF071B39);
   static const Color brandGold = Color(0xFFF59E0B);
@@ -531,10 +532,10 @@ class MamColors {
       subBorder: isDark ? const Color(0xFF1E2E48) : const Color(0xFFEDF2F7),
       text: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
       muted: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-      blue: brandBlue,
+      blue: isDark ? brandBlueDark : brandBlue,
       blueLight: isDark ? const Color(0xFF1E2E48) : const Color(0xFFEFF6FF),
       blueBorder: isDark
-          ? brandBlue.withValues(alpha: 0.35)
+          ? brandBlueDark.withValues(alpha: 0.35)
           : const Color(0xFFBFDBFE),
       gold: brandGold,
       goldLight: isDark ? const Color(0xFF2D2619) : const Color(0xFFFEFCE8),

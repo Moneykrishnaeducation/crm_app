@@ -207,7 +207,11 @@ class MamMasterNodeCard extends StatelessWidget {
                               AppHaptics.mediumImpact();
                               onDeposit();
                             },
-                            icon: const Icon(LucideIcons.plusCircle, size: 14),
+                            icon: Icon(
+                              LucideIcons.plusCircle,
+                              size: 14,
+                              color: c.blue,
+                            ),
                             label: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
@@ -397,19 +401,20 @@ class MamMasterNodeCard extends StatelessWidget {
                         icon: Icon(
                           LucideIcons.candlestickChart,
                           size: 14,
-                          color: MamColors.brandBlue,
+                          color: c.blue,
                         ),
                         label: Text(
                           'Quotes',
                           style: GoogleFonts.inter(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: MamColors.brandBlue,
+                            color: c.blue,
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
+                          foregroundColor: c.blue,
                           side: BorderSide(
-                            color: MamColors.brandBlue.withValues(alpha: 0.35),
+                            color: c.blue.withValues(alpha: 0.35),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),

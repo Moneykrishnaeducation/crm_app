@@ -540,7 +540,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                               ),
                             ),
                             style: FilledButton.styleFrom(
-                              backgroundColor: c.blue,
+                              backgroundColor: MamColors.brandBlue,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -1300,7 +1300,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                     ),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: c.blue,
+                    backgroundColor: MamColors.brandBlue,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),

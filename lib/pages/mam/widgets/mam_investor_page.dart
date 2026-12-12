@@ -774,7 +774,7 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
                     icon: const Icon(LucideIcons.plus, size: 15),
                     label: const Text('Deposit'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: _c.blue,
+                      backgroundColor: MamColors.brandBlue,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -2303,9 +2303,11 @@ class _InvestorPasswordSheetState extends State<_InvestorPasswordSheet> {
                 child: FilledButton(
                   onPressed: _isSaving ? null : _submitPassword,
                   style: FilledButton.styleFrom(
-                    backgroundColor: c.blue,
+                    backgroundColor: MamColors.brandBlue,
                     foregroundColor: Colors.white,
-                    disabledBackgroundColor: c.blue.withValues(alpha: 0.5),
+                    disabledBackgroundColor: MamColors.brandBlue.withValues(
+                      alpha: 0.5,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),

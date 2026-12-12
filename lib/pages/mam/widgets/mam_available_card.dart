@@ -281,7 +281,7 @@ class _AvailablePoolCardMobile extends StatelessWidget {
                             onInvest();
                           },
                     style: FilledButton.styleFrom(
-                      backgroundColor: c.blue,
+                      backgroundColor: MamColors.brandBlue,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: c.border,
                       minimumSize: const Size.fromHeight(44),

@@ -516,6 +516,42 @@ void main() {
       expect(find.text('No Data'), findsOneWidget);
     });
 
+    testWidgets('closed positions tolerate null stop-loss and take-profit', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          externalClosedPositions: {
+            '52132132': [
+              const ActivityClosedPosition(
+                id: 'closed-null-levels',
+                symbol: 'EURUSD',
+                isBuy: true,
+                lots: 0.1,
+                openPrice: 1.1,
+                closePrice: 1.2,
+                netProfit: 10,
+                closeTime: '2026-12-12 09:00:00',
+                sl: null,
+                tp: null,
+              ),
+            ],
+          },
+        ),
+      );
+      await _pumpUi(tester);
+
+      await tester.tap(find.text('Closed'));
+      await _pumpUi(tester);
+
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'Closed trade details removes Is Cent, Contract Size, Effective Volume and orders MT5 fields correctly',
       (tester) async {

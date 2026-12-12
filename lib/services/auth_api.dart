@@ -1279,6 +1279,8 @@ class AuthApi {
     required String symbol,
     required String side,
     required double volume,
+    double stopLoss = 0,
+    double takeProfit = 0,
   }) async {
     final response = await FlutterAppWebSocketService.instance.request(
       <String, dynamic>{
@@ -1287,6 +1289,8 @@ class AuthApi {
         'symbol': symbol,
         'side': side.toLowerCase(),
         'volume': volume,
+        'stop_loss': stopLoss,
+        'take_profit': takeProfit,
       },
       responseType: 'place_market_order_result',
     );
@@ -1347,20 +1351,21 @@ class AuthApi {
   Future<Map<String, dynamic>> modifyPosition({
     required String accountId,
     required String ticket,
-    required double stopLoss,
-    required double takeProfit,
+    double? stopLoss,
+    double? takeProfit,
   }) {
+    if (stopLoss == null && takeProfit == null) {
+      throw ArgumentError('Provide a new S/L or T/P value.');
+    }
     final id = Uri.encodeComponent(accountId);
-    return _request(
-      'POST',
-      'modify-position/$id/',
-      body: <String, dynamic>{
-        'account_id': accountId,
-        'ticket': ticket,
-        'stop_loss': stopLoss,
-        'take_profit': takeProfit,
-      },
-    );
+    final body = <String, dynamic>{
+      'account_id': accountId,
+      'ticket': ticket,
+    };
+    // Omit the unchanged level. Pass 0.0 explicitly to remove a level.
+    if (stopLoss != null) body['stop_loss'] = stopLoss;
+    if (takeProfit != null) body['take_profit'] = takeProfit;
+    return _request('POST', 'modify-position/$id/', body: body);
   }
 
   Future<Map<String, dynamic>> modifyPendingOrder({

@@ -2406,7 +2406,10 @@ class _PositionStat extends StatelessWidget {
   );
 }
 
-class _DashboardPerformanceCard extends StatelessWidget {
+const _dashboardChartLeftInset = 58.0;
+const _dashboardChartRightInset = 6.0;
+
+class _DashboardPerformanceCard extends StatefulWidget {
   const _DashboardPerformanceCard({
     required this.values,
     required this.dates,
@@ -2424,8 +2427,53 @@ class _DashboardPerformanceCard extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
+  State<_DashboardPerformanceCard> createState() =>
+      _DashboardPerformanceCardState();
+}
+
+class _DashboardPerformanceCardState extends State<_DashboardPerformanceCard> {
+  int? _selectedIndex;
+
+  @override
+  void didUpdateWidget(covariant _DashboardPerformanceCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.values != widget.values || oldWidget.dates != widget.dates) {
+      _selectedIndex = null;
+    }
+  }
+
+  int _indexForLocalX(double dx, double width, int count) {
+    if (count <= 1) return 0;
+    final plotWidth =
+        width - _dashboardChartLeftInset - _dashboardChartRightInset;
+    if (plotWidth <= 0) return 0;
+    final plotX = (dx - _dashboardChartLeftInset).clamp(0.0, plotWidth);
+    return (plotX / plotWidth * (count - 1)).round().clamp(0, count - 1);
+  }
+
+  void _selectPoint(double dx, double width, int count, {bool toggle = false}) {
+    final index = _indexForLocalX(dx, width, count);
+    final nextIndex = toggle && _selectedIndex == index ? null : index;
+    if (nextIndex == _selectedIndex) return;
+    AppHaptics.selectionClick();
+    setState(() => _selectedIndex = nextIndex);
+  }
+
+  void _clearSelection() {
+    if (_selectedIndex == null) return;
+    setState(() => _selectedIndex = null);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final values = widget.values;
+    final dates = widget.dates;
+    final loading = widget.loading;
+    final currency = widget.currency;
+    final error = widget.error;
+    final onRetry = widget.onRetry;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final hasChart = !loading && values.length >= 2;
     final pnlColor = hasChart
         ? values.last < 0
@@ -2434,8 +2482,31 @@ class _DashboardPerformanceCard extends StatelessWidget {
         : theme.colorScheme.primary;
     final closedPositionCount = values.isEmpty ? 0 : values.length - 1;
 
-    Widget chartSurface(List<double> chartValues, List<String> chartDates) =>
-        Container(
+    Widget chartSurface(
+      List<double> chartValues,
+      List<String> chartDates, {
+      bool interactive = false,
+    }) => LayoutBuilder(
+      builder: (context, constraints) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: interactive
+            ? (details) => _selectPoint(
+                details.localPosition.dx,
+                constraints.maxWidth,
+                chartValues.length,
+                toggle: true,
+              )
+            : null,
+        onPanUpdate: interactive
+            ? (details) => _selectPoint(
+                details.localPosition.dx,
+                constraints.maxWidth,
+                chartValues.length,
+              )
+            : null,
+        onPanEnd: interactive ? (_) => _clearSelection() : null,
+        onPanCancel: interactive ? _clearSelection : null,
+        child: Container(
           height: 170,
           decoration: BoxDecoration(
             color: theme.scaffoldBackgroundColor.withValues(alpha: .28),
@@ -2453,13 +2524,17 @@ class _DashboardPerformanceCard extends StatelessWidget {
                 lineColor: pnlColor,
                 fillColor: pnlColor.withValues(alpha: .10),
                 labelColor: theme.colorScheme.onSurfaceVariant,
-                gridColor: theme.dividerColor.withValues(alpha: .35),
+                gridColor: theme.dividerColor.withValues(alpha: .28),
                 textDirection: Directionality.of(context),
                 currency: currency,
+                selectedIndex: interactive ? _selectedIndex : null,
+                isDark: isDark,
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -2589,7 +2664,37 @@ class _DashboardPerformanceCard extends StatelessWidget {
               ),
             )
           else ...[
-            chartSurface(values, dates),
+            chartSurface(values, dates, interactive: true),
+            if (_selectedIndex != null && _selectedIndex! < values.length)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: GestureDetector(
+                    onTap: () {
+                      AppHaptics.selectionClick();
+                      _clearSelection();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pnlColor,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${_selectedDateLabel(dates, _selectedIndex!)} · ${_dashboardPnlLabel(values[_selectedIndex!], currency)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -2617,6 +2722,14 @@ class _DashboardPerformanceCard extends StatelessWidget {
       ),
     );
   }
+
+  String _selectedDateLabel(List<String> dates, int index) {
+    if (index >= dates.length || dates[index].isEmpty) {
+      return 'Point ${index + 1}';
+    }
+    final date = DateTime.tryParse(dates[index]);
+    return date == null ? dates[index] : '${date.day}/${date.month}';
+  }
 }
 
 String _dashboardPnlLabel(double value, String currency) {
@@ -2643,6 +2756,8 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     required this.gridColor,
     required this.textDirection,
     required this.currency,
+    required this.isDark,
+    this.selectedIndex,
   });
 
   final List<double> values;
@@ -2653,26 +2768,115 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
   final Color gridColor;
   final TextDirection textDirection;
   final String currency;
+  final bool isDark;
+  final int? selectedIndex;
 
-  void _drawLabel(
+  void _drawYAxisLabel(Canvas canvas, String text, double centerY) {
+    const width = _dashboardChartLeftInset - 4;
+    const height = 16.0;
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(2, centerY - height / 2, width, height),
+      const Radius.circular(5),
+    );
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..color = isDark
+            ? const Color(0xFF17263C)
+            : const Color(0xFFF1F5FA),
+    );
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .7
+        ..color = gridColor.withValues(alpha: .75),
+    );
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: labelColor,
+          fontSize: 8,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      textDirection: textDirection,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: width - 8);
+    textPainter.paint(
+      canvas,
+      Offset(
+        rect.left + (width - textPainter.width) / 2,
+        centerY - textPainter.height / 2,
+      ),
+    );
+  }
+
+  void _drawXAxisLabel(
     Canvas canvas,
     String text,
-    Offset offset, {
-    double maxWidth = 52,
-    TextAlign textAlign = TextAlign.left,
-    double fontSize = 9,
+    double x,
+    double y, {
+    required bool selected,
+    required double plotLeft,
+    required double plotRight,
   }) {
     final textPainter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: labelColor, fontSize: fontSize),
+        style: TextStyle(
+          color: selected ? Colors.white : labelColor,
+          fontSize: 8,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        ),
       ),
       textDirection: textDirection,
       maxLines: 1,
-      textAlign: textAlign,
       ellipsis: '…',
-    )..layout(maxWidth: maxWidth);
-    textPainter.paint(canvas, offset);
+    )..layout();
+    if (!selected) {
+      textPainter.paint(
+        canvas,
+        Offset(x - textPainter.width / 2, y),
+      );
+      return;
+    }
+
+    const horizontalPadding = 5.0;
+    const height = 16.0;
+    final pillWidth = textPainter.width + horizontalPadding * 2;
+    final pillLeft = (x - pillWidth / 2)
+        .clamp(plotLeft, plotRight - pillWidth)
+        .toDouble();
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(pillLeft, y - 4, pillWidth, height),
+      const Radius.circular(5),
+    );
+    canvas.drawRRect(rect, Paint()..color = lineColor);
+    textPainter.paint(
+      canvas,
+      Offset(
+        pillLeft + horizontalPadding,
+        rect.top + (height - textPainter.height) / 2,
+      ),
+    );
+  }
+
+  void _drawDashedHorizontal(
+    Canvas canvas,
+    double y,
+    double left,
+    double right,
+    Paint paint,
+  ) {
+    const dashWidth = 4.0;
+    const gapWidth = 4.0;
+    for (var x = left; x < right; x += dashWidth + gapWidth) {
+      final end = x + dashWidth < right ? x + dashWidth : right;
+      canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+    }
   }
 
   String _formatDate(String value) {
@@ -2722,9 +2926,9 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
       maxValue += padding;
     }
 
-    const left = 58.0;
+    const left = _dashboardChartLeftInset;
     const top = 8.0;
-    const right = 6.0;
+    const right = _dashboardChartRightInset;
     const bottom = 23.0;
     final plot = Rect.fromLTRB(
       left,
@@ -2737,19 +2941,26 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 1;
+    final axisPaint = Paint()
+      ..color = gridColor.withValues(alpha: .75)
+      ..strokeWidth = 1;
+    canvas.drawLine(
+      Offset(plot.left, plot.top),
+      Offset(plot.left, plot.bottom),
+      axisPaint,
+    );
+    canvas.drawLine(
+      Offset(plot.left, plot.bottom),
+      Offset(plot.right, plot.bottom),
+      axisPaint,
+    );
 
     for (var i = 0; i < 3; i++) {
       final fraction = i / 2;
       final y = plot.top + plot.height * fraction;
       final tick = maxValue - range * fraction;
-      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), gridPaint);
-      _drawLabel(
-        canvas,
-        _formatTick(tick),
-        Offset(0, y - 6),
-        maxWidth: left - 6,
-        textAlign: TextAlign.right,
-      );
+      _drawDashedHorizontal(canvas, y, plot.left, plot.right, gridPaint);
+      _drawYAxisLabel(canvas, _formatTick(tick), y);
     }
 
     final points = List<Offset>.generate(
@@ -2783,43 +2994,83 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
         ..color = lineColor,
     );
     canvas.drawCircle(points.last, 3.5, Paint()..color = lineColor);
+    if (selectedIndex != null &&
+        selectedIndex! >= 0 &&
+        selectedIndex! < points.length) {
+      final selectedPoint = points[selectedIndex!];
+      canvas.drawLine(
+        Offset(selectedPoint.dx, plot.top),
+        Offset(selectedPoint.dx, plot.bottom),
+        Paint()
+          ..color = lineColor.withValues(alpha: .55)
+          ..strokeWidth = 1,
+      );
+      canvas.drawCircle(
+        selectedPoint,
+        6,
+        Paint()..color = const Color(0xFFF5C438),
+      );
+      canvas.drawCircle(
+        selectedPoint,
+        3,
+        Paint()..color = isDark ? const Color(0xFF071426) : Colors.white,
+      );
+    }
 
     if (dates.isNotEmpty) {
       const maxDateLabels = 5;
       final labelStep = dates.length <= maxDateLabels
           ? 1
           : (dates.length - 1) / (maxDateLabels - 1);
+      final labelIndices = <int>{};
       for (var labelIndex = 0; labelIndex < maxDateLabels; labelIndex++) {
-        final i = dates.length <= maxDateLabels
+        final index = dates.length <= maxDateLabels
             ? labelIndex
             : (labelIndex * labelStep).round();
-        if (i >= dates.length) break;
+        if (index < dates.length) labelIndices.add(index);
+      }
+      if (selectedIndex != null &&
+          selectedIndex! >= 0 &&
+          selectedIndex! < dates.length &&
+          !labelIndices.contains(selectedIndex) &&
+          labelIndices.length >= maxDateLabels) {
+        final replaceable = labelIndices
+            .where((index) => index != 0 && index != dates.length - 1)
+            .toList()
+          ..sort(
+            (first, second) => (first - selectedIndex!).abs().compareTo(
+              (second - selectedIndex!).abs(),
+            ),
+          );
+        if (replaceable.isNotEmpty) {
+          labelIndices
+            ..remove(replaceable.first)
+            ..add(selectedIndex!);
+        }
+      }
+
+      final sortedLabelIndices = labelIndices.toList()..sort();
+      for (final index in sortedLabelIndices) {
         final x = dates.length == 1
             ? plot.center.dx
-            : plot.left + plot.width * i / (dates.length - 1);
-        final label = _formatDate(dates[i]);
-        final labelWidth = _measureLabel(label, fontSize: 8);
-        _drawLabel(
+            : plot.left + plot.width * index / (dates.length - 1);
+        final selected = selectedIndex == index;
+        canvas.drawLine(
+          Offset(x, plot.bottom),
+          Offset(x, plot.bottom + 3),
+          axisPaint,
+        );
+        _drawXAxisLabel(
           canvas,
-          label,
-          Offset(x - labelWidth / 2, plot.bottom + 6),
-          maxWidth: labelWidth,
-          textAlign: TextAlign.center,
-          fontSize: 8,
+          _formatDate(dates[index]),
+          x,
+          plot.bottom + 7,
+          selected: selected,
+          plotLeft: plot.left,
+          plotRight: plot.right,
         );
       }
     }
-  }
-
-  double _measureLabel(String text, {double fontSize = 9}) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(fontSize: fontSize),
-      ),
-      textDirection: textDirection,
-    )..layout();
-    return painter.width;
   }
 
   @override
@@ -2831,7 +3082,9 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
       old.labelColor != labelColor ||
       old.gridColor != gridColor ||
       old.textDirection != textDirection ||
-      old.currency != currency;
+      old.currency != currency ||
+      old.isDark != isDark ||
+      old.selectedIndex != selectedIndex;
 }
 
 class _DashboardSectionHeading extends StatelessWidget {
@@ -4131,6 +4384,8 @@ void _showQuickTradeDialog(
   final isDark = Theme.of(context).brightness == Brightness.dark;
   double lotSize = 0.01;
   final volumeController = TextEditingController(text: '0.01');
+  final stopLossController = TextEditingController();
+  final takeProfitController = TextEditingController();
   var currentSellDisplay =
       sellDisplay ??
       (sellPrice >= 100
@@ -4160,6 +4415,20 @@ void _showQuickTradeDialog(
       showAppMessage('Enter a valid volume greater than 0.');
       return;
     }
+    double? parseOptionalLevel(String value) {
+      final trimmed = value.trim();
+      if (trimmed.isEmpty) return 0;
+      final parsed = double.tryParse(trimmed);
+      if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+      return parsed;
+    }
+
+    final stopLoss = parseOptionalLevel(stopLossController.text);
+    final takeProfit = parseOptionalLevel(takeProfitController.text);
+    if (stopLoss == null || takeProfit == null) {
+      showAppMessage('S/L and T/P must be positive prices or left blank.');
+      return;
+    }
     lotSize = parsedVolume;
     // Execute immediately when the user taps Buy or Sell; no extra confirmation.
     setModalState(() => submitting = true);
@@ -4169,6 +4438,8 @@ void _showQuickTradeDialog(
         symbol: symbol,
         side: side,
         volume: lotSize,
+        stopLoss: stopLoss,
+        takeProfit: takeProfit,
       );
       final orderData = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
@@ -4393,6 +4664,38 @@ void _showQuickTradeDialog(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: stopLossController,
+                        enabled: !submitting,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'S/L price (optional)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: takeProfitController,
+                        enabled: !submitting,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'T/P price (optional)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Container(
@@ -6448,7 +6751,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final key = '$accountId:$ticket';
     if (_modifyingPositionTickets.contains(key)) return;
 
-    final values = await showModalBottomSheet<Map<String, double>>(
+    final values = await showModalBottomSheet<Map<String, double?>>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -6469,8 +6772,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final result = await AuthApi.instance.modifyPosition(
         accountId: accountId,
         ticket: ticket,
-        stopLoss: values['sl']!,
-        takeProfit: values['tp']!,
+        stopLoss: values['sl'],
+        takeProfit: values['tp'],
       );
       if (!mounted || _selectedLogin != accountId) return;
       if (result['success'] == false) {
@@ -6885,9 +7188,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Stop Loss (S/L)',
-                          hintText: '0 = remove stop loss',
+                          hintText: 'Current: ${_asDouble(rawSl) > 0 ? _asDouble(rawSl) : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -6896,9 +7199,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Take Profit (T/P)',
-                          hintText: '0 = remove take profit',
+                          hintText: 'Current: ${_asDouble(rawTp) > 0 ? _asDouble(rawTp) : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -9536,6 +9839,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     final volumeController = TextEditingController(
       text: position.lots > 0 ? position.lots.toString() : '0.01',
     );
+    final stopLossController = TextEditingController();
+    final takeProfitController = TextEditingController();
     var submitting = false;
     String? statusMessage;
     bool? statusSuccess;
@@ -9549,6 +9854,20 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final volume = double.tryParse(volumeController.text.trim());
       if (volume == null || !volume.isFinite || volume <= 0) {
         showAppMessage('Enter a valid volume greater than zero.');
+        return;
+      }
+      double? parseOptionalLevel(String value) {
+        final trimmed = value.trim();
+        if (trimmed.isEmpty) return 0;
+        final parsed = double.tryParse(trimmed);
+        if (parsed == null || !parsed.isFinite || parsed <= 0) return null;
+        return parsed;
+      }
+
+      final stopLoss = parseOptionalLevel(stopLossController.text);
+      final takeProfit = parseOptionalLevel(takeProfitController.text);
+      if (stopLoss == null || takeProfit == null) {
+        showAppMessage('S/L and T/P must be positive prices or left blank.');
         return;
       }
       if (_selectedLogin.trim() != accountId) {
@@ -9567,6 +9886,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           symbol: position.symbol,
           side: side,
           volume: volume,
+          stopLoss: stopLoss,
+          takeProfit: takeProfit,
         );
         final orderData = response['data'] is Map
             ? (response['data'] as Map).cast<String, dynamic>()
@@ -9678,6 +9999,44 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         Row(
                           children: [
                             Expanded(
+                              child: TextField(
+                                controller: stopLossController,
+                                enabled: !submitting,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: 'S/L price (optional)',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: takeProfitController,
+                                enabled: !submitting,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: 'T/P price (optional)',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
                               child: FilledButton(
                                 onPressed: submitting
                                     ? null
@@ -9743,6 +10102,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     } finally {
       sheetMounted = false;
       volumeController.dispose();
+      stopLossController.dispose();
+      takeProfitController.dispose();
     }
   }
 
@@ -10193,7 +10554,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         const SizedBox(height: 4),
                         Text(
                           '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
-                          maxLines: 1,
+                      maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: profitColor,
@@ -12829,10 +13190,10 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
   void initState() {
     super.initState();
     _slController = TextEditingController(
-      text: widget.position.sl > 0 ? widget.position.sl.toString() : '',
+      text: '',
     );
     _tpController = TextEditingController(
-      text: widget.position.tp > 0 ? widget.position.tp.toString() : '',
+      text: '',
     );
   }
 
@@ -12846,20 +13207,22 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
   void _submit() {
     final slText = _slController.text.trim();
     final tpText = _tpController.text.trim();
-    final sl = slText.isEmpty ? 0.0 : double.tryParse(slText);
-    final tp = tpText.isEmpty ? 0.0 : double.tryParse(tpText);
-    if (sl == null ||
-        tp == null ||
-        !sl.isFinite ||
-        !tp.isFinite ||
-        sl < 0 ||
-        tp < 0) {
+    final sl = slText.isEmpty ? null : double.tryParse(slText);
+    final tp = tpText.isEmpty ? null : double.tryParse(tpText);
+    if ((slText.isNotEmpty && (sl == null || !sl.isFinite || sl < 0)) ||
+        (tpText.isNotEmpty && (tp == null || !tp.isFinite || tp < 0))) {
       setState(() {
-        _validationError = 'Enter valid non-negative S/L and T/P prices.';
+        _validationError = 'Enter valid non-negative S/L or T/P prices.';
       });
       return;
     }
-    Navigator.of(context).pop(<String, double>{'sl': sl, 'tp': tp});
+    if (sl == null && tp == null) {
+      setState(() {
+        _validationError = 'Enter a new S/L or T/P value to modify.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(<String, double?>{'sl': sl, 'tp': tp});
   }
 
   @override
@@ -12955,7 +13318,7 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
                 ],
                 const SizedBox(height: 8),
                 Text(
-                  'Blank or 0 removes that protection level. MT5 validates the prices.',
+                  'Leave a field blank to keep its current value. Enter 0 to remove that level. MT5 validates the prices.',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 11,

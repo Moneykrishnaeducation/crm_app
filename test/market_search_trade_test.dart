@@ -112,8 +112,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('VOLUME (LOTS)'), findsOneWidget);
+      expect(find.text('S/L price (optional)'), findsOneWidget);
+      expect(find.text('T/P price (optional)'), findsOneWidget);
+      final volumeField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == 'Custom volume (lots)',
+      );
       expect(
-        tester.widget<TextField>(find.byType(TextField).last).controller?.text,
+        tester.widget<TextField>(volumeField).controller?.text,
         '0.01',
       );
       expect(find.text('SELL'), findsOneWidget);

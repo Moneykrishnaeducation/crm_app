@@ -228,6 +228,44 @@ class AppNotificationCenter {
   final ValueNotifier<List<Map<String, dynamic>>> portfolioPositionsNotifier =
       ValueNotifier<List<Map<String, dynamic>>>(<Map<String, dynamic>>[]);
   bool hasPortfolioSnapshot = false;
+  int _monitorFrameVersion = 0;
+  int get monitorFrameVersion => _monitorFrameVersion;
+  final Map<String, ({double sl, double tp})> _knownPositionProtections =
+      <String, ({double sl, double tp})>{};
+  final Map<String, ({double? sl, double? tp})> _wsObservedProtections =
+      <String, ({double? sl, double? tp})>{};
+  final Map<
+    String,
+    ({double sl, double tp, double? prevSl, double? prevTp, DateTime updatedAt})
+  >
+  _confirmedProtectionEdits =
+      <
+        String,
+        ({
+          double sl,
+          double tp,
+          double? prevSl,
+          double? prevTp,
+          DateTime updatedAt,
+        })
+      >{};
+  static const Duration _protectionSyncGraceWindow = Duration(seconds: 20);
+  static const Set<String> _canonicalSlKeys = <String>{
+    'sl',
+    'stoploss',
+    'pricesl',
+    'slprice',
+    'stoplossprice',
+    'sllevel',
+  };
+  static const Set<String> _canonicalTpKeys = <String>{
+    'tp',
+    'takeprofit',
+    'pricetp',
+    'tpprice',
+    'takeprofitprice',
+    'tplevel',
+  };
 
   /// Account IDs represented by the active portfolio snapshot source.
   /// Empty-position accounts are included because this comes from the monitor
@@ -602,17 +640,23 @@ class AppNotificationCenter {
       _accountOpenPositionCounts[accountId] = 0;
       _accountLastPolledTimes[accountId] = now;
     }
-    for (final raw in rawPositions.whereType<Map>()) {
-      final row = raw.cast<String, dynamic>();
-      final accountId = (row['_accountId'] ?? '').toString();
-      if (!_accountCachedPositions.containsKey(accountId)) continue;
-      _accountCachedPositions[accountId]!.add(row);
-      _accountOpenPositionCounts[accountId] =
-          (_accountOpenPositionCounts[accountId] ?? 0) + 1;
-    }
-    portfolioPositionsNotifier.value = rawPositions.whereType<Map>().map((raw) {
+    final activeKeys = <String>{};
+    final normalizedRows = rawPositions.whereType<Map>().map((raw) {
       final row = Map<String, dynamic>.from(raw);
       final accountId = (row['_accountId'] ?? '').toString();
+      final ticket = _positionTicket(row);
+      final key = accountId.isNotEmpty && ticket.isNotEmpty
+          ? '$accountId:$ticket'
+          : '';
+      if (key.isNotEmpty) {
+        activeKeys.add(key);
+        _reconcileIncomingProtectionRow(
+          row,
+          key: key,
+          now: now,
+          fromMonitorStream: true,
+        );
+      }
       final account = _portfolioAccounts.firstWhere(
         (item) => (item['accountId'] ?? '').toString() == accountId,
         orElse: () => <String, dynamic>{},
@@ -620,8 +664,251 @@ class AppNotificationCenter {
       row['_isDemo'] = account['isDemo'] == true;
       return row;
     }).toList(growable: false);
+    _knownPositionProtections.removeWhere((key, _) => !activeKeys.contains(key));
+    _wsObservedProtections.removeWhere((key, _) => !activeKeys.contains(key));
+    _confirmedProtectionEdits.removeWhere((key, _) => !activeKeys.contains(key));
+    for (final row in normalizedRows) {
+      final accountId = (row['_accountId'] ?? '').toString();
+      if (!_accountCachedPositions.containsKey(accountId)) continue;
+      _accountCachedPositions[accountId]!.add(row);
+      _accountOpenPositionCounts[accountId] =
+          (_accountOpenPositionCounts[accountId] ?? 0) + 1;
+    }
+    portfolioPositionsNotifier.value = normalizedRows;
+    _monitorFrameVersion++;
     hasPortfolioSnapshot = true;
     unawaited(_renderPortfolioSnapshot(revision));
+  }
+
+  String _positionTicket(Map<String, dynamic> row) =>
+      '${row['ticket'] ?? row['position_ticket'] ?? row['position_id'] ?? row['id'] ?? ''}'
+          .trim();
+
+  double? _extractOptionalProtectionLevel(
+    Map<String, dynamic> row,
+    Set<String> canonicalKeys,
+  ) {
+    double? firstNumeric;
+    for (final entry in row.entries) {
+      final canonical = entry.key
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]'), '');
+      if (!canonicalKeys.contains(canonical)) continue;
+      final value = entry.value;
+      if (value == null) continue;
+      if (value is String && value.trim().isEmpty) continue;
+      final parsed = value is num ? value.toDouble() : _number(value);
+      if (!parsed.isFinite) continue;
+      firstNumeric ??= parsed;
+      if (parsed > 0) return parsed;
+    }
+    return firstNumeric;
+  }
+
+  void _writeProtectionFields(
+    Map<String, dynamic> row, {
+    required double stopLoss,
+    required double takeProfit,
+  }) {
+    row['sl'] = stopLoss;
+    row['tp'] = takeProfit;
+    row['stop_loss'] = stopLoss;
+    row['take_profit'] = takeProfit;
+  }
+
+  void _reconcileIncomingProtectionRow(
+    Map<String, dynamic> row, {
+    required String key,
+    required DateTime now,
+    required bool fromMonitorStream,
+  }) {
+    final incomingSl = _extractOptionalProtectionLevel(row, _canonicalSlKeys);
+    final incomingTp = _extractOptionalProtectionLevel(row, _canonicalTpKeys);
+    final prevWs = _wsObservedProtections[key];
+    if (fromMonitorStream) {
+      _wsObservedProtections[key] = (sl: incomingSl, tp: incomingTp);
+    }
+
+    final pending = _confirmedProtectionEdits[key];
+    final known = _knownPositionProtections[key];
+
+    double resolvedSl;
+    double resolvedTp;
+
+    if (pending != null &&
+        now.difference(pending.updatedAt) <= _protectionSyncGraceWindow) {
+      final slMatches =
+          incomingSl != null && (incomingSl - pending.sl).abs() < 1e-9;
+      final tpMatches =
+          incomingTp != null && (incomingTp - pending.tp).abs() < 1e-9;
+      if (slMatches && tpMatches) {
+        _confirmedProtectionEdits.remove(key);
+        resolvedSl = incomingSl;
+        resolvedTp = incomingTp;
+      } else {
+        final slIsStale =
+            incomingSl == null ||
+            (pending.prevSl != null &&
+                (incomingSl - pending.prevSl!).abs() < 1e-9) ||
+            (pending.sl > 0 && incomingSl == 0);
+        final tpIsStale =
+            incomingTp == null ||
+            (pending.prevTp != null &&
+                (incomingTp - pending.prevTp!).abs() < 1e-9) ||
+            (pending.tp > 0 && incomingTp == 0);
+        resolvedSl = slIsStale ? pending.sl : incomingSl;
+        resolvedTp = tpIsStale ? pending.tp : incomingTp;
+      }
+    } else {
+      if (pending != null) {
+        _confirmedProtectionEdits.remove(key);
+      }
+      if (incomingSl != null && incomingSl > 0) {
+        resolvedSl = incomingSl;
+      } else if (incomingSl == null) {
+        resolvedSl = known?.sl ?? 0;
+      } else if (fromMonitorStream && (prevWs?.sl ?? 0) <= 0 && (known?.sl ?? 0) > 0) {
+        // The live monitor stream never observed a non-zero SL for this ticket;
+        // do not let a monitor placeholder 0 wipe out an authoritative SL.
+        resolvedSl = known!.sl;
+      } else {
+        resolvedSl = incomingSl;
+      }
+
+      if (incomingTp != null && incomingTp > 0) {
+        resolvedTp = incomingTp;
+      } else if (incomingTp == null) {
+        resolvedTp = known?.tp ?? 0;
+      } else if (fromMonitorStream && (prevWs?.tp ?? 0) <= 0 && (known?.tp ?? 0) > 0) {
+        resolvedTp = known!.tp;
+      } else {
+        resolvedTp = incomingTp;
+      }
+    }
+
+    _knownPositionProtections[key] = (sl: resolvedSl, tp: resolvedTp);
+    if (incomingSl != null ||
+        incomingTp != null ||
+        resolvedSl > 0 ||
+        resolvedTp > 0) {
+      _writeProtectionFields(
+        row,
+        stopLoss: resolvedSl,
+        takeProfit: resolvedTp,
+      );
+    }
+  }
+
+  /// Updates cached live snapshot protection levels immediately after a confirmed
+  /// MT5 position modification so Activity and Account detail views stay in sync.
+  void updatePositionProtection({
+    required String accountId,
+    required String ticket,
+    required double stopLoss,
+    required double takeProfit,
+  }) {
+    final cleanAccount = accountId.trim();
+    final cleanTicket = ticket.trim();
+    if (cleanAccount.isEmpty || cleanTicket.isEmpty) return;
+    final key = '$cleanAccount:$cleanTicket';
+    final previous = _knownPositionProtections[key];
+    _confirmedProtectionEdits[key] = (
+      sl: stopLoss,
+      tp: takeProfit,
+      prevSl: previous?.sl,
+      prevTp: previous?.tp,
+      updatedAt: DateTime.now(),
+    );
+    _knownPositionProtections[key] = (sl: stopLoss, tp: takeProfit);
+
+    var changed = false;
+    final updated = portfolioPositionsNotifier.value
+        .map((raw) {
+          final rowAccount = (raw['_accountId'] ?? '').toString().trim();
+          final rowTicket = _positionTicket(raw);
+          if (rowAccount != cleanAccount || rowTicket != cleanTicket) {
+            return raw;
+          }
+          changed = true;
+          final copy = Map<String, dynamic>.from(raw);
+          _writeProtectionFields(
+            copy,
+            stopLoss: stopLoss,
+            takeProfit: takeProfit,
+          );
+          return copy;
+        })
+        .toList(growable: false);
+
+    if (changed) {
+      _accountCachedPositions[cleanAccount] = updated
+          .where((row) => (row['_accountId'] ?? '').toString().trim() == cleanAccount)
+          .toList();
+      portfolioPositionsNotifier.value = updated;
+    }
+  }
+
+  /// Merges authoritative SL/TP values returned by `open_positions_request`
+  /// into the live portfolio snapshot without clearing un-polled accounts.
+  void syncAccountPositionProtections(
+    String accountId,
+    List<Map<String, dynamic>> rows,
+  ) {
+    final cleanAccount = accountId.trim();
+    if (cleanAccount.isEmpty) return;
+    final now = DateTime.now();
+    final byTicket = <String, ({double sl, double tp})>{};
+    for (final raw in rows) {
+      final ticket = _positionTicket(raw);
+      if (ticket.isEmpty) continue;
+      final key = '$cleanAccount:$ticket';
+      final copy = Map<String, dynamic>.from(raw);
+      _reconcileIncomingProtectionRow(
+        copy,
+        key: key,
+        now: now,
+        fromMonitorStream: false,
+      );
+      final sl = _extractOptionalProtectionLevel(copy, _canonicalSlKeys) ?? 0;
+      final tp = _extractOptionalProtectionLevel(copy, _canonicalTpKeys) ?? 0;
+      byTicket[ticket] = (sl: sl, tp: tp);
+    }
+    if (byTicket.isEmpty || portfolioPositionsNotifier.value.isEmpty) return;
+
+    var changed = false;
+    final updated = portfolioPositionsNotifier.value
+        .map((raw) {
+          final rowAccount = (raw['_accountId'] ?? '').toString().trim();
+          if (rowAccount != cleanAccount) return raw;
+          final ticket = _positionTicket(raw);
+          final synced = byTicket[ticket];
+          if (synced == null) return raw;
+          final existingSl = _extractOptionalProtectionLevel(raw, _canonicalSlKeys);
+          final existingTp = _extractOptionalProtectionLevel(raw, _canonicalTpKeys);
+          if (existingSl != null &&
+              existingTp != null &&
+              (existingSl - synced.sl).abs() < 1e-9 &&
+              (existingTp - synced.tp).abs() < 1e-9) {
+            return raw;
+          }
+          changed = true;
+          final copy = Map<String, dynamic>.from(raw);
+          _writeProtectionFields(
+            copy,
+            stopLoss: synced.sl,
+            takeProfit: synced.tp,
+          );
+          return copy;
+        })
+        .toList(growable: false);
+
+    if (changed) {
+      _accountCachedPositions[cleanAccount] = updated
+          .where((row) => (row['_accountId'] ?? '').toString().trim() == cleanAccount)
+          .toList();
+      portfolioPositionsNotifier.value = updated;
+    }
   }
 
   Future<void> _renderPortfolioSnapshot(int revision) async {
@@ -790,8 +1077,12 @@ class AppNotificationCenter {
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
+    _knownPositionProtections.clear();
+    _wsObservedProtections.clear();
+    _confirmedProtectionEdits.clear();
     portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
     hasPortfolioSnapshot = false;
+    _monitorFrameVersion = 0;
     _hasActiveLiveUpdateNotification = false;
     if (defaultTargetPlatform == TargetPlatform.android) {
       try { await _nativeChannel.invokeMethod('stopPositionService'); } catch (_) {}
@@ -1281,8 +1572,12 @@ class AppNotificationCenter {
     _accountLastPolledTimes.clear();
     _accountOpenPositionCounts.clear();
     _accountCachedPositions.clear();
+    _knownPositionProtections.clear();
+    _wsObservedProtections.clear();
+    _confirmedProtectionEdits.clear();
     portfolioPositionsNotifier.value = <Map<String, dynamic>>[];
     hasPortfolioSnapshot = false;
+    _monitorFrameVersion = 0;
     _hasActiveLiveUpdateNotification = false;
   }
 }

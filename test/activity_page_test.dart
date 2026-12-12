@@ -1,7 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:crm_app/main.dart';
+import 'package:crm_app/services/auth_api.dart';
+import 'package:crm_app/services/flutter_app_websocket_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpUi(WidgetTester tester) async {
   // Do not wait for repeating shimmer/pulse tickers to become idle.
@@ -92,6 +100,8 @@ void main() {
     String? selectedAccountLogin,
     ValueChanged<String>? onAccountChanged,
     Map<String, List<ActivityFundTransaction>>? externalFundTransactions,
+    Map<String, List<ActivityOpenPosition>>? externalOpenPositions,
+    Map<String, List<ActivityClosedPosition>>? externalClosedPositions,
     Brightness brightness = Brightness.light,
   }) {
     return MaterialApp(
@@ -112,6 +122,8 @@ void main() {
           selectedAccountLogin: selectedAccountLogin,
           onAccountChanged: onAccountChanged,
           externalFundTransactions: externalFundTransactions,
+          externalOpenPositions: externalOpenPositions,
+          externalClosedPositions: externalClosedPositions,
         ),
       ),
     );
@@ -503,5 +515,459 @@ void main() {
       expect(find.text('Open'), findsOneWidget);
       expect(find.text('No Data'), findsOneWidget);
     });
+
+    testWidgets(
+      'Closed trade details removes Is Cent, Contract Size, Effective Volume and orders MT5 fields correctly',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final sampleClosed = {
+          '52132132': [
+            const ActivityClosedPosition(
+              id: '824104254',
+              symbol: 'ETHUSD.r',
+              isBuy: true,
+              lots: 0.1,
+              openPrice: 1464.69,
+              closePrice: 1460.04,
+              netProfit: -0.47,
+              closeTime: '2026.12.12 09:20:39',
+              rawData: {
+                'ticket': 824104254,
+                'symbol': 'ETHUSD.r',
+                'type': 'buy',
+                'volume': 0.1,
+                'open_price': 1464.69,
+                'close_price': 1460.04,
+                'profit': -0.47,
+                'close_time': '2026.12.12 09:20:39',
+                'contract_size': 1.0,
+                'effective_volume': 0.1,
+                'open_time': '2026.12.12 09:17:42',
+                'commission': -0.4,
+                'swap': 0.0,
+                'sl': '',
+                'tp': '',
+                'is_cent': false,
+              },
+            ),
+          ],
+        };
+
+        await tester.pumpWidget(
+          buildTestableWidget(externalClosedPositions: sampleClosed),
+        );
+        await _pumpUi(tester);
+
+        await tester.tap(find.text('Closed'));
+        await _pumpUi(tester);
+
+        await tester.tap(find.byTooltip('View complete MT5 trade details'));
+        await _pumpUi(tester);
+
+        expect(find.text('Closed trade details'), findsOneWidget);
+        expect(find.text('13 fields'), findsOneWidget);
+        expect(find.text('Is Cent'), findsNothing);
+        expect(find.text('Contract Size'), findsNothing);
+        expect(find.text('Effective Volume'), findsNothing);
+
+        const expectedOrder = [
+          'Ticket',
+          'Symbol',
+          'Order Type',
+          'Volume',
+          'Open Price',
+          'Close Price',
+          'SL',
+          'TP',
+          'Open Time',
+          'Close Time',
+          'Commission',
+          'Swap',
+          'Net Profit',
+        ];
+
+        final sheetFinder = find.byType(DraggableScrollableSheet);
+        double previousY = -1;
+        for (final label in expectedOrder) {
+          final labelFinder = find.descendant(
+            of: sheetFinder,
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget, reason: 'Missing field: $label');
+          final currentY = tester.getTopLeft(labelFinder).dy;
+          expect(
+            currentY,
+            greaterThan(previousY),
+            reason: 'Expected "$label" to appear below previous field',
+          );
+          previousY = currentY;
+        }
+      },
+    );
+
+    testWidgets(
+      'Open position and closed trade cards show SL and TP values when present',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final sampleOpen = {
+          '52132132': [
+            const ActivityOpenPosition(
+              id: '7001',
+              symbol: 'XAUUSD',
+              isBuy: true,
+              lots: 0.25,
+              openPrice: 2650.5,
+              currentPrice: 2658.2,
+              profit: 192.5,
+              sl: 2640.0,
+              tp: 2680.0,
+              openTime: '2026.12.12 09:00:00',
+            ),
+          ],
+        };
+
+        final sampleClosed = {
+          '52132132': [
+            const ActivityClosedPosition(
+              id: '824104255',
+              symbol: 'ETHUSD.r',
+              isBuy: true,
+              lots: 0.1,
+              openPrice: 1464.69,
+              closePrice: 1472.00,
+              netProfit: 0.73,
+              closeTime: '2026.12.12 09:20:39',
+              sl: 1450.0,
+              tp: 1480.0,
+              rawData: {
+                'ticket': 824104255,
+                'symbol': 'ETHUSD.r',
+                'type': 'buy',
+                'volume': 0.1,
+                'open_price': 1464.69,
+                'close_price': 1472.00,
+                'profit': 0.73,
+                'close_time': '2026.12.12 09:20:39',
+                'open_time': '2026.12.12 09:17:42',
+                'commission': -0.4,
+                'swap': 0.0,
+                'stop_loss': 1450.0,
+                'take_profit': 1480.0,
+              },
+            ),
+          ],
+        };
+
+        await tester.pumpWidget(
+          buildTestableWidget(
+            externalOpenPositions: sampleOpen,
+            externalClosedPositions: sampleClosed,
+          ),
+        );
+        await _pumpUi(tester);
+
+        // Open tab shows SL and TP on the card without requiring expansion.
+        expect(find.text('Stop Loss'), findsOneWidget);
+        expect(find.text('2640.0'), findsOneWidget);
+        expect(find.text('Take Profit'), findsOneWidget);
+        expect(find.text('2680.0'), findsOneWidget);
+
+        // Closed tab shows SL and TP on the card and inside Closed trade details.
+        await tester.tap(find.text('Closed'));
+        await _pumpUi(tester);
+
+        expect(find.text('Stop Loss'), findsOneWidget);
+        expect(find.text('1450.0'), findsOneWidget);
+        expect(find.text('Take Profit'), findsOneWidget);
+        expect(find.text('1480.0'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('View complete MT5 trade details'));
+        await _pumpUi(tester);
+
+        final sheetFinder = find.byType(DraggableScrollableSheet);
+        expect(
+          find.descendant(of: sheetFinder, matching: find.text('SL')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: sheetFinder, matching: find.text('1450.0')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: sheetFinder, matching: find.text('TP')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: sheetFinder, matching: find.text('1480.0')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: sheetFinder, matching: find.text('Stop Loss')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: sheetFinder, matching: find.text('Take Profit')),
+          findsNothing,
+        );
+      },
+    );
+  });
+
+  group('Live open position SL/TP sync & modification', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      await AuthApi.instance.resetForTesting();
+      AppNotificationCenter.instance.resetToDefault();
+      FlutterAppWebSocketService.instance.requestHandlerForTesting = null;
+    });
+
+    tearDown(() async {
+      FlutterAppWebSocketService.instance.requestHandlerForTesting = null;
+      AppNotificationCenter.instance.resetToDefault();
+      await AuthApi.instance.resetForTesting();
+    });
+
+    Widget buildLiveActivityWidget() {
+      return MaterialApp(
+        scaffoldMessengerKey: appScaffoldMessengerKey,
+        home: const Scaffold(
+          body: BrokerTransactionsPage(
+            isActive: true,
+            accounts: [
+              BrokerAccount(
+                'V Tamizharasan',
+                '52132132',
+                '1:500',
+                '\$897.63',
+                '\$897.58',
+                'Live MT5',
+              ),
+            ],
+            selectedAccountLogin: '52132132',
+          ),
+        ),
+      );
+    }
+
+    testWidgets(
+      'loads SL/TP from open_positions_request even when live monitor sends 0 and preserves after modify',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        AuthApi.instance.setSessionForTesting(accessToken: 'test-token');
+        var serverSl = 47200.0;
+        var serverTp = 48200.0;
+        var returnStaleZeroAfterModify = false;
+        var modifyCallCount = 0;
+
+        AuthApi.instance.setHttpClientForTesting(
+          MockClient((request) async {
+            if (request.url.path.endsWith('modify-position/52132132/')) {
+              modifyCallCount++;
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              serverSl = (body['stop_loss'] as num).toDouble();
+              serverTp = (body['take_profit'] as num).toDouble();
+              returnStaleZeroAfterModify = true;
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'success': true,
+                  'message': 'S/L and T/P updated on MT5.',
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode(<String, dynamic>{'success': true}),
+              200,
+            );
+          }),
+        );
+
+        var openPositionsCallCount = 0;
+        FlutterAppWebSocketService.instance.requestHandlerForTesting =
+            (payload) async {
+              if (payload['type'] == 'open_positions_request') {
+                openPositionsCallCount++;
+                final sl = returnStaleZeroAfterModify ? 0.0 : serverSl;
+                final tp = returnStaleZeroAfterModify ? 0.0 : serverTp;
+                returnStaleZeroAfterModify = false;
+                return <String, dynamic>{
+                  'type': 'open_positions_response',
+                  'success': true,
+                  'positions': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'ticket': 9001,
+                      'symbol': 'BTCUSD.r',
+                      'type': 'BUY',
+                      'volume': 0.01,
+                      'open_price': 47677.66,
+                      'current_price': 47672.33,
+                      'profit': -0.05,
+                      'SL': sl,
+                      'TP': tp,
+                      'open_time': '2026-12-12T10:27:00Z',
+                    },
+                  ],
+                };
+              }
+              return <String, dynamic>{'success': true};
+            };
+
+        AppNotificationCenter.instance.setPortfolioAccountsForTesting(
+          <Map<String, dynamic>>[
+            <String, dynamic>{'accountId': '52132132', 'isDemo': false},
+          ],
+        );
+        // Live monitor snapshot initially carries placeholder 0s for SL/TP.
+        AppNotificationCenter.instance.handleMonitorFrameForTesting(
+          <String, dynamic>{
+            'type': 'open_positions_update',
+            'positions': <Map<String, dynamic>>[
+              <String, dynamic>{
+                '_accountId': '52132132',
+                'ticket': 9001,
+                'symbol': 'BTCUSD.r',
+                'type': 'BUY',
+                'volume': 0.01,
+                'open_price': 47677.66,
+                'current_price': 47672.33,
+                'profit': -0.05,
+                'sl': 0,
+                'tp': 0,
+              },
+            ],
+          },
+        );
+
+        await tester.pumpWidget(buildLiveActivityWidget());
+        await _pumpUi(tester);
+
+        expect(openPositionsCallCount, greaterThanOrEqualTo(1));
+        expect(find.text('47200.0'), findsOneWidget);
+        expect(find.text('48200.0'), findsOneWidget);
+
+        // Subsequent live monitor update with placeholder 0s must not wipe SL/TP.
+        AppNotificationCenter.instance.handleMonitorFrameForTesting(
+          <String, dynamic>{
+            'type': 'open_positions_update',
+            'positions': <Map<String, dynamic>>[
+              <String, dynamic>{
+                '_accountId': '52132132',
+                'ticket': 9001,
+                'symbol': 'BTCUSD.r',
+                'type': 'BUY',
+                'volume': 0.01,
+                'open_price': 47677.66,
+                'current_price': 47680.0,
+                'profit': 0.02,
+                'sl': 0,
+                'tp': 0,
+              },
+            ],
+          },
+        );
+        await tester.pump();
+        expect(find.text('47200.0'), findsOneWidget);
+        expect(find.text('48200.0'), findsOneWidget);
+
+        // Modify S/L and T/P via the bottom sheet.
+        await tester.tap(find.text('Modify S/L · T/P'));
+        await _pumpUi(tester);
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Stop Loss (S/L)'),
+          '47500',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Take Profit (T/P)'),
+          '48500',
+        );
+        await tester.tap(find.text('Update'));
+        for (var i = 0; i < 40 && modifyCallCount < 1; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump();
+        }
+        expect(modifyCallCount, 1);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await _pumpUi(tester);
+
+        // Even though the first open_positions_response returned stale 0s,
+        // the modified SL and TP remain visible.
+        expect(find.text('47500.0'), findsOneWidget);
+        expect(find.text('48500.0'), findsOneWidget);
+
+        // Subsequent live monitor frame omitting SL/TP also preserves them.
+        AppNotificationCenter.instance.handleMonitorFrameForTesting(
+          <String, dynamic>{
+            'type': 'open_positions_update',
+            'positions': <Map<String, dynamic>>[
+              <String, dynamic>{
+                '_accountId': '52132132',
+                'ticket': 9001,
+                'symbol': 'BTCUSD.r',
+                'type': 'BUY',
+                'volume': 0.01,
+                'open_price': 47677.66,
+                'current_price': 47690.0,
+                'profit': 0.12,
+              },
+            ],
+          },
+        );
+        await tester.pump();
+        expect(find.text('47500.0'), findsOneWidget);
+        expect(find.text('48500.0'), findsOneWidget);
+
+        // Allow scheduled 1.5s delayed resync timer to settle cleanly.
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('47500.0'), findsOneWidget);
+        expect(find.text('48500.0'), findsOneWidget);
+
+        // Explicitly removing SL and TP (setting 0) updates the display back to —.
+        await tester.tap(find.text('Modify S/L · T/P'));
+        await _pumpUi(tester);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Stop Loss (S/L)'),
+          '0',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Take Profit (T/P)'),
+          '0',
+        );
+        await tester.tap(find.text('Update'));
+        for (var i = 0; i < 40 && modifyCallCount < 2; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump();
+        }
+        expect(modifyCallCount, 2);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await _pumpUi(tester);
+        expect(find.text('47500.0'), findsNothing);
+        expect(find.text('48500.0'), findsNothing);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('47500.0'), findsNothing);
+        expect(find.text('48500.0'), findsNothing);
+      },
+    );
   });
 }

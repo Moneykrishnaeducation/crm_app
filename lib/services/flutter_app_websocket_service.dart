@@ -217,6 +217,10 @@ class FlutterAppWebSocketService {
   }
 
   @visibleForTesting
+  Future<Map<String, dynamic>> Function(Map<String, dynamic> payload)?
+  requestHandlerForTesting;
+
+  @visibleForTesting
   void clearCachedQuotesForTesting() => _clearQuoteCaches();
 
   @visibleForTesting
@@ -235,6 +239,10 @@ class FlutterAppWebSocketService {
   }) async {
     if (_disposed) {
       throw StateError('FlutterAppWebSocketService is disposed.');
+    }
+    final testHandler = requestHandlerForTesting;
+    if (testHandler != null) {
+      return testHandler(payload);
     }
     if (!_connected) {
       final ok = await connect();

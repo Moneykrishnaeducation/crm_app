@@ -5104,6 +5104,7 @@ class ActivityOpenPosition {
     double? sl,
     double? tp,
     String? openTime,
+    Map<String, dynamic>? rawData,
   }) {
     return ActivityOpenPosition(
       id: id ?? this.id,
@@ -5116,7 +5117,7 @@ class ActivityOpenPosition {
       sl: sl ?? this.sl,
       tp: tp ?? this.tp,
       openTime: openTime ?? this.openTime,
-      rawData: rawData,
+      rawData: rawData ?? this.rawData,
     );
   }
 }
@@ -5154,6 +5155,8 @@ class ActivityClosedPosition {
     required this.closePrice,
     required this.netProfit,
     required this.closeTime,
+    this.sl = 0,
+    this.tp = 0,
     Map<String, dynamic>? rawData,
   }) : _rawData = rawData ?? const <String, dynamic>{};
 
@@ -5165,6 +5168,8 @@ class ActivityClosedPosition {
   final double closePrice;
   final double netProfit;
   final String closeTime;
+  final double sl;
+  final double tp;
   final Map<String, dynamic>? _rawData;
 
   // A null-safe getter also protects existing state objects during hot reload.
@@ -5212,6 +5217,8 @@ class BrokerTransactionsPage extends StatefulWidget {
     this.selectedAccountLogin,
     this.onAccountChanged,
     this.externalFundTransactions,
+    this.externalOpenPositions,
+    this.externalClosedPositions,
     this.scrollController,
   });
 
@@ -5221,6 +5228,8 @@ class BrokerTransactionsPage extends StatefulWidget {
   final String? selectedAccountLogin;
   final ValueChanged<String>? onAccountChanged;
   final Map<String, List<ActivityFundTransaction>>? externalFundTransactions;
+  final Map<String, List<ActivityOpenPosition>>? externalOpenPositions;
+  final Map<String, List<ActivityClosedPosition>>? externalClosedPositions;
   final ScrollController? scrollController;
 
   @override
@@ -5247,6 +5256,27 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   bool _positionsLoading = false;
   String? _positionsError;
   int _positionRequestId = 0;
+  String _authoritativePositionsAccountId = '';
+  final Map<
+    String,
+    ({double sl, double tp, double prevSl, double prevTp, DateTime updatedAt})
+  >
+  _pendingModifiedProtections =
+      <
+        String,
+        ({
+          double sl,
+          double tp,
+          double prevSl,
+          double prevTp,
+          DateTime updatedAt,
+        })
+      >{};
+  final Map<String, ({double? sl, double? tp})> _wsObservedProtections =
+      <String, ({double? sl, double? tp})>{};
+  int _lastMonitorFrameVersion = -1;
+  Timer? _positionProtectionResyncTimer;
+  String _resyncScheduledForKey = '';
   final Set<String> _closingPositionTickets = <String>{};
   final Set<String> _modifyingPositionTickets = <String>{};
   final Set<String> _cancellingOrderTickets = <String>{};
@@ -5291,6 +5321,10 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     _positionRequestId++;
     _pendingRequestId++;
     _closedPositionsRequestId++;
+    _authoritativePositionsAccountId = '';
+    _positionProtectionResyncTimer?.cancel();
+    _positionProtectionResyncTimer = null;
+    _resyncScheduledForKey = '';
     _transactionSearchDebounce?.cancel();
   }
 
@@ -5361,46 +5395,293 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     );
   }
 
+  static const List<String> _slKeys = <String>[
+    'sl',
+    'stop_loss',
+    'stopLoss',
+    'price_sl',
+    'priceSl',
+    'PriceSL',
+    'sl_price',
+    'slPrice',
+    'stop_loss_price',
+    'stopLossPrice',
+  ];
+
+  static const List<String> _tpKeys = <String>[
+    'tp',
+    'take_profit',
+    'takeProfit',
+    'price_tp',
+    'priceTp',
+    'PriceTP',
+    'tp_price',
+    'tpPrice',
+    'take_profit_price',
+    'takeProfitPrice',
+  ];
+
+  static const Set<String> _canonicalSlKeys = <String>{
+    'sl',
+    'stoploss',
+    'pricesl',
+    'slprice',
+    'stoplossprice',
+    'sllevel',
+  };
+
+  static const Set<String> _canonicalTpKeys = <String>{
+    'tp',
+    'takeprofit',
+    'pricetp',
+    'tpprice',
+    'takeprofitprice',
+    'tplevel',
+  };
+
+  static const Duration _modifiedProtectionGraceWindow = Duration(seconds: 20);
+
+  String _canonicalProtectionKey(String key) => key
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  double? _parseOptionalTradeLevel(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is num) {
+      final value = raw.toDouble();
+      return value.isFinite ? value : null;
+    }
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+    final accountingNegative = text.startsWith('(') && text.endsWith(')');
+    final normalized = text
+        .replaceAll(',', '')
+        .replaceAll(RegExp(r'[^0-9eE.+-]'), '');
+    if (normalized.isEmpty) return null;
+    final parsed = double.tryParse(normalized);
+    if (parsed == null || !parsed.isFinite) return null;
+    return accountingNegative ? -parsed.abs() : parsed;
+  }
+
+  double? _extractOptionalTradeLevel(
+    Map<String, dynamic> item,
+    List<String> keys, {
+    Set<String>? canonicalKeys,
+  }) {
+    double? firstNumeric;
+    for (final key in keys) {
+      final parsed = _parseOptionalTradeLevel(item[key]);
+      if (parsed == null) continue;
+      firstNumeric ??= parsed;
+      if (parsed > 0) return parsed;
+    }
+    if (canonicalKeys != null) {
+      for (final entry in item.entries) {
+        if (!canonicalKeys.contains(_canonicalProtectionKey(entry.key))) {
+          continue;
+        }
+        final parsed = _parseOptionalTradeLevel(entry.value);
+        if (parsed == null) continue;
+        firstNumeric ??= parsed;
+        if (parsed > 0) return parsed;
+      }
+    }
+    return firstNumeric;
+  }
+
+  double _extractTradeLevel(
+    Map<String, dynamic> item,
+    List<String> keys, {
+    Set<String>? canonicalKeys,
+  }) =>
+      _extractOptionalTradeLevel(item, keys, canonicalKeys: canonicalKeys) ?? 0;
+
+  Map<String, dynamic> _withProtectionRawData(
+    Map<String, dynamic> rawData, {
+    required double sl,
+    required double tp,
+  }) => <String, dynamic>{
+    ...rawData,
+    'sl': sl,
+    'tp': tp,
+    'stop_loss': sl,
+    'take_profit': tp,
+  };
+
+  ({double sl, double tp, bool hasPendingStaleMatch}) _resolvePositionProtection({
+    required String accountId,
+    required String ticket,
+    required double? incomingSl,
+    required double? incomingTp,
+    required ActivityOpenPosition? fallback,
+    required bool fromMonitorStream,
+  }) {
+    final key = accountId.isNotEmpty && ticket.isNotEmpty
+        ? '$accountId:$ticket'
+        : '';
+    final prevWs = key.isNotEmpty ? _wsObservedProtections[key] : null;
+    if (fromMonitorStream && key.isNotEmpty) {
+      _wsObservedProtections[key] = (sl: incomingSl, tp: incomingTp);
+    }
+
+    final now = DateTime.now();
+    final pending = key.isNotEmpty ? _pendingModifiedProtections[key] : null;
+    if (pending != null &&
+        now.difference(pending.updatedAt) <= _modifiedProtectionGraceWindow) {
+      final slMatches =
+          incomingSl != null && (incomingSl - pending.sl).abs() < 1e-9;
+      final tpMatches =
+          incomingTp != null && (incomingTp - pending.tp).abs() < 1e-9;
+      if (slMatches && tpMatches) {
+        _pendingModifiedProtections.remove(key);
+        return (sl: incomingSl, tp: incomingTp, hasPendingStaleMatch: false);
+      }
+      final slIsStale =
+          incomingSl == null ||
+          (incomingSl - pending.prevSl).abs() < 1e-9 ||
+          (pending.sl > 0 && incomingSl == 0);
+      final tpIsStale =
+          incomingTp == null ||
+          (incomingTp - pending.prevTp).abs() < 1e-9 ||
+          (pending.tp > 0 && incomingTp == 0);
+      return (
+        sl: slIsStale ? pending.sl : incomingSl,
+        tp: tpIsStale ? pending.tp : incomingTp,
+        hasPendingStaleMatch: slIsStale || tpIsStale,
+      );
+    }
+    if (pending != null && key.isNotEmpty) {
+      _pendingModifiedProtections.remove(key);
+    }
+
+    double resolvedSl;
+    if (incomingSl != null && incomingSl > 0) {
+      resolvedSl = incomingSl;
+    } else if (incomingSl == null) {
+      resolvedSl = fallback?.sl ?? 0;
+    } else if (fromMonitorStream &&
+        (prevWs?.sl ?? 0) <= 0 &&
+        (fallback?.sl ?? 0) > 0) {
+      resolvedSl = fallback!.sl;
+    } else {
+      resolvedSl = incomingSl;
+    }
+
+    double resolvedTp;
+    if (incomingTp != null && incomingTp > 0) {
+      resolvedTp = incomingTp;
+    } else if (incomingTp == null) {
+      resolvedTp = fallback?.tp ?? 0;
+    } else if (fromMonitorStream &&
+        (prevWs?.tp ?? 0) <= 0 &&
+        (fallback?.tp ?? 0) > 0) {
+      resolvedTp = fallback!.tp;
+    } else {
+      resolvedTp = incomingTp;
+    }
+
+    return (sl: resolvedSl, tp: resolvedTp, hasPendingStaleMatch: false);
+  }
+
+  ActivityOpenPosition _mapOpenPositionFromRow(
+    Map<String, dynamic> item, {
+    String? accountId,
+    ActivityOpenPosition? fallback,
+    bool fromMonitorStream = false,
+  }) {
+    final type = '${item['type'] ?? item['side'] ?? ''}'.toLowerCase();
+    final id =
+        '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}'
+            .trim();
+    final effectiveAccountId =
+        (accountId ?? item['_accountId'] ?? _selectedLogin).toString().trim();
+    final incomingSl = _extractOptionalTradeLevel(
+      item,
+      _slKeys,
+      canonicalKeys: _canonicalSlKeys,
+    );
+    final incomingTp = _extractOptionalTradeLevel(
+      item,
+      _tpKeys,
+      canonicalKeys: _canonicalTpKeys,
+    );
+    final resolved = _resolvePositionProtection(
+      accountId: effectiveAccountId,
+      ticket: id,
+      incomingSl: incomingSl,
+      incomingTp: incomingTp,
+      fallback: fallback,
+      fromMonitorStream: fromMonitorStream,
+    );
+    final raw = Map<String, dynamic>.from(item);
+    if (incomingSl == null && resolved.sl > 0 ||
+        resolved.hasPendingStaleMatch) {
+      raw['sl'] = resolved.sl;
+      raw['stop_loss'] = resolved.sl;
+    }
+    if (incomingTp == null && resolved.tp > 0 ||
+        resolved.hasPendingStaleMatch) {
+      raw['tp'] = resolved.tp;
+      raw['take_profit'] = resolved.tp;
+    }
+    return ActivityOpenPosition(
+      id: id,
+      symbol: '${item['symbol'] ?? ''}',
+      isBuy: type.contains('buy'),
+      lots: _asDouble(item['volume'] ?? item['lots']),
+      openPrice: _asDouble(
+        item['price_open'] ??
+            item['priceOpen'] ??
+            item['open_price'] ??
+            item['openPrice'],
+      ),
+      currentPrice: _asDouble(
+        item['price_current'] ??
+            item['current_price'] ??
+            item['priceCurrent'] ??
+            item['currentPrice'],
+      ),
+      profit: _asDouble(
+        item['profit'] ?? item['pnl'] ?? item['floating_pnl'],
+      ),
+      sl: resolved.sl,
+      tp: resolved.tp,
+      openTime: _formatActivityTime(
+        item['open_time'] ??
+            item['openTime'] ??
+            item['time_open'] ??
+            item['time'],
+      ),
+      rawData: raw,
+    );
+  }
+
   void _applyLivePositionSnapshot() {
     final center = AppNotificationCenter.instance;
     if (!center.hasPortfolioSnapshot || !mounted || _selectedLogin.isEmpty) {
       return;
     }
+    final isNewMonitorFrame =
+        center.monitorFrameVersion != _lastMonitorFrameVersion;
+    _lastMonitorFrameVersion = center.monitorFrameVersion;
+    final existingById = <String, ActivityOpenPosition>{
+      for (final pos in _remoteOpenPositions ?? const <ActivityOpenPosition>[])
+        if (pos.id.isNotEmpty) pos.id: pos,
+    };
     final rows = center.portfolioPositionsNotifier.value
         .where((row) => (row['_accountId'] ?? '').toString() == _selectedLogin)
         .toList();
     final positions = rows
         .map((item) {
-          final type = '${item['type'] ?? item['side'] ?? ''}'.toLowerCase();
-          return ActivityOpenPosition(
-            id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
-            symbol: '${item['symbol'] ?? ''}',
-            isBuy: type.contains('buy'),
-            lots: _asDouble(item['volume'] ?? item['lots']),
-            openPrice: _asDouble(
-              item['price_open'] ??
-                  item['priceOpen'] ??
-                  item['open_price'] ??
-                  item['openPrice'],
-            ),
-            currentPrice: _asDouble(
-              item['price_current'] ??
-                  item['current_price'] ??
-                  item['priceCurrent'] ??
-                  item['currentPrice'],
-            ),
-            profit: _asDouble(
-              item['profit'] ?? item['pnl'] ?? item['floating_pnl'],
-            ),
-            sl: _asDouble(item['sl']),
-            tp: _asDouble(item['tp']),
-            openTime: _formatActivityTime(
-              item['open_time'] ??
-                  item['openTime'] ??
-                  item['time_open'] ??
-                  item['time'],
-            ),
-            rawData: Map<String, dynamic>.from(item),
+          final id =
+              '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}'
+                  .trim();
+          return _mapOpenPositionFromRow(
+            item,
+            accountId: _selectedLogin,
+            fallback: existingById[id],
+            fromMonitorStream: isNewMonitorFrame,
           );
         })
         .toList(growable: false);
@@ -5411,14 +5692,26 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     });
   }
 
-  List<ActivityOpenPosition> get _currentOpenPositions =>
-      _remoteOpenPositions ?? const [];
+  List<ActivityOpenPosition> get _currentOpenPositions {
+    final externalMap = widget.externalOpenPositions;
+    if (externalMap != null && _selectedLogin.isNotEmpty) {
+      final externalList = externalMap[_selectedLogin];
+      if (externalList != null) return externalList;
+    }
+    return _remoteOpenPositions ?? const [];
+  }
 
   List<ActivityPendingOrder> get _currentPendingOrders =>
       _remotePendingOrders ?? const [];
 
-  List<ActivityClosedPosition> get _currentClosedPositions =>
-      _remoteClosedPositions ?? const [];
+  List<ActivityClosedPosition> get _currentClosedPositions {
+    final externalMap = widget.externalClosedPositions;
+    if (externalMap != null && _selectedLogin.isNotEmpty) {
+      final externalList = externalMap[_selectedLogin];
+      if (externalList != null) return externalList;
+    }
+    return _remoteClosedPositions ?? const [];
+  }
 
   List<ActivityFundTransaction> get _currentFunds {
     final list = _remoteFunds ?? const <ActivityFundTransaction>[];
@@ -5871,11 +6164,48 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
   double _parseCurrency(String value) =>
       double.tryParse(value.replaceAll(RegExp(r'[^0-9.\-]'), '')) ?? 0;
 
-  Future<void> _loadOpenPositions(String accountId) async {
-    if (!AuthApi.instance.hasToken) return;
-    if (AppNotificationCenter.instance.hasPortfolioSnapshot) {
-      _applyLivePositionSnapshot();
+  void _scheduleProtectionResync(String accountId, String ticket) {
+    final key = '$accountId:$ticket';
+    if (_resyncScheduledForKey == key &&
+        (_positionProtectionResyncTimer?.isActive ?? false)) {
       return;
+    }
+    _positionProtectionResyncTimer?.cancel();
+    _resyncScheduledForKey = key;
+    _positionProtectionResyncTimer = Timer(
+      const Duration(milliseconds: 1500),
+      () {
+        if (!mounted || _selectedLogin != accountId) return;
+        unawaited(_loadOpenPositions(accountId, forceRefresh: true));
+      },
+    );
+  }
+
+  Future<void> _loadOpenPositions(
+    String accountId, {
+    bool forceRefresh = false,
+  }) async {
+    if (!AuthApi.instance.hasToken) return;
+    if (!forceRefresh && AppNotificationCenter.instance.hasPortfolioSnapshot) {
+      _applyLivePositionSnapshot();
+      final missingSlTp = _currentOpenPositions.any(
+        (pos) =>
+            _extractOptionalTradeLevel(
+              pos.rawData,
+              _slKeys,
+              canonicalKeys: _canonicalSlKeys,
+            ) ==
+            null &&
+            _extractOptionalTradeLevel(
+              pos.rawData,
+              _tpKeys,
+              canonicalKeys: _canonicalTpKeys,
+            ) ==
+            null,
+      );
+      if (_authoritativePositionsAccountId == accountId && !missingSlTp) {
+        return;
+      }
     }
     final requestId = ++_positionRequestId;
     if (accountId.isEmpty) {
@@ -5888,55 +6218,63 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       return;
     }
     if (!mounted) return;
-    setState(() {
-      _positionsLoading = true;
-      _positionsError = null;
-    });
+    if ((_remoteOpenPositions ?? const []).isEmpty) {
+      setState(() {
+        _positionsLoading = true;
+        _positionsError = null;
+      });
+    }
     try {
+      final existingById = <String, ActivityOpenPosition>{
+        for (final pos in _remoteOpenPositions ?? const <ActivityOpenPosition>[])
+          if (pos.id.isNotEmpty) pos.id: pos,
+      };
       final rows = await AuthApi.instance.getOpenPositions(accountId);
-      final positions = rows.map((item) {
-        final type = '${item['type'] ?? ''}'.toLowerCase();
-        return ActivityOpenPosition(
-          id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}',
-          symbol: '${item['symbol'] ?? ''}',
-          isBuy: type.contains('buy'),
-          lots: _asDouble(item['volume']),
-          openPrice: _asDouble(
-            item['price_open'] ??
-                item['priceOpen'] ??
-                item['open_price'] ??
-                item['openPrice'],
-          ),
-          currentPrice: _asDouble(
-            item['price_current'] ??
-                item['current_price'] ??
-                item['priceCurrent'] ??
-                item['currentPrice'],
-          ),
-          profit: _asDouble(item['profit']),
-          sl: _asDouble(item['sl']),
-          tp: _asDouble(item['tp']),
-          openTime: _formatActivityTime(
-            item['open_time'] ??
-                item['openTime'] ??
-                item['time_open'] ??
-                item['time'],
-          ),
-          rawData: Map<String, dynamic>.from(item),
-        );
-      }).toList();
+      final positions = rows
+          .map((item) {
+            final id =
+                '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}'
+                    .trim();
+            return _mapOpenPositionFromRow(
+              item,
+              accountId: accountId,
+              fallback: existingById[id],
+              fromMonitorStream: false,
+            );
+          })
+          .toList();
       if (!mounted || requestId != _positionRequestId) return;
+      _authoritativePositionsAccountId = accountId;
+      AppNotificationCenter.instance.syncAccountPositionProtections(
+        accountId,
+        rows,
+      );
+      for (final pos in positions) {
+        final key = '$accountId:${pos.id}';
+        final pending = _pendingModifiedProtections[key];
+        if (pending != null &&
+            DateTime.now().difference(pending.updatedAt) <=
+                _modifiedProtectionGraceWindow &&
+            _resyncScheduledForKey != key) {
+          _scheduleProtectionResync(accountId, pos.id);
+          break;
+        }
+      }
       setState(() {
         _remoteOpenPositions = positions;
         _positionsLoading = false;
+        _positionsError = null;
       });
     } catch (error) {
       if (!mounted || requestId != _positionRequestId) return;
+      final hasExisting = (_remoteOpenPositions ?? const []).isNotEmpty;
       setState(() {
-        _positionsError = error is AuthApiException
-            ? error.message
-            : 'Could not load open positions.';
-        _remoteOpenPositions = const [];
+        if (!hasExisting) {
+          _positionsError = error is AuthApiException
+              ? error.message
+              : 'Could not load open positions.';
+          _remoteOpenPositions = const [];
+        }
         _positionsLoading = false;
       });
     }
@@ -6042,6 +6380,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           netProfit: _asDouble(item['profit'] ?? item['net_profit']),
           closeTime:
               '${item['close_time'] ?? item['time_close'] ?? item['closeTime'] ?? ''}',
+          sl: _extractTradeLevel(item, _slKeys, canonicalKeys: _canonicalSlKeys),
+          tp: _extractTradeLevel(item, _tpKeys, canonicalKeys: _canonicalTpKeys),
           rawData: Map<String, dynamic>.from(item),
         );
       }).toList();
@@ -6142,7 +6482,43 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       showAppMessage(
         (result['message'] ?? 'S/L and T/P updated on MT5.').toString(),
       );
-      await _loadOpenPositions(accountId);
+      final nextSl = values['sl']!;
+      final nextTp = values['tp']!;
+      final protectionKey = '$accountId:$ticket';
+      _pendingModifiedProtections[protectionKey] = (
+        sl: nextSl,
+        tp: nextTp,
+        prevSl: position.sl,
+        prevTp: position.tp,
+        updatedAt: DateTime.now(),
+      );
+      _resyncScheduledForKey = '';
+      AppNotificationCenter.instance.updatePositionProtection(
+        accountId: accountId,
+        ticket: ticket,
+        stopLoss: nextSl,
+        takeProfit: nextTp,
+      );
+      if (_remoteOpenPositions != null) {
+        setState(() {
+          _remoteOpenPositions = _remoteOpenPositions!
+              .map(
+                (item) => item.id == position.id
+                    ? item.copyWith(
+                        sl: nextSl,
+                        tp: nextTp,
+                        rawData: _withProtectionRawData(
+                          item.rawData,
+                          sl: nextSl,
+                          tp: nextTp,
+                        ),
+                      )
+                    : item,
+              )
+              .toList(growable: false);
+        });
+      }
+      await _loadOpenPositions(accountId, forceRefresh: true);
     } catch (error) {
       if (!mounted) return;
       showAppMessage(
@@ -6388,14 +6764,16 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
     final key = '$accountId:$ticket';
     if (_modifyingPendingOrderTickets.contains(key)) return;
-    final rawSl =
-        order.rawData['sl'] ??
-        order.rawData['stop_loss'] ??
-        order.rawData['PriceSL'];
-    final rawTp =
-        order.rawData['tp'] ??
-        order.rawData['take_profit'] ??
-        order.rawData['PriceTP'];
+    final rawSl = _extractOptionalTradeLevel(
+      order.rawData,
+      _slKeys,
+      canonicalKeys: _canonicalSlKeys,
+    );
+    final rawTp = _extractOptionalTradeLevel(
+      order.rawData,
+      _tpKeys,
+      canonicalKeys: _canonicalTpKeys,
+    );
     final rawPrice =
         order.rawData['price_order'] ??
         order.rawData['priceOrder'] ??
@@ -9848,70 +10226,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 9),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF192B43)
-                        : const Color(0xFFF8FAFD),
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFF263B59)
-                          : const Color(0xFFEDF1F7),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        LucideIcons.slidersHorizontal,
-                        size: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        'Stop Loss',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${pos.sl}',
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        'Take Profit',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${pos.tp}',
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+              ],
+              if (isExpanded || pos.sl > 0 || pos.tp > 0) ...[
+                SizedBox(height: isExpanded ? 9 : 12),
+                _buildSlTpStrip(
+                  context,
+                  isDark: isDark,
+                  sl: pos.sl,
+                  tp: pos.tp,
                 ),
+              ],
+              if (isExpanded) ...[
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -10567,12 +10892,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     required Map<String, dynamic> rawData,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    const excludedFields = <String>{
+      'iscent',
+      'contractsize',
+      'effectivevolume',
+    };
+
     final normalizedEntries = details.entries
         .where(
           (entry) =>
               entry.value != null &&
               entry.value.toString().trim().isNotEmpty &&
-              !_isActivityIpField(entry.key),
+              !_isActivityIpField(entry.key) &&
+              !excludedFields.contains(_canonicalActivityFieldKey(entry.key)),
         )
         .toList();
     final normalizedKeys = normalizedEntries
@@ -10583,11 +10915,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           (entry) =>
               entry.value != null &&
               !_isActivityIpField(entry.key) &&
-              !_isNormalizedActivityField(entry.key, normalizedKeys),
+              !_isNormalizedActivityField(entry.key, normalizedKeys) &&
+              !excludedFields.contains(_canonicalActivityFieldKey(entry.key)),
         )
         .toList();
 
     String labelFor(String key) {
+      final trimmed = key.trim().toLowerCase();
+      if (trimmed == 'sl') return 'SL';
+      if (trimmed == 'tp') return 'TP';
       final spaced = key
           .replaceAll(RegExp(r'([a-z0-9])([A-Z])'), r'$1 $2')
           .replaceAll('_', ' ')
@@ -10606,6 +10942,57 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final text = value.toString().trim();
       return text.isEmpty ? '—' : text;
     }
+
+    int detailPriority(String key) {
+      switch (_canonicalActivityFieldKey(key)) {
+        case 'ticket':
+          return 0;
+        case 'symbol':
+          return 1;
+        case 'type':
+          return 2;
+        case 'volume':
+          return 3;
+        case 'openprice':
+          return 4;
+        case 'orderprice':
+          return 5;
+        case 'currentprice':
+          return 6;
+        case 'closeprice':
+          return 7;
+        case 'stoploss':
+          return 8;
+        case 'takeprofit':
+          return 9;
+        case 'placedtime':
+          return 10;
+        case 'opentime':
+          return 11;
+        case 'closetime':
+          return 12;
+        case 'commission':
+          return 13;
+        case 'swap':
+          return 14;
+        case 'profit':
+          return 15;
+        default:
+          return 100;
+      }
+    }
+
+    final displayEntries = <MapEntry<String, dynamic>>[
+      ...normalizedEntries,
+      ...rawEntries.map(
+        (entry) => MapEntry<String, dynamic>(labelFor(entry.key), entry.value),
+      ),
+    ]..sort((a, b) {
+        final priorityCompare = detailPriority(a.key)
+            .compareTo(detailPriority(b.key));
+        if (priorityCompare != 0) return priorityCompare;
+        return a.key.toLowerCase().compareTo(b.key.toLowerCase());
+      });
 
     Widget entryRow(String label, dynamic value) {
       return Padding(
@@ -10667,7 +11054,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
               const Spacer(),
               Text(
-                '${normalizedEntries.length + rawEntries.length} fields',
+                '${displayEntries.length} fields',
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
                   fontSize: 9,
@@ -10677,22 +11064,15 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             ],
           ),
           const SizedBox(height: 7),
-          for (var i = 0; i < normalizedEntries.length; i++) ...[
+          for (var i = 0; i < displayEntries.length; i++) ...[
             if (i > 0)
               Divider(
                 height: 8,
                 color: scheme.outlineVariant.withValues(alpha: 0.55),
               ),
-            entryRow(normalizedEntries[i].key, normalizedEntries[i].value),
+            entryRow(displayEntries[i].key, displayEntries[i].value),
           ],
-          for (var i = 0; i < rawEntries.length; i++) ...[
-            Divider(
-              height: 8,
-              color: scheme.outlineVariant.withValues(alpha: 0.55),
-            ),
-            entryRow(labelFor(rawEntries[i].key), rawEntries[i].value),
-          ],
-          if (normalizedEntries.isEmpty && rawEntries.isEmpty)
+          if (displayEntries.isEmpty)
             Text(
               'No additional trade data was returned by the server.',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10),
@@ -10729,8 +11109,12 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       case 'netprofit':
         return 'profit';
       case 'sl':
+      case 'pricesl':
+      case 'slprice':
         return 'stoploss';
       case 'tp':
+      case 'pricetp':
+      case 'tpprice':
         return 'takeprofit';
       case 'timeopen':
         return 'opentime';
@@ -10883,6 +11267,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     'Volume': pos.lots,
                     'Open Price': pos.openPrice,
                     'Close Price': pos.closePrice,
+                    'SL': pos.sl > 0 ? pos.sl : '—',
+                    'TP': pos.tp > 0 ? pos.tp : '—',
                     'Net Profit': pos.netProfit,
                     'Close Time': pos.closeTime,
                   },
@@ -10929,6 +11315,81 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
             ],
+          ),
+          if (pos.sl > 0 || pos.tp > 0) ...[
+            const SizedBox(height: 10),
+            _buildSlTpStrip(
+              context,
+              isDark: isDark,
+              sl: pos.sl,
+              tp: pos.tp,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlTpStrip(
+    BuildContext context, {
+    required bool isDark,
+    required double sl,
+    required double tp,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    String formatLevel(double value) => value > 0 ? '$value' : '—';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF192B43) : const Color(0xFFF8FAFD),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: isDark ? const Color(0xFF263B59) : const Color(0xFFEDF1F7),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            LucideIcons.slidersHorizontal,
+            size: 13,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 7),
+          Text(
+            'Stop Loss',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            formatLevel(sl),
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            'Take Profit',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            formatLevel(tp),
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),

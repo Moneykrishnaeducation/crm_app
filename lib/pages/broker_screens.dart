@@ -6557,7 +6557,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Stop Loss (S/L)',
                           hintText: 'Current: ${position.sl > 0 ? position.sl : 'Not set'} · 0 = remove',
                         ),
@@ -6568,7 +6568,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Take Profit (T/P)',
                           hintText: 'Current: ${position.tp > 0 ? position.tp : 'Not set'} · 0 = remove',
                         ),

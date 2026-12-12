@@ -51,7 +51,7 @@ void showAppMessage(
   _dismissAppMessage();
   final (icon, iconColor) = switch (type) {
     AppFeedbackType.success => (
-      Icons.check_rounded,
+      LucideIcons.circleCheck,
       const Color(0xFF2B292E),
     ),
     AppFeedbackType.error => (
@@ -134,12 +134,13 @@ void showAppMessage(
                             message,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              decoration: TextDecoration.none,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.none,
+                                ),
                           ),
                         ),
                       ],

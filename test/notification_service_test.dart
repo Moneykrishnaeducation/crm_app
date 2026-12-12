@@ -97,14 +97,26 @@ void main() {
         MaterialApp(
           scaffoldMessengerKey: appScaffoldMessengerKey,
           navigatorKey: appNavigatorKey,
+          theme: ThemeData(fontFamily: 'ToastTestFont'),
           home: const Scaffold(body: Center(child: Text('Home Page'))),
         ),
       );
 
-      showAppMessage('Trade order executed successfully');
+      showAppMessage(
+        'Trade order executed successfully',
+        type: AppFeedbackType.success,
+      );
       await tester.pump();
 
       expect(find.text('Trade order executed successfully'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.circleCheck), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.text('Trade order executed successfully'))
+            .style
+            ?.fontFamily,
+        'ToastTestFont',
+      );
       expect(find.byType(SnackBar), findsNothing);
       expect(
         tester.getTopLeft(find.text('Trade order executed successfully')).dy,

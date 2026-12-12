@@ -1720,7 +1720,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           }
         }
       });
-      showAppMessage('Account #${account.login} is now your primary account.');
+      showAppMessage(
+        'Account #${account.login} is now your primary account.',
+        type: AppFeedbackType.success,
+      );
 
       try {
         await _loadTradingAccounts(refresh: true);

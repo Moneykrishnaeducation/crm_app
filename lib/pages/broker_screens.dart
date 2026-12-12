@@ -6928,6 +6928,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+      ),
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
@@ -8334,7 +8337,9 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           }).toList();
 
           return Container(
-            height: MediaQuery.sizeOf(ctx).height * 0.88,
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.88,
+            ),
             decoration: BoxDecoration(
               color: dark ? const Color(0xFF101B2D) : const Color(0xFFF5F7FB),
               borderRadius: const BorderRadius.vertical(
@@ -8342,6 +8347,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
               ),
             ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 10),
                 Container(
@@ -8547,11 +8553,13 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                     ],
                   ),
                 ),
-                Expanded(
+                Flexible(
                   child: filtered.isEmpty
-                      ? Center(
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 18),
                           child: Text(
                             'No accounts in this category.',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: scheme.onSurfaceVariant,
                               fontSize: 12,
@@ -8559,6 +8567,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                           ),
                         )
                       : ListView.separated(
+                          shrinkWrap: true,
                           padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
                           itemCount: filtered.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),

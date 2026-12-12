@@ -293,6 +293,10 @@ void main() {
 
       expect(find.text('Trading Accounts'), findsOneWidget);
       expect(find.text('XRSIM-USD-1'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(BottomSheet).last).height,
+        lessThan(tester.view.physicalSize.height * 0.88),
+      );
 
       // Tap account 3315
       await tester.ensureVisible(find.text('XRSIM-USD-1'));
@@ -715,6 +719,17 @@ void main() {
         expect(find.text('2640.0'), findsOneWidget);
         expect(find.text('Take Profit'), findsOneWidget);
         expect(find.text('2680.0'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Close position'));
+        await tester.tap(find.text('Close position'));
+        await _pumpUi(tester);
+        expect(find.text('Close Position'), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(BottomSheet).last).height,
+          lessThan(tester.view.physicalSize.height * 0.88),
+        );
+        await tester.tap(find.text('Keep Position'));
+        await _pumpUi(tester);
 
         // Closed tab shows SL and TP on the card and inside Closed trade details.
         await tester.tap(find.text('Closed'));

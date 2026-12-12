@@ -179,6 +179,12 @@ void main() {
       );
       expect(find.text('Forex'), findsWidgets);
       expect(find.text('Crypto'), findsWidgets);
+      final logicalHeight =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(
+        tester.getSize(find.byType(BottomSheet).last).height,
+        lessThan(logicalHeight * 0.88),
+      );
 
       // Dismiss search bottom sheet via close button
       await tester.tap(find.byTooltip('Close'));
@@ -198,6 +204,10 @@ void main() {
       expect(find.text('Trading'), findsWidgets);
       expect(find.text('Funds'), findsWidgets);
       expect(find.text('Security'), findsWidgets);
+      expect(
+        tester.getSize(find.byType(BottomSheet).last).height,
+        lessThan(logicalHeight * 0.88),
+      );
 
       // Tap 'Mark read'
       await tester.tap(find.text('Mark read'));

@@ -1910,6 +1910,7 @@ class _MarketSearchBottomSheetState extends State<MarketSearchBottomSheet>
                               ],
                             ];
                             return ListView(
+                              shrinkWrap: true,
                               padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + MediaQuery.viewPaddingOf(context).bottom),
                               children: [
                                 if (_selectedCategory != 'All') ...[
@@ -2295,6 +2296,7 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                                 ),
                               )
                             : ListView.separated(
+                                shrinkWrap: true,
                                 padding: EdgeInsets.fromLTRB(
                                   16,
                                   8,

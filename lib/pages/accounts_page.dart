@@ -4230,7 +4230,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
             children: [
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 13),
+                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
@@ -4239,7 +4239,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                               ? const [Color(0xFF102A4B), Color(0xFF0B1C32), Color(0xFF102B4D)]
                               : const [Color(0xFFFBFDFF), Color(0xFFF0F6FF), Color(0xFFFBFDFF)],
                         ),
-                        borderRadius: BorderRadius.circular(17),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: dark ? const Color(0xFF31577F) : const Color(0xFFD7E5F7),
                           width: 1.1,
@@ -4274,8 +4274,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                             children: [
                               Row(
                                 children: [
-                                  _AccountLogoBadge(size: 42),
-                                  const SizedBox(width: 10),
+                                  _AccountLogoBadge(size: 36),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -4286,60 +4286,40 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             color: heroText,
-                                            fontSize: 14,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w900,
                                             letterSpacing: -.2,
                                           ),
                                         ),
-                                        const SizedBox(height: 5),
+                                        const SizedBox(height: 3),
                                         Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                              decoration: BoxDecoration(
-                                                color: dark ? const Color(0xFF173A60) : const Color(0xFFEAF2FC),
-                                                borderRadius: BorderRadius.circular(18),
-                                                border: Border.all(
-                                                  color: dark ? const Color(0xFF426B98) : const Color(0xFFCADCF2),
-                                                ),
+                                            Text(
+                                              'ACCOUNT ID',
+                                              style: TextStyle(
+                                                color: heroMuted,
+                                                fontSize: 7,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: .65,
                                               ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    'Account ID',
-                                                    style: TextStyle(
-                                                      color: heroMuted,
-                                                      fontSize: 9,
-                                                      fontWeight: FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Container(
-                                                    width: 1,
-                                                    height: 17,
-                                                    color: heroMuted.withValues(alpha: .35),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Text(
-                                                    a.login,
-                                                    style: TextStyle(
-                                                      color: dark ? const Color(0xFFD5E8FF) : const Color(0xFF124A91),
-                                                      fontSize: 13,
-                                                      fontWeight: FontWeight.w900,
-                                                      letterSpacing: .3,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 7),
-                                                  AppCopyButton(
-                                                    label: 'Account ID',
-                                                    value: a.login,
-                                                    size: 16,
-                                                    color: dark ? const Color(0xFFBBD8FF) : const Color(0xFF174A83),
-                                                  ),
-                                                ],
+                                            ),
+                                            const SizedBox(width: 7),
+                                            Text(
+                                              a.login,
+                                              style: TextStyle(
+                                                color: dark ? const Color(0xFFD5E8FF) : const Color(0xFF124A91),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: .25,
                                               ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            AppCopyButton(
+                                              label: 'Account ID',
+                                              value: a.login,
+                                              size: 13,
+                                              color: dark ? const Color(0xFFBBD8FF) : const Color(0xFF174A83),
                                             ),
                                           ],
                                         ),
@@ -4372,24 +4352,24 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 21),
+                              const SizedBox(height: 14),
                               Row(
                                 children: [
                                   SizedBox(
-                                    width: 56,
-                                    height: 56,
+                                    width: 46,
+                                    height: 46,
                                     child: CustomPaint(
                                       painter: _BalanceRingPainter(dark: dark),
                                       child: const Center(
                                         child: Icon(
                                           Icons.monetization_on_rounded,
                                           color: Color(0xFFFFC533),
-                                          size: 29,
+                                          size: 24,
                                         ),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 14),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -4418,7 +4398,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                             maxLines: 1,
                                             style: TextStyle(
                                               color: heroText,
-                                              fontSize: 32,
+                                              fontSize: 27,
                                               height: 1.05,
                                               fontWeight: FontWeight.w900,
                                               letterSpacing: -1.1,
@@ -4431,39 +4411,28 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                   const SizedBox(width: 8),
                                   Container(
                                     width: 1,
-                                    height: 55,
+                                    height: 43,
                                     color: heroMuted.withValues(alpha: .28),
                                   ),
                                   const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                                    decoration: BoxDecoration(
-                                      color: dark ? const Color(0xFF183A61) : const Color(0xFFEAF2FF),
-                                      borderRadius: BorderRadius.circular(24),
-                                      border: Border.all(
-                                        color: dark ? const Color(0xFF5A91C7) : const Color(0xFF9DBFEA),
-                                        width: 1.1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          a.currency,
-                                          style: TextStyle(
-                                            color: heroText,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w900,
-                                          ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        a.currency,
+                                        style: TextStyle(
+                                          color: heroText,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w900,
                                         ),
-                                        const SizedBox(width: 5),
-                                        Icon(Icons.keyboard_arrow_down_rounded, color: heroText, size: 17),
-                                      ],
-                                    ),
-                                  ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Icon(Icons.keyboard_arrow_down_rounded, color: heroMuted, size: 15),
+                                    ],
+                                  )
                                 ],
                               ),
-                              const SizedBox(height: 24),
+                              const SizedBox(height: 17),
                               Row(
                                 children: [
                                   Expanded(
@@ -4492,7 +4461,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                                 child: Text(
                                                   a.equity,
                                                   maxLines: 1,
-                                                  style: TextStyle(color: dark ? const Color(0xFF9BC9FF) : const Color(0xFF124A91), fontSize: 18, fontWeight: FontWeight.w900),
+                                                  style: TextStyle(color: dark ? const Color(0xFF9BC9FF) : const Color(0xFF124A91), fontSize: 15, fontWeight: FontWeight.w900),
                                                 ),
                                               ),
                                             ],
@@ -4535,7 +4504,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                                         : pnl >= 0
                                                             ? (dark ? const Color(0xFF36DEA9) : const Color(0xFF078451))
                                                             : (dark ? const Color(0xFFFF7880) : const Color(0xFFC43B48)),
-                                                    fontSize: 16,
+                                                    fontSize: 14,
                                                     fontWeight: FontWeight.w900,
                                                   ),
                                                 ),
@@ -4551,7 +4520,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                               const SizedBox(height: 13),
                               SizedBox(
                                 width: double.infinity,
-                                height: 27,
+                                height: 19,
                                 child: CustomPaint(
                                   painter: _AccountCardFooterPainter(dark: dark),
                                 ),

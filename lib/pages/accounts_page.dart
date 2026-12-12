@@ -851,7 +851,7 @@ class _ReferenceAccountCard extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final pnl = account.floatingPnl ?? 0;
     final pnlColor = pnl > 0 ? green : pnl < 0 ? red : fg;
-    final border = account.isPrimary ? gold.withValues(alpha: .75) : theme.dividerColor.withValues(alpha: dark ? .72 : .85);
+    final border = theme.dividerColor.withValues(alpha: dark ? .72 : .85);
 
     Widget metric(String label, String value, Color valueColor) => Expanded(
       child: Padding(
@@ -915,10 +915,6 @@ class _ReferenceAccountCard extends StatelessWidget {
                       const SizedBox(width: 11),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                          const _AccountPill(label: 'MT5', color: Color(0xFFDCEEFF), foreground: Color(0xFF17569D)),
-                          _AccountPill(label: statusLabel,
-                            color: statusLabel == 'Demo' ? const Color(0xFFEAF3FF) : const Color(0xFFE2F7E9),
-                            foreground: statusLabel == 'Demo' ? const Color(0xFF1D4ED8) : const Color(0xFF15803D)),
                           if (account.isPrimary) const _AccountPill(label: 'PRIMARY', color: Color(0xFFFFF1C2), foreground: Color(0xFF916300)),
                         ]),
                         const SizedBox(height: 5),

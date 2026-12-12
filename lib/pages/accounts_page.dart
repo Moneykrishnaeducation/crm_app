@@ -4286,7 +4286,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             color: heroText,
-                                            fontSize: 11,
+                                            fontSize: 13,
                                             fontWeight: FontWeight.w900,
                                             letterSpacing: -.2,
                                           ),
@@ -4299,7 +4299,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                               'ACCOUNT ID',
                                               style: TextStyle(
                                                 color: heroMuted,
-                                                fontSize: 6,
+                                                fontSize: 8,
                                                 fontWeight: FontWeight.w700,
                                                 letterSpacing: .65,
                                               ),
@@ -4309,7 +4309,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                               a.login,
                                               style: TextStyle(
                                                 color: dark ? const Color(0xFFD5E8FF) : const Color(0xFF124A91),
-                                                fontSize: 10,
+                                                fontSize: 12,
                                                 fontWeight: FontWeight.w900,
                                                 letterSpacing: .2,
                                               ),
@@ -4318,7 +4318,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                                             AppCopyButton(
                                               label: 'Account ID',
                                               value: a.login,
-                                              size: 11,
+                                              size: 14,
                                               color: dark ? const Color(0xFFBBD8FF) : const Color(0xFF174A83),
                                             ),
                                           ],

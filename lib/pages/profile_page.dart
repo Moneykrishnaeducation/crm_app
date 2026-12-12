@@ -1041,7 +1041,10 @@ class _BrokerProfilePageState extends State<BrokerProfilePage> {
                     sliver: SliverList(
                       delegate: SliverChildListDelegate([
                         AppSkeletonizer(
-                          enabled: _isLoadingProfile && !_hasLoadedProfile,
+                          enabled:
+                              _selectedTabIndex == 0 &&
+                              _isLoadingProfile &&
+                              !_hasLoadedProfile,
                           child: _buildMobileProfileHeader(),
                         ),
                         const SizedBox(height: 18),

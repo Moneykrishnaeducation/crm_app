@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -257,6 +258,35 @@ void main() {
     expect(find.text('Approved'), findsNothing);
     expect(find.text('Document file'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('personal tab only skeletonizes its content while loading', (
+    tester,
+  ) async {
+    final profileResponse = Completer<http.Response>();
+    AuthApi.instance.setHttpClientForTesting(
+      MockClient((_) => profileResponse.future),
+    );
+
+    await tester.pumpWidget(_buildProfile(initialTabIndex: 1));
+
+    final skeletonizers = tester
+        .widgetList<AppSkeletonizer>(find.byType(AppSkeletonizer))
+        .toList();
+    expect(skeletonizers, hasLength(2));
+    expect(skeletonizers[0].enabled, isFalse);
+    expect(skeletonizers[1].enabled, isTrue);
+    expect(find.text('My profile'), findsOneWidget);
+    expect(find.text('Personal Information'), findsOneWidget);
+
+    profileResponse.complete(
+      http.Response(
+        '{}',
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await _pumpUi(tester);
   });
 
   testWidgets('payment methods do not display sample bank or crypto details', (tester) async {

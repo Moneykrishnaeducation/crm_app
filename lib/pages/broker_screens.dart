@@ -284,8 +284,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
             badge: _DashboardSymbolBadge(symbol: symbol, tab: tab),
             accountLogin: symbolsAccountLogin,
             symbol: symbol,
-            change: 'Offline',
-            isChangePositive: false,
             time: isOffline ? 'OFFLINE' : 'MT5',
             sell: '—',
             buy: '—',
@@ -347,7 +345,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               sellDisplay: item.sell,
               buyDisplay: item.buy,
               marketClosed: item.time == 'OFFLINE',
-              hasLiveQuote: item.sellPrice > 0 && item.buyPrice > 0,
+              hasLiveQuote:
+                  item.sellPrice > 0 &&
+                  item.buyPrice > 0 &&
+                  item.time == 'LIVE',
             ),
           )
           .toList(growable: false),
@@ -398,10 +399,10 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     final symbol = (message['symbol'] ?? '').toString();
     final bid = (message['bid'] as num?)?.toDouble() ?? 0;
     final ask = (message['ask'] as num?)?.toDouble() ?? 0;
-    final marketClosed = _isDashboardMarketOfflinePayload(message);
-    if (symbol.isEmpty ||
-        (!marketClosed && (bid <= 0 || ask <= 0)) ||
-        !mounted) {
+    final hasLivePrices = bid.isFinite && ask.isFinite && bid > 0 && ask > 0;
+    final marketClosed =
+        _isDashboardMarketOfflinePayload(message) || !hasLivePrices;
+    if (symbol.isEmpty || !mounted) {
       return;
     }
     var changed = false;
@@ -413,8 +414,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
             return _DashboardMarketItem(
               badge: item.badge,
               symbol: item.symbol,
-              change: 'Offline',
-              isChangePositive: false,
               time: 'OFFLINE',
               sell: item.sell,
               buy: item.buy,
@@ -445,8 +444,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
           return _DashboardMarketItem(
             badge: item.badge,
             symbol: item.symbol,
-            change: 'LIVE',
-            isChangePositive: true,
             time: 'LIVE',
             sell: bid.toStringAsFixed(digits),
             buy: ask.toStringAsFixed(digits),
@@ -3040,8 +3037,6 @@ class _DualFeatureCards extends StatelessWidget {
             color: Theme.of(context).colorScheme.primary,
           ),
           symbol: 'No symbol in category',
-          change: '—',
-          isChangePositive: true,
           time: 'MT5',
           sell: '—',
           buy: '—',
@@ -3128,36 +3123,19 @@ class _DualFeatureCards extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            item.sell,
-                            style: GoogleFonts.inter(
-                              fontSize: compact ? 15 : 18,
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        item.sell,
+                        style: GoogleFonts.inter(
+                          fontSize: compact ? 15 : 18,
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        item.change,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: item.isChangePositive
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFFDC2626),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
@@ -3430,8 +3408,6 @@ class _DashboardMarketItem {
   const _DashboardMarketItem({
     required this.badge,
     required this.symbol,
-    required this.change,
-    required this.isChangePositive,
     required this.time,
     required this.sell,
     required this.buy,
@@ -3446,8 +3422,6 @@ class _DashboardMarketItem {
 
   final Widget badge;
   final String symbol;
-  final String change;
-  final bool isChangePositive;
   final String time;
   final String sell;
   final String buy;
@@ -3704,64 +3678,52 @@ class _MarketsSectionState extends State<_MarketsSection> {
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )
         else if (hasQuotes)
-          ValueListenableBuilder<bool>(
-            valueListenable:
-                FlutterAppWebSocketService.instance.connectionState,
-            builder: (context, isFeedConnected, _) => Column(
-              children: items
-                  .map((item) {
-                    final isLive =
-                        isFeedConnected &&
-                        item.time == 'LIVE' &&
-                        item.sellPrice > 0 &&
-                        item.buyPrice > 0;
-                    final tab = item.categories.isNotEmpty
-                        ? item.categories.first
-                        : 'Other';
-                    final isFavorite = widget.favoriteSymbols.contains(
-                      item.symbol.toUpperCase(),
-                    );
-                    return _MarketQuoteRow(
-                      badge: item.badge,
-                      symbol: item.symbol,
-                      tab: tab,
-                      isFavorite: isFavorite,
-                      change: isLive ? 'LIVE' : 'Offline',
-                      isChangePositive: isLive,
-                      time: '',
-                      sell: item.sell,
-                      buy: item.buy,
-                      sellColor: item.sellColor,
-                      buyColor: item.buyColor,
-                      onTap: item.sellPrice > 0 && item.buyPrice > 0
-                          ? () => _showQuickTradeDialog(
-                              context,
-                              symbol: item.symbol,
-                              sellPrice: item.sellPrice,
-                              buyPrice: item.buyPrice,
-                              sellDisplay: item.sell,
-                              buyDisplay: item.buy,
-                              digits: item.digits,
-                              accountLogin: item.accountLogin.isNotEmpty
-                                  ? item.accountLogin
-                                  : widget.accountLogin,
-                            )
-                          : null,
-                      onLongPress: () => _showMarketSymbolActions(
-                        context,
-                        item: item,
-                        accountLogin: item.accountLogin.isNotEmpty
-                            ? item.accountLogin
-                            : widget.accountLogin,
-                        isFavorite: widget.favoriteSymbols.contains(
-                          item.symbol.toUpperCase(),
-                        ),
-                        onToggleFavorite: widget.onToggleFavorite,
+          Column(
+            children: items
+                .map((item) {
+                  final tab = item.categories.isNotEmpty
+                      ? item.categories.first
+                      : 'Other';
+                  final isFavorite = widget.favoriteSymbols.contains(
+                    item.symbol.toUpperCase(),
+                  );
+                  return _MarketQuoteRow(
+                    badge: item.badge,
+                    symbol: item.symbol,
+                    tab: tab,
+                    isFavorite: isFavorite,
+                    sell: item.sell,
+                    buy: item.buy,
+                    sellColor: item.sellColor,
+                    buyColor: item.buyColor,
+                    onTap: item.sellPrice > 0 && item.buyPrice > 0
+                        ? () => _showQuickTradeDialog(
+                            context,
+                            symbol: item.symbol,
+                            sellPrice: item.sellPrice,
+                            buyPrice: item.buyPrice,
+                            sellDisplay: item.sell,
+                            buyDisplay: item.buy,
+                            digits: item.digits,
+                            accountLogin: item.accountLogin.isNotEmpty
+                                ? item.accountLogin
+                                : widget.accountLogin,
+                          )
+                        : null,
+                    onLongPress: () => _showMarketSymbolActions(
+                      context,
+                      item: item,
+                      accountLogin: item.accountLogin.isNotEmpty
+                          ? item.accountLogin
+                          : widget.accountLogin,
+                      isFavorite: widget.favoriteSymbols.contains(
+                        item.symbol.toUpperCase(),
                       ),
-                    );
-                  })
-                  .toList(growable: false),
-            ),
+                      onToggleFavorite: widget.onToggleFavorite,
+                    ),
+                  );
+                })
+                .toList(growable: false),
           )
         else
           Padding(
@@ -4032,9 +3994,6 @@ class _MarketQuoteRow extends StatelessWidget {
     required this.symbol,
     this.tab = 'Other',
     this.isFavorite = false,
-    required this.change,
-    required this.isChangePositive,
-    required this.time,
     required this.sell,
     required this.buy,
     this.sellColor,
@@ -4047,9 +4006,6 @@ class _MarketQuoteRow extends StatelessWidget {
   final String symbol;
   final String tab;
   final bool isFavorite;
-  final String change;
-  final bool isChangePositive;
-  final String time;
   final String sell;
   final String buy;
   final Color? sellColor;
@@ -4060,13 +4016,8 @@ class _MarketQuoteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
     final onSurface = scheme.onSurface;
-    final isOnlineLive = isChangePositive && change.toLowerCase() == 'live';
-    final statusColor = isOnlineLive
-        ? const Color(0xFF22C55E)
-        : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -4075,7 +4026,7 @@ class _MarketQuoteRow extends StatelessWidget {
         final priceGap = compact ? 6.0 : 10.0;
         return Semantics(
           button: true,
-          label: '$symbol, change $change, sell $sell, buy $buy',
+          label: '$symbol, sell $sell, buy $buy',
           child: InkWell(
             onTap: onTap,
             onLongPress: onLongPress,
@@ -4113,23 +4064,6 @@ class _MarketQuoteRow extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 5),
-                            Container(
-                              width: 4.5,
-                              height: 4.5,
-                              decoration: BoxDecoration(
-                                color: statusColor,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              isOnlineLive ? 'LIVE' : 'Offline',
-                              style: GoogleFonts.inter(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: statusColor,
-                              ),
-                            ),
                             if (isFavorite) ...[
                               const SizedBox(width: 4),
                               const Icon(

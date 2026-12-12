@@ -973,10 +973,9 @@ class _QuotesPageState extends State<QuotesPage> {
     final symbol = (message['symbol'] ?? '').toString();
     final bid = (message['bid'] as num?)?.toDouble() ?? 0;
     final ask = (message['ask'] as num?)?.toDouble() ?? 0;
-    final marketClosed = _isMarketOfflinePayload(message);
-    if (symbol.isEmpty ||
-        (!marketClosed && (bid <= 0 || ask <= 0)) ||
-        !mounted) {
+    final hasLivePrices = bid.isFinite && ask.isFinite && bid > 0 && ask > 0;
+    final marketClosed = _isMarketOfflinePayload(message) || !hasLivePrices;
+    if (symbol.isEmpty || !mounted) {
       return;
     }
 
@@ -1328,76 +1327,72 @@ class _QuotesPageState extends State<QuotesPage> {
                 horizontalPad,
                 bottomPadding,
               ),
-              sliver: ValueListenableBuilder<bool>(
-                valueListenable: _flutterWs.connectionState,
-                builder: (context, isFeedConnected, _) => SliverList.builder(
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final item = filtered[index];
-                    final isFav = _favoriteSymbols.contains(
-                      item.symbol.toUpperCase(),
-                    );
-                    final canTrade =
-                        item.hasLivePrices &&
-                        item.accountLogin.isNotEmpty &&
-                        widget.onOpenTrade != null;
-                    final isLast = index == filtered.length - 1;
-                    return _QuoteRow(
+              sliver: SliverList.builder(
+                itemCount: filtered.length,
+                itemBuilder: (context, index) {
+                  final item = filtered[index];
+                  final isFav = _favoriteSymbols.contains(
+                    item.symbol.toUpperCase(),
+                  );
+                  final canTrade =
+                      item.hasLivePrices &&
+                      item.accountLogin.isNotEmpty &&
+                      widget.onOpenTrade != null;
+                  final isLast = index == filtered.length - 1;
+                  return _QuoteRow(
+                    item: item,
+                    isFavorite: isFav,
+                    isLast: isLast,
+                    compact: compact,
+                    canTrade: canTrade,
+                    onLongPress: () => _showQuoteActionsSheet(
+                      context,
                       item: item,
                       isFavorite: isFav,
-                      isFeedConnected: isFeedConnected,
-                      isLast: isLast,
-                      compact: compact,
                       canTrade: canTrade,
-                      onLongPress: () => _showQuoteActionsSheet(
-                        context,
-                        item: item,
-                        isFavorite: isFav,
-                        canTrade: canTrade,
-                        onToggleFavorite: () => _toggleFavorite(item.symbol),
-                        onTrade: canTrade
-                            ? () => widget.onOpenTrade!(
-                                symbol: item.symbol,
-                                sellPrice: item.sellPrice,
-                                buyPrice: item.buyPrice,
-                                sellDisplay: item.sell,
-                                buyDisplay: item.buy,
-                                digits: item.digits,
-                                accountLogin: item.accountLogin,
-                              )
-                            : null,
-                        onPendingTrade:
-                            item.hasLivePrices &&
-                                item.accountLogin.isNotEmpty &&
-                                widget.onOpenPendingTrade != null
-                            ? () => widget.onOpenPendingTrade!(
-                                symbol: item.symbol,
-                                sellPrice: item.sellPrice,
-                                buyPrice: item.buyPrice,
-                                sellDisplay: item.sell,
-                                buyDisplay: item.buy,
-                                digits: item.digits,
-                                accountLogin: item.accountLogin,
-                              )
-                            : null,
-                      ),
-                      onTap: canTrade
-                          ? () {
-                              AppHaptics.selectionClick();
-                              widget.onOpenTrade!(
-                                symbol: item.symbol,
-                                sellPrice: item.sellPrice,
-                                buyPrice: item.buyPrice,
-                                sellDisplay: item.sell,
-                                buyDisplay: item.buy,
-                                digits: item.digits,
-                                accountLogin: item.accountLogin,
-                              );
-                            }
-                          : () => _toggleFavorite(item.symbol),
-                    );
-                  },
-                ),
+                      onToggleFavorite: () => _toggleFavorite(item.symbol),
+                      onTrade: canTrade
+                          ? () => widget.onOpenTrade!(
+                              symbol: item.symbol,
+                              sellPrice: item.sellPrice,
+                              buyPrice: item.buyPrice,
+                              sellDisplay: item.sell,
+                              buyDisplay: item.buy,
+                              digits: item.digits,
+                              accountLogin: item.accountLogin,
+                            )
+                          : null,
+                      onPendingTrade:
+                          item.hasLivePrices &&
+                              item.accountLogin.isNotEmpty &&
+                              widget.onOpenPendingTrade != null
+                          ? () => widget.onOpenPendingTrade!(
+                              symbol: item.symbol,
+                              sellPrice: item.sellPrice,
+                              buyPrice: item.buyPrice,
+                              sellDisplay: item.sell,
+                              buyDisplay: item.buy,
+                              digits: item.digits,
+                              accountLogin: item.accountLogin,
+                            )
+                          : null,
+                    ),
+                    onTap: canTrade
+                        ? () {
+                            AppHaptics.selectionClick();
+                            widget.onOpenTrade!(
+                              symbol: item.symbol,
+                              sellPrice: item.sellPrice,
+                              buyPrice: item.buyPrice,
+                              sellDisplay: item.sell,
+                              buyDisplay: item.buy,
+                              digits: item.digits,
+                              accountLogin: item.accountLogin,
+                            );
+                          }
+                        : () => _toggleFavorite(item.symbol),
+                  );
+                },
               ),
             ),
           ],
@@ -1553,7 +1548,7 @@ class _QuotesHeaderCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      isConnected ? 'LIVE FEED' : 'SYNCING',
+                      isConnected ? 'CONNECTED' : 'SYNCING',
                       style: TextStyle(
                         fontSize: 8.5,
                         fontWeight: FontWeight.w800,
@@ -2481,7 +2476,6 @@ class _QuoteRow extends StatelessWidget {
   const _QuoteRow({
     required this.item,
     required this.isFavorite,
-    required this.isFeedConnected,
     required this.isLast,
     required this.compact,
     required this.canTrade,
@@ -2491,7 +2485,6 @@ class _QuoteRow extends StatelessWidget {
 
   final _QuoteItem item;
   final bool isFavorite;
-  final bool isFeedConnected;
   final bool isLast;
   final bool compact;
   final bool canTrade;
@@ -2504,8 +2497,6 @@ class _QuoteRow extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
     final metrics = _QuotesLayoutMetrics.of(context);
-    final isOnlineLive =
-        isFeedConnected && item.time == 'LIVE' && item.hasLivePrices;
     final dividerColor = isDark
         ? const Color(0xFF1A2842)
         : scheme.outlineVariant.withValues(alpha: 0.45);
@@ -2559,31 +2550,6 @@ class _QuoteRow extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          Container(
-                            width: 4.5,
-                            height: 4.5,
-                            decoration: BoxDecoration(
-                              color: isOnlineLive
-                                  ? const Color(0xFF22C55E)
-                                  : (isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B)),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            isOnlineLive ? 'LIVE' : 'Offline',
-                            style: GoogleFonts.inter(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: isOnlineLive
-                                  ? const Color(0xFF22C55E)
-                                  : (isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B)),
-                            ),
-                          ),
                           if (isFavorite) ...[
                             const SizedBox(width: 4),
                             const Icon(
@@ -2650,41 +2616,35 @@ class _PriceTile extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
 
-    final Color bgColor;
     final Color textColor;
 
     if (direction > 0) {
-      bgColor = isDark ? const Color(0xFF0A2E2B) : const Color(0xFFDCFCE7);
       textColor = isDark ? const Color(0xFF10B981) : const Color(0xFF15803D);
     } else if (direction < 0) {
-      bgColor = isDark ? const Color(0xFF2D1220) : const Color(0xFFFEE2E2);
       textColor = isDark ? const Color(0xFFF43F5E) : const Color(0xFFDC2626);
     } else {
-      bgColor = isDark ? const Color(0xFF182238) : const Color(0xFFF1F5F9);
-      textColor = isDark ? const Color(0xFFF1F5F9) : scheme.onSurface;
+      textColor = scheme.onSurface;
     }
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+    return SizedBox(
       width: width,
       height: compact ? 30 : 32,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      alignment: Alignment.center,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          price,
-          maxLines: 1,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.inter(
-            fontSize: compact ? 11.5 : 12.5,
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: textColor,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              price,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: compact ? 11.5 : 12.5,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: textColor,
+              ),
+            ),
           ),
         ),
       ),

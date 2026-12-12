@@ -1274,9 +1274,14 @@ enum _UpdatePhase {
 }
 
 class BrokerVersionManagementPage extends StatefulWidget {
-  const BrokerVersionManagementPage({super.key, this.onBack});
+  const BrokerVersionManagementPage({
+    super.key,
+    this.onBack,
+    this.onBackLockChanged,
+  });
 
   final VoidCallback? onBack;
+  final ValueChanged<bool>? onBackLockChanged;
 
   @override
   State<BrokerVersionManagementPage> createState() =>
@@ -1285,7 +1290,7 @@ class BrokerVersionManagementPage extends StatefulWidget {
 
 class _BrokerVersionManagementPageState
     extends State<BrokerVersionManagementPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _updateOrbController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 6),
@@ -1300,6 +1305,8 @@ class _BrokerVersionManagementPageState
   String? _availableDescription;
   int? _downloadedVersionCode;
   bool _installPermissionRequired = false;
+  bool _isInstalling = false;
+  bool _lastReportedBackLock = false;
   bool _cancelRequested = false;
   Transfer? _activeTransfer;
   late final Future<PackageInfo> _packageInfoFuture =
@@ -1310,13 +1317,34 @@ class _BrokerVersionManagementPageState
       _phase == _UpdatePhase.downloading ||
       _phase == _UpdatePhase.verifying;
 
+  bool get _isBackLocked =>
+      _phase == _UpdatePhase.downloading ||
+      _phase == _UpdatePhase.verifying ||
+      _isInstalling;
+
+  void _syncBackLock() {
+    final locked = _isBackLocked;
+    if (_lastReportedBackLock == locked) return;
+    _lastReportedBackLock = locked;
+    widget.onBackLockChanged?.call(locked);
+  }
+
   bool get _hasCachedUpdate =>
       _downloadedApkPath != null && _availableVersionLabel != null;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_loadCachedUpdate());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _isInstalling && mounted) {
+      setState(() => _isInstalling = false);
+      _syncBackLock();
+    }
   }
 
   Future<void> _loadCachedUpdate() async {
@@ -1400,6 +1428,11 @@ class _BrokerVersionManagementPageState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_lastReportedBackLock) {
+      _lastReportedBackLock = false;
+      widget.onBackLockChanged?.call(false);
+    }
     _cancelRequested = true;
     unawaited(_activeTransfer?.cancel());
     _updateOrbController.dispose();
@@ -1407,6 +1440,7 @@ class _BrokerVersionManagementPageState
   }
 
   void _resetToMenu() {
+    if (_isBackLocked) return;
     _updateOrbController.stop();
     setState(() {
       _phase = _UpdatePhase.idle;
@@ -1594,6 +1628,7 @@ class _BrokerVersionManagementPageState
       _installPermissionRequired = false;
       _cancelRequested = false;
     });
+    _syncBackLock();
     _updateOrbController.repeat();
 
     try {
@@ -1677,25 +1712,34 @@ class _BrokerVersionManagementPageState
           _resultDetail = null;
         });
       }
+      _syncBackLock();
     }
   }
 
   Future<void> _openDownloadedUpdate(String apkPath) async {
+    if (_isInstalling) return;
+    setState(() => _isInstalling = true);
+    _syncBackLock();
     try {
       final result = await _launchApkInstaller(apkPath);
       if (!mounted) return;
       if (result == 'permission_required') {
         setState(() {
+          _isInstalling = false;
           _installPermissionRequired = true;
           _resultDetail =
               'Allow VTIndex to install unknown apps in Android settings, then tap Install now below.';
         });
+        _syncBackLock();
       } else if (result == 'installer_launched') {
         setState(() {
           _installPermissionRequired = false;
           _resultDetail =
               'Android’s installer is open. Confirm the installation in the system prompt.';
         });
+      } else {
+        setState(() => _isInstalling = false);
+        _syncBackLock();
       }
     } on PlatformException catch (error) {
       debugPrint(
@@ -1703,11 +1747,18 @@ class _BrokerVersionManagementPageState
       );
       if (mounted) {
         setState(() {
+          _isInstalling = false;
           _phase = _UpdatePhase.error;
           _updateMessage = 'Could not open installer';
           _resultDetail =
               'Android could not launch the package installer. Tap Try Again to retry.';
         });
+        _syncBackLock();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isInstalling = false);
+        _syncBackLock();
       }
     }
   }
@@ -1717,9 +1768,12 @@ class _BrokerVersionManagementPageState
     final theme = Theme.of(context);
 
     return PopScope(
-      canPop: _phase == _UpdatePhase.idle || _isBusy,
+      canPop: _phase == _UpdatePhase.idle && !_isBusy && !_isInstalling,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_isBusy && _phase != _UpdatePhase.idle) {
+        if (!didPop &&
+            !_isBusy &&
+            !_isInstalling &&
+            _phase != _UpdatePhase.idle) {
           _resetToMenu();
         }
       },
@@ -2033,7 +2087,9 @@ class _BrokerVersionManagementPageState
                                   child: SizedBox(
                                     height: 52,
                                     child: FilledButton(
-                                      onPressed: _installCachedUpdate,
+                                      onPressed: _isInstalling
+                                          ? null
+                                          : _installCachedUpdate,
                                       style: FilledButton.styleFrom(
                                         backgroundColor: _SettingsPalette.navy,
                                         foregroundColor: Colors.white,
@@ -2451,7 +2507,7 @@ class _BrokerVersionManagementPageState
                           child: SizedBox(
                             height: 52,
                             child: OutlinedButton(
-                              onPressed: _resetToMenu,
+                              onPressed: _isInstalling ? null : _resetToMenu,
                               style: OutlinedButton.styleFrom(
                                 shape: const StadiumBorder(),
                                 side: BorderSide(
@@ -2477,9 +2533,11 @@ class _BrokerVersionManagementPageState
                               onPressed: isAvailable
                                   ? _downloadVerifiedUpdate
                                   : isReady && _downloadedApkPath != null
-                                  ? () => _openDownloadedUpdate(
-                                      _downloadedApkPath!,
-                                    )
+                                  ? (_isInstalling
+                                        ? null
+                                        : () => _openDownloadedUpdate(
+                                            _downloadedApkPath!,
+                                          ))
                                   : _checkForUpdates,
                               style: FilledButton.styleFrom(
                                 backgroundColor: _SettingsPalette.navy,

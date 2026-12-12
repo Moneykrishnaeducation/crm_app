@@ -18,7 +18,6 @@ import 'biometric_sign_in.dart';
 
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -1360,6 +1359,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   StreamSubscription<int>? _unauthorizedSubscription;
   bool _isLoggingOut = false;
   bool _mandatoryUpdatePromptOpen = false;
+  bool _versionManagementBackLocked = false;
   final List<String> _navigationHistory = <String>[];
   final GlobalKey<MamPageState> _mamKey = GlobalKey<MamPageState>();
   BrokerAccount? _selectedAccount;
@@ -1869,7 +1869,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       'Tickets' ||
       'Partnership' ||
       'Internal Transfer' => 'More',
-      'Theme Mode' || 'Privacy Policy' => 'Settings',
+      'Theme Mode' || 'Privacy Policy' || 'Version Management' => 'Settings',
       'Account Details' => _accountDetailsReturnPage,
       'Demo Accounts' => 'Trading Accounts',
       'Deposit' || 'Withdraw' => 'Dashboard',
@@ -1879,6 +1879,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _handleBack() {
+    if (_selectedPage == 'Version Management' && _versionManagementBackLocked) {
+      return;
+    }
     if (_mamKey.currentState?.popSubView() == true) {
       return;
     }
@@ -1975,6 +1978,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _selectPage(String rawPage) {
     final page = rawPage == 'activity' ? 'Transactions' : rawPage;
+    if (_selectedPage == 'Version Management' &&
+        _versionManagementBackLocked &&
+        page != 'Version Management') {
+      return;
+    }
     final primaryTab = switch (page) {
       'Dashboard' => 0,
       'Transactions' => 1,
@@ -2301,6 +2309,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ),
           'Version Management' => BrokerVersionManagementPage(
             onBack: _handleBack,
+            onBackLockChanged: (locked) {
+              if (!mounted || _versionManagementBackLocked == locked) return;
+              setState(() => _versionManagementBackLocked = locked);
+            },
           ),
           'Tickets' => const BrokerTicketsPage(),
           'Privacy Policy' => const BrokerPrivacyPolicyPage(),
@@ -2473,6 +2485,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             'Transactions' ||
             'Trading Accounts' ||
             'More' => null,
+            'Version Management' when _versionManagementBackLocked => null,
             _ => _handleBack,
           },
           onSelectPage: _selectPage,
@@ -2608,6 +2621,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       'Settings',
                       'Theme Mode',
                       'Privacy Policy',
+                      'Version Management',
                     }.contains(_selectedPage))
                   Positioned(
                     left: 0,

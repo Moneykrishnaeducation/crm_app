@@ -109,7 +109,7 @@ class MamMasterNodeCard extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                'MT5 Account: ${master.login} • ${master.allocationMethod}',
+                                'MT5 Account: ${master.login}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

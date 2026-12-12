@@ -1418,13 +1418,17 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Loading live trade overview...',
-                    style: MamType.body(
-                      context,
-                      size: 12,
-                      weight: FontWeight.w600,
-                      color: _c.muted,
+                  Flexible(
+                    child: Text(
+                      'Loading live trade overview...',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MamType.body(
+                        context,
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: _c.muted,
+                      ),
                     ),
                   ),
                 ],
@@ -1574,81 +1578,110 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
       final saved = await AuthApi.instance.getMamCopyCoefficient(acc.accountId);
       if (!mounted) return;
 
-      final rawMode = mamText(saved['copy_mode']).toLowerCase();
-      final method = rawMode == 'fixed_multiple'
-          ? 'FIXED RATIO'
-          : 'BALANCE RATIO';
-      final parsedFactor = mamDouble(saved['copy_factor'], fallback: 1.0);
-      final orderCloning = mamApiBool(saved['dual_trade_enabled']);
-      final cloneCount =
-          (parseMamDouble(saved['multi_trade_count'])?.toInt() ?? 1).clamp(
-            1,
-            5,
-          );
+      var payload = saved;
+      final nested = saved['data'] ?? saved['coefficient'] ?? saved['result'];
+      if (nested is Map) {
+        payload = nested.cast<String, dynamic>();
+      }
+
+      final rawMode = mamText(
+        mamFirstValue(payload, const [
+          'copy_mode',
+          'mode',
+          'copy_multiplier_mode',
+        ]),
+      ).toLowerCase();
+      final method = rawMode.isEmpty
+          ? acc.scalingMethod
+          : (rawMode == 'fixed_multiple' || rawMode == 'fixed'
+                ? 'FIXED RATIO'
+                : 'BALANCE RATIO');
+      final parsedFactor = mamDouble(
+        mamFirstValue(payload, const [
+          'copy_factor',
+          'factor',
+          'fixed_copy_multiplier',
+        ]),
+        fallback: acc.multiplicationFactor,
+      );
+      final rawDual = mamFirstValue(payload, const [
+        'dual_trade_enabled',
+        'order_cloning',
+      ]);
+      final orderCloning = rawDual != null
+          ? mamApiBool(rawDual)
+          : acc.orderCloning;
+      final parsedClone = parseMamDouble(
+        mamFirstValue(payload, const ['multi_trade_count', 'clone_count']),
+      )?.toInt();
+      final cloneCount = (parsedClone ?? acc.cloneCount).clamp(1, 5);
 
       setState(() {
         acc.scalingMethod = method;
         acc.multiplicationFactor = parsedFactor > 0 ? parsedFactor : 1.0;
         acc.orderCloning = orderCloning;
         acc.cloneCount = cloneCount;
-        _loadingCopyConfig = false;
       });
       widget.onAccountUpdated?.call(_toMamInvestorAccount(acc));
-
-      if (!mounted) return;
-      showEditCopyMultipliersModal(
-        context,
-        accountId: acc.accountId,
-        initialMethod: acc.scalingMethod,
-        initialFactor: acc.multiplicationFactor,
-        initialOrderCloning: acc.orderCloning,
-        initialCloneCount: acc.cloneCount,
-        onDeploy: (method, factor, orderCloning, cloneCount) async {
-          final mode = method == 'FIXED RATIO'
-              ? 'fixed_multiple'
-              : 'balance_ratio';
-          try {
-            await AuthApi.instance.saveMamCopyCoefficient(
-              accountId: acc.accountId,
-              mode: mode,
-              factor: factor,
-              dualTradeEnabled: orderCloning,
-              multiTradeCount: orderCloning ? cloneCount : 1,
-            );
-            if (!mounted) return;
-            setState(() {
-              acc.scalingMethod = method;
-              acc.multiplicationFactor = factor;
-              acc.orderCloning = orderCloning;
-              acc.cloneCount = orderCloning ? cloneCount : 1;
-            });
-            widget.onAccountUpdated?.call(_toMamInvestorAccount(acc));
-            showMamMessage(
-              context,
-              'Copy configuration saved for Account ${acc.accountId}',
-            );
-          } catch (error) {
-            showMamMessage(
-              context,
-              mamRequestError(
-                error,
-                'Could not save the copy configuration. Please try again.',
-              ),
-              isError: true,
-            );
-            rethrow;
-          }
-        },
-      );
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _loadingCopyConfig = false);
-      showMamMessage(
-        context,
-        mamRequestError(error, 'Could not load the saved copy configuration.'),
-        isError: true,
+      if (error is AuthApiException &&
+          (error.statusCode == 401 || error.statusCode == 403)) {
+        return;
+      }
+      debugPrint(
+        'Could not load saved MAM copy config for ${acc.accountId}: $error',
       );
+    } finally {
+      if (mounted) {
+        setState(() => _loadingCopyConfig = false);
+      }
     }
+
+    if (!mounted) return;
+    showEditCopyMultipliersModal(
+      context,
+      accountId: acc.accountId,
+      initialMethod: acc.scalingMethod,
+      initialFactor: acc.multiplicationFactor,
+      initialOrderCloning: acc.orderCloning,
+      initialCloneCount: acc.cloneCount,
+      onDeploy: (method, factor, orderCloning, cloneCount) async {
+        final mode = method == 'FIXED RATIO'
+            ? 'fixed_multiple'
+            : 'balance_ratio';
+        try {
+          await AuthApi.instance.saveMamCopyCoefficient(
+            accountId: acc.accountId,
+            mode: mode,
+            factor: factor,
+            dualTradeEnabled: orderCloning,
+            multiTradeCount: orderCloning ? cloneCount : 1,
+          );
+          if (!mounted) return;
+          setState(() {
+            acc.scalingMethod = method;
+            acc.multiplicationFactor = factor;
+            acc.orderCloning = orderCloning;
+            acc.cloneCount = orderCloning ? cloneCount : 1;
+          });
+          widget.onAccountUpdated?.call(_toMamInvestorAccount(acc));
+          showMamMessage(
+            context,
+            'Copy configuration saved for Account ${acc.accountId}',
+          );
+        } catch (error) {
+          showMamMessage(
+            context,
+            mamRequestError(
+              error,
+              'Could not save the copy configuration. Please try again.',
+            ),
+            isError: true,
+          );
+          rethrow;
+        }
+      },
+    );
   }
 
   // ---------------------------------------------------------------------------

@@ -49,6 +49,7 @@ void main() {
     status: 'Active',
     risk: 'Medium',
     payout: 'Monthly',
+    allocationMethod: r'real\vip-USD-A',
     investorsCount: 2,
     totalAum: 991.63,
     monthlyGain: 0.0,
@@ -98,6 +99,9 @@ void main() {
 
     final walletIcon = tester.widget<Icon>(find.byIcon(LucideIcons.wallet));
     expect(walletIcon.color, MamColors.brandBlueDark);
+
+    expect(find.text('MT5 Account: 3671'), findsOneWidget);
+    expect(find.textContaining(r'real\vip-USD-A'), findsNothing);
   });
 
   testWidgets('MamColors and master card action texts preserve light theme', (
@@ -174,17 +178,22 @@ void main() {
   });
 
   testWidgets(
-    'Investor Pool & Allocations omits pooled balance, equity, floating P/L, allocation method, and trading group',
+    'Investor List wraps tightly for few investors and expands up to 92% height for many investors',
     (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      var investorCount = 1;
       AuthApi.instance.setHttpClientForTesting(
         MockClient((request) async {
           if (request.url.path.contains('investors')) {
             return http.Response(
               jsonEncode({
-                'results': [
-                  {
-                    'account_id': '3681',
-                    'account_name': 'Naveen Test - Investment',
+                'results': List.generate(investorCount, (index) {
+                  return {
+                    'account_id': '${3681 + index}',
+                    'account_name': 'Naveen Test - Investment ${index + 1}',
                     'email': 'mohanprasath@vtindex.com',
                     'balance': 41.47,
                     'equity': 41.47,
@@ -195,8 +204,8 @@ void main() {
                     'country': '',
                     'created_at': '2026-12-09T09:30:52.694976Z',
                     'manager_allow_copy': true,
-                  },
-                ],
+                  };
+                }),
               }),
               200,
             );
@@ -234,6 +243,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
       }
 
+      expect(find.text('Investor List'), findsOneWidget);
       expect(find.text('TOTAL INVESTORS'), findsOneWidget);
       expect(find.text('ACTIVE MIRRORS'), findsOneWidget);
       expect(find.text('POOLED BALANCE'), findsNothing);
@@ -241,13 +251,47 @@ void main() {
       expect(find.text('AGGREGATE FLOATING P/L'), findsNothing);
       expect(find.text('ALLOCATION METHOD'), findsNothing);
 
-      await tester.tap(find.text('Naveen Test - Investment'));
+      final compactHeight = tester
+          .getSize(
+            find.ancestor(
+              of: find.text('Investor List'),
+              matching: find.byType(Container),
+            ).first,
+          )
+          .height;
+      expect(compactHeight, lessThan(900 * 0.70));
+
+      await tester.tap(find.text('Naveen Test - Investment 1'));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Email'), findsOneWidget);
       expect(find.text('Leverage'), findsOneWidget);
       expect(find.text('Trading Group'), findsNothing);
       expect(find.text(r'real\vip-USD-A'), findsNothing);
+
+      // Reopen with 12 investors and verify the sheet expands to maxHeight (92%).
+      Navigator.of(tester.element(find.text('Investor List'))).pop();
+      await tester.pump(const Duration(milliseconds: 300));
+      investorCount = 12;
+
+      await tester.tap(find.text('Open Investors'));
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+
+      final fullHeight = tester
+          .getSize(
+            find.ancestor(
+              of: find.text('Investor List'),
+              matching: find.byType(Container),
+            ).first,
+          )
+          .height;
+      expect(fullHeight, closeTo(900 * 0.92, 1.0));
     },
   );
 
@@ -336,6 +380,105 @@ void main() {
 
       expect(find.byType(FundsActionDialog), findsNothing);
       expect(find.byType(BrokerFundsPage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'MamInvestorPage opens Edit Copy Multipliers even when account-coefficient GET fails and saves via save-coefficient',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      Map<String, dynamic>? savedBody;
+      AuthApi.instance.setHttpClientForTesting(
+        MockClient((request) async {
+          final path = request.url.path;
+          if (path.contains('account-coefficient/')) {
+            return http.Response('{}', 404);
+          }
+          if (path.contains('save-coefficient/')) {
+            savedBody = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(jsonEncode({'status': 'ok'}), 200);
+          }
+          if (path.contains('open-positions/') ||
+              path.contains('get-trading-positions/')) {
+            return http.Response(jsonEncode({'positions': []}), 200);
+          }
+          if (path.contains('trade-pattern-analysis/')) {
+            return http.Response(jsonEncode({'patterns': []}), 200);
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: const MamInvestorPage(
+            showBackButton: false,
+            initialAccountId: '3511',
+            initialAccountDetails: {
+              'account_id': '3511',
+              'master_account_id': '3671',
+              'name': 'Naveen Test - Investment',
+              'balance': 41.47,
+              'profit': 0.0,
+              'profit_share': 20.0,
+              'risk_level': 'medium',
+              'leverage': '1:1',
+              'copy_mode': 'balance_ratio',
+              'copy_factor': 1.0,
+              'dual_trade_enabled': false,
+              'multi_trade_count': 1,
+              'investor_allow_copy': true,
+              'status': 'Copying',
+            },
+          ),
+        ),
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('Edit Copy Multipliers'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Edit Copy Multipliers'));
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+
+      expect(find.text('The request failed. Please try again.'), findsNothing);
+      expect(find.byType(EditCopyMultipliersModal), findsOneWidget);
+
+      await tester.tap(find.text('FIXED RATIO'));
+      await tester.pump();
+      await tester.tap(find.text('1.50x'));
+      await tester.pump();
+      await tester.tap(find.text('DEPLOY CONFIGURATION'));
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+
+      expect(savedBody, isNotNull);
+      expect(savedBody!['account_id'], '3511');
+      expect(savedBody!['mode'], 'fixed_multiple');
+      expect(savedBody!['factor'], 1.5);
+      expect(find.byType(EditCopyMultipliersModal), findsNothing);
+      expect(find.text('1.50x Ratio'), findsOneWidget);
+
+      // Drain any pending WebSocket connect timeout timer.
+      await tester.pump(const Duration(seconds: 13));
     },
   );
 }

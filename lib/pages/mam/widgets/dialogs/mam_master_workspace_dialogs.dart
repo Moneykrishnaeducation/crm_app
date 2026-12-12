@@ -544,7 +544,7 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
     final screenHeight = MediaQuery.sizeOf(context).height;
 
     return Container(
-      height: screenHeight * 0.92,
+      constraints: BoxConstraints(maxHeight: screenHeight * 0.92),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: BoxDecoration(
         color: c.card,
@@ -552,6 +552,7 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
         border: Border.all(color: c.border),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Center(
@@ -601,7 +602,7 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
             ],
           ),
           const SizedBox(height: 10),
-          Expanded(child: _buildBody(c)),
+          Flexible(fit: FlexFit.loose, child: _buildBody(c)),
         ],
       ),
     );
@@ -609,35 +610,41 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
 
   Widget _buildBody(MamColors c) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: CircularProgressIndicator()),
+      );
     }
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(LucideIcons.alertCircle, color: c.red, size: 28),
-            const SizedBox(height: 8),
-            Text(
-              'Could not load investor accounts',
-              style: TextStyle(color: c.text, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              mamRequestError(_error!, _error.toString()),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.muted, fontSize: 10),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () {
-                AppHaptics.lightImpact();
-                _loadInvestors();
-              },
-              icon: const Icon(LucideIcons.refreshCw, size: 14),
-              label: const Text('Retry'),
-            ),
-          ],
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.alertCircle, color: c.red, size: 28),
+              const SizedBox(height: 8),
+              Text(
+                'Could not load investor accounts',
+                style: TextStyle(color: c.text, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                mamRequestError(_error!, _error.toString()),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted, fontSize: 10),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () {
+                  AppHaptics.lightImpact();
+                  _loadInvestors();
+                },
+                icon: const Icon(LucideIcons.refreshCw, size: 14),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -645,6 +652,7 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
     final activeCount = _investors.where(_isCopyEnabled).length;
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           padding: const EdgeInsets.all(12),
@@ -664,42 +672,29 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Text(
-              'CONNECTED INVESTOR ACCOUNTS',
-              style: MamType.label(
-                context,
-                color: c.muted,
-                size: 10,
-                weight: FontWeight.w800,
+        const SizedBox(height: 8),
+        if (_investors.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                'No investor accounts are connected to this MAM node.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted, fontSize: 12),
               ),
             ),
-            const Spacer(),
-            Text(
-              '${_investors.length} accounts',
-              style: TextStyle(color: c.muted, fontSize: 10),
+          )
+        else
+          Flexible(
+            fit: FlexFit.loose,
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: _investors.length,
+              itemBuilder: (context, index) =>
+                  _buildInvestorCard(c, _investors[index], index),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _investors.isEmpty
-              ? Center(
-                  child: Text(
-                    'No investor accounts are connected to this MAM node.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.muted, fontSize: 12),
-                  ),
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.zero,
-                  itemCount: _investors.length,
-                  itemBuilder: (context, index) =>
-                      _buildInvestorCard(c, _investors[index], index),
-                ),
-        ),
+          ),
       ],
     );
   }

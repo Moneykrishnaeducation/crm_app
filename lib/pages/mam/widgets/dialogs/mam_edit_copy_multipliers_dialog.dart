@@ -256,49 +256,60 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 34,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        color: c.card,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: c.border),
-                                      ),
-                                      child: Icon(
-                                        LucideIcons.sliders,
-                                        size: 16,
-                                        color: c.muted,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'TARGET ACCOUNT',
-                                          style: MamType.label(
-                                            context,
-                                            size: 10,
-                                            color: c.muted,
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: c.card,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
                                           ),
+                                          border: Border.all(color: c.border),
                                         ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          widget.accountId,
-                                          style: MamType.figure(
-                                            context,
-                                            size: 14,
-                                            weight: FontWeight.w800,
-                                            color: c.text,
-                                          ),
+                                        child: Icon(
+                                          LucideIcons.sliders,
+                                          size: 16,
+                                          color: c.muted,
                                         ),
-                                      ],
-                                    ),
-                                  ],
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'TARGET ACCOUNT',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: MamType.label(
+                                                context,
+                                                size: 10,
+                                                color: c.muted,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              widget.accountId,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: MamType.figure(
+                                                context,
+                                                size: 14,
+                                                weight: FontWeight.w800,
+                                                color: c.text,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -363,7 +374,7 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: _method == 'BALANCE RATIO'
-                                            ? c.blue
+                                            ? MamColors.brandBlue
                                             : Colors.transparent,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
@@ -400,7 +411,7 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: _method == 'FIXED RATIO'
-                                            ? c.blue
+                                            ? MamColors.brandBlue
                                             : Colors.transparent,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
@@ -467,15 +478,20 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        'MULTIPLICATION FACTOR',
-                                        style: MamType.label(
-                                          context,
-                                          size: 11,
-                                          weight: FontWeight.w800,
-                                          color: c.muted,
+                                      Flexible(
+                                        child: Text(
+                                          'MULTIPLICATION FACTOR',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: MamType.label(
+                                            context,
+                                            size: 11,
+                                            weight: FontWeight.w800,
+                                            color: c.muted,
+                                          ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       Text(
                                         'Default: 1.00x',
                                         style: MamType.body(
@@ -574,12 +590,14 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                                 minHeight: 44,
                                               ),
                                               decoration: BoxDecoration(
-                                                color: isSel ? c.blue : c.card,
+                                                color: isSel
+                                                    ? MamColors.brandBlue
+                                                    : c.card,
                                                 borderRadius:
                                                     BorderRadius.circular(8),
                                                 border: Border.all(
                                                   color: isSel
-                                                      ? c.blue
+                                                      ? MamColors.brandBlue
                                                       : c.border,
                                                 ),
                                               ),
@@ -698,7 +716,7 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                               style: OutlinedButton.styleFrom(
                                                 backgroundColor:
                                                     _cloneCount == count
-                                                    ? c.blue
+                                                    ? MamColors.brandBlue
                                                     : c.card,
                                                 foregroundColor:
                                                     _cloneCount == count
@@ -706,7 +724,7 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                                     : c.text,
                                                 side: BorderSide(
                                                   color: _cloneCount == count
-                                                      ? c.blue
+                                                      ? MamColors.brandBlue
                                                       : c.border,
                                                 ),
                                                 padding: EdgeInsets.zero,
@@ -799,7 +817,7 @@ class _EditCopyMultipliersModalState extends State<EditCopyMultipliersModal> {
                                       ),
                                     ),
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: c.blue,
+                                      backgroundColor: MamColors.brandBlue,
                                       foregroundColor: Colors.white,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,

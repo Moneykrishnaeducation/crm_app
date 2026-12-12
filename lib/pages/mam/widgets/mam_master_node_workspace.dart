@@ -654,7 +654,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                             label: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                'Investor Pool',
+                                'Investor List',
                                 maxLines: 1,
                                 softWrap: false,
                                 style: MamType.body(

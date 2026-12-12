@@ -282,11 +282,6 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
     final credit = _number(investor, const ['credit']);
     final profit = _number(investor, const ['profit', 'floating_profit']);
     final leverage = _field(investor, const ['leverage']);
-    final group = _field(investor, const [
-      'group_name',
-      'group',
-      'trade_group',
-    ]);
     final country = _field(investor, const ['country']);
     final created = _field(investor, const [
       'created_at',
@@ -532,7 +527,6 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
                   _detailLine(c, 'Email', email),
                   _detailLine(c, 'Credit', formatMamCurrency(credit)),
                   _detailLine(c, 'Leverage', mamLeverageText(leverage)),
-                  _detailLine(c, 'Trading Group', group),
                   _detailLine(c, 'Country', country),
                   _detailLine(c, 'Created', created),
                 ],
@@ -578,7 +572,7 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Investor Pool & Allocations',
+                      'Investor List',
                       style: MamType.heading(
                         context,
                         color: c.text,
@@ -648,18 +642,6 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
       );
     }
 
-    final totalBalance = _investors.fold<double>(
-      0,
-      (sum, item) => sum + _number(item, const ['balance']),
-    );
-    final totalEquity = _investors.fold<double>(
-      0,
-      (sum, item) => sum + _number(item, const ['equity', 'balance']),
-    );
-    final totalProfit = _investors.fold<double>(
-      0,
-      (sum, item) => sum + _number(item, const ['profit', 'floating_profit']),
-    );
     final activeCount = _investors.where(_isCopyEnabled).length;
 
     return Column(
@@ -667,60 +649,17 @@ class _MamManageInvestorsSheetState extends State<_MamManageInvestorsSheet> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: MamDecorations.subCard(context, radius: 12),
-          child: Column(
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _investorMetric(
-                      c,
-                      'TOTAL INVESTORS',
-                      '${_investors.length}',
-                    ),
-                  ),
-                  Expanded(
-                    child: _investorMetric(c, 'ACTIVE MIRRORS', '$activeCount'),
-                  ),
-                ],
+              Expanded(
+                child: _investorMetric(
+                  c,
+                  'TOTAL INVESTORS',
+                  '${_investors.length}',
+                ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _investorMetric(
-                      c,
-                      'POOLED BALANCE',
-                      formatMamCurrency(totalBalance),
-                    ),
-                  ),
-                  Expanded(
-                    child: _investorMetric(
-                      c,
-                      'TOTAL EQUITY',
-                      formatMamCurrency(totalEquity),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _investorMetric(
-                      c,
-                      'AGGREGATE FLOATING P/L',
-                      '${totalProfit >= 0 ? '+' : '-'}\$${totalProfit.abs().toStringAsFixed(2)}',
-                      valueColor: totalProfit >= 0 ? c.green : c.red,
-                    ),
-                  ),
-                  Expanded(
-                    child: _investorMetric(
-                      c,
-                      'ALLOCATION METHOD',
-                      widget.master.allocationMethod,
-                    ),
-                  ),
-                ],
+              Expanded(
+                child: _investorMetric(c, 'ACTIVE MIRRORS', '$activeCount'),
               ),
             ],
           ),

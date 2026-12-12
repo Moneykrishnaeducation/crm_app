@@ -852,7 +852,9 @@ void main() {
         await pumpAsync(tester);
 
         expect(mamKey.currentState!.hasActiveSubView, isTrue);
-        expect(find.text('Master Node Workspace'), findsOneWidget);
+        expect(find.byType(MamMasterNodeWorkspace), findsOneWidget);
+        expect(find.text('Master Node Workspace'), findsNothing);
+        expect(find.text('MT5 Master #8401001'), findsNothing);
 
         expect(mamKey.currentState!.popSubView(), isTrue);
         await pumpAsync(tester, ticks: 2);

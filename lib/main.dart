@@ -2060,6 +2060,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _quotesInitialLogin = null;
         _quotesInitialCategory = null;
       }
+      if (page == 'Deposit' || page == 'Withdraw') {
+        _fundsInitialAccountId = null;
+        _fundsInitialAccountLabel = null;
+      }
       _selectedPage = page;
       if (page == 'Transactions') _activityRefreshToken++;
     });
@@ -2106,6 +2110,51 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   String? _quotesInitialLogin;
   String? _quotesInitialCategory;
+  String? _fundsInitialAccountId;
+  String? _fundsInitialAccountLabel;
+
+  void _openFundsForAccount({
+    required bool withdrawal,
+    String? accountId,
+    String? accountLabel,
+  }) {
+    final page = withdrawal ? 'Withdraw' : 'Deposit';
+    _navigationHistory.add(_selectedPage);
+    _secondaryPageNavId++;
+    _resetScrollFor(page);
+    final trimmedId = accountId?.trim();
+    final trimmedLabel = accountLabel?.trim();
+    setState(() {
+      _fundsInitialAccountId = (trimmedId == null || trimmedId.isEmpty)
+          ? null
+          : trimmedId;
+      _fundsInitialAccountLabel = (trimmedLabel == null || trimmedLabel.isEmpty)
+          ? null
+          : trimmedLabel;
+      _selectedPage = page;
+    });
+  }
+
+  Widget _buildMamPage({required int initialTab, bool enableQuotes = false}) {
+    return MamPage(
+      key: _mamKey,
+      initialTab: initialTab,
+      onBack: _handleBack,
+      onOpenQuotes: enableQuotes
+          ? (login) => _openQuotesForLogin(login, category: 'MAM')
+          : null,
+      onOpenDeposit: (accountId, accountLabel) => _openFundsForAccount(
+        withdrawal: false,
+        accountId: accountId,
+        accountLabel: accountLabel,
+      ),
+      onOpenWithdraw: (accountId, accountLabel) => _openFundsForAccount(
+        withdrawal: true,
+        accountId: accountId,
+        accountLabel: accountLabel,
+      ),
+    );
+  }
 
   void _openQuotesForLogin(String login, {String? category}) {
     _navigationHistory.add(_selectedPage);
@@ -2143,11 +2192,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         child: switch (page) {
           'Deposit' => BrokerFundsPage(
             withdrawal: false,
+            accountId: _fundsInitialAccountId,
+            accountLabel: _fundsInitialAccountLabel,
             onBack: _handleBack,
             onSelectPage: _selectPage,
           ),
           'Withdraw' => BrokerFundsPage(
             withdrawal: true,
+            accountId: _fundsInitialAccountId,
+            accountLabel: _fundsInitialAccountLabel,
             onBack: _handleBack,
             onSelectPage: _selectPage,
           ),
@@ -2317,35 +2370,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           'Tickets' => const BrokerTicketsPage(),
           'Privacy Policy' => const BrokerPrivacyPolicyPage(),
           'Market Insights' => const MarketInsightsPage(),
-          'MAM' || 'MAM Account' => MamPage(
-            key: _mamKey,
+          'MAM' || 'MAM Account' => _buildMamPage(
             initialTab: 0,
-            onBack: _handleBack,
-            onOpenQuotes: (login) =>
-                _openQuotesForLogin(login, category: 'MAM'),
+            enableQuotes: true,
           ),
-          'MAM Manager' => MamPage(
-            key: _mamKey,
-            initialTab: 0,
-            onBack: _handleBack,
-            onOpenQuotes: (login) =>
-                _openQuotesForLogin(login, category: 'MAM'),
-          ),
-          'MAM Investor' => MamPage(
-            key: _mamKey,
-            initialTab: 1,
-            onBack: _handleBack,
-          ),
-          'Available MAM' || 'MAM Available' => MamPage(
-            key: _mamKey,
-            initialTab: 2,
-            onBack: _handleBack,
-          ),
-          'Social Trading' => MamPage(
-            key: _mamKey,
-            initialTab: 0,
-            onBack: _handleBack,
-          ),
+          'MAM Manager' => _buildMamPage(initialTab: 0, enableQuotes: true),
+          'MAM Investor' => _buildMamPage(initialTab: 1),
+          'Available MAM' || 'MAM Available' => _buildMamPage(initialTab: 2),
+          'Social Trading' => _buildMamPage(initialTab: 0),
           'Security Center' => SecurityCenterPage(
             onBack: _handleBack,
             onSelectPage: _selectPage,

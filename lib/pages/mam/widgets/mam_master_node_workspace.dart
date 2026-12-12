@@ -1,5 +1,4 @@
 import 'package:crm_app/app_notifications.dart';
-import 'package:crm_app/pages/funds_action_dialog.dart';
 import 'package:crm_app/pages/mam/models/mam_models.dart';
 import 'package:crm_app/pages/mam/widgets/mam_modals.dart';
 import 'package:crm_app/services/auth_api.dart';
@@ -12,6 +11,7 @@ class MamMasterNodeWorkspace extends StatefulWidget {
   const MamMasterNodeWorkspace({
     super.key,
     required this.master,
+    this.showBackButton = true,
     this.onBack,
     this.onUpdate,
     this.onToggleMaster,
@@ -23,6 +23,7 @@ class MamMasterNodeWorkspace extends StatefulWidget {
   });
 
   final MamMasterAccount master;
+  final bool showBackButton;
   final VoidCallback? onBack;
   final ValueChanged<MamMasterAccount>? onUpdate;
   final VoidCallback? onToggleMaster;
@@ -180,12 +181,12 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
       widget.onOpenDeposit!();
       return;
     }
-    showFundsActionDialog(
+    openMamFundsPage(
       context,
       withdrawal: false,
       accountId: _master.login,
       accountLabel: '${_master.name} · Master ${_master.login}',
-      onCompleted: (_) {
+      onCompleted: () {
         _loadProfitSummary();
         widget.onUpdate?.call(_master);
       },
@@ -198,12 +199,12 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
       widget.onOpenWithdraw!();
       return;
     }
-    showFundsActionDialog(
+    openMamFundsPage(
       context,
       withdrawal: true,
       accountId: _master.login,
       accountLabel: '${_master.name} · Master ${_master.login}',
-      onCompleted: (_) {
+      onCompleted: () {
         _loadProfitSummary();
         widget.onUpdate?.call(_master);
       },
@@ -305,6 +306,8 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
   Widget build(BuildContext context) {
     final c = MamColors.of(context);
 
+    final showHeader = widget.showBackButton && widget.onBack != null;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -313,7 +316,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
             constraints: const BoxConstraints(maxWidth: 580),
             child: Column(
               children: [
-                if (widget.onBack != null) _buildHeaderBar(c),
+                if (showHeader) _buildHeaderBar(c),
                 Expanded(
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(
@@ -321,7 +324,7 @@ class _MamMasterNodeWorkspaceState extends State<MamMasterNodeWorkspace> {
                     ),
                     padding: EdgeInsets.fromLTRB(
                       14,
-                      widget.onBack != null ? 4 : 10,
+                      showHeader ? 4 : 10,
                       14,
                       90,
                     ),

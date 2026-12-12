@@ -1,4 +1,5 @@
 import 'package:crm_app/app_notifications.dart';
+import 'package:crm_app/pages/funds_action_dialog.dart';
 import 'package:crm_app/services/auth_api.dart';
 import 'package:crm_app/utils/app_error_message.dart';
 import 'package:flutter/material.dart';
@@ -1303,4 +1304,41 @@ void showMamMessage(
   ScaffoldMessenger.maybeOf(context)
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Callback invoked to redirect to the dedicated Deposit or Withdraw page.
+typedef MamFundsRedirectCallback =
+    void Function(String accountId, String accountLabel);
+
+/// Redirects to the dedicated Deposit or Withdraw page instead of a popup modal.
+Future<void> openMamFundsPage(
+  BuildContext context, {
+  required bool withdrawal,
+  required String accountId,
+  required String accountLabel,
+  MamFundsRedirectCallback? onRedirect,
+  VoidCallback? onCompleted,
+}) async {
+  if (onRedirect != null) {
+    onRedirect(accountId, accountLabel);
+    return;
+  }
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (routeContext) => Scaffold(
+        appBar: AppBar(title: Text(withdrawal ? 'Withdraw' : 'Deposit')),
+        body: SafeArea(
+          top: false,
+          child: BrokerFundsPage(
+            withdrawal: withdrawal,
+            accountId: accountId,
+            accountLabel: accountLabel,
+            onBack: () => Navigator.of(routeContext).pop(),
+            onSelectPage: (_) => Navigator.of(routeContext).pop(),
+            onCompleted: (_) => onCompleted?.call(),
+          ),
+        ),
+      ),
+    ),
+  );
 }

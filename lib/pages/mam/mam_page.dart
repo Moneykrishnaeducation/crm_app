@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:crm_app/app_haptics.dart';
-import 'package:crm_app/pages/funds_action_dialog.dart';
 import 'package:crm_app/pages/mam/models/mam_models.dart';
 import 'package:crm_app/pages/mam/widgets/mam_investor_page.dart';
 import 'package:crm_app/pages/mam/widgets/mam_master_node_workspace.dart';
@@ -34,12 +33,16 @@ class MamPage extends StatefulWidget {
     this.onBack,
     this.showBackButton = false,
     this.onOpenQuotes,
+    this.onOpenDeposit,
+    this.onOpenWithdraw,
   });
 
   final int initialTab;
   final VoidCallback? onBack;
   final bool showBackButton;
   final ValueChanged<String>? onOpenQuotes;
+  final MamFundsRedirectCallback? onOpenDeposit;
+  final MamFundsRedirectCallback? onOpenWithdraw;
 
   @override
   State<MamPage> createState() => MamPageState();
@@ -478,26 +481,28 @@ class MamPageState extends State<MamPage> {
   }
 
   void _depositToMaster(MamMasterAccount master) {
-    showFundsActionDialog(
-      context,
-      withdrawal: false,
-      accountId: master.login,
-      accountLabel: '${master.name} · Master ${master.login}',
-      onCompleted: (_) {
-        _loadMamAccounts();
-      },
+    unawaited(
+      openMamFundsPage(
+        context,
+        withdrawal: false,
+        accountId: master.login,
+        accountLabel: '${master.name} · Master ${master.login}',
+        onRedirect: widget.onOpenDeposit,
+        onCompleted: () => unawaited(_loadMamAccounts()),
+      ),
     );
   }
 
   void _withdrawFromMaster(MamMasterAccount master) {
-    showFundsActionDialog(
-      context,
-      withdrawal: true,
-      accountId: master.login,
-      accountLabel: '${master.name} · Master ${master.login}',
-      onCompleted: (_) {
-        _loadMamAccounts();
-      },
+    unawaited(
+      openMamFundsPage(
+        context,
+        withdrawal: true,
+        accountId: master.login,
+        accountLabel: '${master.name} · Master ${master.login}',
+        onRedirect: widget.onOpenWithdraw,
+        onCompleted: () => unawaited(_loadMamAccounts()),
+      ),
     );
   }
 
@@ -680,6 +685,7 @@ class MamPageState extends State<MamPage> {
           body: SafeArea(
             child: MamMasterNodeWorkspace(
               master: _selectedMasterDetail!,
+              showBackButton: widget.showBackButton,
               onBack: popSubView,
               onUpdate: (updatedMaster) {
                 setState(() {
@@ -714,6 +720,8 @@ class MamPageState extends State<MamPage> {
               ),
               onBack: popSubView,
               onExploreAvailable: () => _selectTab(2),
+              onOpenDeposit: widget.onOpenDeposit,
+              onOpenWithdraw: widget.onOpenWithdraw,
               onAccountUpdated: (updatedAccount) {
                 setState(() {
                   final idx = _investorAccounts.indexWhere(

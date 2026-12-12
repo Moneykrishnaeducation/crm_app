@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:crm_app/app_notifications.dart';
-import 'package:crm_app/pages/funds_action_dialog.dart';
 import 'package:crm_app/pages/mam/models/mam_models.dart';
 import 'package:crm_app/pages/mam/widgets/mam_investor_live_positions_page.dart';
 import 'package:crm_app/pages/mam/widgets/mam_modals.dart';
@@ -20,6 +19,8 @@ class MamInvestorPage extends StatefulWidget {
     this.initialAccountId,
     this.initialAccountDetails,
     this.onAccountUpdated,
+    this.onOpenDeposit,
+    this.onOpenWithdraw,
   });
 
   final VoidCallback? onBack;
@@ -28,6 +29,8 @@ class MamInvestorPage extends StatefulWidget {
   final String? initialAccountId;
   final Map<String, dynamic>? initialAccountDetails;
   final ValueChanged<MamInvestorAccount>? onAccountUpdated;
+  final MamFundsRedirectCallback? onOpenDeposit;
+  final MamFundsRedirectCallback? onOpenWithdraw;
 
   @override
   State<MamInvestorPage> createState() => _MamInvestorPageState();
@@ -1654,14 +1657,16 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
   void _openDepositModal() {
     AppHaptics.selectionClick();
     final acc = _currentAccount;
-    showFundsActionDialog(
-      context,
-      withdrawal: false,
-      accountId: acc.accountId,
-      accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
-      onCompleted: (_) {
-        unawaited(_refreshInvestorAccountBalance(acc.accountId));
-      },
+    unawaited(
+      openMamFundsPage(
+        context,
+        withdrawal: false,
+        accountId: acc.accountId,
+        accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
+        onRedirect: widget.onOpenDeposit,
+        onCompleted: () =>
+            unawaited(_refreshInvestorAccountBalance(acc.accountId)),
+      ),
     );
   }
 
@@ -1671,14 +1676,16 @@ class _MamInvestorPageState extends State<MamInvestorPage> {
   void _openWithdrawModal() {
     AppHaptics.selectionClick();
     final acc = _currentAccount;
-    showFundsActionDialog(
-      context,
-      withdrawal: true,
-      accountId: acc.accountId,
-      accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
-      onCompleted: (_) {
-        unawaited(_refreshInvestorAccountBalance(acc.accountId));
-      },
+    unawaited(
+      openMamFundsPage(
+        context,
+        withdrawal: true,
+        accountId: acc.accountId,
+        accountLabel: '${acc.alias} · MT5 Live ${acc.accountId}',
+        onRedirect: widget.onOpenWithdraw,
+        onCompleted: () =>
+            unawaited(_refreshInvestorAccountBalance(acc.accountId)),
+      ),
     );
   }
 

@@ -4898,7 +4898,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                             tx['type'] ??
                             'transaction')
                         .toString()
-                        .replaceAll('_', ' ')
+                        .replaceAll(RegExp(r'[_-]+'), ' ')
                         .toUpperCase();
                   final description = (tx['description'] ?? tx['source'] ?? '').toString();
                   final date = (tx['created_at'] ??
@@ -4916,7 +4916,29 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                         tx['amount_usd'] ??
                         tx['raw_amount'],
                   );
-                  final isCredit = type.contains('DEPOSIT') || type.contains('CREDIT');
+                  final isDeposit = type.contains('DEPOSIT');
+                  final isWithdrawal = type.contains('WITHDRAW');
+                  final isCreditIn = type.contains('CREDIT IN');
+                  final isCreditOut = type.contains('CREDIT OUT');
+                  final isIncoming =
+                      isDeposit ||
+                      isCreditIn ||
+                      (type.contains('CREDIT') && !isCreditOut);
+                  final amountColor = isDeposit
+                      ? green
+                      : isWithdrawal
+                      ? red
+                      : isCreditIn
+                      ? (dark
+                            ? const Color(0xFFFACC15)
+                            : const Color(0xFFCA8A04))
+                      : isCreditOut
+                      ? (dark
+                            ? const Color(0xFFFF7A45)
+                            : const Color(0xFFC2410C))
+                      : type.contains('CREDIT')
+                      ? green
+                      : fg;
                   final partialFlag = tx['partially_paid'] ?? tx['partiallyPaid'];
                   final isPartial = _isPartialPaymentFlag(partialFlag);
                   final receivedAmount = isPartial
@@ -4928,8 +4950,8 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                     '${date.isEmpty ? '' : date} • ${status.toUpperCase()}${description.isEmpty ? '' : ' • $description'}',
                     receivedAmount == null
                         ? '—'
-                        : '${isCredit ? '+' : ''}${_money(receivedAmount)}',
-                    isCredit ? green : fg,
+                        : '${isIncoming ? '+' : ''}${_money(receivedAmount)}',
+                    amountColor,
                     fg, muted, border, accent,
                     requestedAmount: isPartial ? 'Req: ${_money(amount)}' : null,
                   );

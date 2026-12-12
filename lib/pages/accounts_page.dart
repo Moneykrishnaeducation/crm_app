@@ -869,7 +869,7 @@ class _ReferenceAccountCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: Material(
-        color: theme.colorScheme.surface,
+        color: account.isPrimary ? Colors.white : theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(19),
         child: InkWell(
           onTap: onTap,
@@ -880,7 +880,6 @@ class _ReferenceAccountCard extends StatelessWidget {
               border: Border.all(color: border, width: account.isPrimary ? 1.25 : 1),
               boxShadow: [
                 BoxShadow(color: Colors.black.withValues(alpha: dark ? .13 : .035), blurRadius: 15, offset: const Offset(0, 5)),
-                if (account.isPrimary) BoxShadow(color: gold.withValues(alpha: .07), blurRadius: 14),
               ],
             ),
             child: ClipRRect(

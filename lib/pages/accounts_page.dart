@@ -4627,7 +4627,7 @@ class _BrokerAccountDetailsPageState extends State<BrokerAccountDetailsPage> {
                           ),
                         ],
                       ),
-                    ),,
+                    ),
                   ],
                 ),
               ],

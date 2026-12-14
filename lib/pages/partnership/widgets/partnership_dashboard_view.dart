@@ -751,7 +751,7 @@ class PartnershipDashboardView extends StatelessWidget {
       colors: colors,
       onTap: () {
         AppHaptics.selectionClick();
-        onTap();
+        if (!demoPreviewMode) onTap();
       },
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       radius: 14,

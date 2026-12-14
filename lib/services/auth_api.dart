@@ -1152,6 +1152,20 @@ class AuthApi {
       },
       responseType: 'open_positions_response',
     );
+    return _parseOpenPositionsResponse(response);
+  }
+
+  /// Loads positions for an MT5 login through the authenticated REST endpoint.
+  Future<List<Map<String, dynamic>>> getOpenPositionsByLogin(
+    String accountId,
+  ) async {
+    final response = await getTradingPositions(accountId);
+    return _parseOpenPositionsResponse(response);
+  }
+
+  List<Map<String, dynamic>> _parseOpenPositionsResponse(
+    Map<String, dynamic> response,
+  ) {
     if (response['success'] == false) {
       throw AuthApiException(
         response['error']?.toString() ??
@@ -1215,7 +1229,6 @@ class AuthApi {
       <String, dynamic>{
         'type': 'closed_positions_request',
         'account_id': accountId,
-        'source': 'trading_account',
         if (fromDate == null || toDate == null) 'days_back': daysBack,
         if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
         if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,

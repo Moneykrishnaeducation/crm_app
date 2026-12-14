@@ -18,7 +18,6 @@ const List<String> generatedAppRouteNames = <String>[
   'Version Management',
   'Tickets',
   'Privacy Policy',
-  'Market Insights',
   'MAM',
   'MAM Account',
   'MAM Manager',

@@ -86,13 +86,6 @@ void main() {
       expect(find.text('Refer & Earn'), findsWidgets);
       expect(find.text('Invite one friend'), findsWidgets);
 
-      // Market Insights Banner
-      expect(find.text('Market Insights'), findsWidgets);
-      expect(
-        find.textContaining('Stay informed with the latest market news'),
-        findsOneWidget,
-      );
-
       // Markets section with filter pills
       expect(find.text('Markets'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);

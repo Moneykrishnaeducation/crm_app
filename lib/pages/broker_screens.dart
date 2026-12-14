@@ -808,10 +808,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                     quickTradeItem: quickTradeItem,
                     symbolsAccountLogin: _symbolsAccountLogin,
                   ),
-                  const SizedBox(height: 14),
-                  _MarketInsightsBanner(
-                    onTap: () => widget.onSelectPage('Market Insights'),
-                  ),
                   const SizedBox(height: 24),
                   _MarketsSection(
                     items: _marketItems,
@@ -2781,9 +2777,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
     canvas.drawRRect(
       rect,
       Paint()
-        ..color = isDark
-            ? const Color(0xFF17263C)
-            : const Color(0xFFF1F5FA),
+        ..color = isDark ? const Color(0xFF17263C) : const Color(0xFFF1F5FA),
     );
     canvas.drawRRect(
       rect,
@@ -2837,10 +2831,7 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
       ellipsis: '…',
     )..layout();
     if (!selected) {
-      textPainter.paint(
-        canvas,
-        Offset(x - textPainter.width / 2, y),
-      );
+      textPainter.paint(canvas, Offset(x - textPainter.width / 2, y));
       return;
     }
 
@@ -3034,14 +3025,15 @@ class _DashboardPortfolioLinePainter extends CustomPainter {
           selectedIndex! < dates.length &&
           !labelIndices.contains(selectedIndex) &&
           labelIndices.length >= maxDateLabels) {
-        final replaceable = labelIndices
-            .where((index) => index != 0 && index != dates.length - 1)
-            .toList()
-          ..sort(
-            (first, second) => (first - selectedIndex!).abs().compareTo(
-              (second - selectedIndex!).abs(),
-            ),
-          );
+        final replaceable =
+            labelIndices
+                .where((index) => index != 0 && index != dates.length - 1)
+                .toList()
+              ..sort(
+                (first, second) => (first - selectedIndex!).abs().compareTo(
+                  (second - selectedIndex!).abs(),
+                ),
+              );
         if (replaceable.isNotEmpty) {
           labelIndices
             ..remove(replaceable.first)
@@ -3461,94 +3453,6 @@ class _DualFeatureCards extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _MarketInsightsBanner extends StatelessWidget {
-  const _MarketInsightsBanner({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final compact = MediaQuery.sizeOf(context).width < 360;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 11 : 16,
-            vertical: 14,
-          ),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isDark ? const Color(0xFF223656) : const Color(0xFFE5EBF5),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.035),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF1B2E4E)
-                      : const Color(0xFFEEF4FF),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  LucideIcons.barChart2,
-                  color: isDark
-                      ? const Color(0xFF60A5FA)
-                      : const Color(0xFF1D5AFF),
-                  size: 17,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Market Insights',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Stay informed with the latest market news and insights.',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        height: 1.25,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!compact) const SizedBox(width: 8),
-              if (!compact) const _StackedCoinsBadge(),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -5749,10 +5653,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   static const Duration _modifiedProtectionGraceWindow = Duration(seconds: 20);
 
-  String _canonicalProtectionKey(String key) => key
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]'), '');
+  String _canonicalProtectionKey(String key) =>
+      key.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   double? _parseOptionalTradeLevel(dynamic raw) {
     if (raw == null) return null;
@@ -5817,7 +5719,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     'take_profit': tp,
   };
 
-  ({double sl, double tp, bool hasPendingStaleMatch}) _resolvePositionProtection({
+  ({double sl, double tp, bool hasPendingStaleMatch})
+  _resolvePositionProtection({
     required String accountId,
     required String ticket,
     required double? incomingSl,
@@ -5950,9 +5853,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
             item['priceCurrent'] ??
             item['currentPrice'],
       ),
-      profit: _asDouble(
-        item['profit'] ?? item['pnl'] ?? item['floating_pnl'],
-      ),
+      profit: _asDouble(item['profit'] ?? item['pnl'] ?? item['floating_pnl']),
       sl: resolved.sl,
       tp: resolved.tp,
       openTime: _formatActivityTime(
@@ -6499,17 +6400,17 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       final missingSlTp = _currentOpenPositions.any(
         (pos) =>
             _extractOptionalTradeLevel(
-              pos.rawData,
-              _slKeys,
-              canonicalKeys: _canonicalSlKeys,
-            ) ==
-            null &&
+                  pos.rawData,
+                  _slKeys,
+                  canonicalKeys: _canonicalSlKeys,
+                ) ==
+                null &&
             _extractOptionalTradeLevel(
-              pos.rawData,
-              _tpKeys,
-              canonicalKeys: _canonicalTpKeys,
-            ) ==
-            null,
+                  pos.rawData,
+                  _tpKeys,
+                  canonicalKeys: _canonicalTpKeys,
+                ) ==
+                null,
       );
       if (_authoritativePositionsAccountId == accountId && !missingSlTp) {
         return;
@@ -6534,23 +6435,22 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     }
     try {
       final existingById = <String, ActivityOpenPosition>{
-        for (final pos in _remoteOpenPositions ?? const <ActivityOpenPosition>[])
+        for (final pos
+            in _remoteOpenPositions ?? const <ActivityOpenPosition>[])
           if (pos.id.isNotEmpty) pos.id: pos,
       };
       final rows = await AuthApi.instance.getOpenPositions(accountId);
-      final positions = rows
-          .map((item) {
-            final id =
-                '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}'
-                    .trim();
-            return _mapOpenPositionFromRow(
-              item,
-              accountId: accountId,
-              fallback: existingById[id],
-              fromMonitorStream: false,
-            );
-          })
-          .toList();
+      final positions = rows.map((item) {
+        final id =
+            '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['id'] ?? ''}'
+                .trim();
+        return _mapOpenPositionFromRow(
+          item,
+          accountId: accountId,
+          fallback: existingById[id],
+          fromMonitorStream: false,
+        );
+      }).toList();
       if (!mounted || requestId != _positionRequestId) return;
       _authoritativePositionsAccountId = accountId;
       AppNotificationCenter.instance.syncAccountPositionProtections(
@@ -6738,20 +6638,35 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       );
       final positions = rows.map((source) {
         final item = _normalizeClosedTradeProtection(source);
-        final type = '${item['type'] ?? item['position_type'] ?? item['action'] ?? ''}'
-            .toLowerCase();
+        final type =
+            '${item['type'] ?? item['position_type'] ?? item['action'] ?? ''}'
+                .toLowerCase();
         return ActivityClosedPosition(
           id: '${item['ticket'] ?? item['position_ticket'] ?? item['position_id'] ?? item['position'] ?? item['id'] ?? ''}',
           symbol: '${item['symbol'] ?? ''}',
           isBuy: type.contains('buy') || type == '0',
-          lots: _asDouble(item['volume'] ?? item['volume_closed'] ?? item['lots']),
-          openPrice: _asDouble(item['open_price'] ?? item['price_open'] ?? item['openPrice']),
-          closePrice: _asDouble(item['close_price'] ?? item['price_close'] ?? item['closePrice']),
+          lots: _asDouble(
+            item['volume'] ?? item['volume_closed'] ?? item['lots'],
+          ),
+          openPrice: _asDouble(
+            item['open_price'] ?? item['price_open'] ?? item['openPrice'],
+          ),
+          closePrice: _asDouble(
+            item['close_price'] ?? item['price_close'] ?? item['closePrice'],
+          ),
           netProfit: _asDouble(item['profit'] ?? item['net_profit']),
           closeTime:
               '${item['close_time'] ?? item['time_close'] ?? item['closeTime'] ?? ''}',
-          sl: _extractTradeLevel(item, _slKeys, canonicalKeys: _canonicalSlKeys),
-          tp: _extractTradeLevel(item, _tpKeys, canonicalKeys: _canonicalTpKeys),
+          sl: _extractTradeLevel(
+            item,
+            _slKeys,
+            canonicalKeys: _canonicalSlKeys,
+          ),
+          tp: _extractTradeLevel(
+            item,
+            _tpKeys,
+            canonicalKeys: _canonicalTpKeys,
+          ),
           rawData: Map<String, dynamic>.from(item),
         );
       }).toList();
@@ -7260,7 +7175,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         decoration: InputDecoration(
                           labelText: 'Stop Loss (S/L)',
-                          hintText: 'Current: ${_asDouble(rawSl) > 0 ? _asDouble(rawSl) : 'Not set'} · 0 = remove',
+                          hintText:
+                              'Current: ${_asDouble(rawSl) > 0 ? _asDouble(rawSl) : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -7271,7 +7187,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         ),
                         decoration: InputDecoration(
                           labelText: 'Take Profit (T/P)',
-                          hintText: 'Current: ${_asDouble(rawTp) > 0 ? _asDouble(rawTp) : 'Not set'} · 0 = remove',
+                          hintText:
+                              'Current: ${_asDouble(rawTp) > 0 ? _asDouble(rawTp) : 'Not set'} · 0 = remove',
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -10630,7 +10547,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                         const SizedBox(height: 4),
                         Text(
                           '${isProfit ? '+' : '−'}\$${pos.profit.abs().toStringAsFixed(2)}',
-                      maxLines: 1,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: profitColor,
@@ -11419,17 +11336,19 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
       }
     }
 
-    final displayEntries = <MapEntry<String, dynamic>>[
-      ...normalizedEntries,
-      ...rawEntries.map(
-        (entry) => MapEntry<String, dynamic>(labelFor(entry.key), entry.value),
-      ),
-    ]..sort((a, b) {
-        final priorityCompare = detailPriority(a.key)
-            .compareTo(detailPriority(b.key));
-        if (priorityCompare != 0) return priorityCompare;
-        return a.key.toLowerCase().compareTo(b.key.toLowerCase());
-      });
+    final displayEntries =
+        <MapEntry<String, dynamic>>[
+          ...normalizedEntries,
+          ...rawEntries.map(
+            (entry) =>
+                MapEntry<String, dynamic>(labelFor(entry.key), entry.value),
+          ),
+        ]..sort((a, b) {
+          final priorityCompare = detailPriority(a.key)
+              .compareTo(detailPriority(b.key));
+          if (priorityCompare != 0) return priorityCompare;
+          return a.key.toLowerCase().compareTo(b.key.toLowerCase());
+        });
 
     Widget entryRow(String label, dynamic value) {
       return Padding(
@@ -11755,12 +11674,7 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
           ),
           if (pos.sl > 0 || pos.tp > 0) ...[
             const SizedBox(height: 10),
-            _buildSlTpStrip(
-              context,
-              isDark: isDark,
-              sl: pos.sl,
-              tp: pos.tp,
-            ),
+            _buildSlTpStrip(context, isDark: isDark, sl: pos.sl, tp: pos.tp),
           ],
         ],
       ),
@@ -13265,12 +13179,8 @@ class _ModifyPositionSheetState extends State<_ModifyPositionSheet> {
   @override
   void initState() {
     super.initState();
-    _slController = TextEditingController(
-      text: '',
-    );
-    _tpController = TextEditingController(
-      text: '',
-    );
+    _slController = TextEditingController(text: '');
+    _tpController = TextEditingController(text: '');
   }
 
   @override

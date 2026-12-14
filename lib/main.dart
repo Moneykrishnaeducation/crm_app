@@ -28,7 +28,6 @@ import 'package:video_player/video_player.dart';
 
 import 'pages/funds_action_dialog.dart';
 export 'pages/funds_action_dialog.dart';
-import 'pages/market_insights_page.dart';
 import 'pages/mam/mam_page.dart';
 import 'pages/pamm_page.dart';
 import 'pages/partnership_page.dart';
@@ -1259,13 +1258,14 @@ BrokerAccount _mapBrokerAccountFromApi(Map<String, dynamic> item) {
     return '$prefix${accountNum(value).toStringAsFixed(2)}';
   }
 
-  final login = (item['account_id'] ??
-          item['login'] ??
-          item['mt5_login'] ??
-          item['account'] ??
-          item['id'] ??
-          '')
-      .toString();
+  final login =
+      (item['account_id'] ??
+              item['login'] ??
+              item['mt5_login'] ??
+              item['account'] ??
+              item['id'] ??
+              '')
+          .toString();
   final rawAccountType =
       (item['account_type'] ?? item['accountType'] ?? item['type'] ?? '')
           .toString()
@@ -1274,20 +1274,19 @@ BrokerAccount _mapBrokerAccountFromApi(Map<String, dynamic> item) {
   final groupMap = item['group'] is Map
       ? (item['group'] as Map).cast<String, dynamic>()
       : const <String, dynamic>{};
-  final groupAlias = (item['group_alias'] ??
-          item['group_alias_name'] ??
-          item['trading_group_alias'] ??
-          item['group_display_name'] ??
-          groupMap['alias'] ??
-          groupMap['group_alias'] ??
-          '')
-      .toString()
-      .trim();
-  final group = (item['group_name'] ??
-          groupMap['name'] ??
-          item['group_alias'] ??
-          '')
-      .toString();
+  final groupAlias =
+      (item['group_alias'] ??
+              item['group_alias_name'] ??
+              item['trading_group_alias'] ??
+              item['group_display_name'] ??
+              groupMap['alias'] ??
+              groupMap['group_alias'] ??
+              '')
+          .toString()
+          .trim();
+  final group =
+      (item['group_name'] ?? groupMap['name'] ?? item['group_alias'] ?? '')
+          .toString();
   final isDemo =
       item['is_demo'] == true ||
       rawAccountType.toLowerCase() == 'demo' ||
@@ -1683,7 +1682,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
       if (response['success'] != true) {
         throw StateError(
-          (response['error'] ?? response['message'] ??
+          (response['error'] ??
+                  response['message'] ??
                   'The primary account could not be updated.')
               .toString(),
         );
@@ -1694,7 +1694,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       // misleading "set primary failed" message when the list API is offline.
       final confirmedAccountId = (response['account_id'] ?? account.login)
           .toString();
-      if (confirmedAccountId != account.login || response['is_primary'] != true) {
+      if (confirmedAccountId != account.login ||
+          response['is_primary'] != true) {
         throw StateError(
           'The server did not confirm the selected primary account.',
         );
@@ -1712,7 +1713,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
         if (_selectedAccount != null) {
           final selectedLogin = _selectedAccount!.login;
-          for (final updated in <BrokerAccount>[..._accounts, ..._demoAccounts]) {
+          for (final updated in <BrokerAccount>[
+            ..._accounts,
+            ..._demoAccounts,
+          ]) {
             if (updated.login == selectedLogin) {
               _selectedAccount = updated;
               break;
@@ -2172,7 +2176,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _openQuotesForAccount(BrokerAccount account) {
-    final isDemo = account.type.toLowerCase().contains('demo') ||
+    final isDemo =
+        account.type.toLowerCase().contains('demo') ||
         account.accountType.toLowerCase() == 'demo' ||
         account.groupName.toLowerCase().contains('demo');
     if (isDemo) return;
@@ -2373,11 +2378,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ),
           'Tickets' => const BrokerTicketsPage(),
           'Privacy Policy' => const BrokerPrivacyPolicyPage(),
-          'Market Insights' => const MarketInsightsPage(),
-          'MAM' || 'MAM Account' => _buildMamPage(
-            initialTab: 0,
-            enableQuotes: true,
-          ),
+          'MAM' ||
+          'MAM Account' => _buildMamPage(initialTab: 0, enableQuotes: true),
           'MAM Manager' => _buildMamPage(initialTab: 0, enableQuotes: true),
           'MAM Investor' => _buildMamPage(initialTab: 1),
           'Available MAM' || 'MAM Available' => _buildMamPage(initialTab: 2),
@@ -2420,45 +2422,47 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             initialSelectedLogin: _quotesInitialLogin,
             initialSelectedCategory: _quotesInitialCategory,
             onRefreshAccounts: () => _loadTradingAccounts(refresh: true),
-            onOpenTrade: ({
-              required String symbol,
-              required double sellPrice,
-              required double buyPrice,
-              required String sellDisplay,
-              required String buyDisplay,
-              required int digits,
-              required String accountLogin,
-            }) {
-              _showQuickTradeDialog(
-                context,
-                symbol: symbol,
-                sellPrice: sellPrice,
-                buyPrice: buyPrice,
-                sellDisplay: sellDisplay,
-                buyDisplay: buyDisplay,
-                digits: digits,
-                accountLogin: accountLogin,
-              );
-            },
-            onOpenPendingTrade: ({
-              required String symbol,
-              required double sellPrice,
-              required double buyPrice,
-              required String sellDisplay,
-              required String buyDisplay,
-              required int digits,
-              required String accountLogin,
-            }) {
-              AppHaptics.mediumImpact();
-              _showPendingTradeDialog(
-                context,
-                symbol: symbol,
-                accountLogin: accountLogin,
-                sellPrice: sellPrice,
-                buyPrice: buyPrice,
-                digits: digits,
-              );
-            },
+            onOpenTrade:
+                ({
+                  required String symbol,
+                  required double sellPrice,
+                  required double buyPrice,
+                  required String sellDisplay,
+                  required String buyDisplay,
+                  required int digits,
+                  required String accountLogin,
+                }) {
+                  _showQuickTradeDialog(
+                    context,
+                    symbol: symbol,
+                    sellPrice: sellPrice,
+                    buyPrice: buyPrice,
+                    sellDisplay: sellDisplay,
+                    buyDisplay: buyDisplay,
+                    digits: digits,
+                    accountLogin: accountLogin,
+                  );
+                },
+            onOpenPendingTrade:
+                ({
+                  required String symbol,
+                  required double sellPrice,
+                  required double buyPrice,
+                  required String sellDisplay,
+                  required String buyDisplay,
+                  required int digits,
+                  required String accountLogin,
+                }) {
+                  AppHaptics.mediumImpact();
+                  _showPendingTradeDialog(
+                    context,
+                    symbol: symbol,
+                    accountLogin: accountLogin,
+                    sellPrice: sellPrice,
+                    buyPrice: buyPrice,
+                    digits: digits,
+                  );
+                },
           ),
           _ => _SectionPage(title: page),
         },
@@ -2527,7 +2531,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           onSelectPage: _selectPage,
           accounts: List<BrokerAccount>.unmodifiable(_accounts),
           selectedAccountLogin: _selectedAccount?.login,
-          onRefreshAccounts: () => unawaited(_loadTradingAccounts(refresh: true)),
+          onRefreshAccounts: () =>
+              unawaited(_loadTradingAccounts(refresh: true)),
         ),
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -2611,7 +2616,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                             _loadTradingAccounts(refresh: true),
                                         onOpenQuotes: _openQuotesForAccount,
                                         onSetPrimary: _setPrimaryTradingAccount,
-                                        settingPrimaryLogin: _settingPrimaryAccountLogin,
+                                        settingPrimaryLogin:
+                                            _settingPrimaryAccountLogin,
                                       ),
                                     ),
                                     _buildPrimaryTabLayer(

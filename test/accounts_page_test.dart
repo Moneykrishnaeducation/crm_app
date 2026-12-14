@@ -111,6 +111,52 @@ void main() {
     },
   );
 
+  testWidgets('primary account card uses the active theme surface color', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const surface = Color(0xFF17243A);
+    const account = BrokerAccount(
+      'Primary Trader',
+      '1001',
+      '1:100',
+      '\$1,000.00',
+      '\$1,000.00',
+      'Live MT5',
+      isPrimary: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.blue,
+            brightness: Brightness.dark,
+          ).copyWith(surface: surface),
+        ),
+        home: Scaffold(
+          body: BrokerAccountsPage(
+            onSelectPage: (_) {},
+            accounts: const [account],
+            onAccountCreated: (_) {},
+            onAccountSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await _pumpUi(tester);
+
+    final cardMaterial = tester.widget<Material>(
+      find
+          .ancestor(of: find.text('1001'), matching: find.byType(Material))
+          .first,
+    );
+    expect(cardMaterial.color, surface);
+  });
+
   testWidgets('account details star indicates and sets the primary account', (
     tester,
   ) async {

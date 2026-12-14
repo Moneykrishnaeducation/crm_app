@@ -945,7 +945,7 @@ class _ReferenceAccountCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: Material(
-        color: account.isPrimary ? Colors.white : theme.colorScheme.surface,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(19),
         child: InkWell(
           onTap: onTap,
@@ -1475,6 +1475,53 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
 
   bool get _accountCreated => _accountNumber != null;
 
+  List<Map<String, dynamic>> _extractTradingGroups(dynamic value) {
+    if (value is List) {
+      return value
+          .whereType<Map>()
+          .map((group) => Map<String, dynamic>.from(group))
+          .toList();
+    }
+    if (value is Map) {
+      for (final key in const [
+        'groups',
+        'trading_groups',
+        'group_aliases',
+        'results',
+        'data',
+        'items',
+      ]) {
+        final groups = _extractTradingGroups(value[key]);
+        if (groups.isNotEmpty) return groups;
+      }
+    }
+    return [];
+  }
+
+  String _groupText(Map<String, dynamic> group, List<String> keys) {
+    for (final key in keys) {
+      final value = group[key];
+      if (value == null || value is Map || value is List) continue;
+      final text = value.toString().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return '';
+  }
+
+  String _groupLabel(Map<String, dynamic> group) {
+    final alias = _groupText(group, const [
+        'alias',
+        'group_alias',
+        'alias_name',
+        'group_alias_name',
+        'display_name',
+        'label',
+      ]);
+    if (alias.isNotEmpty) return alias;
+    final name = _groupText(group, const ['name', 'group_name', 'group']);
+    return name.isNotEmpty ? name : 'Standard';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1488,33 +1535,20 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
     try {
       final res = await AuthApi.instance.getTradingGroups(type: 'real');
       if (!mounted) return;
-      final allGroups = (res['groups'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-      // Trading account creation loads only standard type groups
-      final standardGroups = allGroups.where((g) {
-        final name = (g['name'] as String? ?? '').toLowerCase();
-        final alias = (g['alias'] as String? ?? '').toLowerCase();
-        return name.contains('standard') || alias.contains('standard');
-      }).toList();
-      final groups = standardGroups.isNotEmpty ? standardGroups : allGroups;
+      final groups = _extractTradingGroups(res);
       if (groups.isNotEmpty) {
         setState(() {
           _tradeGroups = groups;
           _groupsLoadFailed = false;
           final standardGroup = groups.firstWhere(
-            (g) {
-              final alias = (g['alias'] as String? ?? '').toLowerCase();
-              final name = (g['name'] as String? ?? '').toLowerCase();
-              return alias.contains('standard') || name.contains('standard');
-            },
+            (group) => _groupLabel(group).toLowerCase().contains('standard'),
             orElse: () => groups.firstWhere(
               (g) => g['is_default'] == true,
               orElse: () => groups.first,
             ),
           );
-          _selectedGroupId = standardGroup['id'];
-          final alias = standardGroup['alias'] as String?;
-          final name = standardGroup['name'] as String?;
-          _group = (alias != null && alias.isNotEmpty) ? alias : (name ?? 'Standard');
+          _selectedGroupId = standardGroup['id'] ?? standardGroup['group_id'];
+          _group = _groupLabel(standardGroup);
         });
       } else {
         setState(() {
@@ -1619,26 +1653,24 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
                     icon: Icon(LucideIcons.chevronDown, color: muted, size: 18),
                     style: TextStyle(color: cs.onSurface, fontSize: 12, fontWeight: FontWeight.w600),
                     items: _tradeGroups.isNotEmpty
-                        ? _tradeGroups.map((g) {
-                            final label = (g['alias'] as String?)?.isNotEmpty == true
-                                ? g['alias'] as String
-                                : (g['name'] as String? ?? 'Standard');
+                        ? _tradeGroups.map((group) {
+                            final label = _groupLabel(group);
                             return DropdownMenuItem<String>(value: label, child: Text(label));
                           }).toList()
                         : const [
                             DropdownMenuItem(value: 'Standard', child: Text('Standard')),
                           ],
-                    onChanged: _tradeGroups.length > 1
+                    onChanged: _tradeGroups.isNotEmpty
                         ? (value) {
                             if (value != null) {
                               setState(() {
                                 _group = value;
                                 if (_tradeGroups.isNotEmpty) {
                                   final match = _tradeGroups.firstWhere(
-                                    (g) => ((g['alias'] as String?)?.isNotEmpty == true ? g['alias'] : g['name']) == value,
+                                    (group) => _groupLabel(group) == value,
                                     orElse: () => {},
                                   );
-                                  _selectedGroupId = match['id'];
+                                  _selectedGroupId = match['id'] ?? match['group_id'];
                                 }
                               });
                             }
@@ -1797,7 +1829,7 @@ class _OpenLiveAccountSheetState extends State<_OpenLiveAccountSheet> {
         server: 'VTIndex-Live',
         currency: 'USD',
         groupName: _group,
-        accountType: 'Standard',
+        accountType: _group,
       );
       widget.onCreated(createdAcc);
       setState(() {

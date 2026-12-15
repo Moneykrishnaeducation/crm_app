@@ -4024,11 +4024,12 @@ class _MarketSymbolActionTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ListTile(
+    final tile = ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       leading: Container(
         width: 42,
@@ -4054,6 +4055,7 @@ class _MarketSymbolActionTile extends StatelessWidget {
       onTap: onTap,
     );
     if (!highlighted) return tile;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
@@ -4076,8 +4078,18 @@ class _MarketSymbolActionTile extends StatelessWidget {
             ),
             child: Icon(icon, color: colors.primary),
           ),
-          title: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: colors.onSurface)),
-          subtitle: Text(subtitle, style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant)),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: colors.onSurface,
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant),
+          ),
           trailing: Icon(Icons.chevron_right_rounded, color: colors.primary),
           onTap: onTap,
         ),

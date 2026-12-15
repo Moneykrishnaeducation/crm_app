@@ -605,7 +605,6 @@ class _CandleChart extends StatefulWidget {
   final bool showRsi;
   final bool showMacd;
   final List<_ChartDrawing> drawings;
-  final int? selectedDrawingIndex;
   final _DrawingTool drawingTool;
   final int? selectedDrawingIndex;
   final ValueChanged<_ChartDrawing> onDrawingCreated;
@@ -878,11 +877,6 @@ class _CandleChartState extends State<_CandleChart> {
                 }
               },
               onScaleEnd: (_) {
-                if (_movingDrawing) {
-                  unawaited(Future<void>.delayed(Duration.zero, () {
-                    if (mounted) _saveDrawings();
-                  }));
-                }
                 _movingDrawing = false;
                 _moveStartPoint = null;
                 _moveStartPrice = null;
@@ -1029,6 +1023,7 @@ class _CandlePainter extends CustomPainter {
   final bool showRsi;
   final bool showMacd;
   final List<_ChartDrawing> drawings;
+  final int? selectedDrawingIndex;
   final _DrawingTool drawingTool;
   final Offset? previewStart;
   final Offset? previewEnd;

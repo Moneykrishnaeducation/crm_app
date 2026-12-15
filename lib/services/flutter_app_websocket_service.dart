@@ -232,6 +232,20 @@ class FlutterAppWebSocketService {
   }
 
   /// Sends a correlated JSON request over `/ws/flutter/` and awaits its response frame.
+  /// Requests historical OHLC bars for a symbol from the authenticated MT5 socket.
+  Future<Map<String, dynamic>> requestChartHistory({
+    required String accountId,
+    required String symbol,
+    required String timeframe,
+    int limit = 500,
+  }) => request(<String, dynamic>{
+    'type': 'chart_history_request',
+    'account_id': accountId,
+    'symbol': symbol,
+    'timeframe': timeframe,
+    'limit': limit,
+  }, responseType: 'chart_history', timeout: const Duration(seconds: 30));
+
   Future<Map<String, dynamic>> request(
     Map<String, dynamic> payload, {
     required String responseType,

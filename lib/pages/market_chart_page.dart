@@ -152,6 +152,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
     unawaited(_saveDrawings());
   }
 
+  void _updateDrawing(int index, _ChartDrawing drawing) {
+    if (index < 0 || index >= _drawings.length) return;
+    setState(() => _drawings[index] = drawing);
+  }
+
   Future<void> _toggleFullscreen() async {
     final next = !_fullscreen;
     setState(() => _fullscreen = next);
@@ -525,7 +530,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index)),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
           ),
           if (!_fullscreen)
@@ -588,7 +593,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected});
+  const _CandleChart({super.key, required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated});
   final List<ChartCandle> candles;
   final bool isDark;
   final int priceDigits;
@@ -602,6 +607,7 @@ class _CandleChart extends StatefulWidget {
   final int? selectedDrawingIndex;
   final ValueChanged<_ChartDrawing> onDrawingCreated;
   final ValueChanged<int?> onDrawingSelected;
+  final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -617,6 +623,10 @@ class _CandleChartState extends State<_CandleChart> {
   double _gestureStartScaleOffset = 0.0;
   Offset? _drawStart;
   Offset? _drawCurrent;
+  bool _movingDrawing = false;
+  Offset? _moveStartPoint;
+  double? _moveStartPrice;
+  _ChartDrawing? _moveOriginal;
   int _gestureStartCount = 90;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
@@ -800,6 +810,17 @@ class _CandleChartState extends State<_CandleChart> {
               onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onScaleStart: (details) {
+                _movingDrawing = false;
+                final selected = widget.selectedDrawingIndex;
+                if (widget.drawingTool == _DrawingTool.none && selected != null && selected >= 0 && selected < widget.drawings.length) {
+                  final startPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  if (startPrice != null) {
+                    _movingDrawing = true;
+                    _moveStartPoint = details.localFocalPoint;
+                    _moveStartPrice = startPrice;
+                    _moveOriginal = widget.drawings[selected];
+                  }
+                }
                 if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1) {
                   _drawStart = details.localFocalPoint;
                   _drawCurrent = details.localFocalPoint;
@@ -811,7 +832,22 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartScaleOffset = _priceScaleOffset;
               },
               onScaleUpdate: (details) {
-                if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
+                if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
+                  final selected = widget.selectedDrawingIndex;
+                  final currentPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  if (selected != null && currentPrice != null) {
+                    final deltaPrice = currentPrice - _moveStartPrice!;
+                    final deltaX = (details.localFocalPoint.dx - _moveStartPoint!.dx) / (constraints.maxWidth - 74);
+                    final original = _moveOriginal!;
+                    widget.onDrawingUpdated(selected, _ChartDrawing(
+                      type: original.type,
+                      price1: original.price1 + deltaPrice,
+                      price2: original.price2 + deltaPrice,
+                      x1: (original.x1 + deltaX).clamp(0.0, 1.0),
+                      x2: (original.x2 + deltaX).clamp(0.0, 1.0),
+                    ));
+                  }
+                } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
                   setState(() => _drawCurrent = details.localFocalPoint);
                 } else if (details.pointerCount >= 2 && details.focalPoint.dx >= constraints.maxWidth - 74) {
                   final nextScale = (_gestureStartScaleFactor * details.scale).clamp(0.35, 5.0).toDouble();
@@ -838,6 +874,15 @@ class _CandleChartState extends State<_CandleChart> {
                 }
               },
               onScaleEnd: (_) {
+                if (_movingDrawing) {
+                  unawaited(Future<void>.delayed(Duration.zero, () {
+                    if (mounted) _saveDrawings();
+                  }));
+                }
+                _movingDrawing = false;
+                _moveStartPoint = null;
+                _moveStartPrice = null;
+                _moveOriginal = null;
                 if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && _drawStart != null && _drawCurrent != null) {
                   final a = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
                   final b = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
@@ -939,6 +984,8 @@ class _ChartDrawing {
   final double price2;
   final double x1;
   final double x2;
+
+  _ChartDrawing copyWith({double? price1, double? price2, double? x1, double? x2}) => _ChartDrawing(type: type, price1: price1 ?? this.price1, price2: price2 ?? this.price2, x1: x1 ?? this.x1, x2: x2 ?? this.x2);
 
   Map<String, dynamic> toJson() => {'type': type.name, 'price1': price1, 'price2': price2, 'x1': x1, 'x2': x2};
 

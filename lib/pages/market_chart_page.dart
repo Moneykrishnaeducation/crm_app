@@ -1587,7 +1587,7 @@ class _CandleChartState extends State<_CandleChart> {
                         (constraints.maxWidth - 74) / _gestureStartCount;
                     final horizontalShift = candleWidth <= 0
                         ? 0
-                        : (-delta.dx / candleWidth).round();
+                        : (delta.dx / candleWidth).round();
                     setState(() {
                       _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)

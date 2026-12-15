@@ -823,6 +823,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                         setState(() => _selectedMarketTabIndex = index),
                     favoriteSymbols: _favoriteMarketSymbols,
                     onToggleFavorite: _toggleFavoriteMarketSymbol,
+                    onOpenMarketChart: widget.onOpenMarketChart,
                   ),
                 ],
               ),
@@ -3528,6 +3529,7 @@ class _MarketsSection extends StatefulWidget {
     this.onTabSelected,
     required this.favoriteSymbols,
     required this.onToggleFavorite,
+    required this.onOpenMarketChart,
   });
   final List<_DashboardMarketItem> items;
   final bool loading;
@@ -3539,6 +3541,7 @@ class _MarketsSection extends StatefulWidget {
   final ValueChanged<int>? onTabSelected;
   final Set<String> favoriteSymbols;
   final ValueChanged<String> onToggleFavorite;
+  final void Function({required String symbol, required String accountLogin}) onOpenMarketChart;
 
   static const List<String> _tabs = [
     'Favorites',

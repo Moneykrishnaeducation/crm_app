@@ -116,6 +116,7 @@ class QuotesPage extends StatefulWidget {
     this.onRefreshAccounts,
     this.onOpenTrade,
     this.onOpenPendingTrade,
+    this.onOpenChart,
   });
 
   final List<QuotesAccountSource> initialAccounts;
@@ -124,6 +125,7 @@ class QuotesPage extends StatefulWidget {
   final Future<void> Function()? onRefreshAccounts;
   final QuotesTradeCallback? onOpenTrade;
   final QuotesTradeCallback? onOpenPendingTrade;
+  final void Function({required String symbol, required String accountLogin})? onOpenChart;
 
   @override
   State<QuotesPage> createState() => _QuotesPageState();

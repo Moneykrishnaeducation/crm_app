@@ -821,6 +821,7 @@ class _CandleChartState extends State<_CandleChart> {
   Offset? _drawStart;
   Offset? _drawCurrent;
   bool _movingDrawing = false;
+  int? _movingDrawingEndpoint;
   Offset? _moveStartPoint;
   double? _moveStartPrice;
   _ChartDrawing? _moveOriginal;
@@ -854,6 +855,40 @@ class _CandleChartState extends State<_CandleChart> {
     if (point.dy < plotTop || point.dy > plotBottom) return null;
     final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
+  }
+
+  int? _hitTestDrawingEndpoint(
+    int drawingIndex,
+    Offset point,
+    double width,
+    double height,
+  ) {
+    if (drawingIndex < 0 || drawingIndex >= widget.drawings.length) return null;
+    final drawing = widget.drawings[drawingIndex];
+    if (drawing.type != _DrawingTool.trendline &&
+        drawing.type != _DrawingTool.fibonacci) return null;
+    final visible = _visibleCandles;
+    if (visible.isEmpty) return null;
+    final currentPrice = _priceAt(point, width, height);
+    if (currentPrice == null) return null;
+    final minPrice = visible.map((candle) => candle.low).reduce(math.min);
+    final maxPrice = visible.map((candle) => candle.high).reduce(math.max);
+    final range = (maxPrice - minPrice).abs();
+    final priceTolerance =
+        (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.16;
+    final normalizedX =
+        ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0).toDouble();
+    final xTolerance = 18 / (width - 74);
+    final firstDistance = math.sqrt(
+      math.pow((normalizedX - drawing.x1) / xTolerance, 2) +
+          math.pow((currentPrice - drawing.price1) / priceTolerance, 2),
+    );
+    final secondDistance = math.sqrt(
+      math.pow((normalizedX - drawing.x2) / xTolerance, 2) +
+          math.pow((currentPrice - drawing.price2) / priceTolerance, 2),
+    );
+    if (firstDistance > 1 && secondDistance > 1) return null;
+    return firstDistance <= secondDistance ? 1 : 2;
   }
 
   int? _hitTestDrawing(Offset point, double width, double height) {
@@ -1015,12 +1050,30 @@ class _CandleChartState extends State<_CandleChart> {
               onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onScaleStart: (details) {
                 _movingDrawing = false;
+                _movingDrawingEndpoint = null;
                 final selected = widget.selectedDrawingIndex;
-                if (widget.drawingTool == _DrawingTool.none && selected != null && selected >= 0 && selected < widget.drawings.length &&
-                    _hitTestDrawing(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight) == selected) {
-                  final startPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                if (widget.drawingTool == _DrawingTool.none &&
+                    selected != null &&
+                    selected >= 0 &&
+                    selected < widget.drawings.length &&
+                    _hitTestDrawing(
+                          details.localFocalPoint,
+                          constraints.maxWidth,
+                          constraints.maxHeight,
+                        ) == selected) {
+                  final startPrice = _priceAt(
+                    details.localFocalPoint,
+                    constraints.maxWidth,
+                    constraints.maxHeight,
+                  );
                   if (startPrice != null) {
                     _movingDrawing = true;
+                    _movingDrawingEndpoint = _hitTestDrawingEndpoint(
+                      selected,
+                      details.localFocalPoint,
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    );
                     _moveStartPoint = details.localFocalPoint;
                     _moveStartPrice = startPrice;
                     _moveOriginal = widget.drawings[selected];
@@ -1044,13 +1097,40 @@ class _CandleChartState extends State<_CandleChart> {
                     final deltaPrice = currentPrice - _moveStartPrice!;
                     final deltaX = (details.localFocalPoint.dx - _moveStartPoint!.dx) / (constraints.maxWidth - 74);
                     final original = _moveOriginal!;
-                    widget.onDrawingUpdated(selected, _ChartDrawing(
-                      type: original.type,
-                      price1: original.price1 + deltaPrice,
-                      price2: original.price2 + deltaPrice,
-                      x1: (original.x1 + deltaX).clamp(0.0, 1.0).toDouble(),
-                      x2: (original.x2 + deltaX).clamp(0.0, 1.0).toDouble(),
-                    ));
+                    if (_movingDrawingEndpoint == 1) {
+                      widget.onDrawingUpdated(
+                        selected,
+                        original.copyWith(
+                          price1: currentPrice,
+                          x1: ((details.localFocalPoint.dx - 8) /
+                                  (constraints.maxWidth - 74))
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                        ),
+                      );
+                    } else if (_movingDrawingEndpoint == 2) {
+                      widget.onDrawingUpdated(
+                        selected,
+                        original.copyWith(
+                          price2: currentPrice,
+                          x2: ((details.localFocalPoint.dx - 8) /
+                                  (constraints.maxWidth - 74))
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                        ),
+                      );
+                    } else {
+                      widget.onDrawingUpdated(
+                        selected,
+                        _ChartDrawing(
+                          type: original.type,
+                          price1: original.price1 + deltaPrice,
+                          price2: original.price2 + deltaPrice,
+                          x1: (original.x1 + deltaX).clamp(0.0, 1.0).toDouble(),
+                          x2: (original.x2 + deltaX).clamp(0.0, 1.0).toDouble(),
+                        ),
+                      );
+                    }
                   }
                 } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
                   setState(() => _drawCurrent = details.localFocalPoint);
@@ -1080,6 +1160,7 @@ class _CandleChartState extends State<_CandleChart> {
               },
               onScaleEnd: (_) {
                 _movingDrawing = false;
+                _movingDrawingEndpoint = null;
                 _moveStartPoint = null;
                 _moveStartPrice = null;
                 _moveOriginal = null;

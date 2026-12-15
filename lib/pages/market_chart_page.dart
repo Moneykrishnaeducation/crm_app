@@ -285,7 +285,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
     if (key == 'digits') return '${value.toString()} decimal places';
     if (key == 'contract_size') return '${_detailText(value)} units / lot';
     if (key == 'minimum_volume' || key == 'maximum_volume' || key == 'volume_step') {
-      return '${_detailText(value)} lots';
+      // MT5 Manager exposes these limits in 1/10,000-lot units.
+      final raw = value is num ? value.toDouble() : double.tryParse(value.toString());
+      return raw == null ? '—' : '${_detailText(raw / 10000)} lots';
     }
     if (key == 'stops_level' || key == 'freeze_level' || key == 'spread') {
       return '${_detailText(value)} points';
@@ -1005,9 +1007,15 @@ class _MarketChartPageState extends State<MarketChartPage> {
     final spec = _symbolMarketDetails['specification'] is Map
         ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
         : <String, dynamic>{};
-    final minVolume = (spec['minimum_volume'] as num?)?.toDouble() ?? 0.01;
-    final maxVolume = (spec['maximum_volume'] as num?)?.toDouble();
-    final volumeStep = (spec['volume_step'] as num?)?.toDouble();
+    // Convert Manager API volume units (1/10,000 lot) to user-facing lots.
+    double? specLots(String key) {
+      final raw = spec[key];
+      final units = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
+      return units == null ? null : units / 10000;
+    }
+    final minVolume = specLots('minimum_volume') ?? 0.01;
+    final maxVolume = specLots('maximum_volume');
+    final volumeStep = specLots('volume_step');
     final volumeController = TextEditingController(text: minVolume.toString());
     final slController = TextEditingController();
     final tpController = TextEditingController();

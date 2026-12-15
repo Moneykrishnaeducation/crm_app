@@ -2404,8 +2404,32 @@ class _CandlePainter extends CustomPainter {
     final volumePlot = Rect.fromLTRB(left, volumeTop + 16, size.width - right, size.height - bottom);
     if (plot.width <= 0 || plot.height <= 0) return;
 
-    final minPrice = candles.map((c) => c.low).reduce((a, b) => a < b ? a : b);
-    final maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b);
+    double? positionValue(Map<String, dynamic> row, List<String> keys) {
+      for (final key in keys) {
+        final raw = row[key];
+        if (raw is num) return raw.toDouble();
+        if (raw != null) {
+          final parsed = double.tryParse(raw.toString().replaceAll(',', '').trim());
+          if (parsed != null && parsed.isFinite) return parsed;
+        }
+      }
+      return null;
+    }
+    final chartPrices = <double>[
+      ...candles.expand((c) => <double>[c.low, c.high]),
+    ];
+    for (final position in positions) {
+      for (final keys in <List<String>>[
+        ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
+        ['stop_loss', 'sl', 'StopLoss', 'stopLoss'],
+        ['take_profit', 'tp', 'TakeProfit', 'takeProfit'],
+      ]) {
+        final value = positionValue(position, keys);
+        if (value != null && value > 0) chartPrices.add(value);
+      }
+    }
+    final minPrice = chartPrices.reduce((a, b) => a < b ? a : b);
+    final maxPrice = chartPrices.reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs();
     final pad = range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08;
     final baseLow = minPrice - pad;
@@ -2676,24 +2700,13 @@ class _CandlePainter extends CustomPainter {
     canvas.restore();
 
     // Open position overlays are drawn with the same price transform as candles.
-    double? positionPrice(Map<String, dynamic> row, List<String> keys) {
-      for (final key in keys) {
-        final raw = row[key];
-        if (raw is num) return raw.toDouble();
-        if (raw != null) {
-          final parsed = double.tryParse(raw.toString().replaceAll(',', '').trim());
-          if (parsed != null && parsed.isFinite) return parsed;
-        }
-      }
-      return null;
-    }
     for (final position in positions) {
-      final entry = positionPrice(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+      final entry = positionValue(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
       if (entry == null || entry <= 0) continue;
       final sideText = (position['type'] ?? position['Type'] ?? position['side'] ?? position['trade_type'] ?? '').toString().toLowerCase();
       final isBuy = sideText.contains('buy') || sideText == '0' || sideText == 'long';
       final color = isBuy ? const Color(0xFF2196F3) : const Color(0xFFE34D59);
-      final volume = positionPrice(position, ['volume', 'Volume', 'lots', 'size']);
+      final volume = positionValue(position, ['volume', 'Volume', 'lots', 'size']);
       final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
       void drawLevel(double price, String label, Color levelColor, {bool strong = false}) {
         if (price < low || price > high) return;
@@ -2711,8 +2724,8 @@ class _CandlePainter extends CustomPainter {
       final sizeLabel = volume == null ? '' : ' ' + volume.toStringAsFixed(2);
       final ticketLabel = ticket.isEmpty ? '' : ' #' + ticket;
       drawLevel(entry, (isBuy ? 'BUY' : 'SELL') + sizeLabel + ticketLabel, color, strong: true);
-      final sl = positionPrice(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
-      final tp = positionPrice(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+      final sl = positionValue(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
+      final tp = positionValue(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
       if (sl != null && sl > 0) drawLevel(sl, 'SL ' + sl.toStringAsFixed(priceDigits), const Color(0xFFE34D59));
       if (tp != null && tp > 0) drawLevel(tp, 'TP ' + tp.toStringAsFixed(priceDigits), const Color(0xFF16A36A));
     }

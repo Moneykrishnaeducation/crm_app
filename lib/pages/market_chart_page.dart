@@ -228,6 +228,65 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
   }
 
+  Future<void> _showPositionModifySheet(Map<String, dynamic> position) async {
+    final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
+    final side = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString();
+    final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
+    final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+    final sl = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
+    final tp = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+    final slController = TextEditingController(text: sl == null || sl == 0 ? '' : sl.toStringAsFixed(_priceDigits));
+    final tpController = TextEditingController(text: tp == null || tp == 0 ? '' : tp.toStringAsFixed(_priceDigits));
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: Text('Modify $side ${widget.symbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+            IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+          ]),
+          Text('Ticket #$ticket  •  Volume ${volume?.toStringAsFixed(2) ?? '—'}  •  Entry ${entry?.toStringAsFixed(_priceDigits) ?? '—'}',
+            style: TextStyle(fontSize: 12, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(child: TextField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop Loss', hintText: 'No SL', border: OutlineInputBorder()))),
+            const SizedBox(width: 12),
+            Expanded(child: TextField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit', hintText: 'No TP', border: OutlineInputBorder()))),
+          ]),
+          const SizedBox(height: 18),
+          FilledButton(onPressed: () => Navigator.pop(sheetContext, true), child: const Text('Save changes')),
+        ]),
+      ),
+    );
+    if (accepted == true && mounted) {
+      final newSl = double.tryParse(slController.text.trim());
+      final newTp = double.tryParse(tpController.text.trim());
+      if ((slController.text.trim().isNotEmpty && (newSl == null || newSl <= 0)) ||
+          (tpController.text.trim().isNotEmpty && (newTp == null || newTp <= 0))) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter valid positive SL and TP prices.')));
+      } else {
+        try {
+          final result = await AuthApi.instance.modifyPosition(
+            accountId: widget.accountLogin,
+            ticket: ticket,
+            stopLoss: slController.text.trim().isEmpty ? 0 : newSl,
+            takeProfit: tpController.text.trim().isEmpty ? 0 : newTp,
+          );
+          if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position protection updated.')));
+          await _loadChartPositions();
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ${error.toString().replaceFirst('Exception: ', '')}')));
+        }
+      }
+    }
+    slController.dispose();
+    tpController.dispose();
+  }
+
   Future<void> _loadChartPositions() async {
     if (_positionsLoading) return;
     setState(() {
@@ -1540,7 +1599,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, onPositionLevelChanged: _modifyChartPositionLevel),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, onPositionLevelChanged: _modifyChartPositionLevel, onPositionSelected: _showPositionModifySheet),
                     ),
           ),
           // Live directional tick pressure. This is an uptick/downtick proxy,
@@ -1730,7 +1789,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -1746,6 +1805,7 @@ class _CandleChart extends StatefulWidget {
   final ValueChanged<int?> onDrawingSelected;
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
   final Future<void> Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
+  final ValueChanged<Map<String, dynamic>> onPositionSelected;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -1888,6 +1948,21 @@ class _CandleChartState extends State<_CandleChart> {
         final delta = (point.dy - y).abs();
         if (delta < distance) { distance = delta; nearest = (position: row, isStopLoss: level.isSl); }
       }
+    }
+    return nearest;
+  }
+
+  Map<String, dynamic>? _hitTestPositionEntry(Offset point, double width, double height) {
+    if (point.dx < 0 || point.dx > width) return null;
+    Map<String, dynamic>? nearest;
+    var distance = 34.0;
+    for (final row in _displayPositions) {
+      final entry = _chartPriceValue(row, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+      if (entry == null || entry <= 0) continue;
+      final y = _priceToScreenY(entry, width, height);
+      if (y == null) continue;
+      final delta = (point.dy - y).abs();
+      if (delta < distance) { distance = delta; nearest = row; }
     }
     return nearest;
   }
@@ -2122,6 +2197,11 @@ class _CandleChartState extends State<_CandleChart> {
                 // Recognize SL/TP touches on both the dashed line and its
                 // price-axis label. This also makes the level visibly selectable.
                 if (widget.drawingTool == _DrawingTool.none) {
+                  final entryPosition = _hitTestPositionEntry(details.localPosition, constraints.maxWidth, constraints.maxHeight);
+                  if (entryPosition != null) {
+                    widget.onPositionSelected(entryPosition);
+                    return;
+                  }
                   final level = _hitTestPositionLevel(
                     details.localPosition,
                     constraints.maxWidth,

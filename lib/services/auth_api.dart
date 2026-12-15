@@ -1145,16 +1145,10 @@ class AuthApi {
   );
 
   Future<List<Map<String, dynamic>>> getOpenPositions(String accountId) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'open_positions_request',
-        'account_id': accountId,
-      },
-      responseType: 'open_positions_response',
-    );
+    // Position snapshots use REST; the Flutter WebSocket handles live updates.
+    final response = await getTradingPositions(accountId);
     return _parseOpenPositionsResponse(response);
   }
-
   /// Loads positions for an MT5 login through the authenticated REST endpoint.
   Future<List<Map<String, dynamic>>> getOpenPositionsByLogin(
     String accountId,

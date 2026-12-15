@@ -2398,12 +2398,6 @@ class _CandleChartState extends State<_CandleChart> {
                     constraints.maxWidth,
                     constraints.maxHeight,
                   );
-                  if (widget.selectedPosition != null) {
-                    // Empty chart space dismisses the sheet; the entry and
-                    // SL/TP hit targets above remain active.
-                    widget.onPositionDismissed();
-                    return;
-                  }
                   if (level != null) {
                     final ticket = (level.position['ticket'] ??
                         level.position['Ticket'] ??
@@ -2418,6 +2412,12 @@ class _CandleChartState extends State<_CandleChart> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
+                    return;
+                  }
+                  if (widget.selectedPosition != null) {
+                    // Empty chart space dismisses the sheet; entry and SL/TP
+                    // hit targets above remain interactive.
+                    widget.onPositionDismissed();
                     return;
                   }
                 }

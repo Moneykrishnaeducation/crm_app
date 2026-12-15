@@ -1157,6 +1157,8 @@ class _CandleChartState extends State<_CandleChart> {
   double? _moveStartPrice;
   _ChartDrawing? _moveOriginal;
   int _gestureStartCount = 90;
+  int _gestureStartEndOffset = 0;
+  Offset? _gestureStartFocalPoint;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
 
@@ -1509,7 +1511,9 @@ class _CandleChartState extends State<_CandleChart> {
                 }
                 _gestureStartX = details.focalPoint.dx;
                 _gestureStartY = details.focalPoint.dy;
+                _gestureStartFocalPoint = details.focalPoint;
                 _gestureStartCount = _visibleCount;
+                _gestureStartEndOffset = _endOffset;
                 _gestureStartScaleFactor = _priceScaleFactor;
                 _gestureStartScaleOffset = _priceScaleOffset;
               },
@@ -1558,12 +1562,42 @@ class _CandleChartState extends State<_CandleChart> {
                   }
                 } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
                   setState(() => _drawCurrent = details.localFocalPoint);
-                } else if (details.pointerCount >= 2 && details.focalPoint.dx >= constraints.maxWidth - 74) {
-                  final nextScale = (_gestureStartScaleFactor * details.scale).clamp(0.35, 5.0).toDouble();
-                  setState(() => _priceScaleFactor = nextScale);
                 } else if (details.pointerCount >= 2) {
-                  final next = (_gestureStartCount / details.scale).round().clamp(25, 500).toInt();
-                  if (next != _visibleCount) setState(() => _visibleCount = next);
+                  // Multi-touch chart navigation:
+                  // pinch on the plot = horizontal/time zoom;
+                  // two-finger vertical drag = price-axis pan;
+                  // pinch on the price scale = vertical/price zoom.
+                  final startPoint = _gestureStartFocalPoint ?? details.focalPoint;
+                  final delta = details.focalPoint - startPoint;
+                  if (startPoint.dx >= constraints.maxWidth - 74) {
+                    final nextScale = (_gestureStartScaleFactor * details.scale)
+                        .clamp(0.35, 5.0)
+                        .toDouble();
+                    setState(() {
+                      _priceScaleFactor = nextScale;
+                      _priceScaleOffset = _gestureStartScaleOffset +
+                          delta.dy / constraints.maxHeight * 0.9;
+                    });
+                  } else {
+                    final nextCount = (_gestureStartCount / details.scale)
+                        .round()
+                        .clamp(25, 500)
+                        .toInt();
+                    final candleWidth =
+                        (constraints.maxWidth - 74) / _gestureStartCount;
+                    final horizontalShift = candleWidth <= 0
+                        ? 0
+                        : (-delta.dx / candleWidth).round();
+                    setState(() {
+                      _visibleCount = nextCount;
+                      _endOffset = (_gestureStartEndOffset + horizontalShift)
+                          .clamp(0, math.max(0, widget.candles.length - 1))
+                          .toInt();
+                      _priceScaleOffset = _gestureStartScaleOffset +
+                          delta.dy / constraints.maxHeight * 0.9;
+                      _selectedIndex = null;
+                    });
+                  }
                 } else if (details.focalPoint.dx >= constraints.maxWidth - 74 && _gestureStartY != null) {
                   final delta = details.focalPoint.dy - _gestureStartY!;
                   setState(() {
@@ -1603,6 +1637,7 @@ class _CandleChartState extends State<_CandleChart> {
                 }
                 _gestureStartX = null;
                 _gestureStartY = null;
+                _gestureStartFocalPoint = null;
               },
               child: CustomPaint(
                 size: Size(constraints.maxWidth, constraints.maxHeight),

@@ -297,6 +297,203 @@ class _MarketChartPageState extends State<MarketChartPage> {
     );
   }
 
+  void _showDrawingManager() {
+    if (_drawings.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No chart drawings yet. Add a line or Fibonacci tool first.')),
+      );
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, refreshSheet) {
+          final theme = Theme.of(sheetContext);
+          String description(_ChartDrawing drawing) {
+            final price = drawing.price1.toStringAsFixed(_priceDigits);
+            switch (drawing.type) {
+              case _DrawingTool.horizontal:
+                return 'Price $price';
+              case _DrawingTool.trendline:
+                return '${drawing.price1.toStringAsFixed(_priceDigits)} → ${drawing.price2.toStringAsFixed(_priceDigits)}';
+              case _DrawingTool.fibonacci:
+                return 'Range ${drawing.price1.toStringAsFixed(_priceDigits)} – ${drawing.price2.toStringAsFixed(_priceDigits)}';
+              case _DrawingTool.none:
+                return 'Chart annotation';
+            }
+          }
+
+          String title(_ChartDrawing drawing) => switch (drawing.type) {
+            _DrawingTool.horizontal => 'Horizontal line',
+            _DrawingTool.trendline => 'Trendline',
+            _DrawingTool.fibonacci => 'Fibonacci retracement',
+            _DrawingTool.none => 'Drawing',
+          };
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16, 4, 16, MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.72,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Drawing objects',
+                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        Text('${_drawings.length} objects', style: theme.textTheme.labelMedium),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Manage visibility, selection and appearance of chart annotations.',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: _drawings.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (rowContext, index) {
+                          final drawing = _drawings[index];
+                          final selected = _selectedDrawingIndex == index;
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                            leading: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: drawing.color.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                drawing.type == _DrawingTool.horizontal
+                                    ? Icons.horizontal_rule_rounded
+                                    : drawing.type == _DrawingTool.trendline
+                                        ? Icons.show_chart_rounded
+                                        : Icons.stacked_line_chart_rounded,
+                                color: drawing.color,
+                                size: 19,
+                              ),
+                            ),
+                            title: Text(
+                              title(drawing),
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            ),
+                            subtitle: Text(
+                              description(drawing),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: drawing.visible ? 'Hide drawing' : 'Show drawing',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    _updateDrawing(index, drawing.copyWith(visible: !drawing.visible));
+                                    refreshSheet(() {});
+                                  },
+                                  icon: Icon(
+                                    drawing.visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                                    size: 19,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Edit drawing appearance',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    setState(() => _selectedDrawingIndex = index);
+                                    Navigator.pop(sheetContext);
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      if (mounted) _showDrawingProperties();
+                                    });
+                                  },
+                                  icon: const Icon(Icons.tune_rounded, size: 19),
+                                ),
+                                IconButton(
+                                  tooltip: 'Delete drawing',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () {
+                                    setState(() {
+                                      _drawings.removeAt(index);
+                                      if (_selectedDrawingIndex == index) {
+                                        _selectedDrawingIndex = null;
+                                      } else if (_selectedDrawingIndex != null &&
+                                          _selectedDrawingIndex! > index) {
+                                        _selectedDrawingIndex = _selectedDrawingIndex! - 1;
+                                      }
+                                    });
+                                    unawaited(_saveDrawings());
+                                    if (_drawings.isEmpty) {
+                                      Navigator.pop(sheetContext);
+                                    } else {
+                                      refreshSheet(() {});
+                                    }
+                                  },
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                                ),
+                              ],
+                            ),
+                            selected: selected,
+                            onTap: () {
+                              setState(() => _selectedDrawingIndex = index);
+                              Navigator.pop(sheetContext);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                _drawings.clear();
+                                _selectedDrawingIndex = null;
+                              });
+                              unawaited(_saveDrawings());
+                              Navigator.pop(sheetContext);
+                            },
+                            icon: const Icon(Icons.delete_sweep_outlined),
+                            label: const Text('Clear all'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            child: const Text('Done'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _updateDrawing(int index, _ChartDrawing drawing) {
     if (index < 0 || index >= _drawings.length) return;
     setState(() => _drawings[index] = drawing);
@@ -741,6 +938,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   visualDensity: VisualDensity.compact,
                   onPressed: _drawings.isEmpty ? null : _removeLastDrawing,
                   icon: const Icon(Icons.undo_rounded, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Drawing objects',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _showDrawingManager,
+                  icon: const Icon(Icons.layers_outlined, size: 18),
                 ),
                 IconButton(
                   tooltip: 'Drawing properties',

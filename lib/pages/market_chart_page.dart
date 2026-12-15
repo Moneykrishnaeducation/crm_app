@@ -857,6 +857,28 @@ class _CandleChartState extends State<_CandleChart> {
     return center - half + fraction * half * 2;
   }
 
+  double _snapPriceToCandleExtremum(double price) {
+    final visible = _visibleCandles;
+    if (visible.isEmpty) return price;
+    final minPrice = visible.map((candle) => candle.low).reduce(math.min);
+    final maxPrice = visible.map((candle) => candle.high).reduce(math.max);
+    final range = (maxPrice - minPrice).abs();
+    final tolerance =
+        range == 0 ? price.abs() * 0.001 + 0.01 : range * 0.035;
+    var snappedPrice = price;
+    var nearestDistance = tolerance;
+    for (final candle in visible) {
+      for (final candidate in [candle.high, candle.low]) {
+        final distance = (candidate - price).abs();
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          snappedPrice = candidate;
+        }
+      }
+    }
+    return snappedPrice;
+  }
+
   int? _hitTestDrawingEndpoint(
     int drawingIndex,
     Offset point,

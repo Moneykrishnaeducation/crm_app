@@ -855,11 +855,13 @@ class _CandlePainter extends CustomPainter {
         Paint()..color = color,
       );
 
-      final barHeight = volumePlot.height * candle.volume / maxVolume;
-      canvas.drawRect(
-        Rect.fromLTWH(x - bodyWidth / 2, volumePlot.bottom - barHeight, bodyWidth, barHeight),
-        Paint()..color = color.withValues(alpha: 0.52),
-      );
+      if (candle.volume > 0) {
+        final barHeight = volumePlot.height * candle.volume / maxVolume;
+        canvas.drawRect(
+          Rect.fromLTWH(x - bodyWidth / 2, volumePlot.bottom - barHeight, bodyWidth, barHeight),
+          Paint()..color = color.withValues(alpha: 0.52),
+        );
+      }
     }
 
     const movingAverages = <int, Color>{
@@ -966,8 +968,29 @@ class _CandlePainter extends CustomPainter {
         final y = rsiPlot.bottom - level / 100 * rsiPlot.height;
         canvas.drawLine(Offset(rsiPlot.left, y), Offset(rsiPlot.right, y), rsiGrid);
       }
+      // Wilder's smoothed RSI (the standard RSI calculation).
+      rsiValues.clear();
+      var averageGain = 0.0;
+      var averageLoss = 0.0;
+      for (var i = 1; i < candles.length; i++) {
+        final change = candles[i].close - candles[i - 1].close;
+        final gain = change > 0 ? change : 0.0;
+        final loss = change < 0 ? -change : 0.0;
+        if (i <= 14) {
+          averageGain += gain / 14;
+          averageLoss += loss / 14;
+        } else {
+          averageGain = (averageGain * 13 + gain) / 14;
+          averageLoss = (averageLoss * 13 + loss) / 14;
+        }
+        final rsi = averageLoss == 0
+            ? (averageGain == 0 ? 50.0 : 100.0)
+            : 100 - 100 / (1 + averageGain / averageLoss);
+        rsiValues.add(rsi);
+      }
       for (var i = 0; i < rsiValues.length; i++) {
-        final x = rsiPlot.left + step * (i + 0.5);
+        final candleIndex = i + 1;
+        final x = rsiPlot.left + step * (candleIndex + 0.5);
         final y = rsiPlot.bottom - rsiValues[i] / 100 * rsiPlot.height;
         if (i == 0) {
           rsiPath.moveTo(x, y);
@@ -996,13 +1019,13 @@ class _CandlePainter extends CustomPainter {
         canvas.drawLine(Offset(selectedX, y), Offset(selectedX, math.min(y + 4, volumePlot.bottom)), crosshairPaint);
       }
       final selectedPrice = candles[selectedIndex!].close;
-      final selectedY = priceY(selectedPrice);
+      final selectedY = priceY(selectedPrice).clamp(plot.top, plot.bottom).toDouble();
       canvas.drawLine(Offset(plot.left, selectedY), Offset(plot.right, selectedY), crosshairPaint);
       canvas.drawCircle(Offset(selectedX, selectedY), 3.2, Paint()..color = const Color(0xFF2563EB));
     }
 
     final current = candles.last.close;
-    final currentY = priceY(current);
+    final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();
     final currentLine = Paint()
       ..color = up.withValues(alpha: 0.85)
       ..strokeWidth = 1

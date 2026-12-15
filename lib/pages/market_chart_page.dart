@@ -56,6 +56,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   String _timeframe = 'H1';
   String? _error;
   bool _loading = true;
+  bool _isLive = false;
   double? _bid;
   double? _ask;
   int _requestSequence = 0;
@@ -127,6 +128,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   void _handleMessage(Map<String, dynamic> message) {
+    if (message['type'] == 'symbols_error') {
+      if (mounted) setState(() => _isLive = false);
+      return;
+    }
     if (message['type'] != 'symbol_quote' ||
         (message['symbol'] ?? '').toString().toUpperCase() != widget.symbol.toUpperCase() ||
         (message['account_id'] ?? widget.accountLogin).toString() != widget.accountLogin) {
@@ -140,7 +145,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
     setState(() {
       _bid = bid;
       _ask = ask;
-      if (bid != null && bid > 0) _applyLiveBidTick(bid, tickTime);
+      _isLive = bid != null && bid > 0 && ask != null && ask > 0;
+      if (bid != null && bid > 0 && !_loading) _applyLiveBidTick(bid, tickTime);
     });
   }
 
@@ -221,7 +227,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 const SizedBox(width: 24),
                 _QuoteValue(label: 'ASK', value: _ask, color: const Color(0xFFD4A017)),
                 const Spacer(),
-                Text('LIVE', style: TextStyle(color: const Color(0xFF16A34A), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                Text(_isLive ? 'LIVE' : 'WAITING FOR MT5 TICKS', style: TextStyle(color: _isLive ? const Color(0xFF16A34A) : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
               ],
             ),
           ),

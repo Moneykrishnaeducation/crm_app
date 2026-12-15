@@ -457,7 +457,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                      child: _CandleChart(candles: _candles, isDark: isDark, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi),
+                      child: _CandleChart(candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi),
                     ),
           ),
           if (!_fullscreen)
@@ -520,9 +520,10 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({required this.candles, required this.isDark, required this.showEma, required this.showBollinger, required this.showRsi});
+  const _CandleChart({required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi});
   final List<ChartCandle> candles;
   final bool isDark;
+  final int priceDigits;
   final bool showEma;
   final bool showBollinger;
   final bool showRsi;
@@ -598,6 +599,15 @@ class _CandleChartState extends State<_CandleChart> {
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
+                tooltip: 'Reset price scale',
+                onPressed: () => setState(() {
+                  _priceScaleFactor = 1.0;
+                  _priceScaleOffset = 0.0;
+                }),
+                icon: const Icon(Icons.fit_screen, size: 17),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
                 tooltip: 'Go to latest candle',
                 onPressed: () => setState(() {
                   _endOffset = 0;
@@ -621,10 +631,10 @@ class _CandleChartState extends State<_CandleChart> {
               spacing: 12,
               runSpacing: 4,
               children: [
-                _OhlcValue(label: 'O', value: selected.open, color: muted),
-                _OhlcValue(label: 'H', value: selected.high, color: const Color(0xFF16A36A)),
-                _OhlcValue(label: 'L', value: selected.low, color: const Color(0xFFE34D59)),
-                _OhlcValue(label: 'C', value: selected.close, color: muted),
+                _OhlcValue(label: 'O', value: selected.open, digits: widget.priceDigits, color: muted),
+                _OhlcValue(label: 'H', value: selected.high, digits: widget.priceDigits, color: const Color(0xFF16A36A)),
+                _OhlcValue(label: 'L', value: selected.low, digits: widget.priceDigits, color: const Color(0xFFE34D59)),
+                _OhlcValue(label: 'C', value: selected.close, digits: widget.priceDigits, color: muted),
                 Text(
                   DateTime.fromMillisecondsSinceEpoch(selected.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
                   style: TextStyle(fontSize: 10, color: muted),
@@ -633,7 +643,18 @@ class _CandleChartState extends State<_CandleChart> {
             ),
           ),
         Expanded(
-          child: LayoutBuilder(
+          child: visible.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.candlestick_chart, size: 38, color: muted),
+                      const SizedBox(height: 8),
+                      Text('Waiting for MT5 candle history', style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                )
+              : LayoutBuilder(
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
@@ -707,9 +728,10 @@ class _CandleChartState extends State<_CandleChart> {
 }
 
 class _OhlcValue extends StatelessWidget {
-  const _OhlcValue({required this.label, required this.value, required this.color});
+  const _OhlcValue({required this.label, required this.value, required this.digits, required this.color});
   final String label;
   final double value;
+  final int digits;
   final Color color;
 
   @override
@@ -717,7 +739,7 @@ class _OhlcValue extends StatelessWidget {
     text: TextSpan(
       children: [
         TextSpan(text: '$label ', style: TextStyle(fontSize: 10, color: color.withValues(alpha: 0.75))),
-        TextSpan(text: value.toStringAsFixed(2), style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
+        TextSpan(text: value.toStringAsFixed(digits), style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
       ],
     ),
   );

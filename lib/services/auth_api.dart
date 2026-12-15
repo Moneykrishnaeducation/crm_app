@@ -1225,15 +1225,16 @@ class AuthApi {
     String? fromDate,
     String? toDate,
   }) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'closed_positions_request',
-        'account_id': accountId,
-        if (fromDate == null || toDate == null) 'days_back': daysBack,
-        if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
-        if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
-      },
-      responseType: 'closed_positions_response',
+    final id = Uri.encodeComponent(accountId);
+    final query = <String, String>{
+      if (fromDate == null || toDate == null) 'days_back': '$daysBack',
+      if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
+      if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
+    };
+    final queryString = Uri(queryParameters: query).query;
+    final response = await _request(
+      'GET',
+      'get-closed-positions/$id/${queryString.isEmpty ? '' : '?$queryString'}',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1295,9 +1296,10 @@ class AuthApi {
     double stopLoss = 0,
     double takeProfit = 0,
   }) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'place_market_order',
+    final response = await _request(
+      'POST',
+      'market-order/${Uri.encodeComponent(accountId)}/',
+      body: <String, dynamic>{
         'account_id': accountId,
         'symbol': symbol,
         'side': side.toLowerCase(),
@@ -1305,7 +1307,6 @@ class AuthApi {
         'stop_loss': stopLoss,
         'take_profit': takeProfit,
       },
-      responseType: 'place_market_order_result',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1344,14 +1345,14 @@ class AuthApi {
     required String accountId,
     required String ticket,
   }) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'close_position',
+    final response = await _request(
+      'POST',
+      'close-position/${Uri.encodeComponent(accountId)}/',
+      body: <String, dynamic>{
         'account_id': accountId,
         'ticket': ticket,
         'comment': 'Closed from VTIndex client',
       },
-      responseType: 'close_position_result',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1940,15 +1941,15 @@ class AuthApi {
     String? fromDate,
     String? toDate,
   }) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'closed_positions_request',
-        'account_id': accountId,
-        'days_back': daysBack,
-        if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
-        if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
-      },
-      responseType: 'closed_positions_response',
+    final id = Uri.encodeComponent(accountId);
+    final query = <String, String>{
+      'days_back': '$daysBack',
+      if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
+      if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
+    };
+    final response = await _request(
+      'GET',
+      'get-closed-positions/$id/?${Uri(queryParameters: query).query}',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1959,12 +1960,9 @@ class AuthApi {
   }
 
   Future<Map<String, dynamic>> getPendingOrders(String accountId) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'pending_orders_request',
-        'account_id': accountId,
-      },
-      responseType: 'pending_orders_response',
+    final response = await _request(
+      'GET',
+      'get-pending-orders/${Uri.encodeComponent(accountId)}/',
     );
     if (response['success'] == false) {
       throw AuthApiException(

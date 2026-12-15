@@ -1388,6 +1388,21 @@ class _MarketChartPageState extends State<MarketChartPage> {
     });
   }
 
+  double _marketNumber(List<String> keys, {double fallback = 0}) {
+    for (final key in keys) {
+      final raw = _symbolMarketDetails[key];
+      if (raw is num && raw.isFinite) return raw.toDouble();
+      final parsed = double.tryParse(raw?.toString().replaceAll(',', '').trim() ?? '');
+      if (parsed != null && parsed.isFinite) return parsed;
+    }
+    return fallback;
+  }
+
+  double get _symbolPointSize => math.pow(10, -_priceDigits).toDouble();
+  double get _symbolTickSize => _marketNumber(['tick_size', 'trade_tick_size'], fallback: _symbolPointSize);
+  double get _symbolTickValue => _marketNumber(['tick_value', 'trade_tick_value']);
+  String get _symbolProfitCurrency => (_symbolMarketDetails['profit_currency'] ?? _symbolMarketDetails['currency_profit'] ?? '').toString();
+
   int get _priceDigits {
     final symbol = widget.symbol.toUpperCase();
     if (symbol.startsWith('XAU') || symbol.startsWith('XAG')) return 2;
@@ -1648,7 +1663,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, liveBid: _bid, liveAsk: _ask, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -1935,7 +1950,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', this.liveBid, this.liveAsk});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -1955,6 +1970,12 @@ class _CandleChart extends StatefulWidget {
   final Map<String, dynamic>? selectedPosition;
   final double? draftStopLoss;
   final double? draftTakeProfit;
+  final double pointSize;
+  final double tickSize;
+  final double tickValue;
+  final String profitCurrency;
+  final double? liveBid;
+  final double? liveAsk;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -2594,6 +2615,12 @@ class _CandleChartState extends State<_CandleChart> {
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
                   priceDigits: widget.priceDigits,
+                  pointSize: widget.pointSize,
+                  tickSize: widget.tickSize,
+                  tickValue: widget.tickValue,
+                  profitCurrency: widget.profitCurrency,
+                  liveBid: widget.liveBid,
+                  liveAsk: widget.liveAsk,
                   showEma: widget.showEma,
                   showBollinger: widget.showBollinger,
                   showRsi: widget.showRsi,
@@ -2754,6 +2781,12 @@ class _CandlePainter extends CustomPainter {
     required this.isDark,
     this.selectedIndex,
     this.priceDigits = 2,
+    this.pointSize = 0.01,
+    this.tickSize = 0.01,
+    this.tickValue = 0,
+    this.profitCurrency = '',
+    this.liveBid,
+    this.liveAsk,
     this.showEma = false,
     this.showBollinger = false,
     this.showRsi = false,
@@ -2771,6 +2804,12 @@ class _CandlePainter extends CustomPainter {
   final bool isDark;
   final int? selectedIndex;
   final int priceDigits;
+  final double pointSize;
+  final double tickSize;
+  final double tickValue;
+  final String profitCurrency;
+  final double? liveBid;
+  final double? liveAsk;
   final bool showEma;
   final bool showBollinger;
   final bool showRsi;
@@ -3093,26 +3132,57 @@ class _CandlePainter extends CustomPainter {
       final color = isBuy ? const Color(0xFF2196F3) : const Color(0xFFE34D59);
       final volume = positionValue(position, ['volume', 'Volume', 'lots', 'size']);
       final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
-      void drawLevel(double price, String label, Color levelColor, {bool strong = false}) {
+      String money(double value) {
+        final currency = profitCurrency.isEmpty ? '' : ' $profitCurrency';
+        return '${value >= 0 ? '+' : '-'}${value.abs().toStringAsFixed(2)}$currency';
+      }
+      double? estimatedProfit(double target) {
+        if (tickSize <= 0 || tickValue <= 0 || volume == null) return null;
+        final signedMove = (target - entry) * (isBuy ? 1 : -1);
+        return signedMove / tickSize * tickValue * volume;
+      }
+      int pointsFromEntry(double target) {
+        final point = pointSize > 0 ? pointSize : math.pow(10, -priceDigits).toDouble();
+        return ((target - entry).abs() / point).round();
+      }
+      void drawLevel(double price, String label, Color levelColor, {bool strong = false, String? detail}) {
         if (price < low || price > high) return;
         final y = priceY(price);
-        final linePaint = Paint()..color = levelColor.withValues(alpha: strong ? 0.95 : 0.72)..strokeWidth = strong ? 1.6 : 1.1;
+        final linePaint = Paint()..color = levelColor.withValues(alpha: strong ? 0.95 : 0.78)..strokeWidth = strong ? 1.7 : 1.35;
         for (var x = plot.left; x < plot.right; x += 11) {
           canvas.drawLine(Offset(x, y), Offset(math.min(x + 7, plot.right), y), linePaint);
         }
-        canvas.drawCircle(Offset(plot.left + 5, y), strong ? 3.2 : 2.4, Paint()..color = levelColor);
-        final tag = TextPainter(text: TextSpan(text: label, style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w800)), textDirection: TextDirection.ltr)..layout(maxWidth: right - 7);
-        const tagHeight = 15.0;
+        canvas.drawCircle(Offset(plot.left + 5, y), strong ? 3.2 : 2.8, Paint()..color = levelColor);
+        final rightTag = TextPainter(text: TextSpan(text: price.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)), textDirection: TextDirection.ltr)..layout(maxWidth: right - 7);
+        const tagHeight = 17.0;
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - tagHeight / 2, right - 4, tagHeight), const Radius.circular(3)), Paint()..color = levelColor);
-        tag.paint(canvas, Offset(plot.right + 4, y - tag.height / 2));
+        rightTag.paint(canvas, Offset(plot.right + 4, y - rightTag.height / 2));
+        final lineLabel = detail == null || detail.isEmpty ? label : '$label  $detail';
+        final labelPainter = TextPainter(
+          text: TextSpan(text: lineLabel, style: TextStyle(color: levelColor, fontSize: strong ? 10 : 9, fontWeight: FontWeight.w800)),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: math.max(40, plot.width - 18));
+        final labelY = (y - labelPainter.height - 3).clamp(plot.top, plot.bottom - labelPainter.height).toDouble();
+        labelPainter.paint(canvas, Offset(plot.left + 3, labelY));
       }
-      final sizeLabel = volume == null ? '' : ' ' + volume.toStringAsFixed(2);
-      final ticketLabel = ticket.isEmpty ? '' : ' #' + ticket;
-      drawLevel(entry, (isBuy ? 'BUY' : 'SELL') + sizeLabel + ticketLabel, color, strong: true);
+      final sizeLabel = volume == null ? '' : ' ${volume.toStringAsFixed(2)}';
+      final ticketLabel = ticket.isEmpty ? '' : ' #$ticket';
+      final livePrice = isBuy ? liveBid : liveAsk;
+      final actualProfit = positionValue(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
+      final floatingProfit = actualProfit ?? (livePrice == null ? null : estimatedProfit(livePrice));
+      final floatingPoints = livePrice == null ? null : pointsFromEntry(livePrice);
+      final entryDetail = floatingProfit == null ? '' : '${money(floatingProfit)}${floatingPoints == null ? '' : '  $floatingPoints points'}';
+      drawLevel(entry, '${isBuy ? 'BUY' : 'SELL'}$sizeLabel$ticketLabel', color, strong: true, detail: entryDetail);
       final sl = positionValue(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
       final tp = positionValue(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
-      if (sl != null && sl > 0) drawLevel(sl, 'SL ' + sl.toStringAsFixed(priceDigits), const Color(0xFFE34D59));
-      if (tp != null && tp > 0) drawLevel(tp, 'TP ' + tp.toStringAsFixed(priceDigits), const Color(0xFF16A36A));
+      if (sl != null && sl > 0) {
+        final estimate = estimatedProfit(sl);
+        drawLevel(sl, 'SL', const Color(0xFFE28A2B), detail: '${estimate == null ? '' : money(estimate) + '  '}${pointsFromEntry(sl)} points');
+      }
+      if (tp != null && tp > 0) {
+        final estimate = estimatedProfit(tp);
+        drawLevel(tp, 'TP', const Color(0xFF25A568), detail: '${estimate == null ? '' : money(estimate) + '  '}${pointsFromEntry(tp)} points');
+      }
     }
 
     double drawingY(double value) => priceY(value).clamp(plot.top, plot.bottom).toDouble();

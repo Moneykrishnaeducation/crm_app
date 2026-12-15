@@ -76,6 +76,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _positionsLoading = false;
   String? _positionsError;
   List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
+  Map<String, dynamic> _symbolMarketDetails = <String, dynamic>{};
+  bool _symbolDetailsLoading = false;
+  String? _symbolDetailsError;
   bool _showEma = false;
   bool _showBollinger = false;
   bool _showRsi = false;
@@ -92,6 +95,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     unawaited(_loadHistory());
     unawaited(_loadDrawings());
     unawaited(_loadChartPositions());
+    unawaited(_loadSymbolMarketDetails());
   }
 
   Future<void> _startLiveSubscription() async {
@@ -109,6 +113,75 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _ask = (quote['ask'] as num?)?.toDouble();
       });
     }
+  }
+
+  Future<void> _loadSymbolMarketDetails() async {
+    if (_symbolDetailsLoading) return;
+    setState(() {
+      _symbolDetailsLoading = true;
+      _symbolDetailsError = null;
+    });
+    try {
+      final response = await AuthApi.instance.getSymbolMarketDetails(widget.symbol);
+      if (!mounted) return;
+      final payload = response['data'] is Map
+          ? (response['data'] as Map).cast<String, dynamic>()
+          : response;
+      setState(() {
+        _symbolMarketDetails = payload;
+        _symbolDetailsLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _symbolDetailsError = error.toString();
+        _symbolDetailsLoading = false;
+      });
+    }
+  }
+
+  String _detailText(dynamic value, {String suffix = ''}) {
+    if (value == null || value.toString().isEmpty || value.toString() == 'None') return '—';
+    if (value is num) {
+      return '${value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString()}$suffix';
+    }
+    return '${value.toString()}$suffix';
+  }
+
+  Widget _detailSection(String title, List<Widget> children, Color foreground) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: foreground)),
+        const SizedBox(height: 10),
+        ...children,
+      ]),
+    );
+  }
+
+  Widget _detailRow(String label, dynamic value, Color muted, Color foreground) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: muted))),
+        const SizedBox(width: 12),
+        Flexible(child: Text(_detailText(value), textAlign: TextAlign.end, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: foreground))),
+      ]),
+    );
+  }
+
+  Widget _sessionRows(List<dynamic> sessions, Color muted, Color foreground) {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return Column(children: [
+      for (final day in days)
+        Builder(builder: (context) {
+          final entries = sessions.whereType<Map>().where((entry) => entry['day'] == day).toList();
+          final times = entries.isEmpty
+              ? 'Closed'
+              : entries.map((entry) => '${entry['open'] ?? '—'} – ${entry['close'] ?? '—'}').join(', ');
+          return _detailRow(day, times, muted, foreground);
+        }),
+    ]);
   }
 
   Future<void> _loadChartPositions() async {
@@ -148,46 +221,77 @@ class _MarketChartPageState extends State<MarketChartPage> {
     final latest = _candles.isEmpty ? null : _candles.last;
     final high = _candles.isEmpty ? null : _candles.map((c) => c.high).reduce((a, b) => math.max(a, b).toDouble());
     final low = _candles.isEmpty ? null : _candles.map((c) => c.low).reduce((a, b) => math.min(a, b).toDouble());
-    Widget item(String label, String value) => Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(12),
+    final spec = _symbolMarketDetails['specification'] is Map
+        ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final tradeSessions = _symbolMarketDetails['trade_sessions'] is List
+        ? _symbolMarketDetails['trade_sessions'] as List<dynamic>
+        : <dynamic>[];
+    final quoteSessions = _symbolMarketDetails['quote_sessions'] is List
+        ? _symbolMarketDetails['quote_sessions'] as List<dynamic>
+        : <dynamic>[];
+    Widget sectionRow(String label, dynamic value) => _detailRow(label, value, muted, foreground);
+    return RefreshIndicator(
+      onRefresh: _loadSymbolMarketDetails,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          Text(widget.symbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: foreground)),
+          const SizedBox(height: 4),
+          Text(_detailText(spec['description'],), style: TextStyle(fontSize: 12, color: muted)),
+          if (_symbolDetailsLoading) const LinearProgressIndicator(),
+          if (_symbolDetailsError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(children: [
+                Expanded(child: Text('Symbol specifications unavailable: $_symbolDetailsError', style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 11))),
+                IconButton(onPressed: _loadSymbolMarketDetails, icon: const Icon(Icons.refresh)),
+              ]),
+            ),
+          _detailSection('Trading specifications', [
+            sectionRow('Digits / decimal places', spec['digits']),
+            sectionRow('Contract size (per lot)', spec['contract_size']),
+            sectionRow('Base currency', spec['base_currency']),
+            sectionRow('Profit currency', spec['profit_currency']),
+            sectionRow('Margin currency', spec['margin_currency']),
+            sectionRow('Minimum volume (lots)', spec['minimum_volume']),
+            sectionRow('Maximum volume (lots)', spec['maximum_volume']),
+            sectionRow('Volume step (lots)', spec['volume_step']),
+            sectionRow('Tick size', spec['tick_size']),
+            sectionRow('Tick value', spec['tick_value']),
+            sectionRow('Stops level (points)', spec['stops_level']),
+            sectionRow('Spread (points)', spec['spread']),
+            sectionRow('Trade mode', spec['trade_mode']),
+            sectionRow('Calculation mode', spec['calculation_mode']),
+            sectionRow('Symbol path', spec['path']),
+          ], foreground),
+          _detailSection('Market timing · Trading sessions', [
+            if (tradeSessions.isEmpty)
+              Text('Trading session schedule is not available from the MT5 server.', style: TextStyle(fontSize: 12, color: muted))
+            else
+              _sessionRows(tradeSessions, muted, foreground),
+          ], foreground),
+          _detailSection('Market timing · Quote sessions', [
+            if (quoteSessions.isEmpty)
+              Text('Quote session schedule is not available from the MT5 server.', style: TextStyle(fontSize: 12, color: muted))
+            else
+              _sessionRows(quoteSessions, muted, foreground),
+          ], foreground),
+          _detailSection('Current market data', [
+            sectionRow('Bid', _bid?.toStringAsFixed(_priceDigits)),
+            sectionRow('Ask', _ask?.toStringAsFixed(_priceDigits)),
+            sectionRow('Spread (price)', _bid != null && _ask != null ? (_ask! - _bid!) : null),
+            sectionRow('Selected timeframe', _timeframe),
+            sectionRow('Latest open', latest?.open.toStringAsFixed(_priceDigits)),
+            sectionRow('Latest close', latest?.close.toStringAsFixed(_priceDigits)),
+            sectionRow('Loaded high', high?.toStringAsFixed(_priceDigits)),
+            sectionRow('Loaded low', low?.toStringAsFixed(_priceDigits)),
+          ], foreground),
+          const SizedBox(height: 12),
+          Text('Session times are returned by the MT5 server. Confirm the broker server timezone before converting them to local time.', style: TextStyle(fontSize: 11, color: muted)),
+        ],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: TextStyle(fontSize: 11, color: muted)),
-        const SizedBox(height: 6),
-        Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: foreground)),
-      ]),
-    );
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.symbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: foreground)),
-        const SizedBox(height: 4),
-        Text('MT5 · Account ${widget.accountLogin}', style: TextStyle(fontSize: 12, color: muted)),
-        const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 2.2,
-          children: [
-            item('Bid', _bid?.toStringAsFixed(_priceDigits) ?? '—'),
-            item('Ask', _ask?.toStringAsFixed(_priceDigits) ?? '—'),
-            item('Spread', _bid != null && _ask != null ? (_ask! - _bid!).toStringAsFixed(_priceDigits) : '—'),
-            item('Timeframe', _timeframe),
-            item('Latest open', latest?.open.toStringAsFixed(_priceDigits) ?? '—'),
-            item('Latest close', latest?.close.toStringAsFixed(_priceDigits) ?? '—'),
-            item('Session high', high?.toStringAsFixed(_priceDigits) ?? '—'),
-            item('Session low', low?.toStringAsFixed(_priceDigits) ?? '—'),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text('Market data is supplied by the connected MT5 account.', style: TextStyle(fontSize: 11, color: muted)),
-      ]),
     );
   }
 

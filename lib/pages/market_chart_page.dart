@@ -1905,27 +1905,45 @@ class _CandlePainter extends CustomPainter {
     canvas.restore();
 
     double drawingY(double value) => priceY(value).clamp(plot.top, plot.bottom).toDouble();
+    void drawStyledLine(Canvas target, Offset a, Offset b, Paint paint, int style) {
+      if (style == 0) {
+        target.drawLine(a, b, paint);
+        return;
+      }
+      final delta = b - a;
+      final length = delta.distance;
+      if (length <= 0) return;
+      final direction = delta / length;
+      final dashLength = style == 1 ? 8.0 : 2.0;
+      final gapLength = style == 1 ? 5.0 : 4.0;
+      for (var distance = 0.0; distance < length; distance += dashLength + gapLength) {
+        final end = math.min(distance + dashLength, length);
+        target.drawLine(a + direction * distance, a + direction * end, paint);
+      }
+    }
+
     for (final drawing in drawings) {
+      if (!drawing.visible) continue;
       final paint = Paint()..color = const Color(0xFF3B82F6)..strokeWidth = 1.4..style = PaintingStyle.stroke;
       if (drawing.type == _DrawingTool.horizontal) {
         final y = drawingY(drawing.price1);
-        for (var x = plot.left; x < plot.right; x += 9) {
-          canvas.drawLine(Offset(x, y), Offset(math.min(x + 5, plot.right).toDouble(), y), paint);
-        }
+        drawStyledLine(canvas, Offset(plot.left, y), Offset(plot.right, y), Paint()..color = drawing.color..strokeWidth = drawing.lineWidth, drawing.lineStyle);
         final tag = TextPainter(text: TextSpan(text: drawing.price1.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout(maxWidth: right - 5);
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18), const Radius.circular(3)), Paint()..color = const Color(0xFF3B82F6));
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18), const Radius.circular(3)), Paint()..color = drawing.color);
         tag.paint(canvas, Offset(plot.right + 4, y - 5));
       } else if (drawing.type == _DrawingTool.trendline) {
         final x1 = plot.left + plot.width * drawing.x1;
         final x2 = plot.left + plot.width * drawing.x2;
         final selected = drawings.indexOf(drawing) == selectedDrawingIndex;
         final linePaint = Paint()
-          ..color = selected ? const Color(0xFFD4A017) : const Color(0xFF3B82F6)
-          ..strokeWidth = selected ? 2.2 : 1.4
+          ..color = drawing.color
+          ..strokeWidth = drawing.lineWidth + (selected ? 0.7 : 0)
           ..style = PaintingStyle.stroke;
-        canvas.drawLine(Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), linePaint);
-        canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF3B82F6));
-        canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF3B82F6));
+        drawStyledLine(canvas, Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), linePaint, drawing.lineStyle);
+        if (selected) {
+          canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), 5, Paint()..color = drawing.color);
+          canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), 5, Paint()..color = drawing.color);
+        }
       } else {
         const levels = <double>[0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
         final selected = drawings.indexOf(drawing) == selectedDrawingIndex;
@@ -1933,9 +1951,10 @@ class _CandlePainter extends CustomPainter {
           final value = drawing.price1 + (drawing.price2 - drawing.price1) * level;
           final y = drawingY(value);
           final levelPaint = Paint()
-            ..color = selected ? const Color(0xFFD4A017) : const Color(0xFF8B5CF6)
-            ..strokeWidth = selected ? 1.6 : 1.0;
-          canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), levelPaint);
+            ..color = drawing.color
+            ..strokeWidth = drawing.lineWidth
+            ..style = PaintingStyle.stroke;
+          drawStyledLine(canvas, Offset(plot.left, y), Offset(plot.right, y), levelPaint, drawing.lineStyle);
           final label = TextPainter(
             text: TextSpan(
               text: '${(level * 100).toStringAsFixed(level == 0 || level == 1 ? 0 : 1)}%  ${value.toStringAsFixed(priceDigits)}',
@@ -1951,9 +1970,11 @@ class _CandlePainter extends CustomPainter {
         }
         final x1 = plot.left + plot.width * drawing.x1;
         final x2 = plot.left + plot.width * drawing.x2;
-        canvas.drawLine(Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), Paint()..color = const Color(0xFF8B5CF6)..strokeWidth = 1.2);
-        canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF8B5CF6));
-        canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF8B5CF6));
+        drawStyledLine(canvas, Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), Paint()..color = drawing.color..strokeWidth = drawing.lineWidth, drawing.lineStyle);
+        if (selected) {
+          canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), 5, Paint()..color = drawing.color);
+          canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), 5, Paint()..color = drawing.color);
+        }
       }
     }
     if (previewStart != null && previewEnd != null && (drawingTool == _DrawingTool.trendline || drawingTool == _DrawingTool.fibonacci)) {

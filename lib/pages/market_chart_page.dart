@@ -200,10 +200,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
       final rows = await AuthApi.instance.getOpenPositionsByLogin(widget.accountLogin);
       if (!mounted) return;
       setState(() {
-        _openPositions = rows.where((row) {
-          final symbol = (row['symbol'] ?? row['Symbol'] ?? '').toString();
-          return symbol.isEmpty || symbol == widget.symbol;
-        }).toList(growable: false);
+        // The Positions workspace is account-wide, not restricted to the chart symbol.
+        _openPositions = rows;
         _positionsLoading = false;
       });
     } catch (error) {

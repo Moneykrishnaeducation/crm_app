@@ -74,6 +74,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _fullscreen = false;
   int _activeMarketTab = 0;
   bool _positionsLoading = false;
+  bool _placingChartOrder = false;
   String? _positionsError;
   List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
   int _activePositionTab = 0;
@@ -1000,7 +1001,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _placeChartOrder(String side) async {
-    final volumeController = TextEditingController(text: '0.01');
+    if (_placingChartOrder) return;
+    final spec = _symbolMarketDetails['specification'] is Map
+        ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final minVolume = (spec['minimum_volume'] as num?)?.toDouble() ?? 0.01;
+    final maxVolume = (spec['maximum_volume'] as num?)?.toDouble();
+    final volumeStep = (spec['volume_step'] as num?)?.toDouble();
+    final volumeController = TextEditingController(text: minVolume.toString());
     final slController = TextEditingController();
     final tpController = TextEditingController();
     final formKey = GlobalKey<FormState>();
@@ -1017,14 +1025,32 @@ class _MarketChartPageState extends State<MarketChartPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('${side.toUpperCase()} ${widget.symbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              Text(
+                'Live price: ${(side == 'buy' ? _ask : _bid)?.toStringAsFixed(_priceDigits) ?? '—'}',
+                style: TextStyle(fontSize: 12, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant),
+              ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: volumeController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Volume (lots)', border: OutlineInputBorder()),
+                decoration: InputDecoration(
+                  labelText: 'Volume (lots)',
+                  helperText: 'Min ${minVolume.toString()}'
+                      '${maxVolume == null ? '' : ' · Max ${maxVolume.toString()}'}'
+                      '${volumeStep == null ? '' : ' · Step ${volumeStep.toString()}'}',
+                  border: const OutlineInputBorder(),
+                ),
                 validator: (value) {
                   final n = double.tryParse(value ?? '');
-                  return n == null || !n.isFinite || n <= 0 ? 'Enter a valid volume' : null;
+                  if (n == null || !n.isFinite || n <= 0) return 'Enter a valid volume';
+                  if (n < minVolume) return 'Minimum volume is $minVolume lots';
+                  if (maxVolume != null && n > maxVolume) return 'Maximum volume is $maxVolume lots';
+                  if (volumeStep != null && volumeStep > 0) {
+                    final steps = (n - minVolume) / volumeStep;
+                    if ((steps - steps.round()).abs() > 0.000001) return 'Volume must follow $volumeStep lot steps';
+                  }
+                  return null;
                 },
               ),
               const SizedBox(height: 10),
@@ -1046,16 +1072,19 @@ class _MarketChartPageState extends State<MarketChartPage> {
       ),
     );
     if (accepted != true || !mounted) {
-      volumeController.dispose(); slController.dispose(); tpController.dispose();
+      volumeController.dispose();
+      slController.dispose();
+      tpController.dispose();
       return;
     }
+    setState(() => _placingChartOrder = true);
     try {
       final sl = slController.text.trim().isEmpty ? 0.0 : double.parse(slController.text.trim());
       final tp = tpController.text.trim().isEmpty ? 0.0 : double.parse(tpController.text.trim());
       if (!sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-        throw const FormatException('Stop Loss and Take Profit must be valid positive prices.');
+        throw const FormatException('Stop Loss and Take Profit must be valid non-negative prices.');
       }
-      await AuthApi.instance.placeMarketOrder(
+      final result = await AuthApi.instance.placeMarketOrder(
         accountId: widget.accountLogin,
         symbol: widget.symbol,
         side: side,
@@ -1063,11 +1092,26 @@ class _MarketChartPageState extends State<MarketChartPage> {
         stopLoss: sl,
         takeProfit: tp,
       );
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${side.toUpperCase()} order submitted for ${widget.symbol}.')));
+      if (result['success'] == false) {
+        throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result['message']?.toString() ?? '${side.toUpperCase()} order accepted by MT5.')),
+        );
+        await _loadChartPositions();
+      }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Order failed: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order failed: ${error.toString().replaceFirst('Exception: ', '')}')),
+        );
+      }
     } finally {
-      volumeController.dispose(); slController.dispose(); tpController.dispose();
+      volumeController.dispose();
+      slController.dispose();
+      tpController.dispose();
+      if (mounted) setState(() => _placingChartOrder = false);
     }
   }
 
@@ -1519,7 +1563,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _bid == null
+                          onPressed: _bid == null || _placingChartOrder
                               ? null
                               : () => _placeChartOrder('sell'),
                           child: FittedBox(
@@ -1571,7 +1615,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _ask == null
+                          onPressed: _ask == null || _placingChartOrder
                               ? null
                               : () => _placeChartOrder('buy'),
                           child: FittedBox(

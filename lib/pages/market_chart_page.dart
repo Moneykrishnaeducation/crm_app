@@ -154,7 +154,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _bid = bid;
       _ask = ask;
       _isLive = bid != null && bid > 0 && ask != null && ask > 0;
-      if (bid != null && bid > 0 && !_loading) _applyLiveBidTick(bid, tickTime);
+      if (bid != null && bid > 0 && !_loading) {
+        // Use a fresh list identity so CustomPainter reliably repaints live ticks.
+        _candles = List<ChartCandle>.of(_candles);
+        _applyLiveBidTick(bid, tickTime);
+      }
     });
   }
 
@@ -669,5 +673,7 @@ class _CandlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CandlePainter oldDelegate) =>
-    oldDelegate.candles != candles || oldDelegate.isDark != isDark || oldDelegate.selectedIndex != selectedIndex;
+    !identical(oldDelegate.candles, candles) ||
+    oldDelegate.isDark != isDark ||
+    oldDelegate.selectedIndex != selectedIndex;
 }

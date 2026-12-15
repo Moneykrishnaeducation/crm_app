@@ -1252,46 +1252,48 @@ class _MarketChartPageState extends State<MarketChartPage> {
           // Live directional tick pressure. This is an uptick/downtick proxy,
           // not exchange-reported executed buy/sell volume.
           if (_uptickCount + _downtickCount > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'SELL ${(_downtickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
-                        style: const TextStyle(color: Color(0xFFE11D48), fontSize: 11, fontWeight: FontWeight.w800),
-                      ),
-                      const Spacer(),
-                      Text(
-                        'BUY ${(_uptickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
-                        style: const TextStyle(color: Color(0xFF16A36A), fontSize: 11, fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: SizedBox(
-                      height: 7,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: _downtickCount,
-                            child: const ColoredBox(color: Color(0xFFE11D48)),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            flex: _uptickCount,
-                            child: const ColoredBox(color: Color(0xFF16A36A)),
-                          ),
-                        ],
+            Builder(builder: (context) {
+              final totalTicks = _uptickCount + _downtickCount;
+              final sellRatio = _downtickCount / totalTicks;
+              final sellPercent = (sellRatio * 100).round();
+              final buyPercent = 100 - sellPercent;
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'SELL $sellPercent%',
+                          style: const TextStyle(color: Color(0xFFE11D48), fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          'BUY $buyPercent%',
+                          style: const TextStyle(color: Color(0xFF16A36A), fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 8,
+                        child: LinearProgressIndicator(
+                          value: sellRatio.clamp(0.0, 1.0),
+                          minHeight: 8,
+                          backgroundColor: const Color(0xFF16A36A),
+                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFE11D48)),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
+                  ],
+                ),
+              );
+            }),
           if (!_fullscreen)
             SafeArea(
               top: false,

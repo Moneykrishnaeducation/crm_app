@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../services/auth_api.dart';
 
 import '../services/flutter_app_websocket_service.dart';
 
@@ -61,6 +64,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
   double? _ask;
   int _requestSequence = 0;
   String? _activeRequestId;
+  bool _fullscreen = false;
+  bool _showEma = false;
+  bool _showBollinger = false;
+  bool _showRsi = false;
+  double _priceScaleFactor = 1.0;
+  double _priceScaleOffset = 0.0;
 
   @override
   void initState() {
@@ -87,12 +96,103 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
   }
 
+  Future<void> _toggleFullscreen() async {
+    final next = !_fullscreen;
+    setState(() => _fullscreen = next);
+    if (next) {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+  }
+
   @override
   void dispose() {
+    if (_fullscreen) {
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _activeRequestId = null;
     _subscription?.cancel();
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
+  }
+
+  Future<void> _placeChartOrder(String side) async {
+    final volumeController = TextEditingController(text: '0.01');
+    final slController = TextEditingController();
+    final tpController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 24),
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${side.toUpperCase()} ${widget.symbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: volumeController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Volume (lots)', border: OutlineInputBorder()),
+                validator: (value) {
+                  final n = double.tryParse(value ?? '');
+                  return n == null || !n.isFinite || n <= 0 ? 'Enter a valid volume' : null;
+                },
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: TextFormField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop Loss (optional)', border: OutlineInputBorder()))),
+                const SizedBox(width: 10),
+                Expanded(child: TextFormField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit (optional)', border: OutlineInputBorder()))),
+              ]),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () {
+                  if (formKey.currentState?.validate() ?? false) Navigator.pop(sheetContext, true);
+                },
+                child: Text('Confirm ${side.toUpperCase()}'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (accepted != true || !mounted) {
+      volumeController.dispose(); slController.dispose(); tpController.dispose();
+      return;
+    }
+    try {
+      final sl = slController.text.trim().isEmpty ? 0.0 : double.parse(slController.text.trim());
+      final tp = tpController.text.trim().isEmpty ? 0.0 : double.parse(tpController.text.trim());
+      if (!sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+        throw const FormatException('Stop Loss and Take Profit must be valid positive prices.');
+      }
+      await AuthApi.instance.placeMarketOrder(
+        accountId: widget.accountLogin,
+        symbol: widget.symbol,
+        side: side,
+        volume: double.parse(volumeController.text.trim()),
+        stopLoss: sl,
+        takeProfit: tp,
+      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${side.toUpperCase()} order submitted for ${widget.symbol}.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Order failed: $error')));
+    } finally {
+      volumeController.dispose(); slController.dispose(); tpController.dispose();
+    }
   }
 
   Future<void> _loadHistory() async {
@@ -221,7 +321,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     final foreground = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
-      appBar: AppBar(
+      appBar: _fullscreen ? null : AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
@@ -234,6 +334,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
           ],
         ),
         actions: [
+          IconButton(tooltip: 'Landscape full screen', onPressed: _toggleFullscreen, icon: const Icon(Icons.fullscreen)),
           IconButton(tooltip: 'Refresh chart', onPressed: _loading ? null : _loadHistory, icon: const Icon(Icons.refresh)),
         ],
       ),
@@ -248,6 +349,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 _QuoteValue(label: 'ASK', value: _ask, digits: _priceDigits, color: const Color(0xFFD4A017)),
                 const Spacer(),
                 Text(_isLive ? 'LIVE' : 'WAITING FOR MT5 TICKS', style: TextStyle(color: _isLive ? const Color(0xFF16A34A) : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 38,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              scrollDirection: Axis.horizontal,
+              children: [
+                FilterChip(label: const Text('EMA 20'), selected: _showEma, onSelected: (v) => setState(() => _showEma = v), visualDensity: VisualDensity.compact),
+                const SizedBox(width: 6),
+                FilterChip(label: const Text('Bollinger'), selected: _showBollinger, onSelected: (v) => setState(() => _showBollinger = v), visualDensity: VisualDensity.compact),
+                const SizedBox(width: 6),
+                FilterChip(label: const Text('RSI 14'), selected: _showRsi, onSelected: (v) => setState(() => _showRsi = v), visualDensity: VisualDensity.compact),
               ],
             ),
           ),
@@ -294,6 +409,26 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: _CandleChart(candles: _candles, isDark: isDark),
                     ),
           ),
+          if (!_fullscreen)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: Row(children: [
+                  Expanded(child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE34D59), foregroundColor: Colors.white),
+                    onPressed: _bid == null ? null : () => _placeChartOrder('sell'),
+                    child: Text('SELL  ${_bid?.toStringAsFixed(_priceDigits) ?? '—'}'),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A36A), foregroundColor: Colors.white),
+                    onPressed: _ask == null ? null : () => _placeChartOrder('buy'),
+                    child: Text('BUY  ${_ask?.toStringAsFixed(_priceDigits) ?? '—'}'),
+                  )),
+                ]),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
             child: Row(children: [
@@ -463,6 +598,11 @@ class _CandleChartState extends State<_CandleChart> {
                   candles: visible,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
+                  showEma: _showEma,
+                  showBollinger: _showBollinger,
+                  showRsi: _showRsi,
+                  priceScaleFactor: _priceScaleFactor,
+                  priceScaleOffset: _priceScaleOffset,
                 ),
               ),
             ),
@@ -523,10 +663,24 @@ class _LegendDot extends StatelessWidget {
 }
 
 class _CandlePainter extends CustomPainter {
-  _CandlePainter({required this.candles, required this.isDark, this.selectedIndex});
+  _CandlePainter({
+    required this.candles,
+    required this.isDark,
+    this.selectedIndex,
+    this.showEma = false,
+    this.showBollinger = false,
+    this.showRsi = false,
+    this.priceScaleFactor = 1.0,
+    this.priceScaleOffset = 0.0,
+  });
   final List<ChartCandle> candles;
   final bool isDark;
   final int? selectedIndex;
+  final bool showEma;
+  final bool showBollinger;
+  final bool showRsi;
+  final double priceScaleFactor;
+  final double priceScaleOffset;
 
   @override
   void paint(Canvas canvas, Size size) {

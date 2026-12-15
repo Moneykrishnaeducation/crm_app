@@ -313,25 +313,102 @@ class _QuoteValue extends StatelessWidget {
   );
 }
 
-class _CandleChart extends StatelessWidget {
+class _CandleChart extends StatefulWidget {
   const _CandleChart({required this.candles, required this.isDark});
   final List<ChartCandle> candles;
   final bool isDark;
 
   @override
+  State<_CandleChart> createState() => _CandleChartState();
+}
+
+class _CandleChartState extends State<_CandleChart> {
+  int _visibleCount = 90;
+
+  @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: InteractiveViewer(
-        minScale: 0.7,
-        maxScale: 5,
-        boundaryMargin: const EdgeInsets.all(80),
-        child: CustomPaint(
-          painter: _CandlePainter(candles: candles, isDark: isDark),
-          size: Size.infinite,
+    final visibleCount = _visibleCount.clamp(25, 500);
+    final start = math.max(0, widget.candles.length - visibleCount);
+    final visible = widget.candles.sublist(start);
+    final last = widget.candles.isEmpty ? null : widget.candles.last;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: Row(
+            children: [
+              _LegendDot(color: const Color(0xFF16A36A), label: 'MA 5'),
+              const SizedBox(width: 10),
+              _LegendDot(color: const Color(0xFF39A7C8), label: 'MA 10'),
+              const SizedBox(width: 10),
+              _LegendDot(color: const Color(0xFF3976C8), label: 'MA 20'),
+              const SizedBox(width: 10),
+              _LegendDot(color: const Color(0xFFCE6B91), label: 'MA 50'),
+              const Spacer(),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Zoom out',
+                onPressed: _visibleCount >= widget.candles.length ? null : () {
+                  setState(() => _visibleCount = math.min(500, _visibleCount + 25));
+                },
+                icon: const Icon(Icons.remove, size: 18),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Zoom in',
+                onPressed: _visibleCount <= 25 ? null : () {
+                  setState(() => _visibleCount = math.max(25, _visibleCount - 25));
+                },
+                icon: const Icon(Icons.add, size: 18),
+              ),
+            ],
+          ),
         ),
-      ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return CustomPaint(
+                size: Size(constraints.maxWidth, constraints.maxHeight),
+                painter: _CandlePainter(candles: visible, isDark: widget.isDark),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: Row(
+            children: [
+              Text(
+                visible.isEmpty ? 'No candles' : DateTime.fromMillisecondsSinceEpoch(visible.first.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
+                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              const Spacer(),
+              Text(
+                last == null ? '' : DateTime.fromMillisecondsSinceEpoch(last.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
+                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      const SizedBox(width: 4),
+      Text(label, style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+    ],
+  );
 }
 
 class _CandlePainter extends CustomPainter {
@@ -342,76 +419,87 @@ class _CandlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.isEmpty) return;
-    const left = 8.0, right = 62.0, top = 16.0, bottom = 24.0;
-    final chartHeight = size.height * 0.76;
-    final plot = Rect.fromLTRB(left, top, size.width - right, chartHeight);
-    final volumePlot = Rect.fromLTRB(left, chartHeight + 28, size.width - right, size.height - bottom);
+    const left = 8.0, right = 66.0, top = 12.0, bottom = 18.0;
+    final volumeHeight = size.height * 0.19;
+    final volumeTop = size.height - volumeHeight - bottom;
+    final plot = Rect.fromLTRB(left, top, size.width - right, volumeTop - 22);
+    final volumePlot = Rect.fromLTRB(left, volumeTop + 16, size.width - right, size.height - bottom);
+    if (plot.width <= 0 || plot.height <= 0) return;
+
     final minPrice = candles.map((c) => c.low).reduce((a, b) => a < b ? a : b);
     final maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs();
-    final pad = range == 0 ? (maxPrice.abs() * 0.001 + 0.01) : range * 0.08;
-    final low = minPrice - pad, high = maxPrice + pad;
-    final usable = high - low;
-    double py(double price) => plot.bottom - (price - low) / usable * plot.height;
-    final gridColor = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.10);
-    final grid = Paint()..color = gridColor..strokeWidth = 0.7;
-    final labelStyle = TextStyle(color: isDark ? Colors.white60 : Colors.black54, fontSize: 9);
+    final pad = range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08;
+    final low = minPrice - pad;
+    final high = maxPrice + pad;
+    final priceRange = high - low;
+    double priceY(double value) => plot.bottom - (value - low) / priceRange * plot.height;
+
+    final axisColor = isDark ? Colors.white60 : Colors.black54;
+    final grid = Paint()
+      ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.09)
+      ..strokeWidth = 0.7;
+    final axisStyle = TextStyle(color: axisColor, fontSize: 9);
     for (var i = 0; i <= 5; i++) {
       final y = plot.top + plot.height * i / 5;
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
-      final price = high - usable * i / 5;
-      final tp = TextPainter(
-        text: TextSpan(text: price.toStringAsFixed(2), style: labelStyle),
+      final value = high - priceRange * i / 5;
+      final label = TextPainter(
+        text: TextSpan(text: value.toStringAsFixed(2), style: axisStyle),
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: right - 4);
-      tp.paint(canvas, Offset(plot.right + 5, y - 6));
+      )..layout(maxWidth: right - 5);
+      label.paint(canvas, Offset(plot.right + 5, y - 6));
     }
 
     final step = plot.width / candles.length;
-    final bodyWidth = (step * 0.64).clamp(1.5, 14.0).toDouble();
-    final upColor = const Color(0xFF16A36A);
-    final downColor = const Color(0xFFE34D59);
+    final bodyWidth = (step * 0.62).clamp(2.0, 12.0).toDouble();
+    const up = Color(0xFF16A36A);
+    const down = Color(0xFFE34D59);
     final maxVolume = candles.map((c) => c.volume).fold<int>(1, (a, b) => a > b ? a : b);
+
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
       final x = plot.left + step * (i + 0.5);
-      final rising = candle.close >= candle.open;
-      final color = rising ? upColor : downColor;
-      final wick = Paint()..color = color..strokeWidth = 1.1;
-      canvas.drawLine(Offset(x, py(candle.high)), Offset(x, py(candle.low)), wick);
-      final bodyTop = math.min(py(candle.open), py(candle.close)).toDouble();
-      final bodyHeight = math.max(1.2, (py(candle.open) - py(candle.close)).abs()).toDouble();
-      canvas.drawRect(
-        Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),
+      final color = candle.close >= candle.open ? up : down;
+      canvas.drawLine(
+        Offset(x, priceY(candle.high)),
+        Offset(x, priceY(candle.low)),
+        Paint()..color = color..strokeWidth = 1.15,
+      );
+      final bodyTop = math.min(priceY(candle.open), priceY(candle.close)).toDouble();
+      final bodyHeight = math.max(1.3, (priceY(candle.open) - priceY(candle.close)).abs()).toDouble();
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),
+          const Radius.circular(0.7),
+        ),
         Paint()..color = color,
       );
-      final volumeHeight = volumePlot.height * candle.volume / maxVolume;
+
+      final barHeight = volumePlot.height * candle.volume / maxVolume;
       canvas.drawRect(
-        Rect.fromLTWH(x - bodyWidth / 2, volumePlot.bottom - volumeHeight, bodyWidth, volumeHeight),
-        Paint()..color = color.withValues(alpha: 0.55),
+        Rect.fromLTWH(x - bodyWidth / 2, volumePlot.bottom - barHeight, bodyWidth, barHeight),
+        Paint()..color = color.withValues(alpha: 0.52),
       );
     }
 
-    const averages = <int, Color>{
+    const movingAverages = <int, Color>{
       5: Color(0xFFE4B64B),
       10: Color(0xFF39A7C8),
       20: Color(0xFF3976C8),
       50: Color(0xFFCE6B91),
     };
-    for (final entry in averages.entries) {
-      final period = entry.key;
-      if (candles.length < period) continue;
+    for (final entry in movingAverages.entries) {
+      if (candles.length < entry.key) continue;
       final path = Path();
-      var started = false;
-      for (var i = period - 1; i < candles.length; i++) {
+      for (var i = entry.key - 1; i < candles.length; i++) {
         var total = 0.0;
-        for (var j = i - period + 1; j <= i; j++) {
+        for (var j = i - entry.key + 1; j <= i; j++) {
           total += candles[j].close;
         }
-        final point = Offset(plot.left + step * (i + 0.5), py(total / period));
-        if (!started) {
+        final point = Offset(plot.left + step * (i + 0.5), priceY(total / entry.key));
+        if (i == entry.key - 1) {
           path.moveTo(point.dx, point.dy);
-          started = true;
         } else {
           path.lineTo(point.dx, point.dy);
         }
@@ -419,33 +507,40 @@ class _CandlePainter extends CustomPainter {
       canvas.drawPath(path, Paint()
         ..color = entry.value
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.15
+        ..strokeWidth = 1.2
         ..strokeCap = StrokeCap.round);
     }
 
-    final lastPriceY = py(candles.last.close);
-    final livePaint = Paint()
-      ..color = upColor.withValues(alpha: 0.8)
+    final current = candles.last.close;
+    final currentY = priceY(current);
+    final currentLine = Paint()
+      ..color = up.withValues(alpha: 0.85)
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
-    const dashWidth = 5.0, dashGap = 4.0;
-    for (var x = plot.left; x < plot.right; x += dashWidth + dashGap) {
-      canvas.drawLine(Offset(x, lastPriceY), Offset(math.min(x + dashWidth, plot.right).toDouble(), lastPriceY), livePaint);
+    for (var x = plot.left; x < plot.right; x += 8) {
+      canvas.drawLine(Offset(x, currentY), Offset(math.min(x + 4, plot.right).toDouble(), currentY), currentLine);
     }
-
-    final volumeLabel = TextPainter(
-      text: TextSpan(text: 'VOLUME  ·  MA(5, 10, 20, 50)', style: labelStyle.copyWith(fontSize: 9, fontWeight: FontWeight.w600)),
+    final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 9, right - 3, 18);
+    canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = up);
+    final currentLabel = TextPainter(
+      text: TextSpan(text: current.toStringAsFixed(2), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: plot.width);
-    volumeLabel.paint(canvas, Offset(plot.left, chartHeight + 8));
+    )..layout(maxWidth: right - 5);
+    currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
 
-    final indices = <int>{0, candles.length ~/ 2, candles.length - 1};
-    for (final index in indices) {
+    final volumeTitle = TextPainter(
+      text: TextSpan(text: 'VOLUME  ·  MT5 TICK VOLUME', style: axisStyle.copyWith(fontSize: 9, fontWeight: FontWeight.w600)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    volumeTitle.paint(canvas, Offset(plot.left, volumeTop));
+
+    final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
+    for (final index in labels) {
       final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true).toLocal();
-      final label = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-      final tp = TextPainter(text: TextSpan(text: label, style: labelStyle), textDirection: TextDirection.ltr)..layout();
+      final text = candles[index].time == 0 ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+      final tp = TextPainter(text: TextSpan(text: text, style: axisStyle.copyWith(fontSize: 8)), textDirection: TextDirection.ltr)..layout();
       final x = (plot.left + step * (index + 0.5) - tp.width / 2).clamp(plot.left, plot.right - tp.width).toDouble();
-      tp.paint(canvas, Offset(x, size.height - bottom + 5));
+      tp.paint(canvas, Offset(x, size.height - bottom + 3));
     }
   }
 

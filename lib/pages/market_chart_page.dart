@@ -1422,6 +1422,7 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.drawings.length != drawings.length ||
     oldDelegate.drawings.map((drawing) => drawing.toJson()).toList().toString() !=
       drawings.map((drawing) => drawing.toJson()).toList().toString() ||
+    oldDelegate.selectedDrawingIndex != selectedDrawingIndex ||
     oldDelegate.drawingTool != drawingTool ||
     oldDelegate.previewStart != previewStart ||
     oldDelegate.previewEnd != previewEnd ||

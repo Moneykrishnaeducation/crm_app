@@ -69,6 +69,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _showEma = false;
   bool _showBollinger = false;
   bool _showRsi = false;
+  bool _showMacd = false;
 
   @override
   void initState() {
@@ -414,6 +415,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 FilterChip(label: const Text('Bollinger'), selected: _showBollinger, onSelected: (v) => setState(() => _showBollinger = v), visualDensity: VisualDensity.compact),
                 const SizedBox(width: 6),
                 FilterChip(label: const Text('RSI 14'), selected: _showRsi, onSelected: (v) => setState(() => _showRsi = v), visualDensity: VisualDensity.compact),
+                const SizedBox(width: 6),
+                FilterChip(label: const Text('MACD 12/26/9'), selected: _showMacd, onSelected: (v) => setState(() => _showMacd = v), visualDensity: VisualDensity.compact),
               ],
             ),
           ),
@@ -457,7 +460,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd),
                     ),
           ),
           if (!_fullscreen)
@@ -520,13 +523,14 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi});
+  const _CandleChart({required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd});
   final List<ChartCandle> candles;
   final bool isDark;
   final int priceDigits;
   final bool showEma;
   final bool showBollinger;
   final bool showRsi;
+  final bool showMacd;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -703,6 +707,7 @@ class _CandleChartState extends State<_CandleChart> {
                   showEma: widget.showEma,
                   showBollinger: widget.showBollinger,
                   showRsi: widget.showRsi,
+                  showMacd: widget.showMacd,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
                 ),
@@ -774,6 +779,7 @@ class _CandlePainter extends CustomPainter {
     this.showEma = false,
     this.showBollinger = false,
     this.showRsi = false,
+    this.showMacd = false,
     this.priceScaleFactor = 1.0,
     this.priceScaleOffset = 0.0,
   });
@@ -784,6 +790,7 @@ class _CandlePainter extends CustomPainter {
   final bool showEma;
   final bool showBollinger;
   final bool showRsi;
+  final bool showMacd;
   final double priceScaleFactor;
   final double priceScaleOffset;
 
@@ -791,12 +798,14 @@ class _CandlePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.isEmpty) return;
     const left = 8.0, right = 66.0, top = 12.0, bottom = 18.0;
-    final volumeHeight = size.height * (showRsi ? 0.14 : 0.19);
+    final volumeHeight = size.height * ((showRsi || showMacd) ? 0.12 : 0.19);
     final volumeTop = size.height - volumeHeight - bottom;
-    final rsiHeight = showRsi ? size.height * 0.13 : 0.0;
-    final rsiTop = volumeTop - rsiHeight - (showRsi ? 16 : 0);
-    final plot = Rect.fromLTRB(left, top, size.width - right, rsiTop - 22);
+    final paneHeight = size.height * 0.12;
+    final rsiTop = volumeTop - (showRsi ? paneHeight + 16 : 0);
+    final macdTop = rsiTop - (showMacd ? paneHeight + 16 : 0);
+    final plot = Rect.fromLTRB(left, top, size.width - right, (showMacd ? macdTop : rsiTop) - 22);
     final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumeTop - 4);
+    final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : volumeTop - 4));
     final volumePlot = Rect.fromLTRB(left, volumeTop + 16, size.width - right, size.height - bottom);
     if (plot.width <= 0 || plot.height <= 0) return;
 
@@ -1009,6 +1018,48 @@ class _CandlePainter extends CustomPainter {
       rsiLabel.paint(canvas, Offset(rsiPlot.left, rsiTop));
     }
 
+    if (showMacd && candles.length >= 26) {
+      // Standard MACD: EMA(12) - EMA(26), with EMA(9) signal.
+      final fast = <double>[];
+      final slow = <double>[];
+      var fastEma = candles.first.close;
+      var slowEma = candles.first.close;
+      for (var i = 0; i < candles.length; i++) {
+        final close = candles[i].close;
+        fastEma = i == 0 ? close : close * (2 / 13) + fastEma * (11 / 13);
+        slowEma = i == 0 ? close : close * (2 / 27) + slowEma * (25 / 27);
+        fast.add(fastEma); slow.add(slowEma);
+      }
+      final macd = List<double>.generate(candles.length, (i) => fast[i] - slow[i]);
+      final signal = <double>[];
+      var signalEma = macd.first;
+      for (var i = 0; i < macd.length; i++) {
+        signalEma = i == 0 ? macd[i] : macd[i] * 0.2 + signalEma * 0.8;
+        signal.add(signalEma);
+      }
+      final histogram = List<double>.generate(macd.length, (i) => macd[i] - signal[i]);
+      var extent = 0.0;
+      for (var i = 0; i < macd.length; i++) {
+        extent = math.max(extent, math.max(macd[i].abs(), math.max(signal[i].abs(), histogram[i].abs()))).toDouble();
+      }
+      extent = extent == 0 ? 1e-8 : extent * 1.15;
+      double macdY(double value) => macdPlot.center.dy - value / extent * macdPlot.height / 2;
+      canvas.drawLine(Offset(macdPlot.left, macdY(0)), Offset(macdPlot.right, macdY(0)), Paint()..color = axisColor.withValues(alpha: 0.3)..strokeWidth = 0.7);
+      final signalPath = Path();
+      final macdPath = Path();
+      for (var i = 25; i < candles.length; i++) {
+        final x = plot.left + step * (i + 0.5);
+        if (i == 25) { macdPath.moveTo(x, macdY(macd[i])); signalPath.moveTo(x, macdY(signal[i])); }
+        else { macdPath.lineTo(x, macdY(macd[i])); signalPath.lineTo(x, macdY(signal[i])); }
+        final zero = macdY(0), barY = macdY(histogram[i]);
+        canvas.drawRect(Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)), Paint()..color = histogram[i] >= 0 ? up.withValues(alpha: 0.55) : down.withValues(alpha: 0.55));
+      }
+      canvas.drawPath(macdPath, Paint()..color = const Color(0xFF2563EB)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      canvas.drawPath(signalPath, Paint()..color = const Color(0xFFD4A017)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      final title = TextPainter(text: TextSpan(text: 'MACD 12, 26, 9', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout();
+      title.paint(canvas, Offset(macdPlot.left, macdTop));
+    }
+
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final selectedX = plot.left + step * (selectedIndex! + 0.5);
       final crosshairPaint = Paint()
@@ -1070,6 +1121,7 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.showEma != showEma ||
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||
+    oldDelegate.showMacd != showMacd ||
     oldDelegate.priceScaleFactor != priceScaleFactor ||
     oldDelegate.priceScaleOffset != priceScaleOffset;
 }

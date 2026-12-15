@@ -76,6 +76,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _positionsLoading = false;
   String? _positionsError;
   List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
+  int _activePositionTab = 0;
+  bool _otherPositionsLoading = false;
+  String? _otherPositionsError;
+  List<Map<String, dynamic>> _pendingOrders = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _closedPositions = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _fundTransactions = <Map<String, dynamic>>[];
   Map<String, dynamic> _symbolMarketDetails = <String, dynamic>{};
   bool _symbolDetailsLoading = false;
   String? _symbolDetailsError;
@@ -209,6 +215,48 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
   }
 
+  List<Map<String, dynamic>> _extractRows(dynamic response, List<String> keys) {
+    dynamic payload = response;
+    for (var depth = 0; depth < 5; depth++) {
+      if (payload is List) return payload.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      if (payload is! Map) break;
+      final map = payload.cast<String, dynamic>();
+      for (final key in keys) {
+        final value = map[key];
+        if (value is List) return value.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      }
+      payload = map['data'] ?? map['result'] ?? map['payload'];
+    }
+    return <Map<String, dynamic>>[];
+  }
+
+  Future<void> _loadOtherPositionTabs() async {
+    if (_otherPositionsLoading) return;
+    setState(() { _otherPositionsLoading = true; _otherPositionsError = null; });
+    try {
+      final results = await Future.wait<dynamic>([
+        AuthApi.instance.getPendingOrders(widget.accountLogin),
+        AuthApi.instance.getClosedPositions(widget.accountLogin, daysBack: 90),
+        AuthApi.instance.getUserTransactions(search: widget.accountLogin, pageSize: 100),
+      ]);
+      if (!mounted) return;
+      final funds = _extractRows(results[2], ['transactions', 'results', 'data'])
+          .where((row) {
+            final type = (row['type'] ?? row['transaction_type'] ?? row['category'] ?? '').toString().toLowerCase();
+            return type.contains('deposit') || type.contains('withdraw') || type.contains('fund') || type.contains('transfer');
+          }).toList(growable: false);
+      setState(() {
+        _pendingOrders = _extractRows(results[0], ['pending_orders', 'orders', 'positions', 'results']);
+        _closedPositions = _extractRows(results[1], ['closed_positions', 'positions', 'history', 'trades', 'results']);
+        _fundTransactions = funds;
+        _otherPositionsLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _otherPositionsError = error.toString(); _otherPositionsLoading = false; });
+    }
+  }
+
   String _positionValue(Map<String, dynamic> row, List<String> keys, {String fallback = '—'}) {
     for (final key in keys) {
       final value = row[key];
@@ -305,68 +353,97 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Widget _buildPositionsTab(Color foreground, Color muted) {
-    if (_positionsLoading) return const Center(child: CircularProgressIndicator());
-    if (_positionsError != null) {
-      return Center(child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.cloud_off_rounded, size: 34),
-          const SizedBox(height: 10),
-          Text('Unable to load positions', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(_positionsError!, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(onPressed: _loadChartPositions, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+    const tabs = ['Open', 'Pending', 'Closed', 'Funds'];
+    final lists = [_openPositions, _pendingOrders, _closedPositions, _fundTransactions];
+    final selectedRows = lists[_activePositionTab];
+    final loading = _activePositionTab == 0 ? _positionsLoading : _otherPositionsLoading;
+    final error = _activePositionTab == 0 ? _positionsError : _otherPositionsError;
+    return Column(children: [
+      Material(
+        color: Theme.of(context).colorScheme.surface,
+        child: Row(children: [
+          for (var i = 0; i < tabs.length; i++)
+            Expanded(child: InkWell(
+              onTap: () {
+                setState(() => _activePositionTab = i);
+                if (i > 0 && _pendingOrders.isEmpty && _closedPositions.isEmpty && _fundTransactions.isEmpty) unawaited(_loadOtherPositionTabs());
+                if (i == 0) unawaited(_loadChartPositions());
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(tabs[i], style: TextStyle(fontSize: 12, fontWeight: _activePositionTab == i ? FontWeight.w800 : FontWeight.w500, color: _activePositionTab == i ? Theme.of(context).colorScheme.primary : muted)),
+                  const SizedBox(height: 7),
+                  Container(height: 2.5, width: 30, decoration: BoxDecoration(color: _activePositionTab == i ? Theme.of(context).colorScheme.primary : Colors.transparent, borderRadius: BorderRadius.circular(4))),
+                ]),
+              ),
+            )),
         ]),
-      ));
-    }
-    if (_openPositions.isEmpty) {
-      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.show_chart_rounded, size: 38, color: muted),
-        const SizedBox(height: 10),
-        Text('No open positions for ${widget.symbol}', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 5),
-        Text('Account ${widget.accountLogin}', style: TextStyle(color: muted, fontSize: 12)),
-        TextButton.icon(onPressed: _loadChartPositions, icon: const Icon(Icons.refresh), label: const Text('Refresh')),
-      ]));
-    }
-    return RefreshIndicator(
-      onRefresh: _loadChartPositions,
-      child: ListView.separated(
-        padding: const EdgeInsets.all(12),
-        itemCount: _openPositions.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
-        itemBuilder: (context, index) {
-          final row = _openPositions[index];
-          final side = _positionValue(row, ['type', 'Type', 'side', 'trade_type'], fallback: 'Position');
-          final volume = _positionValue(row, ['volume', 'Volume', 'lots', 'size']);
-          final openPrice = _positionValue(row, ['price_open', 'open_price', 'openPrice', 'price']);
-          final pnlRaw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'];
-          final pnl = pnlRaw is num ? pnlRaw.toDouble() : double.tryParse(pnlRaw?.toString() ?? '');
-          final isBuy = side.toLowerCase().contains('buy') || side == '0';
-          return Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(_positionValue(row, ['symbol', 'Symbol'], fallback: widget.symbol), style: const TextStyle(fontWeight: FontWeight.w800))),
-                  Text(side, style: TextStyle(fontWeight: FontWeight.w700, color: isBuy ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
-                  const SizedBox(width: 8),
-                  Text(pnl == null ? '—' : pnl.toStringAsFixed(2), style: TextStyle(fontWeight: FontWeight.w800, color: pnl == null ? foreground : pnl >= 0 ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
-                ]),
-                const SizedBox(height: 10),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('Volume  $volume', style: TextStyle(fontSize: 12, color: muted)),
-                  Text('Open  $openPrice', style: TextStyle(fontSize: 12, color: muted)),
-                  Text('Ticket  ${_positionValue(row, ['ticket', 'Ticket', 'position_id', 'id'])}', style: TextStyle(fontSize: 11, color: muted)),
-                ]),
-              ]),
-            ),
-          );
-        },
       ),
-    );
+      Expanded(child: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+          ? Center(child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.cloud_off_rounded, size: 34),
+                const SizedBox(height: 10),
+                Text('Unable to load ${tabs[_activePositionTab].toLowerCase()}', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Text(error, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+                OutlinedButton.icon(onPressed: _activePositionTab == 0 ? _loadChartPositions : _loadOtherPositionTabs, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+              ]),
+            ))
+          : selectedRows.isEmpty
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(_activePositionTab == 3 ? Icons.account_balance_wallet_outlined : Icons.show_chart_rounded, size: 38, color: muted),
+                const SizedBox(height: 10),
+                Text('No ${tabs[_activePositionTab].toLowerCase()} records', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 5),
+                Text('Account ${widget.accountLogin}', style: TextStyle(color: muted, fontSize: 12)),
+                TextButton.icon(onPressed: _activePositionTab == 0 ? _loadChartPositions : _loadOtherPositionTabs, icon: const Icon(Icons.refresh), label: const Text('Refresh')),
+              ]))
+            : RefreshIndicator(
+                onRefresh: _activePositionTab == 0 ? _loadChartPositions : _loadOtherPositionTabs,
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: selectedRows.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final row = selectedRows[index];
+                    final side = _positionValue(row, ['type', 'Type', 'side', 'trade_type', 'order_type', 'action'], fallback: tabs[_activePositionTab]);
+                    final symbol = _positionValue(row, ['symbol', 'Symbol'], fallback: widget.symbol);
+                    final volume = _positionValue(row, ['volume', 'Volume', 'lots', 'size', 'amount']);
+                    final price = _positionValue(row, ['price_open', 'open_price', 'openPrice', 'price', 'entry_price']);
+                    final raw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'] ?? row['amount'];
+                    final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
+                    final isBuy = side.toLowerCase().contains('buy') || side == '0';
+                    final funds = _activePositionTab == 3;
+                    return Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(child: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w800))),
+                            Text(side, style: TextStyle(fontWeight: FontWeight.w700, color: funds ? foreground : isBuy ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
+                            const SizedBox(width: 8),
+                            Text(value == null ? '—' : value.toStringAsFixed(2), style: TextStyle(fontWeight: FontWeight.w800, color: value == null ? foreground : value >= 0 ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
+                          ]),
+                          const SizedBox(height: 9),
+                          Wrap(spacing: 14, runSpacing: 7, children: [
+                            Text('${funds ? 'Amount' : 'Volume'}  $volume', style: TextStyle(fontSize: 12, color: muted)),
+                            if (!funds) Text('Price  $price', style: TextStyle(fontSize: 12, color: muted)),
+                            Text('Ticket  ${_positionValue(row, ['ticket', 'Ticket', 'position_id', 'id'])}', style: TextStyle(fontSize: 11, color: muted)),
+                            Text(_positionValue(row, ['time', 'created_at', 'close_time', 'date', 'transaction_date']), style: TextStyle(fontSize: 11, color: muted)),
+                          ]),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+              )),
+    ]);
   }
 
   String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${widget.symbol}_$_timeframe';

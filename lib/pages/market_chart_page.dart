@@ -1394,12 +1394,34 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               : () => _placeChartOrder('sell'),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              'SELL  ${_bid?.toStringAsFixed(_priceDigits) ?? '—'}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _bid?.toStringAsFixed(_priceDigits) ?? '—',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    const Icon(Icons.trending_up_rounded, size: 15),
+                                  ],
+                                ),
+                                const SizedBox(height: 1),
+                                const Text(
+                                  'SELL',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -1424,12 +1446,34 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               : () => _placeChartOrder('buy'),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              'BUY  ${_ask?.toStringAsFixed(_priceDigits) ?? '—'}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _ask?.toStringAsFixed(_priceDigits) ?? '—',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    const Icon(Icons.trending_down_rounded, size: 15),
+                                  ],
+                                ),
+                                const SizedBox(height: 1),
+                                const Text(
+                                  'BUY',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

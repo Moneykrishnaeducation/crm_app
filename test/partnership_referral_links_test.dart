@@ -13,14 +13,14 @@ void main() {
         'referral_links': [
           {
             'profile_name': 'Direct VIP',
-            'referral_link': 'https://client.vtindex.com/?ref=VIP123',
+            'referral_link': 'https://client.hi5trader.com/?ref=VIP123',
             'referral_code': 'VIP123',
             'is_primary': true,
             'clients_count': 12,
           },
           {
             'name': 'Sub Partner',
-            'url': 'https://client.vtindex.com/?ref=SUB456',
+            'url': 'https://client.hi5trader.com/?ref=SUB456',
             'code': 'SUB456',
           },
         ],
@@ -40,14 +40,17 @@ void main() {
         'data': [
           {
             'commission_profile_name': 'TEST5',
-            'link': 'https://client.vtindex.com/?ref=KCO1DAFK',
+            'link': 'https://client.hi5trader.com/?ref=KCO1DAFK',
           },
         ],
       });
       expect(wrappedList.length, 1);
       expect(wrappedList[0].profileName, 'TEST5');
       expect(wrappedList[0].referralCode, 'KCO1DAFK');
-      expect(wrappedList[0].effectiveUrl, 'https://client.vtindex.com/?ref=KCO1DAFK');
+      expect(
+        wrappedList[0].effectiveUrl,
+        'https://client.hi5trader.com/?ref=KCO1DAFK',
+      );
 
       final nestedMap = IbReferralLink.listFromResponse({
         'data': {
@@ -68,7 +71,7 @@ void main() {
       final mapObj = IbReferralLink.listFromResponse({
         'referral_link': {
           'profile_name': 'Pro Partner',
-          'url': 'https://client.vtindex.com/?ref=PRO1',
+          'url': 'https://client.hi5trader.com/?ref=PRO1',
           'code': 'PRO1',
         },
       });
@@ -89,53 +92,53 @@ void main() {
     });
   });
 
-  testWidgets('LeaderboardCard Links tab displays all parsed referral links without overflow', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'LeaderboardCard Links tab displays all parsed referral links without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final links = IbReferralLink.listFromResponse({
-      'data': [
-        {
-          'profile_name': 'Standard Direct',
-          'referral_link': 'https://client.vtindex.com/?ref=CODE1',
-          'referral_code': 'CODE1',
-          'clients_count': 8,
-        },
-        {
-          'profile_name': 'Raw ECN',
-          'referral_code': 'CODE2',
-        },
-      ],
-    });
+      final links = IbReferralLink.listFromResponse({
+        'data': [
+          {
+            'profile_name': 'Standard Direct',
+            'referral_link': 'https://client.hi5trader.com/?ref=CODE1',
+            'referral_code': 'CODE1',
+            'clients_count': 8,
+          },
+          {'profile_name': 'Raw ECN', 'referral_code': 'CODE2'},
+        ],
+      });
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: LeaderboardCard(
-                colors: PartnershipColors.of(context),
-                dashboardData: IbDashboardData.demo(),
-                referralLinks: links,
-                clientTree: const [],
-                onIbChanged: () {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: LeaderboardCard(
+                  colors: PartnershipColors.of(context),
+                  dashboardData: IbDashboardData.demo(),
+                  referralLinks: links,
+                  clientTree: const [],
+                  onIbChanged: () {},
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Links'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Links'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Standard Direct'), findsOneWidget);
-    expect(find.text('Raw ECN'), findsOneWidget);
-    expect(find.textContaining('CODE1'), findsOneWidget);
-    expect(find.textContaining('CODE2'), findsOneWidget);
-  });
+      expect(find.text('Standard Direct'), findsOneWidget);
+      expect(find.text('Raw ECN'), findsOneWidget);
+      expect(find.textContaining('CODE1'), findsOneWidget);
+      expect(find.textContaining('CODE2'), findsOneWidget);
+    },
+  );
 }

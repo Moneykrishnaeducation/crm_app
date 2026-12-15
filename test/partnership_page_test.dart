@@ -25,92 +25,92 @@ http.Response _jsonResponse(Object body, {int status = 200}) {
 }
 
 Map<String, dynamic> _sampleStatsPayload() => <String, dynamic>{
-      'total_clients': 42,
-      'direct_clients': 28,
-      'total_earnings': '4820.00',
-      'total_withdrawals': '1200.00',
-      'commission_balance': '3620.00',
-      'current_month_earnings': '840.25',
-      'current_month_volume_traded': '142.80',
-      'total_volume_traded': '980.50',
-      'referral_link': 'https://client.vtindex.com/?ref=VT-TEST',
-      'earnings_per_client': [
-        {
-          'client_id': 'CL-101',
-          'name': 'Alexander Wright',
-          'total_commission': '1850.50',
-          'total_volume': '142.00',
-        },
-      ],
-      'earnings_per_month': [
-        {'month': 'Jan', 'total': '450.00'},
-        {'month': '2026-04', 'total': '1150.25'},
-      ],
-    };
+  'total_clients': 42,
+  'direct_clients': 28,
+  'total_earnings': '4820.00',
+  'total_withdrawals': '1200.00',
+  'commission_balance': '3620.00',
+  'current_month_earnings': '840.25',
+  'current_month_volume_traded': '142.80',
+  'total_volume_traded': '980.50',
+  'referral_link': 'https://client.hi5trader.com/?ref=VT-TEST',
+  'earnings_per_client': [
+    {
+      'client_id': 'CL-101',
+      'name': 'Alexander Wright',
+      'total_commission': '1850.50',
+      'total_volume': '142.00',
+    },
+  ],
+  'earnings_per_month': [
+    {'month': 'Jan', 'total': '450.00'},
+    {'month': '2026-04', 'total': '1150.25'},
+  ],
+};
 
 Map<String, dynamic> _sampleLinksPayload() => <String, dynamic>{
-      'referral_links': [
-        {
-          'profile_name': 'Direct VIP',
-          'referral_link': 'https://client.vtindex.com/?ref=VIP123',
-          'referral_code': 'VIP123',
-          'is_primary': true,
-          'clients_count': 18,
-        },
-      ],
-    };
+  'referral_links': [
+    {
+      'profile_name': 'Direct VIP',
+      'referral_link': 'https://client.hi5trader.com/?ref=VIP123',
+      'referral_code': 'VIP123',
+      'is_primary': true,
+      'clients_count': 18,
+    },
+  ],
+};
 
 Map<String, dynamic> _sampleLedgerPayload() => <String, dynamic>{
-      'data': {
-        'results': [
-          {
-            'id': 'txn-1',
-            'client_user': 'Alexander Wright',
-            'client_trading_account': '883921',
-            'position_symbol': 'XAUUSD',
-            'deal_ticket': '1048291',
-            'order_ticket': '904821',
-            'volume_lots': '1.50',
-            'profit': '245.00',
-            'amount': '18.50',
-            'created_at': '2026-04-10T14:22:00Z',
-            'commission_profile_name': 'VIP Scalpers',
-          },
-        ],
+  'data': {
+    'results': [
+      {
+        'id': 'txn-1',
+        'client_user': 'Alexander Wright',
+        'client_trading_account': '883921',
+        'position_symbol': 'XAUUSD',
+        'deal_ticket': '1048291',
+        'order_ticket': '904821',
+        'volume_lots': '1.50',
+        'profit': '245.00',
+        'amount': '18.50',
+        'created_at': '2026-04-10T14:22:00Z',
+        'commission_profile_name': 'VIP Scalpers',
       },
-    };
+    ],
+  },
+};
 
 Map<String, dynamic> _sampleTreePayload() => <String, dynamic>{
-      'data': {
+  'data': {
+    'clients': [
+      {
+        'id': 'CL-101',
+        'name': 'Alexander Wright',
+        'email': 'alex@example.com',
+        'level': 1,
+        'is_ib': true,
+        'accounts': [
+          {
+            'account_id': '883921',
+            'account_type': 'MT5 Pro ECN',
+            'total_lots': '142.00',
+            'total_deposits': '25000.00',
+            'total_commission': '1850.50',
+          },
+        ],
         'clients': [
           {
-            'id': 'CL-101',
-            'name': 'Alexander Wright',
-            'email': 'alex@example.com',
-            'level': 1,
-            'is_ib': true,
-            'accounts': [
-              {
-                'account_id': '883921',
-                'account_type': 'MT5 Pro ECN',
-                'total_lots': '142.00',
-                'total_deposits': '25000.00',
-                'total_commission': '1850.50',
-              },
-            ],
-            'clients': [
-              {
-                'id': 'CL-201',
-                'name': 'Marcus Vance',
-                'email': 'marcus@example.com',
-                'level': 2,
-                'accounts': [],
-              },
-            ],
+            'id': 'CL-201',
+            'name': 'Marcus Vance',
+            'email': 'marcus@example.com',
+            'level': 2,
+            'accounts': [],
           },
         ],
       },
-    };
+    ],
+  },
+};
 
 MockClient _approvedIbClient({
   List<String>? requestedPaths,
@@ -128,7 +128,9 @@ MockClient _approvedIbClient({
     }
     if (path.endsWith('/ib/stats/')) {
       if (statsStatusCode != 200) {
-        return _jsonResponse({'detail': 'Server error'}, status: statsStatusCode);
+        return _jsonResponse({
+          'detail': 'Server error',
+        }, status: statsStatusCode);
       }
       return _jsonResponse(_sampleStatsPayload());
     }
@@ -219,7 +221,9 @@ void main() {
   }
 
   group('BrokerPartnershipPage UI and Theme Tests', () {
-    testWidgets('renders approved dashboard in Light Mode and invokes onBack', (tester) async {
+    testWidgets('renders approved dashboard in Light Mode and invokes onBack', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -255,7 +259,9 @@ void main() {
       expect(backCalled, isTrue);
     });
 
-    testWidgets('renders properly in Dark Mode without layout exceptions', (tester) async {
+    testWidgets('renders properly in Dark Mode without layout exceptions', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -270,24 +276,27 @@ void main() {
       expect(find.text(r'$3620.00'), findsWidgets);
     });
 
-    testWidgets('tapping Instant QR opens bottom sheet with referral QR and links', (tester) async {
-      tester.view.physicalSize = const Size(1200, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'tapping Instant QR opens bottom sheet with referral QR and links',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
+        AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
 
-      await tester.pumpWidget(buildTestableWidget());
-      await settleMockRequests(tester);
+        await tester.pumpWidget(buildTestableWidget());
+        await settleMockRequests(tester);
 
-      await tester.tap(find.text('Instant QR'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Instant QR'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Referral QR & Link'), findsOneWidget);
-      expect(find.text('Copy link'), findsOneWidget);
-      expect(find.text('Share'), findsOneWidget);
-    });
+        expect(find.text('Referral QR & Link'), findsOneWidget);
+        expect(find.text('Copy link'), findsOneWidget);
+        expect(find.text('Share'), findsOneWidget);
+      },
+    );
   });
 
   group('403 & IB Status Gating', () {
@@ -301,7 +310,9 @@ void main() {
 
         final requestedPaths = <String>[];
         final unauthorizedEvents = <int>[];
-        final sub = AuthApi.instance.onUnauthorizedSession.listen(unauthorizedEvents.add);
+        final sub = AuthApi.instance.onUnauthorizedSession.listen(
+          unauthorizedEvents.add,
+        );
         addTearDown(sub.cancel);
 
         AuthApi.instance.setHttpClientForTesting(
@@ -323,11 +334,23 @@ void main() {
 
         expect(find.text('Application Pending Review'), findsOneWidget);
         expect(find.text('Under Review'), findsOneWidget);
-        expect(requestedPaths.where((p) => p.endsWith('/ib/status/')).length, 1);
+        expect(
+          requestedPaths.where((p) => p.endsWith('/ib/status/')).length,
+          1,
+        );
         expect(requestedPaths.any((p) => p.endsWith('/ib/stats/')), isFalse);
-        expect(requestedPaths.any((p) => p.endsWith('/ib/referral-link/')), isFalse);
-        expect(requestedPaths.any((p) => p.endsWith('/ib/commission-transactions/')), isFalse);
-        expect(requestedPaths.any((p) => p.endsWith('/ib/client-tree/')), isFalse);
+        expect(
+          requestedPaths.any((p) => p.endsWith('/ib/referral-link/')),
+          isFalse,
+        );
+        expect(
+          requestedPaths.any((p) => p.endsWith('/ib/commission-transactions/')),
+          isFalse,
+        );
+        expect(
+          requestedPaths.any((p) => p.endsWith('/ib/client-tree/')),
+          isFalse,
+        );
         expect(requestedPaths.any((p) => p.endsWith('/logout/')), isFalse);
         expect(unauthorizedEvents, isEmpty);
       },
@@ -379,7 +402,9 @@ void main() {
             if (request.url.path.endsWith('/ib/status/')) {
               statusCalls++;
               if (statusCalls == 1) {
-                return _jsonResponse({'detail': 'Service unavailable'}, status: 500);
+                return _jsonResponse({
+                  'detail': 'Service unavailable',
+                }, status: 500);
               }
               return _jsonResponse({'approved': true, 'status': 'approved'});
             }
@@ -458,7 +483,10 @@ void main() {
         await settleMockRequests(tester);
 
         expect(find.text('IB Approval Required'), findsOneWidget);
-        expect(requestedPaths.any((p) => p.endsWith('/ib/referral-link/')), isFalse);
+        expect(
+          requestedPaths.any((p) => p.endsWith('/ib/referral-link/')),
+          isFalse,
+        );
         expect(requestedPaths.any((p) => p.endsWith('/ib/stats/')), isFalse);
 
         // Now verify API error state renders error + Retry instead of IB Approval Required
@@ -480,61 +508,63 @@ void main() {
       },
     );
 
-    testWidgets('copying a referral link shows the compact confirmation toast', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1200, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'copying a referral link shows the compact confirmation toast',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async => null,
-      );
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('com.vtindex.crm/haptics'),
-        (call) async => true,
-      );
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async => null,
+        );
         messenger.setMockMethodCallHandler(
           const MethodChannel('com.vtindex.crm/haptics'),
-          null,
+          (call) async => true,
         );
-      });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+          messenger.setMockMethodCallHandler(
+            const MethodChannel('com.vtindex.crm/haptics'),
+            null,
+          );
+        });
 
-      AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
-      await tester.pumpWidget(
-        buildTestableWidget(
-          child: const BrokerReferralStudioPage(),
-          scaffoldMessengerKey: appScaffoldMessengerKey,
-          navigatorKey: appNavigatorKey,
-        ),
-      );
-      await settleMockRequests(tester);
+        AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
+        await tester.pumpWidget(
+          buildTestableWidget(
+            child: const BrokerReferralStudioPage(),
+            scaffoldMessengerKey: appScaffoldMessengerKey,
+            navigatorKey: appNavigatorKey,
+          ),
+        );
+        await settleMockRequests(tester);
 
-      await tester.ensureVisible(find.text('Copy Link'));
-      await tester.tap(find.text('Copy Link'));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
+        await tester.ensureVisible(find.text('Copy Link'));
+        await tester.tap(find.text('Copy Link'));
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
 
-      expect(find.text('Copied to clipboard'), findsOneWidget);
-      expect(find.text('Referral link copied to clipboard.'), findsNothing);
-      expect(
-        tester.getTopLeft(find.text('Copied to clipboard')).dy,
-        lessThan(80),
-      );
-      expect(find.byType(SnackBar), findsNothing);
-      expect(tester.takeException(), isNull);
+        expect(find.text('Copied to clipboard'), findsOneWidget);
+        expect(find.text('Referral link copied to clipboard.'), findsNothing);
+        expect(
+          tester.getTopLeft(find.text('Copied to clipboard')).dy,
+          lessThan(80),
+        );
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
 
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Copied to clipboard'), findsNothing);
-    });
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Copied to clipboard'), findsNothing);
+      },
+    );
   });
 
   group('Sub-pages & Demo Account Filtering', () {
@@ -588,7 +618,10 @@ void main() {
         );
         await settleMockRequests(tester);
 
-        expect(requestedPaths.any((p) => p.endsWith('/non-demo-accounts/')), isTrue);
+        expect(
+          requestedPaths.any((p) => p.endsWith('/non-demo-accounts/')),
+          isTrue,
+        );
         expect(find.textContaining('900333'), findsOneWidget);
         expect(find.textContaining('700111'), findsNothing);
         expect(find.textContaining('700222'), findsNothing);
@@ -619,7 +652,11 @@ void main() {
                       'name': 'Parent One',
                       'email': 'p1@example.com',
                       'clients': [
-                        {'id': '', 'name': 'Child One', 'email': 'c1@example.com'},
+                        {
+                          'id': '',
+                          'name': 'Child One',
+                          'email': 'c1@example.com',
+                        },
                       ],
                     },
                     {
@@ -627,7 +664,11 @@ void main() {
                       'name': 'Parent Two',
                       'email': 'p2@example.com',
                       'clients': [
-                        {'id': '', 'name': 'Child Two', 'email': 'c2@example.com'},
+                        {
+                          'id': '',
+                          'name': 'Child Two',
+                          'email': 'c2@example.com',
+                        },
                       ],
                     },
                   ],
@@ -656,44 +697,50 @@ void main() {
       },
     );
 
-    testWidgets('BrokerCommissionLedgerPage renders unwrapped data.results deals', (tester) async {
-      tester.view.physicalSize = const Size(1200, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'BrokerCommissionLedgerPage renders unwrapped data.results deals',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
+        AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
 
-      await tester.pumpWidget(
-        buildTestableWidget(child: const BrokerCommissionLedgerPage()),
-      );
-      await settleMockRequests(tester);
-
-      expect(find.text('Commission Ledger'), findsOneWidget);
-      expect(find.text('1 Deals'), findsOneWidget);
-      expect(find.text('XAUUSD · Deal #1048291'), findsOneWidget);
-    });
-
-    testWidgets('renders all partnership pages on mobile (390x844) without overflow', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
-
-      for (final page in const <Widget>[
-        BrokerPartnershipPage(),
-        BrokerReferralStudioPage(),
-        BrokerCommissionWithdrawalPage(),
-        BrokerClientTreePage(),
-        BrokerCommissionLedgerPage(),
-      ]) {
-        await tester.pumpWidget(buildTestableWidget(child: page));
+        await tester.pumpWidget(
+          buildTestableWidget(child: const BrokerCommissionLedgerPage()),
+        );
         await settleMockRequests(tester);
-        expect(tester.takeException(), isNull);
-      }
-    });
+
+        expect(find.text('Commission Ledger'), findsOneWidget);
+        expect(find.text('1 Deals'), findsOneWidget);
+        expect(find.text('XAUUSD · Deal #1048291'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders all partnership pages on mobile (390x844) without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        AuthApi.instance.setHttpClientForTesting(_approvedIbClient());
+
+        for (final page in const <Widget>[
+          BrokerPartnershipPage(),
+          BrokerReferralStudioPage(),
+          BrokerCommissionWithdrawalPage(),
+          BrokerClientTreePage(),
+          BrokerCommissionLedgerPage(),
+        ]) {
+          await tester.pumpWidget(buildTestableWidget(child: page));
+          await settleMockRequests(tester);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 
   group('Model Parsing, Safe Numerics, and Modal Lifecycle', () {
@@ -754,159 +801,173 @@ void main() {
       expect(clientsList.first['name'], 'Nested Client');
     });
 
-    testWidgets('LeaderboardCard safely parses stringified decimals and searches nested tree', (tester) async {
-      final dashboard = IbDashboardData.fromJson({
-        'earnings_per_client': [
-          {
-            'client_id': 'CL-NESTED',
-            'name': 'Nested Performer',
-            'total_commission': '980.50',
-            'total_volume': '45.25',
-          },
-        ],
-      });
-
-      final nestedTree = [
-        IbClient(
-          id: 'CL-ROOT',
-          name: 'Root IB',
-          clients: [
-            IbClient(
-              id: 'CL-NESTED',
-              name: 'Nested Performer',
-              accounts: [IbTradingAccount(accountId: '998877')],
-            ),
+    testWidgets(
+      'LeaderboardCard safely parses stringified decimals and searches nested tree',
+      (tester) async {
+        final dashboard = IbDashboardData.fromJson({
+          'earnings_per_client': [
+            {
+              'client_id': 'CL-NESTED',
+              'name': 'Nested Performer',
+              'total_commission': '980.50',
+              'total_volume': '45.25',
+            },
           ],
-        ),
-      ];
+        });
 
-      await tester.pumpWidget(
-        buildTestableWidget(
-          child: Scaffold(
-            body: Builder(
-              builder: (context) => LeaderboardCard(
-                colors: PartnershipColors.of(context),
-                dashboardData: dashboard,
-                referralLinks: const [],
-                clientTree: nestedTree,
-                onIbChanged: () {},
+        final nestedTree = [
+          IbClient(
+            id: 'CL-ROOT',
+            name: 'Root IB',
+            clients: [
+              IbClient(
+                id: 'CL-NESTED',
+                name: 'Nested Performer',
+                accounts: [IbTradingAccount(accountId: '998877')],
+              ),
+            ],
+          ),
+        ];
+
+        await tester.pumpWidget(
+          buildTestableWidget(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => LeaderboardCard(
+                  colors: PartnershipColors.of(context),
+                  dashboardData: dashboard,
+                  referralLinks: const [],
+                  clientTree: nestedTree,
+                  onIbChanged: () {},
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text(r'$980.50'), findsOneWidget);
-      expect(find.text('45.25 Lots'), findsOneWidget);
+        expect(find.text(r'$980.50'), findsOneWidget);
+        expect(find.text('45.25 Lots'), findsOneWidget);
 
-      await tester.tap(find.text('Nested Performer'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Nested Performer'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('998877'), findsOneWidget);
-    });
+        expect(find.text('998877'), findsOneWidget);
+      },
+    );
 
-    testWidgets('Commission ledger does not show fabricated deals while loading', (tester) async {
-      final pendingResponse = Completer<http.Response>();
-      AuthApi.instance.setHttpClientForTesting(
-        MockClient((request) => pendingResponse.future),
-      );
+    testWidgets(
+      'Commission ledger does not show fabricated deals while loading',
+      (tester) async {
+        final pendingResponse = Completer<http.Response>();
+        AuthApi.instance.setHttpClientForTesting(
+          MockClient((request) => pendingResponse.future),
+        );
 
-      await tester.pumpWidget(
-        buildTestableWidget(child: const BrokerCommissionLedgerPage()),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
+        await tester.pumpWidget(
+          buildTestableWidget(child: const BrokerCommissionLedgerPage()),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.textContaining('Alexander Wright'), findsNothing);
-      expect(find.textContaining('Sophia Chen'), findsNothing);
-      expect(find.textContaining('Nadia Patel'), findsNothing);
-      expect(find.textContaining('1048291'), findsNothing);
-      expect(find.text('Loading…'), findsOneWidget);
+        expect(find.textContaining('Alexander Wright'), findsNothing);
+        expect(find.textContaining('Sophia Chen'), findsNothing);
+        expect(find.textContaining('Nadia Patel'), findsNothing);
+        expect(find.textContaining('1048291'), findsNothing);
+        expect(find.text('Loading…'), findsOneWidget);
 
-      pendingResponse.complete(_jsonResponse({}));
-      await settleMockRequests(tester);
-    });
+        pendingResponse.complete(_jsonResponse({}));
+        await settleMockRequests(tester);
+      },
+    );
 
-    testWidgets('AccountDetailSheet does not present fabricated metrics or positions while loading', (tester) async {
-      final pendingResponse = Completer<http.Response>();
-      AuthApi.instance.setHttpClientForTesting(
-        MockClient((request) => pendingResponse.future),
-      );
+    testWidgets(
+      'AccountDetailSheet does not present fabricated metrics or positions while loading',
+      (tester) async {
+        final pendingResponse = Completer<http.Response>();
+        AuthApi.instance.setHttpClientForTesting(
+          MockClient((request) => pendingResponse.future),
+        );
 
-      await tester.pumpWidget(
-        buildTestableWidget(
-          child: Scaffold(
-            body: Builder(
-              builder: (context) => AccountDetailSheet(
-                account: IbTradingAccount(accountId: '883921'),
-                colors: PartnershipColors.of(context),
+        await tester.pumpWidget(
+          buildTestableWidget(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => AccountDetailSheet(
+                  account: IbTradingAccount(accountId: '883921'),
+                  colors: PartnershipColors.of(context),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
+        );
+        await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('12,450.00'), findsNothing);
-      expect(find.text('12,680.40'), findsNothing);
-      expect(find.text('1,240.00'), findsNothing);
-      expect(find.text('MT5 Connected'), findsNothing);
-      expect(find.text('EURUSD'), findsNothing);
-      expect(find.text('XAUUSD'), findsNothing);
+        expect(find.text('12,450.00'), findsNothing);
+        expect(find.text('12,680.40'), findsNothing);
+        expect(find.text('1,240.00'), findsNothing);
+        expect(find.text('MT5 Connected'), findsNothing);
+        expect(find.text('EURUSD'), findsNothing);
+        expect(find.text('XAUUSD'), findsNothing);
 
-      pendingResponse.complete(_jsonResponse({}));
-      await settleMockRequests(tester);
-    });
+        pendingResponse.complete(_jsonResponse({}));
+        await settleMockRequests(tester);
+      },
+    );
 
-    testWidgets('AccountDetailSheet formats negative profit as -\$50.00 and parses commas', (tester) async {
-      AuthApi.instance.setHttpClientForTesting(
-        MockClient((request) async {
-          if (request.url.path.contains('/account-details/')) {
-            return _jsonResponse({
-              'balance': '1,250.00',
-              'equity': '1,200.00',
-              'margin': '100.00',
-              'profit': '-50.00',
-            });
-          }
-          if (request.url.path.contains('/open-positions/')) {
-            return _jsonResponse({
-              'positions': [
-                {
-                  'symbol': 'EURUSD',
-                  'type': 'BUY',
-                  'volume': '1.00',
-                  'open_price': '1.0800',
-                  'current_price': '1.0750',
-                  'profit': '-1,250.50',
-                },
-              ],
-            });
-          }
-          return _jsonResponse({});
-        }),
-      );
+    testWidgets(
+      'AccountDetailSheet formats negative profit as -\$50.00 and parses commas',
+      (tester) async {
+        AuthApi.instance.setHttpClientForTesting(
+          MockClient((request) async {
+            if (request.url.path.contains('/account-details/')) {
+              return _jsonResponse({
+                'balance': '1,250.00',
+                'equity': '1,200.00',
+                'margin': '100.00',
+                'profit': '-50.00',
+              });
+            }
+            if (request.url.path.contains('/open-positions/')) {
+              return _jsonResponse({
+                'positions': [
+                  {
+                    'symbol': 'EURUSD',
+                    'type': 'BUY',
+                    'volume': '1.00',
+                    'open_price': '1.0800',
+                    'current_price': '1.0750',
+                    'profit': '-1,250.50',
+                  },
+                ],
+              });
+            }
+            return _jsonResponse({});
+          }),
+        );
 
-      await tester.pumpWidget(
-        buildTestableWidget(
-          child: Scaffold(
-            body: Builder(
-              builder: (context) => AccountDetailSheet(
-                account: IbTradingAccount(accountId: '883921'),
-                colors: PartnershipColors.of(context),
+        await tester.pumpWidget(
+          buildTestableWidget(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => AccountDetailSheet(
+                  account: IbTradingAccount(accountId: '883921'),
+                  colors: PartnershipColors.of(context),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await settleMockRequests(tester);
+        );
+        await settleMockRequests(tester);
 
-      expect(find.text(r'-$50.00'), findsOneWidget);
-      expect(find.text(r'-$1250.50'), findsOneWidget);
-      expect(find.text(r'$-50.0'), findsNothing);
-    });
+        expect(find.text(r'-$50.00'), findsOneWidget);
+        expect(find.text(r'-$1250.50'), findsOneWidget);
+        expect(find.text(r'$-50.0'), findsNothing);
+      },
+    );
 
-    testWidgets('PartnershipDashboardView invokes onBack when provided', (tester) async {
+    testWidgets('PartnershipDashboardView invokes onBack when provided', (
+      tester,
+    ) async {
       var backTapped = false;
       await tester.pumpWidget(
         buildTestableWidget(
@@ -930,52 +991,57 @@ void main() {
       expect(backTapped, isTrue);
     });
 
-    testWidgets('showIbTermsModal stays open with error when onSubmit fails and closes on success', (tester) async {
-      var completer = Completer<void>();
+    testWidgets(
+      'showIbTermsModal stays open with error when onSubmit fails and closes on success',
+      (tester) async {
+        var completer = Completer<void>();
 
-      await tester.pumpWidget(
-        buildTestableWidget(
-          child: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () => showIbTermsModal(
-                  context,
-                  initialAgreed: true,
-                  onAgreedChanged: (_) {},
-                  onSubmit: () => completer.future,
+        await tester.pumpWidget(
+          buildTestableWidget(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showIbTermsModal(
+                    context,
+                    initialAgreed: true,
+                    onAgreedChanged: (_) {},
+                    onSubmit: () => completer.future,
+                  ),
+                  child: const Text('Open Terms'),
                 ),
-                child: const Text('Open Terms'),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Open Terms'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Open Terms'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('IB Partnership Agreement'), findsOneWidget);
-      await tester.tap(find.text('Submit IB Application'));
-      await tester.pump();
+        expect(find.text('IB Partnership Agreement'), findsOneWidget);
+        await tester.tap(find.text('Submit IB Application'));
+        await tester.pump();
 
-      // Modal stays open while submission is in flight
-      expect(find.text('IB Partnership Agreement'), findsOneWidget);
+        // Modal stays open while submission is in flight
+        expect(find.text('IB Partnership Agreement'), findsOneWidget);
 
-      completer.completeError(const AuthApiException('Server rejected', statusCode: 400));
-      await tester.pumpAndSettle();
+        completer.completeError(
+          const AuthApiException('Server rejected', statusCode: 400),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('IB Partnership Agreement'), findsOneWidget);
-      expect(find.text('Server rejected'), findsOneWidget);
+        expect(find.text('IB Partnership Agreement'), findsOneWidget);
+        expect(find.text('Server rejected'), findsOneWidget);
 
-      // Retry with succeeding future closes the modal cleanly
-      completer = Completer<void>();
-      await tester.tap(find.text('Submit IB Application'));
-      await tester.pump();
-      expect(find.text('IB Partnership Agreement'), findsOneWidget);
+        // Retry with succeeding future closes the modal cleanly
+        completer = Completer<void>();
+        await tester.tap(find.text('Submit IB Application'));
+        await tester.pump();
+        expect(find.text('IB Partnership Agreement'), findsOneWidget);
 
-      completer.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('IB Partnership Agreement'), findsNothing);
-    });
+        completer.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('IB Partnership Agreement'), findsNothing);
+      },
+    );
   });
 }

@@ -154,7 +154,7 @@ class AuthApi {
   }
 
   static const _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
-  static const _productionBaseUrl = 'https://client.vtindex.com';
+  static const _productionBaseUrl = 'https://client.hi5trader.com';
   static const _apiPrefix = String.fromEnvironment(
     'API_PREFIX',
     defaultValue: '/client/api/',
@@ -163,7 +163,7 @@ class AuthApi {
   bool get isUsingLocalhost => false;
 
   void setUseLocalhost(bool useLocal) {
-    // No-op: Localhost API is removed; app routes exclusively to client.vtindex.com
+    // No-op: Localhost API is removed; app routes exclusively to client.hi5trader.com
   }
 
   Uri get baseUri => _baseUri;
@@ -1371,10 +1371,7 @@ class AuthApi {
       throw ArgumentError('Provide a new S/L or T/P value.');
     }
     final id = Uri.encodeComponent(accountId);
-    final body = <String, dynamic>{
-      'account_id': accountId,
-      'ticket': ticket,
-    };
+    final body = <String, dynamic>{'account_id': accountId, 'ticket': ticket};
     // Omit the unchanged level. Pass 0.0 explicitly to remove a level.
     if (stopLoss != null) body['stop_loss'] = stopLoss;
     if (takeProfit != null) body['take_profit'] = takeProfit;

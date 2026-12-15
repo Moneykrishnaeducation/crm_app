@@ -523,7 +523,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd});
+  const _CandleChart({super.key, required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd});
   final List<ChartCandle> candles;
   final bool isDark;
   final int priceDigits;

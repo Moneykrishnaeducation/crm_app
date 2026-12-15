@@ -288,84 +288,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
   }
 
-  Future<void> _modifyChartPositionLevel(Map<String, dynamic> position, bool isStopLoss, double price) async {
-    final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
-    if (ticket.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to modify position: ticket is missing.')));
-      return;
-    }
-    try {
-      final result = await AuthApi.instance.modifyPosition(accountId: widget.accountLogin, ticket: ticket, stopLoss: isStopLoss ? price : null, takeProfit: isStopLoss ? null : price);
-      if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the position modification.');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? (isStopLoss ? 'Stop Loss updated.' : 'Take Profit updated.'))));
-      await _loadChartPositions();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ' + error.toString().replaceFirst('Exception: ', ''))));
-      await _loadChartPositions();
-    }
-  }
-
-  Future<void> _showPositionModifySheet(Map<String, dynamic> position) async {
-    final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
-    final side = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString();
-    final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
-    final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
-    final sl = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
-    final tp = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
-    final slController = TextEditingController(text: sl == null || sl == 0 ? '' : sl.toStringAsFixed(_priceDigits));
-    final tpController = TextEditingController(text: tp == null || tp == 0 ? '' : tp.toStringAsFixed(_priceDigits));
-    final accepted = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text('Modify $side ${widget.symbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-            IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
-          ]),
-          Text('Ticket #$ticket  •  Volume ${volume?.toStringAsFixed(2) ?? '—'}  •  Entry ${entry?.toStringAsFixed(_priceDigits) ?? '—'}',
-            style: TextStyle(fontSize: 12, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(child: TextField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop Loss', hintText: 'No SL', border: OutlineInputBorder()))),
-            const SizedBox(width: 12),
-            Expanded(child: TextField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit', hintText: 'No TP', border: OutlineInputBorder()))),
-          ]),
-          const SizedBox(height: 18),
-          FilledButton(onPressed: () => Navigator.pop(sheetContext, true), child: const Text('Save changes')),
-        ]),
-      ),
-    );
-    if (accepted == true && mounted) {
-      final newSl = double.tryParse(slController.text.trim());
-      final newTp = double.tryParse(tpController.text.trim());
-      if ((slController.text.trim().isNotEmpty && (newSl == null || newSl <= 0)) ||
-          (tpController.text.trim().isNotEmpty && (newTp == null || newTp <= 0))) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter valid positive SL and TP prices.')));
-      } else {
-        try {
-          final result = await AuthApi.instance.modifyPosition(
-            accountId: widget.accountLogin,
-            ticket: ticket,
-            stopLoss: slController.text.trim().isEmpty ? 0 : newSl,
-            takeProfit: tpController.text.trim().isEmpty ? 0 : newTp,
-          );
-          if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position protection updated.')));
-          await _loadChartPositions();
-        } catch (error) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ${error.toString().replaceFirst('Exception: ', '')}')));
-        }
-      }
-    }
-    slController.dispose();
-    tpController.dispose();
-  }
-
   Future<void> _loadChartPositions() async {
     if (_positionsLoading) return;
     setState(() {
@@ -1685,7 +1607,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
             Builder(builder: (context) {
               final position = _selectedChartPosition!;
               final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
-              final side = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toUpperCase();
+              final sideText = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toLowerCase();
+              final side = sideText.contains('buy') || sideText == '0' || sideText == 'long' ? 'BUY' : 'SELL';
               final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
               final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
               final panelColor = isDark ? const Color(0xFF252A32) : theme.colorScheme.surfaceContainerHighest;

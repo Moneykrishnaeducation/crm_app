@@ -263,10 +263,94 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return fallback;
   }
 
+  String _formatSymbolSpec(String key, dynamic value) {
+    if (value == null || value.toString().isEmpty || value.toString() == 'None') return '—';
+    final code = value is num ? value.toInt() : int.tryParse(value.toString());
+    const tradeModes = {
+      0: 'Disabled',
+      1: 'Long only',
+      2: 'Short only',
+      3: 'Close only',
+      4: 'Full access',
+    };
+    const executionModes = {
+      0: 'Request',
+      1: 'Instant',
+      2: 'Market',
+      3: 'Exchange',
+    };
+    if (key == 'trade_mode' && code != null) return tradeModes[code] ?? value.toString();
+    if (key == 'trade_execution' && code != null) return executionModes[code] ?? value.toString();
+    if (key == 'digits') return '${value.toString()} decimal places';
+    if (key == 'contract_size') return '${_detailText(value)} units / lot';
+    if (key == 'minimum_volume' || key == 'maximum_volume' || key == 'volume_step') {
+      return '${_detailText(value)} lots';
+    }
+    if (key == 'stops_level' || key == 'freeze_level' || key == 'spread') {
+      return '${_detailText(value)} points';
+    }
+    return _detailText(value);
+  }
+
+  Widget _infoMetric(String label, String value, IconData icon, Color accent, Color foreground, Color muted) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+      ),
+      child: Row(children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(color: accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, size: 17, color: accent),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: TextStyle(fontSize: 10, color: muted)),
+          const SizedBox(height: 3),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: foreground)),
+        ])),
+      ]),
+    );
+  }
+
+  Widget _specificationSection(String title, IconData icon, List<(String, String)> rows, Color foreground, Color muted) {
+    final visibleRows = rows.where((entry) => entry.$2 != '—').toList();
+    if (visibleRows.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.45)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 8),
+          Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: foreground)),
+        ]),
+        const SizedBox(height: 8),
+        for (var i = 0; i < visibleRows.length; i++) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Text(visibleRows[i].$1, style: TextStyle(fontSize: 11, color: muted))),
+              const SizedBox(width: 12),
+              Flexible(child: Text(visibleRows[i].$2, textAlign: TextAlign.end, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: foreground))),
+            ]),
+          ),
+          if (i != visibleRows.length - 1) Divider(height: 1, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+        ],
+      ]),
+    );
+  }
+
   Widget _buildInfoTab(Color foreground, Color muted) {
-    final latest = _candles.isEmpty ? null : _candles.last;
-    final high = _candles.isEmpty ? null : _candles.map((c) => c.high).reduce((a, b) => math.max(a, b).toDouble());
-    final low = _candles.isEmpty ? null : _candles.map((c) => c.low).reduce((a, b) => math.min(a, b).toDouble());
     final spec = _symbolMarketDetails['specification'] is Map
         ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
         : <String, dynamic>{};
@@ -276,78 +360,124 @@ class _MarketChartPageState extends State<MarketChartPage> {
     final quoteSessions = _symbolMarketDetails['quote_sessions'] is List
         ? _symbolMarketDetails['quote_sessions'] as List<dynamic>
         : <dynamic>[];
-    Widget sectionRow(String label, dynamic value) => _detailRow(label, value, muted, foreground);
+    String value(String key) => _formatSymbolSpec(key, spec[key]);
+    List<(String, String)> rows(List<(String, String)> definitions) => definitions
+        .map((entry) => (entry.$1, value(entry.$2)))
+        .toList(growable: false);
+    final spread = _bid != null && _ask != null ? (_ask! - _bid!).toStringAsFixed(_priceDigits) : '—';
+
     return RefreshIndicator(
       onRefresh: _loadSymbolMarketDetails,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
-          Text(widget.symbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: foreground)),
-          const SizedBox(height: 4),
-          Text(_detailText(spec['description'],), style: TextStyle(fontSize: 12, color: muted)),
-          if (_symbolDetailsLoading) const LinearProgressIndicator(),
+          Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.symbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: foreground)),
+              const SizedBox(height: 3),
+              Text(_detailText(spec['description']) == '—' ? 'MT5 symbol specifications' : _detailText(spec['description']), style: TextStyle(fontSize: 11, color: muted)),
+            ])),
+            IconButton(
+              tooltip: 'Refresh symbol information',
+              onPressed: _symbolDetailsLoading ? null : _loadSymbolMarketDetails,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ]),
+          if (_symbolDetailsLoading) const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
           if (_symbolDetailsError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(10)),
               child: Row(children: [
-                Expanded(child: Text('Symbol specifications unavailable: $_symbolDetailsError', style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 11))),
-                IconButton(onPressed: _loadSymbolMarketDetails, icon: const Icon(Icons.refresh)),
+                Expanded(child: Text('Unable to refresh symbol specifications.', style: TextStyle(fontSize: 11, color: foreground))),
+                TextButton(onPressed: _loadSymbolMarketDetails, child: const Text('Retry')),
               ]),
             ),
-          _detailSection('Trading specifications', [
-            sectionRow('Digits / decimal places', spec['digits']),
-            sectionRow('Contract size (per lot)', spec['contract_size']),
-            sectionRow('Base currency', spec['base_currency']),
-            sectionRow('Profit currency', spec['profit_currency']),
-            sectionRow('Margin currency', spec['margin_currency']),
-            sectionRow('Minimum volume (lots)', spec['minimum_volume']),
-            sectionRow('Maximum volume (lots)', spec['maximum_volume']),
-            sectionRow('Volume step (lots)', spec['volume_step']),
-            sectionRow('Tick size', spec['tick_size']),
-            sectionRow('Tick value', spec['tick_value']),
-            sectionRow('Stops level (points)', spec['stops_level']),
-            sectionRow('Spread (points)', spec['spread']),
-            sectionRow('Trade mode', spec['trade_mode']),
-            sectionRow('Calculation mode', spec['calculation_mode']),
-            sectionRow('Execution mode', spec['trade_execution']),
-            sectionRow('Order mode', spec['order_mode']),
-            sectionRow('Filling mode', spec['filling_mode']),
-            sectionRow('Swap mode', spec['swap_mode']),
-            sectionRow('Swap long', spec['swap_long']),
-            sectionRow('Swap short', spec['swap_short']),
-            sectionRow('Initial margin', spec['initial_margin']),
-            sectionRow('Maintenance margin', spec['maintenance_margin']),
-            sectionRow('Freeze level (points)', spec['freeze_level']),
-            sectionRow('Symbol path', spec['path']),
-          ], foreground),
-          _detailSection('Market timing · Trading sessions', [
-            if (tradeSessions.isEmpty)
-              Text('Trading session schedule is not available from the MT5 server.', style: TextStyle(fontSize: 12, color: muted))
-            else
-              _sessionRows(tradeSessions, muted, foreground),
-          ], foreground),
-          _detailSection('Market timing · Quote sessions', [
-            if (quoteSessions.isEmpty)
-              Text('Quote session schedule is not available from the MT5 server.', style: TextStyle(fontSize: 12, color: muted))
-            else
-              _sessionRows(quoteSessions, muted, foreground),
-          ], foreground),
-          _detailSection('Current market data', [
-            sectionRow('Bid', _bid?.toStringAsFixed(_priceDigits)),
-            sectionRow('Ask', _ask?.toStringAsFixed(_priceDigits)),
-            sectionRow('Spread (price)', _bid != null && _ask != null ? (_ask! - _bid!) : null),
-            sectionRow('Selected timeframe', _timeframe),
-            sectionRow('Latest open', latest?.open.toStringAsFixed(_priceDigits)),
-            sectionRow('Latest close', latest?.close.toStringAsFixed(_priceDigits)),
-            sectionRow('Loaded high', high?.toStringAsFixed(_priceDigits)),
-            sectionRow('Loaded low', low?.toStringAsFixed(_priceDigits)),
-          ], foreground),
-          const SizedBox(height: 12),
-          Text('Session times are returned by the MT5 server. Confirm the broker server timezone before converting them to local time.', style: TextStyle(fontSize: 11, color: muted)),
+          const SizedBox(height: 8),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 9,
+            crossAxisSpacing: 9,
+            childAspectRatio: 2.25,
+            children: [
+              _infoMetric('BID', _bid?.toStringAsFixed(_priceDigits) ?? '—', Icons.south_west_rounded, const Color(0xFFE34D59), foreground, muted),
+              _infoMetric('ASK', _ask?.toStringAsFixed(_priceDigits) ?? '—', Icons.north_east_rounded, const Color(0xFF16A36A), foreground, muted),
+              _infoMetric('SPREAD', spread, Icons.swap_horiz_rounded, Theme.of(context).colorScheme.primary, foreground, muted),
+              _infoMetric('DECIMAL PLACES', value('digits'), Icons.pin_rounded, Theme.of(context).colorScheme.primary, foreground, muted),
+            ],
+          ),
+          _specificationSection('Contract & currencies', Icons.inventory_2_outlined, rows([
+            ('Contract size', 'contract_size'),
+            ('Base currency', 'base_currency'),
+            ('Profit currency', 'profit_currency'),
+            ('Margin currency', 'margin_currency'),
+            ('Calculation mode', 'calculation_mode'),
+          ]), foreground, muted),
+          _specificationSection('Volume limits', Icons.straighten_rounded, rows([
+            ('Minimum volume', 'minimum_volume'),
+            ('Maximum volume', 'maximum_volume'),
+            ('Volume step', 'volume_step'),
+          ]), foreground, muted),
+          _specificationSection('Price & execution', Icons.tune_rounded, rows([
+            ('Tick size', 'tick_size'),
+            ('Tick value', 'tick_value'),
+            ('Stops level', 'stops_level'),
+            ('Freeze level', 'freeze_level'),
+            ('Trade mode', 'trade_mode'),
+            ('Execution mode', 'trade_execution'),
+            ('Order mode', 'order_mode'),
+            ('Filling mode', 'filling_mode'),
+          ]), foreground, muted),
+          _specificationSection('Swap & margin', Icons.account_balance_wallet_outlined, rows([
+            ('Swap mode', 'swap_mode'),
+            ('Swap long', 'swap_long'),
+            ('Swap short', 'swap_short'),
+            ('Initial margin', 'initial_margin'),
+            ('Maintenance margin', 'maintenance_margin'),
+          ]), foreground, muted),
+          _specificationSection('Market sessions · Trading', Icons.schedule_rounded, [
+            ('Monday', _sessionSummary(tradeSessions, 'Monday')),
+            ('Tuesday', _sessionSummary(tradeSessions, 'Tuesday')),
+            ('Wednesday', _sessionSummary(tradeSessions, 'Wednesday')),
+            ('Thursday', _sessionSummary(tradeSessions, 'Thursday')),
+            ('Friday', _sessionSummary(tradeSessions, 'Friday')),
+            ('Saturday', _sessionSummary(tradeSessions, 'Saturday')),
+            ('Sunday', _sessionSummary(tradeSessions, 'Sunday')),
+          ], foreground, muted),
+          _specificationSection('Market sessions · Quotes', Icons.candlestick_chart_rounded, [
+            ('Monday', _sessionSummary(quoteSessions, 'Monday')),
+            ('Tuesday', _sessionSummary(quoteSessions, 'Tuesday')),
+            ('Wednesday', _sessionSummary(quoteSessions, 'Wednesday')),
+            ('Thursday', _sessionSummary(quoteSessions, 'Thursday')),
+            ('Friday', _sessionSummary(quoteSessions, 'Friday')),
+            ('Saturday', _sessionSummary(quoteSessions, 'Saturday')),
+            ('Sunday', _sessionSummary(quoteSessions, 'Sunday')),
+          ], foreground, muted),
+          if (spec['path'] != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Text('MT5 symbol path: ${spec['path']}', style: TextStyle(fontSize: 10, color: muted)),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text('Session times use the broker MT5 server timezone.', style: TextStyle(fontSize: 10, color: muted)),
+          ),
         ],
       ),
     );
+  }
+
+  String _sessionSummary(List<dynamic> sessions, String day) {
+    final entries = sessions.whereType<Map>().where((entry) => entry['day'] == day).toList();
+    if (entries.isEmpty) return 'Closed';
+    return entries.map((entry) => '${entry['open'] ?? '—'} – ${entry['close'] ?? '—'}').join('  ·  ');
   }
 
   Widget _buildPositionsTab(Color foreground, Color muted) {

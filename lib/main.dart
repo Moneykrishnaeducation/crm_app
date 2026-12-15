@@ -2538,7 +2538,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         appBar: _AppHeader(
           title: _selectedPage == 'Platform'
               ? 'Download Center'
-              : _selectedPage,
+              : _selectedPage == 'Market Chart'
+                  ? _chartInitialSymbol
+                  : _selectedPage,
           onBack: switch (_selectedPage) {
             'Dashboard' ||
             'Transactions' ||
@@ -2684,6 +2686,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       'Theme Mode',
                       'Privacy Policy',
                       'Version Management',
+                      'Market Chart',
                     }.contains(_selectedPage))
                   Positioned(
                     left: 0,

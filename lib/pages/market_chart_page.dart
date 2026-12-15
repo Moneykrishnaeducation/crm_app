@@ -333,32 +333,53 @@ class _CandleChart extends StatefulWidget {
 
 class _CandleChartState extends State<_CandleChart> {
   int _visibleCount = 90;
+  int _endOffset = 0;
+  int? _selectedIndex;
+  double? _gestureStartX;
+  int _gestureStartCount = 90;
+
+  List<ChartCandle> get _visibleCandles {
+    final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length);
+    final start = math.max(0, end - _visibleCount);
+    return widget.candles.sublist(start, end);
+  }
+
+  void _selectAt(double localX, double width) {
+    final plotWidth = width - 74;
+    if (plotWidth <= 0 || _visibleCandles.isEmpty) return;
+    final index = ((localX - 8) / plotWidth * _visibleCandles.length)
+        .floor()
+        .clamp(0, _visibleCandles.length - 1);
+    setState(() => _selectedIndex = index);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final visibleCount = _visibleCount.clamp(25, 500);
-    final start = math.max(0, widget.candles.length - visibleCount);
-    final visible = widget.candles.sublist(start);
+    final visible = _visibleCandles;
+    final selected = _selectedIndex != null && _selectedIndex! < visible.length
+        ? visible[_selectedIndex!]
+        : null;
     final last = widget.candles.isEmpty ? null : widget.candles.last;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: Row(
             children: [
               _LegendDot(color: const Color(0xFF16A36A), label: 'MA 5'),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _LegendDot(color: const Color(0xFF39A7C8), label: 'MA 10'),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _LegendDot(color: const Color(0xFF3976C8), label: 'MA 20'),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _LegendDot(color: const Color(0xFFCE6B91), label: 'MA 50'),
               const Spacer(),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Zoom out',
-                onPressed: _visibleCount >= widget.candles.length ? null : () {
-                  setState(() => _visibleCount = math.min(500, _visibleCount + 25));
+                onPressed: _visibleCount >= 500 ? null : () {
+                  setState(() => _visibleCount = math.min(500, _visibleCount + 15));
                 },
                 icon: const Icon(Icons.remove, size: 18),
               ),
@@ -366,21 +387,81 @@ class _CandleChartState extends State<_CandleChart> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Zoom in',
                 onPressed: _visibleCount <= 25 ? null : () {
-                  setState(() => _visibleCount = math.max(25, _visibleCount - 25));
+                  setState(() => _visibleCount = math.max(25, _visibleCount - 15));
                 },
                 icon: const Icon(Icons.add, size: 18),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Go to latest candle',
+                onPressed: () => setState(() {
+                  _endOffset = 0;
+                  _selectedIndex = null;
+                }),
+                icon: const Icon(Icons.my_location, size: 17),
               ),
             ],
           ),
         ),
+        if (selected != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(8, 0, 8, 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                _OhlcValue(label: 'O', value: selected.open, color: muted),
+                _OhlcValue(label: 'H', value: selected.high, color: const Color(0xFF16A36A)),
+                _OhlcValue(label: 'L', value: selected.low, color: const Color(0xFFE34D59)),
+                _OhlcValue(label: 'C', value: selected.close, color: muted),
+                Text(
+                  DateTime.fromMillisecondsSinceEpoch(selected.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
+                  style: TextStyle(fontSize: 10, color: muted),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: LayoutBuilder(
-            builder: (context, constraints) {
-              return CustomPaint(
+            builder: (context, constraints) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
+              onScaleStart: (details) {
+                _gestureStartX = details.focalPoint.dx;
+                _gestureStartCount = _visibleCount;
+              },
+              onScaleUpdate: (details) {
+                if (details.pointerCount >= 2) {
+                  final next = (_gestureStartCount / details.scale).round().clamp(25, 500);
+                  if (next != _visibleCount) setState(() => _visibleCount = next);
+                } else if (_gestureStartX != null && details.focalPoint.dx != _gestureStartX) {
+                  final delta = (details.focalPoint.dx - _gestureStartX!).round();
+                  final candleWidth = (constraints.maxWidth - 74) / _visibleCount;
+                  final shift = (delta / candleWidth).round();
+                  if (shift != 0) {
+                    setState(() {
+                      _endOffset = (_endOffset + shift).clamp(0, math.max(0, widget.candles.length - 1));
+                      _gestureStartX = details.focalPoint.dx;
+                    });
+                  }
+                }
+              },
+              onScaleEnd: (_) => _gestureStartX = null,
+              child: CustomPaint(
                 size: Size(constraints.maxWidth, constraints.maxHeight),
-                painter: _CandlePainter(candles: visible, isDark: widget.isDark),
-              );
-            },
+                painter: _CandlePainter(
+                  candles: visible,
+                  isDark: widget.isDark,
+                  selectedIndex: _selectedIndex,
+                ),
+              ),
+            ),
           ),
         ),
         Padding(
@@ -389,12 +470,12 @@ class _CandleChartState extends State<_CandleChart> {
             children: [
               Text(
                 visible.isEmpty ? 'No candles' : DateTime.fromMillisecondsSinceEpoch(visible.first.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
-                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: TextStyle(fontSize: 9, color: muted),
               ),
               const Spacer(),
               Text(
-                last == null ? '' : DateTime.fromMillisecondsSinceEpoch(last.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
-                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                last == null ? '' : 'LATEST  ${DateTime.fromMillisecondsSinceEpoch(last.time * 1000, isUtc: true).toLocal().toString().substring(11, 16)}',
+                style: TextStyle(fontSize: 9, color: muted, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -402,6 +483,23 @@ class _CandleChartState extends State<_CandleChart> {
       ],
     );
   }
+}
+
+class _OhlcValue extends StatelessWidget {
+  const _OhlcValue({required this.label, required this.value, required this.color});
+  final String label;
+  final double value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => RichText(
+    text: TextSpan(
+      children: [
+        TextSpan(text: '$label ', style: TextStyle(fontSize: 10, color: color.withValues(alpha: 0.75))),
+        TextSpan(text: value.toStringAsFixed(2), style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
+      ],
+    ),
+  );
 }
 
 class _LegendDot extends StatelessWidget {
@@ -421,9 +519,10 @@ class _LegendDot extends StatelessWidget {
 }
 
 class _CandlePainter extends CustomPainter {
-  _CandlePainter({required this.candles, required this.isDark});
+  _CandlePainter({required this.candles, required this.isDark, this.selectedIndex});
   final List<ChartCandle> candles;
   final bool isDark;
+  final int? selectedIndex;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -520,6 +619,21 @@ class _CandlePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round);
     }
 
+    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
+      final selectedX = plot.left + step * (selectedIndex! + 0.5);
+      final crosshairPaint = Paint()
+        ..color = axisColor.withValues(alpha: 0.75)
+        ..strokeWidth = 0.8
+        ..style = PaintingStyle.stroke;
+      for (var y = plot.top; y < volumePlot.bottom; y += 8) {
+        canvas.drawLine(Offset(selectedX, y), Offset(selectedX, math.min(y + 4, volumePlot.bottom)), crosshairPaint);
+      }
+      final selectedPrice = candles[selectedIndex!].close;
+      final selectedY = priceY(selectedPrice);
+      canvas.drawLine(Offset(plot.left, selectedY), Offset(plot.right, selectedY), crosshairPaint);
+      canvas.drawCircle(Offset(selectedX, selectedY), 3.2, Paint()..color = const Color(0xFF2563EB));
+    }
+
     final current = candles.last.close;
     final currentY = priceY(current);
     final currentLine = Paint()
@@ -555,5 +669,5 @@ class _CandlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CandlePainter oldDelegate) =>
-    oldDelegate.candles != candles || oldDelegate.isDark != isDark;
+    oldDelegate.candles != candles || oldDelegate.isDark != isDark || oldDelegate.selectedIndex != selectedIndex;
 }

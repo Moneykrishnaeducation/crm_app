@@ -2150,7 +2150,8 @@ class _CandleChartState extends State<_CandleChart> {
                   _draggingPrice = _chartPriceValue(positionLevel.position, positionLevel.isStopLoss ? ['stop_loss', 'sl', 'StopLoss', 'stopLoss'] : ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
                 }
                 final selected = widget.selectedDrawingIndex;
-                if (widget.drawingTool == _DrawingTool.none &&
+                if (positionLevel == null &&
+                    widget.drawingTool == _DrawingTool.none &&
                     selected != null &&
                     selected >= 0 &&
                     selected < widget.drawings.length &&

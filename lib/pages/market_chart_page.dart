@@ -1261,12 +1261,45 @@ class _CandlePainter extends CustomPainter {
         final tag = TextPainter(text: TextSpan(text: drawing.price1.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout(maxWidth: right - 5);
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18), const Radius.circular(3)), Paint()..color = const Color(0xFF3B82F6));
         tag.paint(canvas, Offset(plot.right + 4, y - 5));
-      } else {
+      } else if (drawing.type == _DrawingTool.trendline) {
         final x1 = plot.left + plot.width * drawing.x1;
         final x2 = plot.left + plot.width * drawing.x2;
-        canvas.drawLine(Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), paint);
-        canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), 3, Paint()..color = const Color(0xFF3B82F6));
-        canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), 3, Paint()..color = const Color(0xFF3B82F6));
+        final selected = drawings.indexOf(drawing) == selectedDrawingIndex;
+        final linePaint = Paint()
+          ..color = selected ? const Color(0xFFD4A017) : const Color(0xFF3B82F6)
+          ..strokeWidth = selected ? 2.2 : 1.4
+          ..style = PaintingStyle.stroke;
+        canvas.drawLine(Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), linePaint);
+        canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF3B82F6));
+        canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF3B82F6));
+      } else {
+        const levels = <double>[0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+        final selected = drawings.indexOf(drawing) == selectedDrawingIndex;
+        for (final level in levels) {
+          final value = drawing.price1 + (drawing.price2 - drawing.price1) * level;
+          final y = drawingY(value);
+          final levelPaint = Paint()
+            ..color = selected ? const Color(0xFFD4A017) : const Color(0xFF8B5CF6)
+            ..strokeWidth = selected ? 1.6 : 1.0;
+          canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), levelPaint);
+          final label = TextPainter(
+            text: TextSpan(
+              text: '${(level * 100).toStringAsFixed(level == 0 || level == 1 ? 0 : 1)}%  ${value.toStringAsFixed(priceDigits)}',
+              style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 8, fontWeight: FontWeight.w700),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout(maxWidth: plot.width * 0.45);
+          canvas.drawRect(
+            Rect.fromLTWH(plot.left + 3, y - 9, label.width + 6, 16),
+            Paint()..color = (isDark ? Colors.black : Colors.white).withValues(alpha: 0.72),
+          );
+          label.paint(canvas, Offset(plot.left + 6, y - 7));
+        }
+        final x1 = plot.left + plot.width * drawing.x1;
+        final x2 = plot.left + plot.width * drawing.x2;
+        canvas.drawLine(Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), Paint()..color = const Color(0xFF8B5CF6)..strokeWidth = 1.2);
+        canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF8B5CF6));
+        canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), selected ? 4.5 : 3, Paint()..color = const Color(0xFF8B5CF6));
       }
     }
     if (previewStart != null && previewEnd != null && (drawingTool == _DrawingTool.trendline || drawingTool == _DrawingTool.fibonacci)) {

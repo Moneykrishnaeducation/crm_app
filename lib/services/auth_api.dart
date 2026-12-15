@@ -1313,6 +1313,9 @@ class AuthApi {
         'take_profit': takeProfit,
       },
       responseType: 'place_market_order_result',
+      // MT5 Manager dealer execution can take longer than ordinary socket
+      // requests. Do not time out at 20s while the server may still execute.
+      timeout: const Duration(seconds: 60),
     );
     if (response['success'] == false) {
       throw AuthApiException(

@@ -158,6 +158,13 @@ class _MarketChartPageState extends State<MarketChartPage> {
     });
   }
 
+  int get _priceDigits {
+    final symbol = widget.symbol.toUpperCase();
+    if (symbol.startsWith('XAU') || symbol.startsWith('XAG')) return 2;
+    if (symbol.contains('JPY')) return 3;
+    return 5;
+  }
+
   int _bucketStart(int timestamp) {
     const seconds = <String, int>{
       'M1': 60, 'M5': 300, 'M15': 900, 'M30': 1800,
@@ -191,11 +198,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
         volume: last.volume,
       );
     } else {
+      // The first received tick establishes the new candle's actual open.
       _candles.add(ChartCandle(
         time: bucket,
-        open: last.close,
-        high: math.max(last.close, price).toDouble(),
-        low: math.min(last.close, price).toDouble(),
+        open: price,
+        high: price,
+        low: price,
         close: price,
       ));
       if (_candles.length > 500) _candles.removeAt(0);
@@ -231,9 +239,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Row(
               children: [
-                _QuoteValue(label: 'BID', value: _bid, color: const Color(0xFF2563EB)),
+                _QuoteValue(label: 'BID', value: _bid, digits: _priceDigits, color: const Color(0xFF2563EB)),
                 const SizedBox(width: 24),
-                _QuoteValue(label: 'ASK', value: _ask, color: const Color(0xFFD4A017)),
+                _QuoteValue(label: 'ASK', value: _ask, digits: _priceDigits, color: const Color(0xFFD4A017)),
                 const Spacer(),
                 Text(_isLive ? 'LIVE' : 'WAITING FOR MT5 TICKS', style: TextStyle(color: _isLive ? const Color(0xFF16A34A) : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
               ],
@@ -297,9 +305,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
 }
 
 class _QuoteValue extends StatelessWidget {
-  const _QuoteValue({required this.label, required this.value, required this.color});
+  const _QuoteValue({required this.label, required this.value, required this.digits, required this.color});
   final String label;
   final double? value;
+  final int digits;
   final Color color;
 
   @override
@@ -308,7 +317,7 @@ class _QuoteValue extends StatelessWidget {
     children: [
       Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height: 3),
-      Text(value?.toStringAsFixed(5) ?? '—', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
+      Text(value?.toStringAsFixed(digits) ?? '—', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
     ],
   );
 }

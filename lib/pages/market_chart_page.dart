@@ -2128,16 +2128,19 @@ class _CandleChartState extends State<_CandleChart> {
                     constraints.maxHeight,
                   );
                   if (level != null) {
-                    setState(() {
-                      _draggingPosition = level.position;
-                      _draggingStopLoss = level.isStopLoss;
-                      _draggingPrice = _chartPriceValue(
-                        level.position,
-                        level.isStopLoss
-                            ? ['stop_loss', 'sl', 'StopLoss', 'stopLoss']
-                            : ['take_profit', 'tp', 'TakeProfit', 'takeProfit'],
-                      );
-                    });
+                    final ticket = (level.position['ticket'] ??
+                        level.position['Ticket'] ??
+                        level.position['position_id'] ??
+                        level.position['id'] ??
+                        '').toString();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Position #$ticket — press and drag the ${level.isStopLoss ? 'SL' : 'TP'} line to modify it.',
+                        ),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
                     return;
                   }
                 }

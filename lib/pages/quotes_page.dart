@@ -2451,7 +2451,12 @@ Future<void> _showQuoteActionsSheet(
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: scheme.primary.withValues(alpha: 0.22)),
                   ),
-                  child: ListTile(
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                    tileColor: Colors.transparent,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     leading: Container(
                       width: 42,
@@ -2469,6 +2474,7 @@ Future<void> _showQuoteActionsSheet(
                       Navigator.of(sheetContext).pop();
                       onChart();
                     },
+                    ),
                   ),
                 ),
               if (canTrade && onTrade != null)

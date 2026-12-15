@@ -659,41 +659,113 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
           ),
+          // Compact status/footer sits above the trade controls, not beneath them.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
+            child: Row(
+              children: [
+                Text(
+                  '${_candles.length} candles',
+                  style: TextStyle(color: muted, fontSize: 10),
+                ),
+                const Spacer(),
+                Text(
+                  _timeframe,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: _loadingOlder ? null : _loadOlderHistory,
+                  icon: _loadingOlder
+                      ? const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.history_rounded, size: 15),
+                  label: const Text('Older'),
+                ),
+              ],
+            ),
+          ),
           if (!_fullscreen)
             SafeArea(
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: Row(children: [
-                  Expanded(child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE34D59), foregroundColor: Colors.white),
-                    onPressed: _bid == null ? null : () => _placeChartOrder('sell'),
-                    child: Text('SELL  ${_bid?.toStringAsFixed(_priceDigits) ?? '—'}'),
-                  )),
-                  const SizedBox(width: 10),
-                  Expanded(child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A36A), foregroundColor: Colors.white),
-                    onPressed: _ask == null ? null : () => _placeChartOrder('buy'),
-                    child: Text('BUY  ${_ask?.toStringAsFixed(_priceDigits) ?? '—'}'),
-                  )),
-                ]),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFE34D59),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: _bid == null
+                              ? null
+                              : () => _placeChartOrder('sell'),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'SELL  ${_bid?.toStringAsFixed(_priceDigits) ?? '—'}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF16A36A),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: _ask == null
+                              ? null
+                              : () => _placeChartOrder('buy'),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'BUY  ${_ask?.toStringAsFixed(_priceDigits) ?? '—'}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-            child: Row(children: [
-              Text('${_candles.length} candles', style: TextStyle(color: muted, fontSize: 11)),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: _loadingOlder ? null : _loadOlderHistory,
-                icon: _loadingOlder
-                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.history, size: 16),
-                label: const Text('Older'),
-              ),
-              Text(_timeframe, style: TextStyle(color: foreground, fontSize: 11, fontWeight: FontWeight.w700)),
-            ]),
-          ),
         ],
       ),
     );

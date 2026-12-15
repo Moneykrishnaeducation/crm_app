@@ -1871,9 +1871,11 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   ({Map<String, dynamic> position, bool isStopLoss})? _hitTestPositionLevel(Offset point, double width, double height) {
-    if (point.dx < 8 || point.dx > width - 74) return null;
+    // The level tag is painted on the right-hand price axis. Accept
+    // touches across the full chart width, not only inside the candle plot.
+    if (point.dx < 0 || point.dx > width) return null;
     ({Map<String, dynamic> position, bool isStopLoss})? nearest;
-    var distance = 22.0;
+    var distance = 34.0;
     for (final row in _displayPositions) {
       for (final level in <({List<String> keys, bool isSl})>[
         (keys: ['stop_loss', 'sl', 'StopLoss', 'stopLoss'], isSl: true),
@@ -2117,6 +2119,28 @@ class _CandleChartState extends State<_CandleChart> {
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) {
+                // Recognize SL/TP touches on both the dashed line and its
+                // price-axis label. This also makes the level visibly selectable.
+                if (widget.drawingTool == _DrawingTool.none) {
+                  final level = _hitTestPositionLevel(
+                    details.localPosition,
+                    constraints.maxWidth,
+                    constraints.maxHeight,
+                  );
+                  if (level != null) {
+                    setState(() {
+                      _draggingPosition = level.position;
+                      _draggingStopLoss = level.isStopLoss;
+                      _draggingPrice = _chartPriceValue(
+                        level.position,
+                        level.isStopLoss
+                            ? ['stop_loss', 'sl', 'StopLoss', 'stopLoss']
+                            : ['take_profit', 'tp', 'TakeProfit', 'takeProfit'],
+                      );
+                    });
+                    return;
+                  }
+                }
                 if (widget.drawingTool == _DrawingTool.horizontal) {
                   final price = _priceAt(details.localPosition, constraints.maxWidth, constraints.maxHeight);
                   if (price != null) {

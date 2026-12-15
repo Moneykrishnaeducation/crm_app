@@ -220,6 +220,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void _updateDrawing(int index, _ChartDrawing drawing) {
     if (index < 0 || index >= _drawings.length) return;
     setState(() => _drawings[index] = drawing);
+    unawaited(_saveDrawings());
   }
 
   Future<void> _toggleFullscreen() async {
@@ -1446,16 +1447,49 @@ class _LegendDot extends StatelessWidget {
 enum _DrawingTool { none, horizontal, trendline, fibonacci }
 
 class _ChartDrawing {
-  const _ChartDrawing({required this.type, required this.price1, required this.price2, this.x1 = 0, this.x2 = 1});
+  const _ChartDrawing({
+    required this.type,
+    required this.price1,
+    required this.price2,
+    this.x1 = 0,
+    this.x2 = 1,
+    this.colorValue = 0xFF3B82F6,
+    this.lineWidth = 1.5,
+    this.lineStyle = 1,
+    this.visible = true,
+  });
   final _DrawingTool type;
   final double price1;
   final double price2;
   final double x1;
   final double x2;
+  final int colorValue;
+  final double lineWidth;
+  final int lineStyle; // 0 solid, 1 dashed, 2 dotted
+  final bool visible;
 
-  _ChartDrawing copyWith({double? price1, double? price2, double? x1, double? x2}) => _ChartDrawing(type: type, price1: price1 ?? this.price1, price2: price2 ?? this.price2, x1: x1 ?? this.x1, x2: x2 ?? this.x2);
+  Color get color => Color(colorValue);
 
-  Map<String, dynamic> toJson() => {'type': type.name, 'price1': price1, 'price2': price2, 'x1': x1, 'x2': x2};
+  _ChartDrawing copyWith({
+    double? price1, double? price2, double? x1, double? x2,
+    int? colorValue, double? lineWidth, int? lineStyle, bool? visible,
+  }) => _ChartDrawing(
+    type: type,
+    price1: price1 ?? this.price1,
+    price2: price2 ?? this.price2,
+    x1: x1 ?? this.x1,
+    x2: x2 ?? this.x2,
+    colorValue: colorValue ?? this.colorValue,
+    lineWidth: lineWidth ?? this.lineWidth,
+    lineStyle: lineStyle ?? this.lineStyle,
+    visible: visible ?? this.visible,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'type': type.name, 'price1': price1, 'price2': price2, 'x1': x1, 'x2': x2,
+    'colorValue': colorValue, 'lineWidth': lineWidth, 'lineStyle': lineStyle,
+    'visible': visible,
+  };
 
   factory _ChartDrawing.fromJson(Map<String, dynamic> json) => _ChartDrawing(
     type: _DrawingTool.values.firstWhere((tool) => tool.name == json['type'], orElse: () => _DrawingTool.horizontal),
@@ -1463,6 +1497,10 @@ class _ChartDrawing {
     price2: (json['price2'] as num).toDouble(),
     x1: (json['x1'] as num?)?.toDouble() ?? 0,
     x2: (json['x2'] as num?)?.toDouble() ?? 1,
+    colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF3B82F6,
+    lineWidth: (json['lineWidth'] as num?)?.toDouble() ?? 1.5,
+    lineStyle: (json['lineStyle'] as num?)?.toInt() ?? 1,
+    visible: json['visible'] as bool? ?? true,
   );
 }
 

@@ -457,7 +457,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                      child: _CandleChart(candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi),
                     ),
           ),
           if (!_fullscreen)
@@ -556,7 +556,7 @@ class _CandleChartState extends State<_CandleChart> {
     final index = ((localX - 8) / plotWidth * _visibleCandles.length)
         .floor()
         .clamp(0, _visibleCandles.length - 1).toInt();
-    setState(() => _selectedIndex = index);
+    if (_selectedIndex != index) setState(() => _selectedIndex = index);
   }
 
   @override
@@ -658,6 +658,8 @@ class _CandleChartState extends State<_CandleChart> {
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
+              onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
+              onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onScaleStart: (details) {
                 _gestureStartX = details.focalPoint.dx;
                 _gestureStartY = details.focalPoint.dy;
@@ -684,6 +686,7 @@ class _CandleChartState extends State<_CandleChart> {
                   if (shift != 0) {
                     setState(() {
                       _endOffset = (_endOffset + shift).clamp(0, math.max(0, widget.candles.length - 1)).toInt();
+                      _selectedIndex = null;
                       _gestureStartX = details.focalPoint.dx;
                     });
                   }
@@ -696,6 +699,7 @@ class _CandleChartState extends State<_CandleChart> {
                   candles: visible,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
+                  priceDigits: widget.priceDigits,
                   showEma: widget.showEma,
                   showBollinger: widget.showBollinger,
                   showRsi: widget.showRsi,
@@ -766,6 +770,7 @@ class _CandlePainter extends CustomPainter {
     required this.candles,
     required this.isDark,
     this.selectedIndex,
+    this.priceDigits = 2,
     this.showEma = false,
     this.showBollinger = false,
     this.showRsi = false,
@@ -775,6 +780,7 @@ class _CandlePainter extends CustomPainter {
   final List<ChartCandle> candles;
   final bool isDark;
   final int? selectedIndex;
+  final int priceDigits;
   final bool showEma;
   final bool showBollinger;
   final bool showRsi;
@@ -818,7 +824,7 @@ class _CandlePainter extends CustomPainter {
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
       final value = high - priceRange * i / 5;
       final label = TextPainter(
-        text: TextSpan(text: value.toStringAsFixed(2), style: axisStyle),
+        text: TextSpan(text: value.toStringAsFixed(priceDigits), style: axisStyle),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: right - 5);
       label.paint(canvas, Offset(plot.right + 5, y - 6));
@@ -1007,13 +1013,17 @@ class _CandlePainter extends CustomPainter {
     final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 9, right - 3, 18);
     canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = up);
     final currentLabel = TextPainter(
-      text: TextSpan(text: current.toStringAsFixed(2), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
+      text: TextSpan(text: current.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: right - 5);
     currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
 
+    final hasVolume = candles.any((candle) => candle.volume > 0);
     final volumeTitle = TextPainter(
-      text: TextSpan(text: 'VOLUME  ·  MT5 TICK VOLUME', style: axisStyle.copyWith(fontSize: 9, fontWeight: FontWeight.w600)),
+      text: TextSpan(
+        text: hasVolume ? 'VOLUME  ·  MT5 TICK VOLUME' : 'VOLUME  ·  NOT PROVIDED BY MT5',
+        style: axisStyle.copyWith(fontSize: 9, fontWeight: FontWeight.w600),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     volumeTitle.paint(canvas, Offset(plot.left, volumeTop));
@@ -1033,6 +1043,7 @@ class _CandlePainter extends CustomPainter {
     !identical(oldDelegate.candles, candles) ||
     oldDelegate.isDark != isDark ||
     oldDelegate.selectedIndex != selectedIndex ||
+    oldDelegate.priceDigits != priceDigits ||
     oldDelegate.showEma != showEma ||
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||

@@ -759,7 +759,10 @@ class _CandleChartState extends State<_CandleChart> {
                   final a = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
                   final b = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
                   if (a != null && b != null) {
-                    widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.trendline, price1: a, price2: b));
+                    final plotWidth = constraints.maxWidth - 74;
+                    final x1 = ((_drawStart!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
+                    final x2 = ((_drawCurrent!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
+                    widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.trendline, price1: a, price2: b, x1: x1, x2: x2));
                   }
                   setState(() { _drawStart = null; _drawCurrent = null; });
                 }
@@ -846,10 +849,12 @@ class _LegendDot extends StatelessWidget {
 enum _DrawingTool { none, horizontal, trendline }
 
 class _ChartDrawing {
-  const _ChartDrawing({required this.type, required this.price1, required this.price2});
+  const _ChartDrawing({required this.type, required this.price1, required this.price2, this.x1 = 0, this.x2 = 1});
   final _DrawingTool type;
   final double price1;
   final double price2;
+  final double x1;
+  final double x2;
 }
 
 class _CandlePainter extends CustomPainter {
@@ -1162,7 +1167,11 @@ class _CandlePainter extends CustomPainter {
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18), const Radius.circular(3)), Paint()..color = const Color(0xFF3B82F6));
         tag.paint(canvas, Offset(plot.right + 4, y - 5));
       } else {
-        canvas.drawLine(Offset(plot.left, drawingY(drawing.price1)), Offset(plot.right, drawingY(drawing.price2)), paint);
+        final x1 = plot.left + plot.width * drawing.x1;
+        final x2 = plot.left + plot.width * drawing.x2;
+        canvas.drawLine(Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), paint);
+        canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), 3, Paint()..color = const Color(0xFF3B82F6));
+        canvas.drawCircle(Offset(x2, drawingY(drawing.price2)), 3, Paint()..color = const Color(0xFF3B82F6));
       }
     }
     if (previewStart != null && previewEnd != null && drawingTool == _DrawingTool.trendline) {

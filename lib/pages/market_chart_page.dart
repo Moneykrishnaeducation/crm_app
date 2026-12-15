@@ -1019,12 +1019,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   Row(
                     children: [
                       Text(
-                        'BUY ${(_uptickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
+                        'SELL ${(_downtickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
                         style: const TextStyle(color: Color(0xFFE11D48), fontSize: 11, fontWeight: FontWeight.w800),
                       ),
                       const Spacer(),
                       Text(
-                        'SELL ${(_downtickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
+                        'BUY ${(_uptickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
                         style: const TextStyle(color: Color(0xFF16A36A), fontSize: 11, fontWeight: FontWeight.w800),
                       ),
                     ],
@@ -1037,12 +1037,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: Row(
                         children: [
                           Expanded(
-                            flex: _uptickCount,
+                            flex: _downtickCount,
                             child: const ColoredBox(color: Color(0xFFE11D48)),
                           ),
                           const SizedBox(width: 4),
                           Expanded(
-                            flex: _downtickCount,
+                            flex: _uptickCount,
                             child: const ColoredBox(color: Color(0xFF16A36A)),
                           ),
                         ],

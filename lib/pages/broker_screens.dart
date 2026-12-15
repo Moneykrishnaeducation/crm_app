@@ -13,6 +13,7 @@ class BrokerDashboardPage extends StatefulWidget {
     required this.onOpenReport,
     required this.accounts,
     required this.onRefreshAccounts,
+    required this.onOpenMarketChart,
     this.scrollController,
   });
   final bool balanceVisible;
@@ -21,6 +22,7 @@ class BrokerDashboardPage extends StatefulWidget {
   final VoidCallback onOpenReport;
   final List<BrokerAccount> accounts;
   final Future<void> Function() onRefreshAccounts;
+  final void Function({required String symbol, required String accountLogin}) onOpenMarketChart;
   final ScrollController? scrollController;
 
   @override
@@ -3773,6 +3775,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                         item.symbol.toUpperCase(),
                       ),
                       onToggleFavorite: widget.onToggleFavorite,
+                      onOpenChart: widget.onOpenMarketChart,
                     ),
                   );
                 })
@@ -3885,6 +3888,7 @@ void _showMarketSymbolActions(
   required String accountLogin,
   required bool isFavorite,
   required ValueChanged<String> onToggleFavorite,
+  required void Function({required String symbol, required String accountLogin}) onOpenChart,
 }) {
   final colors = Theme.of(context).colorScheme;
   showModalBottomSheet<void>(
@@ -3941,6 +3945,16 @@ void _showMarketSymbolActions(
               ],
             ),
             const SizedBox(height: 8),
+            _MarketSymbolActionTile(
+              icon: LucideIcons.chartCandlestick,
+              title: 'Open chart',
+              subtitle: 'View live MT5 candles, indicators and timeframes',
+              highlighted: true,
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onOpenChart(symbol: item.symbol, accountLogin: accountLogin);
+              },
+            ),
             _MarketSymbolActionTile(
               icon: isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
               title: isFavorite ? 'Remove from favorites' : 'Add to favorites',
@@ -4003,6 +4017,7 @@ class _MarketSymbolActionTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.highlighted = false,
   });
 
   final IconData icon;
@@ -4037,6 +4052,36 @@ class _MarketSymbolActionTile extends StatelessWidget {
         style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant),
       ),
       onTap: onTap,
+    );
+    if (!highlighted) return tile;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.58),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.22)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          leading: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: colors.primary),
+          ),
+          title: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: colors.onSurface)),
+          subtitle: Text(subtitle, style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant)),
+          trailing: Icon(Icons.chevron_right_rounded, color: colors.primary),
+          onTap: onTap,
+        ),
+      ),
     );
   }
 }

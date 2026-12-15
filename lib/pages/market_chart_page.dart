@@ -93,6 +93,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   final List<_ChartDrawing> _drawings = <_ChartDrawing>[];
   _DrawingTool _drawingTool = _DrawingTool.none;
   int? _selectedDrawingIndex;
+  Map<String, dynamic>? _selectedChartPosition;
+  double? _draftStopLoss;
+  double? _draftTakeProfit;
+  bool _savingPositionChanges = false;
 
   @override
   void initState() {
@@ -209,26 +213,78 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return symbol.toUpperCase() == widget.symbol.toUpperCase() && entry != null && entry > 0;
   }).toList(growable: false);
 
-  Future<void> _confirmChartPositionLevel(Map<String, dynamic> position, bool isStopLoss, double price) async {
+  void _selectChartPosition(Map<String, dynamic> position) {
+    setState(() {
+      _selectedChartPosition = position;
+      _draftStopLoss = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
+      _draftTakeProfit = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+    });
+  }
+
+  void _setChartDraftLevel(Map<String, dynamic> position, bool isStopLoss, double price) {
+    setState(() {
+      if (isStopLoss) { _draftStopLoss = price; } else { _draftTakeProfit = price; }
+    });
+  }
+
+  void _enableChartDraftLevel(bool isStopLoss) {
+    final position = _selectedChartPosition;
+    if (position == null) return;
+    final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+    final side = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toLowerCase();
+    final isBuy = side.contains('buy') || side == '0' || side == 'long';
+    final reference = _bid ?? entry ?? 0;
+    if (reference <= 0) return;
+    final offset = (entry ?? reference).abs() * 0.001;
+    setState(() {
+      if (isStopLoss && (_draftStopLoss == null || _draftStopLoss == 0)) {
+        _draftStopLoss = reference + (isBuy ? -offset : offset);
+      } else if (!isStopLoss && (_draftTakeProfit == null || _draftTakeProfit == 0)) {
+        _draftTakeProfit = reference + (isBuy ? offset : -offset);
+      }
+    });
+  }
+
+  Future<void> _saveChartPositionChanges() async {
+    final position = _selectedChartPosition;
+    if (position == null || _savingPositionChanges) return;
     final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
-    final accepted = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Modify position #$ticket', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text('${isStopLoss ? 'Stop Loss' : 'Take Profit'}  •  ${price.toStringAsFixed(_priceDigits)}'),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: () => Navigator.pop(sheetContext, true), child: const Text('Modify position')),
-          ]),
-        ),
-      ),
-    );
-    if (accepted == true && mounted) {
-      await _modifyChartPositionLevel(position, isStopLoss, price);
+    if (ticket.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Position ticket is missing.')));
+      return;
+    }
+    if ((_draftStopLoss != null && (!_draftStopLoss!.isFinite || _draftStopLoss! <= 0)) ||
+        (_draftTakeProfit != null && (!_draftTakeProfit!.isFinite || _draftTakeProfit! <= 0))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter valid positive SL and TP prices.')));
+      return;
+    }
+    final oldSl = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']) ?? 0;
+    final oldTp = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']) ?? 0;
+    final newSl = _draftStopLoss ?? 0;
+    final newTp = _draftTakeProfit ?? 0;
+    final slChanged = (newSl - oldSl).abs() > 0.00000001;
+    final tpChanged = (newTp - oldTp).abs() > 0.00000001;
+    if (!slChanged && !tpChanged) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No SL/TP changes to apply.')));
+      return;
+    }
+    setState(() => _savingPositionChanges = true);
+    try {
+      final result = await AuthApi.instance.modifyPosition(
+        accountId: widget.accountLogin,
+        ticket: ticket,
+        stopLoss: slChanged ? newSl : null,
+        takeProfit: tpChanged ? newTp : null,
+      );
+      if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position protection updated.')));
+      setState(() { _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null; });
+      await _loadChartPositions();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ${error.toString().replaceFirst('Exception: ', '')}')));
+    } finally {
+      if (mounted) setState(() => _savingPositionChanges = false);
     }
   }
 
@@ -1622,7 +1678,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, onPositionLevelChanged: _confirmChartPositionLevel, onPositionSelected: _showPositionModifySheet),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition),
                     ),
           ),
           // Live directional tick pressure. This is an uptick/downtick proxy,
@@ -1812,7 +1868,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -1829,6 +1885,9 @@ class _CandleChart extends StatefulWidget {
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
   final Future<void> Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
   final ValueChanged<Map<String, dynamic>> onPositionSelected;
+  final Map<String, dynamic>? selectedPosition;
+  final double? draftStopLoss;
+  final double? draftTakeProfit;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -1860,15 +1919,18 @@ class _CandleChartState extends State<_CandleChart> {
   bool _savingPositionLevel = false;
 
   List<Map<String, dynamic>> get _displayPositions {
-    final active = _draggingPosition;
-    final price = _draggingPrice;
-    final isSl = _draggingStopLoss;
-    if (active == null || price == null || isSl == null) return widget.positions;
-    final ticket = (active['ticket'] ?? active['Ticket'] ?? active['position_id'] ?? active['id'] ?? '').toString();
+    final selected = widget.selectedPosition;
+    final selectedTicket = selected == null ? '' : (selected['ticket'] ?? selected['Ticket'] ?? selected['position_id'] ?? selected['id'] ?? '').toString();
     return widget.positions.map((row) {
-      final rowTicket = (row['ticket'] ?? row['Ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
-      if (rowTicket != ticket) return row;
-      return <String, dynamic>{...row, (isSl ? 'stop_loss' : 'take_profit'): price};
+      final ticket = (row['ticket'] ?? row['Ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
+      if (selected == null || ticket != selectedTicket) return row;
+      return <String, dynamic>{
+        ...row,
+        'stop_loss': widget.draftStopLoss ?? 0,
+        'take_profit': widget.draftTakeProfit ?? 0,
+        if (_draggingPosition != null && _draggingPrice != null && ticket == ((_draggingPosition!['ticket'] ?? _draggingPosition!['Ticket'] ?? _draggingPosition!['position_id'] ?? _draggingPosition!['id'] ?? '').toString()))
+          (_draggingStopLoss == true ? 'stop_loss' : 'take_profit'): _draggingPrice,
+      };
     }).toList(growable: false);
   }
 
@@ -2430,7 +2492,7 @@ class _CandleChartState extends State<_CandleChart> {
                   _savingPositionLevel = true;
                   setState(() {});
                   try {
-                    await widget.onPositionLevelChanged(position, isStopLoss, double.parse(newPrice.toStringAsFixed(widget.priceDigits)));
+                    widget.onPositionLevelChanged(position, isStopLoss, double.parse(newPrice.toStringAsFixed(widget.priceDigits)));
                   } finally {
                     _savingPositionLevel = false;
                   }

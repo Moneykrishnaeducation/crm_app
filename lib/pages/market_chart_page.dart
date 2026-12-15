@@ -475,6 +475,9 @@ class _CandleChartState extends State<_CandleChart> {
   int _endOffset = 0;
   int? _selectedIndex;
   double? _gestureStartX;
+  double? _gestureStartY;
+  double _gestureStartScaleFactor = 1.0;
+  double _gestureStartScaleOffset = 0.0;
   int _gestureStartCount = 90;
 
   List<ChartCandle> get _visibleCandles {
@@ -573,12 +576,20 @@ class _CandleChartState extends State<_CandleChart> {
               onTapDown: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onScaleStart: (details) {
                 _gestureStartX = details.focalPoint.dx;
+                _gestureStartY = details.focalPoint.dy;
                 _gestureStartCount = _visibleCount;
+                _gestureStartScaleFactor = widgetScaleFactor;
+                _gestureStartScaleOffset = widgetScaleOffset;
               },
               onScaleUpdate: (details) {
                 if (details.pointerCount >= 2) {
                   final next = (_gestureStartCount / details.scale).round().clamp(25, 500).toInt();
                   if (next != _visibleCount) setState(() => _visibleCount = next);
+                } else if (details.focalPoint.dx >= constraints.maxWidth - 74 && _gestureStartY != null) {
+                  final delta = details.focalPoint.dy - _gestureStartY!;
+                  setState(() {
+                    _priceScaleOffset = _gestureStartScaleOffset + delta / constraints.maxHeight * 0.9;
+                  });
                 } else if (_gestureStartX != null && details.focalPoint.dx != _gestureStartX) {
                   final delta = (details.focalPoint.dx - _gestureStartX!).round();
                   final candleWidth = (constraints.maxWidth - 74) / _visibleCount;
@@ -591,7 +602,7 @@ class _CandleChartState extends State<_CandleChart> {
                   }
                 }
               },
-              onScaleEnd: (_) => _gestureStartX = null,
+              onScaleEnd: (_) { _gestureStartX = null; _gestureStartY = null; },
               child: CustomPaint(
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(
@@ -686,9 +697,12 @@ class _CandlePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.isEmpty) return;
     const left = 8.0, right = 66.0, top = 12.0, bottom = 18.0;
-    final volumeHeight = size.height * 0.19;
+    final volumeHeight = size.height * (showRsi ? 0.14 : 0.19);
     final volumeTop = size.height - volumeHeight - bottom;
-    final plot = Rect.fromLTRB(left, top, size.width - right, volumeTop - 22);
+    final rsiHeight = showRsi ? size.height * 0.13 : 0.0;
+    final rsiTop = volumeTop - rsiHeight - (showRsi ? 16 : 0);
+    final plot = Rect.fromLTRB(left, top, size.width - right, rsiTop - 22);
+    final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumeTop - 4);
     final volumePlot = Rect.fromLTRB(left, volumeTop + 16, size.width - right, size.height - bottom);
     if (plot.width <= 0 || plot.height <= 0) return;
 
@@ -696,8 +710,13 @@ class _CandlePainter extends CustomPainter {
     final maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs();
     final pad = range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08;
-    final low = minPrice - pad;
-    final high = maxPrice + pad;
+    final baseLow = minPrice - pad;
+    final baseHigh = maxPrice + pad;
+    final baseRange = baseHigh - baseLow;
+    final center = (baseHigh + baseLow) / 2 + priceScaleOffset * baseRange;
+    final halfRange = baseRange / (2 * priceScaleFactor.clamp(0.35, 5.0));
+    final low = center - halfRange;
+    final high = center + halfRange;
     final priceRange = high - low;
     double priceY(double value) => plot.bottom - (value - low) / priceRange * plot.height;
 
@@ -777,6 +796,102 @@ class _CandlePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round);
     }
 
+    if (showEma && candles.length >= 20) {
+      final path = Path();
+      const period = 20;
+      final alpha = 2 / (period + 1);
+      var ema = candles.first.close;
+      for (var i = 0; i < candles.length; i++) {
+        ema = i == 0 ? candles[i].close : candles[i].close * alpha + ema * (1 - alpha);
+        if (i == 0) {
+          path.moveTo(plot.left + step * (i + 0.5), priceY(ema));
+        } else {
+          path.lineTo(plot.left + step * (i + 0.5), priceY(ema));
+        }
+      }
+      canvas.drawPath(path, Paint()
+        ..color = const Color(0xFF8B5CF6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5);
+    }
+
+    if (showBollinger && candles.length >= 20) {
+      final upper = Path();
+      final lower = Path();
+      for (var i = 19; i < candles.length; i++) {
+        var sum = 0.0;
+        for (var j = i - 19; j <= i; j++) {
+          sum += candles[j].close;
+        }
+        final mean = sum / 20;
+        var variance = 0.0;
+        for (var j = i - 19; j <= i; j++) {
+          final difference = candles[j].close - mean;
+          variance += difference * difference;
+        }
+        final deviation = math.sqrt(variance / 20) * 2;
+        final x = plot.left + step * (i + 0.5);
+        if (i == 19) {
+          upper.moveTo(x, priceY(mean + deviation));
+          lower.moveTo(x, priceY(mean - deviation));
+        } else {
+          upper.lineTo(x, priceY(mean + deviation));
+          lower.lineTo(x, priceY(mean - deviation));
+        }
+      }
+      final bandPaint = Paint()
+        ..color = const Color(0xFF8B5CF6).withValues(alpha: 0.7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      canvas.drawPath(upper, bandPaint);
+      canvas.drawPath(lower, bandPaint);
+    }
+
+    if (showRsi) {
+      final rsiPath = Path();
+      final rsiValues = <double>[];
+      for (var i = 0; i < candles.length; i++) {
+        if (i < 14) {
+          rsiValues.add(50);
+          continue;
+        }
+        var gains = 0.0;
+        var losses = 0.0;
+        for (var j = i - 13; j <= i; j++) {
+          final change = candles[j].close - candles[j - 1].close;
+          if (change > 0) gains += change;
+          if (change < 0) losses -= change;
+        }
+        final relativeStrength = losses == 0 ? 100.0 : gains / losses;
+        rsiValues.add(100 - (100 / (1 + relativeStrength)));
+      }
+      final rsiGrid = Paint()
+        ..color = axisColor.withValues(alpha: 0.25)
+        ..strokeWidth = 0.7;
+      for (final level in [30.0, 50.0, 70.0]) {
+        final y = rsiPlot.bottom - level / 100 * rsiPlot.height;
+        canvas.drawLine(Offset(rsiPlot.left, y), Offset(rsiPlot.right, y), rsiGrid);
+      }
+      for (var i = 0; i < rsiValues.length; i++) {
+        final x = rsiPlot.left + step * (i + 0.5);
+        final y = rsiPlot.bottom - rsiValues[i] / 100 * rsiPlot.height;
+        if (i == 0) {
+          rsiPath.moveTo(x, y);
+        } else {
+          rsiPath.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(rsiPath, Paint()
+        ..color = const Color(0xFF8B5CF6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.25);
+      final rsiLabel = TextPainter(
+        text: TextSpan(text: 'RSI 14', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      rsiLabel.paint(canvas, Offset(rsiPlot.left, rsiTop));
+    }
+
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final selectedX = plot.left + step * (selectedIndex! + 0.5);
       final crosshairPaint = Paint()
@@ -829,5 +944,10 @@ class _CandlePainter extends CustomPainter {
   bool shouldRepaint(covariant _CandlePainter oldDelegate) =>
     !identical(oldDelegate.candles, candles) ||
     oldDelegate.isDark != isDark ||
-    oldDelegate.selectedIndex != selectedIndex;
+    oldDelegate.selectedIndex != selectedIndex ||
+    oldDelegate.showEma != showEma ||
+    oldDelegate.showBollinger != showBollinger ||
+    oldDelegate.showRsi != showRsi ||
+    oldDelegate.priceScaleFactor != priceScaleFactor ||
+    oldDelegate.priceScaleOffset != priceScaleOffset;
 }

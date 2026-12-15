@@ -122,7 +122,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _symbolDetailsError = null;
     });
     try {
-      final response = await AuthApi.instance.getSymbolMarketDetails(widget.symbol);
+      final response = await AuthApi.instance.getSymbolMarketDetails(widget.symbol, accountId: widget.accountLogin);
       if (!mounted) return;
       final payload = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()

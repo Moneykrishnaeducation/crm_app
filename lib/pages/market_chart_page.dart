@@ -209,6 +209,29 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return symbol.toUpperCase() == widget.symbol.toUpperCase() && entry != null && entry > 0;
   }).toList(growable: false);
 
+  Future<void> _confirmChartPositionLevel(Map<String, dynamic> position, bool isStopLoss, double price) async {
+    final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Modify position #$ticket', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('${isStopLoss ? 'Stop Loss' : 'Take Profit'}  •  ${price.toStringAsFixed(_priceDigits)}'),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: () => Navigator.pop(sheetContext, true), child: const Text('Modify position')),
+          ]),
+        ),
+      ),
+    );
+    if (accepted == true && mounted) {
+      await _modifyChartPositionLevel(position, isStopLoss, price);
+    }
+  }
+
   Future<void> _modifyChartPositionLevel(Map<String, dynamic> position, bool isStopLoss, double price) async {
     final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
     if (ticket.isEmpty) {
@@ -1599,7 +1622,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, onPositionLevelChanged: _modifyChartPositionLevel, onPositionSelected: _showPositionModifySheet),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, onPositionLevelChanged: _confirmChartPositionLevel, onPositionSelected: _showPositionModifySheet),
                     ),
           ),
           // Live directional tick pressure. This is an uptick/downtick proxy,
@@ -1887,9 +1910,7 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final hasLowerPane = widget.showRsi || widget.showMacd;
-    final volumeHeight = height * (hasLowerPane ? 0.12 : 0.19);
-    final volumeTop = height - volumeHeight - 18;
+    final volumeTop = height - 18;
     final paneHeight = height * 0.12;
     final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
@@ -1920,8 +1941,7 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final lower = widget.showRsi || widget.showMacd;
-    final volumeTop = height - height * (lower ? 0.12 : 0.19) - 18;
+    final volumeTop = height - 18;
     final paneHeight = height * 0.12;
     final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
@@ -2638,12 +2658,11 @@ class _CandlePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.isEmpty) return;
     const left = 8.0, right = 66.0, top = 12.0, bottom = 18.0;
-    final volumeHeight = size.height * ((showRsi || showMacd) ? 0.12 : 0.19);
-    final volumeTop = size.height - volumeHeight - bottom;
+    final volumeTop = size.height - bottom;
     final paneHeight = size.height * 0.12;
     final rsiTop = volumeTop - (showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (showMacd ? paneHeight + 16 : 0);
-    final plot = Rect.fromLTRB(left, top, size.width - right, (showMacd ? macdTop : rsiTop) - 22);
+    final plot = Rect.fromLTRB(left, top, size.width - right, (showMacd ? macdTop : rsiTop) - 10);
     final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumeTop - 4);
     final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : volumeTop - 4));
     final volumePlot = Rect.fromLTRB(left, volumeTop + 16, size.width - right, size.height - bottom);
@@ -2746,13 +2765,6 @@ class _CandlePainter extends CustomPainter {
         Paint()..color = color,
       );
 
-      if (candle.volume > 0) {
-        final barHeight = volumePlot.height * candle.volume / maxVolume;
-        canvas.drawRect(
-          Rect.fromLTWH(x - bodyWidth / 2, volumePlot.bottom - barHeight, bodyWidth, barHeight),
-          Paint()..color = color.withValues(alpha: 0.52),
-        );
-      }
     }
 
     const movingAverages = <int, Color>{
@@ -3164,23 +3176,6 @@ class _CandlePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: right - 5);
     currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
-
-    final hasVolume = candles.any((candle) => candle.volume > 0);
-    final volumeTitle = TextPainter(
-      text: TextSpan(
-        text: hasVolume ? 'VOLUME  ·  MT5 TICK VOLUME' : 'VOLUME  ·  NOT PROVIDED BY MT5',
-        style: axisStyle.copyWith(fontSize: 9, fontWeight: FontWeight.w600),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    volumeTitle.paint(canvas, Offset(plot.left, volumeTop + 1));
-    canvas.drawLine(
-      Offset(plot.left, volumePlot.top - 5),
-      Offset(plot.right, volumePlot.top - 5),
-      Paint()
-        ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12)
-        ..strokeWidth = 0.8,
-    );
 
     final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
     for (final index in labels) {

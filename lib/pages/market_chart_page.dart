@@ -107,9 +107,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${widget.symbol}_$_timeframe';
 
   Future<void> _loadDrawings() async {
+    final storageKey = _drawingStorageKey;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_drawingStorageKey);
+      final raw = prefs.getString(storageKey);
       final decoded = raw == null ? <dynamic>[] : jsonDecode(raw) as List<dynamic>;
       final loaded = decoded.whereType<Map>().map((item) => _ChartDrawing.fromJson(item.cast<String, dynamic>())).toList();
       if (!mounted) return;
@@ -123,9 +124,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _saveDrawings() async {
+    final storageKey = _drawingStorageKey;
+    final payload = jsonEncode(_drawings.map((d) => d.toJson()).toList());
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_drawingStorageKey, jsonEncode(_drawings.map((d) => d.toJson()).toList()));
+      await prefs.setString(storageKey, payload);
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to save chart drawings on this device.')));
     }
@@ -812,7 +815,8 @@ class _CandleChartState extends State<_CandleChart> {
               onScaleStart: (details) {
                 _movingDrawing = false;
                 final selected = widget.selectedDrawingIndex;
-                if (widget.drawingTool == _DrawingTool.none && selected != null && selected >= 0 && selected < widget.drawings.length) {
+                if (widget.drawingTool == _DrawingTool.none && selected != null && selected >= 0 && selected < widget.drawings.length &&
+                    _hitTestDrawing(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight) == selected) {
                   final startPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (startPrice != null) {
                     _movingDrawing = true;

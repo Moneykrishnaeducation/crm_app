@@ -1349,20 +1349,23 @@ class AuthApi {
     );
   }
 
+  /// Shared position operations used by Activity and Chart over the
+  /// authenticated Flutter WebSocket. Both screens therefore use the same
+  /// server-side ownership checks and MT5 execution path.
   Future<Map<String, dynamic>> closePosition({
     required String accountId,
     required String ticket,
   }) async {
-    final response = await _request(
-      'POST',
-      'close-position/${Uri.encodeComponent(accountId)}/',
-      body: <String, dynamic>{
+    final response = await FlutterAppWebSocketService.instance.request(
+      <String, dynamic>{
+        'type': 'close_position',
         'account_id': accountId,
         'ticket': ticket,
-        'comment': 'Closed from VTIndex client',
       },
+      responseType: 'close_position_result',
+      timeout: const Duration(seconds: 60),
     );
-    if (response['success'] == false) {
+    if (response['success'] != true) {
       throw AuthApiException(
         response['message']?.toString() ?? 'Failed to close position.',
       );
@@ -1375,16 +1378,29 @@ class AuthApi {
     required String ticket,
     double? stopLoss,
     double? takeProfit,
-  }) {
+  }) async {
     if (stopLoss == null && takeProfit == null) {
       throw ArgumentError('Provide a new S/L or T/P value.');
     }
-    final id = Uri.encodeComponent(accountId);
-    final body = <String, dynamic>{'account_id': accountId, 'ticket': ticket};
-    // Omit the unchanged level. Pass 0.0 explicitly to remove a level.
-    if (stopLoss != null) body['stop_loss'] = stopLoss;
-    if (takeProfit != null) body['take_profit'] = takeProfit;
-    return _request('POST', 'modify-position/$id/', body: body);
+    final payload = <String, dynamic>{
+      'type': 'modify_position',
+      'account_id': accountId,
+      'ticket': ticket,
+      if (stopLoss != null) 'stop_loss': stopLoss,
+      if (takeProfit != null) 'take_profit': takeProfit,
+    };
+    final response = await FlutterAppWebSocketService.instance.request(
+      payload,
+      responseType: 'modify_position_result',
+      timeout: const Duration(seconds: 60),
+    );
+    if (response['success'] != true) {
+      throw AuthApiException(
+        response['message']?.toString() ??
+            'Failed to modify position protection.',
+      );
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> modifyPendingOrder({

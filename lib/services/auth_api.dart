@@ -1296,10 +1296,9 @@ class AuthApi {
     double stopLoss = 0,
     double takeProfit = 0,
   }) async {
-    final response = await _request(
-      'POST',
-      'market-order/${Uri.encodeComponent(accountId)}/',
-      body: <String, dynamic>{
+    final response = await FlutterAppWebSocketService.instance.request(
+      <String, dynamic>{
+        'type': 'place_market_order',
         'account_id': accountId,
         'symbol': symbol,
         'side': side.toLowerCase(),
@@ -1307,6 +1306,7 @@ class AuthApi {
         'stop_loss': stopLoss,
         'take_profit': takeProfit,
       },
+      responseType: 'place_market_order_result',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1315,7 +1315,6 @@ class AuthApi {
     }
     return response;
   }
-
   Future<Map<String, dynamic>> placePendingOrder({
     required String accountId,
     required String symbol,

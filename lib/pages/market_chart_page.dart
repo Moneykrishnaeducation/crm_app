@@ -75,8 +75,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
   final List<_ChartDrawing> _drawings = <_ChartDrawing>[];
   _DrawingTool _drawingTool = _DrawingTool.none;
   int? _selectedDrawingIndex;
-  double? _drawingStartX;
-  double? _drawingStartY;
 
   @override
   void initState() {

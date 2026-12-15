@@ -216,6 +216,18 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return symbol.toUpperCase() == widget.symbol.toUpperCase() && entry != null && entry > 0;
   }).toList(growable: false);
 
+  void _dismissChartPositionPanel() {
+    if (!mounted || _selectedChartPosition == null || _savingPositionChanges) return;
+    setState(() {
+      _selectedChartPosition = null;
+      _draftStopLoss = null;
+      _draftTakeProfit = null;
+      _editingStopLossLevel = false;
+      _editingTakeProfitLevel = false;
+      _positionPanelModifyMode = true;
+    });
+  }
+
   void _selectChartPosition(Map<String, dynamic> position) {
     setState(() {
       _selectedChartPosition = position;
@@ -1671,7 +1683,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, liveBid: _bid, liveAsk: _ask, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, liveBid: _bid, liveAsk: _ask, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -1958,7 +1970,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', this.liveBid, this.liveAsk});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', this.liveBid, this.liveAsk});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -1975,6 +1987,7 @@ class _CandleChart extends StatefulWidget {
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
   final void Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
   final ValueChanged<Map<String, dynamic>> onPositionSelected;
+  final VoidCallback onPositionDismissed;
   final Map<String, dynamic>? selectedPosition;
   final double? draftStopLoss;
   final double? draftTakeProfit;
@@ -2385,6 +2398,12 @@ class _CandleChartState extends State<_CandleChart> {
                     constraints.maxWidth,
                     constraints.maxHeight,
                   );
+                  if (widget.selectedPosition != null) {
+                    // Empty chart space dismisses the sheet; the entry and
+                    // SL/TP hit targets above remain active.
+                    widget.onPositionDismissed();
+                    return;
+                  }
                   if (level != null) {
                     final ticket = (level.position['ticket'] ??
                         level.position['Ticket'] ??

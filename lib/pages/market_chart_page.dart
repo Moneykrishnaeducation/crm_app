@@ -68,8 +68,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _showEma = false;
   bool _showBollinger = false;
   bool _showRsi = false;
-  double _priceScaleFactor = 1.0;
-  double _priceScaleOffset = 0.0;
 
   @override
   void initState() {
@@ -406,7 +404,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                      child: _CandleChart(candles: _candles, isDark: isDark),
+                      child: _CandleChart(candles: _candles, isDark: isDark, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi),
                     ),
           ),
           if (!_fullscreen)
@@ -462,9 +460,12 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({required this.candles, required this.isDark});
+  const _CandleChart({required this.candles, required this.isDark, required this.showEma, required this.showBollinger, required this.showRsi});
   final List<ChartCandle> candles;
   final bool isDark;
+  final bool showEma;
+  final bool showBollinger;
+  final bool showRsi;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -479,6 +480,8 @@ class _CandleChartState extends State<_CandleChart> {
   double _gestureStartScaleFactor = 1.0;
   double _gestureStartScaleOffset = 0.0;
   int _gestureStartCount = 90;
+  double _priceScaleFactor = 1.0;
+  double _priceScaleOffset = 0.0;
 
   List<ChartCandle> get _visibleCandles {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
@@ -491,7 +494,7 @@ class _CandleChartState extends State<_CandleChart> {
     if (plotWidth <= 0 || _visibleCandles.isEmpty) return;
     final index = ((localX - 8) / plotWidth * _visibleCandles.length)
         .floor()
-        .clamp(0, _visibleCandles.length - 1);
+        .clamp(0, _visibleCandles.length - 1).toInt();
     setState(() => _selectedIndex = index);
   }
 
@@ -578,11 +581,14 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartX = details.focalPoint.dx;
                 _gestureStartY = details.focalPoint.dy;
                 _gestureStartCount = _visibleCount;
-                _gestureStartScaleFactor = widgetScaleFactor;
-                _gestureStartScaleOffset = widgetScaleOffset;
+                _gestureStartScaleFactor = _priceScaleFactor;
+                _gestureStartScaleOffset = _priceScaleOffset;
               },
               onScaleUpdate: (details) {
-                if (details.pointerCount >= 2) {
+                if (details.pointerCount >= 2 && details.focalPoint.dx >= constraints.maxWidth - 74) {
+                  final nextScale = (_gestureStartScaleFactor * details.scale).clamp(0.35, 5.0).toDouble();
+                  setState(() => _priceScaleFactor = nextScale);
+                } else if (details.pointerCount >= 2) {
                   final next = (_gestureStartCount / details.scale).round().clamp(25, 500).toInt();
                   if (next != _visibleCount) setState(() => _visibleCount = next);
                 } else if (details.focalPoint.dx >= constraints.maxWidth - 74 && _gestureStartY != null) {
@@ -609,9 +615,9 @@ class _CandleChartState extends State<_CandleChart> {
                   candles: visible,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
-                  showEma: _showEma,
-                  showBollinger: _showBollinger,
-                  showRsi: _showRsi,
+                  showEma: widget.showEma,
+                  showBollinger: widget.showBollinger,
+                  showRsi: widget.showRsi,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
                 ),

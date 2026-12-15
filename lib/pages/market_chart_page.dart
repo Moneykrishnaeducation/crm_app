@@ -156,7 +156,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void _showDrawingProperties() {
     final index = _selectedDrawingIndex;
     if (index == null || index < 0 || index >= _drawings.length) return;
-    final drawing = _drawings[index];
+    var drawing = _drawings[index];
+    const palette = <Color>[
+      Color(0xFF3B82F6),
+      Color(0xFFD4A017),
+      Color(0xFF16A36A),
+      Color(0xFFE34D59),
+      Color(0xFF8B5CF6),
+      Color(0xFFE879F9),
+      Color(0xFF94A3B8),
+      Color(0xFFFFFFFF),
+    ];
     final typeLabel = switch (drawing.type) {
       _DrawingTool.horizontal => 'Horizontal line',
       _DrawingTool.trendline => 'Trendline',
@@ -167,50 +177,120 @@ class _MarketChartPageState extends State<MarketChartPage> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(typeLabel, style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              _OhlcValue(label: 'PRICE 1', value: drawing.price1, digits: _priceDigits, color: Theme.of(sheetContext).colorScheme.primary),
-              if (drawing.type != _DrawingTool.horizontal) ...[
-                const SizedBox(height: 8),
-                _OhlcValue(label: 'PRICE 2', value: drawing.price2, digits: _priceDigits, color: Theme.of(sheetContext).colorScheme.primary),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                drawing.type == _DrawingTool.horizontal
-                    ? 'Drag the line vertically to reposition it.'
-                    : 'Drag either endpoint to reshape the drawing, or drag its body to move it.',
-                style: Theme.of(sheetContext).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        _deleteSelectedDrawing();
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, refreshSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        typeLabel,
+                        style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    Switch(
+                      value: drawing.visible,
+                      onChanged: (value) {
+                        drawing = drawing.copyWith(visible: value);
+                        _updateDrawing(index, drawing);
+                        refreshSheet(() {});
                       },
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      label: const Text('Delete drawing'),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(sheetContext),
-                      child: const Text('Done'),
+                    const Text('Visible'),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('Line color', style: Theme.of(sheetContext).textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: palette.map((color) => InkWell(
+                    onTap: () {
+                      drawing = drawing.copyWith(colorValue: color.toARGB32());
+                      _updateDrawing(index, drawing);
+                      refreshSheet(() {});
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: drawing.colorValue == color.toARGB32()
+                              ? Theme.of(sheetContext).colorScheme.primary
+                              : Theme.of(sheetContext).dividerColor,
+                          width: drawing.colorValue == color.toARGB32() ? 3 : 1,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  )).toList(),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Line width')),
+                    Text('${drawing.lineWidth.toStringAsFixed(1)} px'),
+                  ],
+                ),
+                Slider(
+                  min: 1,
+                  max: 5,
+                  divisions: 8,
+                  value: drawing.lineWidth.clamp(1, 5).toDouble(),
+                  onChanged: (value) {
+                    drawing = drawing.copyWith(lineWidth: value);
+                    _updateDrawing(index, drawing);
+                    refreshSheet(() {});
+                  },
+                ),
+                const SizedBox(height: 4),
+                Text('Line style', style: Theme.of(sheetContext).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('Solid')),
+                    ButtonSegment(value: 1, label: Text('Dash')),
+                    ButtonSegment(value: 2, label: Text('Dot')),
+                  ],
+                  selected: {drawing.lineStyle.clamp(0, 2)},
+                  onSelectionChanged: (values) {
+                    drawing = drawing.copyWith(lineStyle: values.first);
+                    _updateDrawing(index, drawing);
+                    refreshSheet(() {});
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _deleteSelectedDrawing();
+                        },
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        label: const Text('Delete'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        child: const Text('Done'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

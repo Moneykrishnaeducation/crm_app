@@ -904,51 +904,58 @@ class _CandleChartState extends State<_CandleChart> {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Column(
       children: [
+        // Moving-average legend is independently scrollable on narrow screens.
+        SizedBox(
+          height: 26,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: const [
+              _LegendDot(color: Color(0xFFE4B64B), label: 'MA 5'),
+              SizedBox(width: 12),
+              _LegendDot(color: Color(0xFF39A7C8), label: 'MA 10'),
+              SizedBox(width: 12),
+              _LegendDot(color: Color(0xFF3976C8), label: 'MA 20'),
+              SizedBox(width: 12),
+              _LegendDot(color: Color(0xFFCE6B91), label: 'MA 50'),
+            ],
+          ),
+        ),
+        // Chart navigation controls occupy a stable, evenly spaced row.
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _LegendDot(color: const Color(0xFF16A36A), label: 'MA 5'),
-              const SizedBox(width: 8),
-              _LegendDot(color: const Color(0xFF39A7C8), label: 'MA 10'),
-              const SizedBox(width: 8),
-              _LegendDot(color: const Color(0xFF3976C8), label: 'MA 20'),
-              const SizedBox(width: 8),
-              _LegendDot(color: const Color(0xFFCE6B91), label: 'MA 50'),
-              const Spacer(),
-              IconButton(
-                visualDensity: VisualDensity.compact,
+              _ChartToolButton(
                 tooltip: 'Zoom out',
-                onPressed: _visibleCount >= 500 ? null : () {
-                  setState(() => _visibleCount = math.min(500, _visibleCount + 15).toInt());
-                },
-                icon: const Icon(Icons.remove, size: 18),
+                icon: Icons.remove_rounded,
+                onPressed: _visibleCount >= 500
+                    ? null
+                    : () => setState(() => _visibleCount = math.min(500, _visibleCount + 15).toInt()),
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
+              _ChartToolButton(
                 tooltip: 'Zoom in',
-                onPressed: _visibleCount <= 25 ? null : () {
-                  setState(() => _visibleCount = math.max(25, _visibleCount - 15).toInt());
-                },
-                icon: const Icon(Icons.add, size: 18),
+                icon: Icons.add_rounded,
+                onPressed: _visibleCount <= 25
+                    ? null
+                    : () => setState(() => _visibleCount = math.max(25, _visibleCount - 15).toInt()),
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
+              _ChartToolButton(
                 tooltip: 'Reset price scale',
+                icon: Icons.fit_screen_rounded,
                 onPressed: () => setState(() {
                   _priceScaleFactor = 1.0;
                   _priceScaleOffset = 0.0;
                 }),
-                icon: const Icon(Icons.fit_screen, size: 17),
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
+              _ChartToolButton(
                 tooltip: 'Go to latest candle',
+                icon: Icons.my_location_rounded,
                 onPressed: () => setState(() {
                   _endOffset = 0;
                   _selectedIndex = null;
                 }),
-                icon: const Icon(Icons.my_location, size: 17),
               ),
             ],
           ),
@@ -1132,6 +1139,28 @@ class _CandleChartState extends State<_CandleChart> {
       ],
     );
   }
+}
+
+class _ChartToolButton extends StatelessWidget {
+  const _ChartToolButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 42, height: 34),
+        padding: EdgeInsets.zero,
+        icon: Icon(icon, size: 18),
+      );
 }
 
 class _OhlcValue extends StatelessWidget {

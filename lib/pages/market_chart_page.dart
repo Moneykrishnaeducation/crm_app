@@ -1389,19 +1389,27 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   double _marketNumber(List<String> keys, {double fallback = 0}) {
-    for (final key in keys) {
-      final raw = _symbolMarketDetails[key];
-      if (raw is num && raw.isFinite) return raw.toDouble();
-      final parsed = double.tryParse(raw?.toString().replaceAll(',', '').trim() ?? '');
-      if (parsed != null && parsed.isFinite) return parsed;
+    final specification = _symbolMarketDetails['specification'] is Map
+        ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    for (final source in [_symbolMarketDetails, specification]) {
+      for (final key in keys) {
+        final raw = source[key];
+        if (raw is num && raw.isFinite) return raw.toDouble();
+        final parsed = double.tryParse(raw?.toString().replaceAll(',', '').trim() ?? '');
+        if (parsed != null && parsed.isFinite) return parsed;
+      }
     }
     return fallback;
   }
 
   double get _symbolPointSize => math.pow(10, -_priceDigits).toDouble();
   double get _symbolTickSize => _marketNumber(['tick_size', 'trade_tick_size'], fallback: _symbolPointSize);
-  double get _symbolTickValue => _marketNumber(['tick_value', 'trade_tick_value']);
-  String get _symbolProfitCurrency => (_symbolMarketDetails['profit_currency'] ?? _symbolMarketDetails['currency_profit'] ?? '').toString();
+  double get _symbolTickValue => _marketNumber(['tick_value', 'trade_tick_value', 'trade_tick_value_profit', 'tick_value_profit']);
+  String get _symbolProfitCurrency {
+    final specification = _symbolMarketDetails['specification'] is Map ? (_symbolMarketDetails['specification'] as Map) : const {};
+    return (_symbolMarketDetails['account_currency'] ?? specification['profit_currency'] ?? specification['currency_profit'] ?? _symbolMarketDetails['profit_currency'] ?? _symbolMarketDetails['currency_profit'] ?? '').toString();
+  }
 
   int get _priceDigits {
     final symbol = widget.symbol.toUpperCase();
@@ -1765,7 +1773,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
             }),
           // Live directional tick pressure. This is an uptick/downtick proxy,
           // not exchange-reported executed buy/sell volume.
-          if (_uptickCount + _downtickCount > 0)
+          if (_selectedChartPosition == null && _uptickCount + _downtickCount > 0)
             Builder(builder: (context) {
               final totalTicks = _uptickCount + _downtickCount;
               final sellRatio = _downtickCount / totalTicks;
@@ -1808,7 +1816,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 ),
               );
             }),
-          if (!_fullscreen)
+          if (_selectedChartPosition == null && !_fullscreen)
             SafeArea(
               top: false,
               child: Padding(

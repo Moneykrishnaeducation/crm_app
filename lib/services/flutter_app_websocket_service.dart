@@ -439,7 +439,7 @@ class FlutterAppWebSocketService {
         );
         _socketReadyAt = null;
       } else if (type == 'error') {
-        debugPrint('[FlutterWS] Server rejected a frame: ${message['message']}');
+        debugPrint('[FlutterWS] Server rejected event ${message['event_type'] ?? 'unknown'}: ${message['message']}');
       }
     } catch (error) {
       debugPrint('[FlutterWS] Ignoring invalid server frame: $error');

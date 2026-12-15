@@ -2384,6 +2384,7 @@ Future<void> _showQuoteActionsSheet(
   required VoidCallback onToggleFavorite,
   VoidCallback? onTrade,
   VoidCallback? onPendingTrade,
+  VoidCallback? onChart,
 }) async {
   AppHaptics.selectionClick();
   await showModalBottomSheet<void>(
@@ -2442,6 +2443,16 @@ Future<void> _showQuoteActionsSheet(
                   onToggleFavorite();
                 },
               ),
+              if (onChart != null)
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  leading: Icon(LucideIcons.chartCandlestick, color: scheme.primary),
+                  title: Text('Chart ${item.symbol}'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onChart();
+                  },
+                ),
               if (canTrade && onTrade != null)
                 ListTile(
                   shape: RoundedRectangleBorder(

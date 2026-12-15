@@ -191,6 +191,24 @@ class _MarketChartPageState extends State<MarketChartPage> {
     ]);
   }
 
+  double? _positionNumber(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final value = row[key];
+      if (value is num) return value.toDouble();
+      if (value != null) {
+        final parsed = double.tryParse(value.toString().replaceAll(',', '').trim());
+        if (parsed != null && parsed.isFinite) return parsed;
+      }
+    }
+    return null;
+  }
+
+  List<Map<String, dynamic>> get _chartOpenPositions => _openPositions.where((row) {
+    final symbol = (row['symbol'] ?? row['Symbol'] ?? row['symbol_name'] ?? '').toString();
+    final entry = _positionNumber(row, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+    return symbol.toUpperCase() == widget.symbol.toUpperCase() && entry != null && entry > 0;
+  }).toList(growable: false);
+
   Future<void> _loadChartPositions() async {
     if (_positionsLoading) return;
     setState(() {
@@ -1503,7 +1521,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
           ),
           // Live directional tick pressure. This is an uptick/downtick proxy,
@@ -1693,8 +1711,9 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated});
   final List<ChartCandle> candles;
+  final List<Map<String, dynamic>> positions;
   final bool isDark;
   final int priceDigits;
   final bool showEma;
@@ -2177,6 +2196,7 @@ class _CandleChartState extends State<_CandleChart> {
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(
                   candles: visible,
+                  positions: widget.positions,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
                   priceDigits: widget.priceDigits,
@@ -2336,6 +2356,7 @@ class _ChartDrawing {
 class _CandlePainter extends CustomPainter {
   _CandlePainter({
     required this.candles,
+    this.positions = const [],
     required this.isDark,
     this.selectedIndex,
     this.priceDigits = 2,
@@ -2352,6 +2373,7 @@ class _CandlePainter extends CustomPainter {
     this.priceScaleOffset = 0.0,
   });
   final List<ChartCandle> candles;
+  final List<Map<String, dynamic>> positions;
   final bool isDark;
   final int? selectedIndex;
   final int priceDigits;
@@ -2653,6 +2675,48 @@ class _CandlePainter extends CustomPainter {
 
     canvas.restore();
 
+    // Open position overlays are drawn with the same price transform as candles.
+    double? positionPrice(Map<String, dynamic> row, List<String> keys) {
+      for (final key in keys) {
+        final raw = row[key];
+        if (raw is num) return raw.toDouble();
+        if (raw != null) {
+          final parsed = double.tryParse(raw.toString().replaceAll(',', '').trim());
+          if (parsed != null && parsed.isFinite) return parsed;
+        }
+      }
+      return null;
+    }
+    for (final position in positions) {
+      final entry = positionPrice(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+      if (entry == null || entry <= 0) continue;
+      final sideText = (position['type'] ?? position['Type'] ?? position['side'] ?? position['trade_type'] ?? '').toString().toLowerCase();
+      final isBuy = sideText.contains('buy') || sideText == '0' || sideText == 'long';
+      final color = isBuy ? const Color(0xFF2196F3) : const Color(0xFFE34D59);
+      final volume = positionPrice(position, ['volume', 'Volume', 'lots', 'size']);
+      final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
+      void drawLevel(double price, String label, Color levelColor, {bool strong = false}) {
+        if (price < low || price > high) return;
+        final y = priceY(price);
+        final linePaint = Paint()..color = levelColor.withValues(alpha: strong ? 0.95 : 0.72)..strokeWidth = strong ? 1.6 : 1.1;
+        for (var x = plot.left; x < plot.right; x += 11) {
+          canvas.drawLine(Offset(x, y), Offset(math.min(x + 7, plot.right), y), linePaint);
+        }
+        canvas.drawCircle(Offset(plot.left + 5, y), strong ? 3.2 : 2.4, Paint()..color = levelColor);
+        final tag = TextPainter(text: TextSpan(text: label, style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w800)), textDirection: TextDirection.ltr)..layout(maxWidth: right - 7);
+        const tagHeight = 15.0;
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - tagHeight / 2, right - 4, tagHeight), const Radius.circular(3)), Paint()..color = levelColor);
+        tag.paint(canvas, Offset(plot.right + 4, y - tag.height / 2));
+      }
+      final sizeLabel = volume == null ? '' : ' ' + volume.toStringAsFixed(2);
+      final ticketLabel = ticket.isEmpty ? '' : ' #' + ticket;
+      drawLevel(entry, (isBuy ? 'BUY' : 'SELL') + sizeLabel + ticketLabel, color, strong: true);
+      final sl = positionPrice(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
+      final tp = positionPrice(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+      if (sl != null && sl > 0) drawLevel(sl, 'SL ' + sl.toStringAsFixed(priceDigits), const Color(0xFFE34D59));
+      if (tp != null && tp > 0) drawLevel(tp, 'TP ' + tp.toStringAsFixed(priceDigits), const Color(0xFF16A36A));
+    }
+
     double drawingY(double value) => priceY(value).clamp(plot.top, plot.bottom).toDouble();
     void drawStyledLine(Canvas target, Offset a, Offset b, Paint paint, int style) {
       if (style == 0) {
@@ -2874,6 +2938,7 @@ class _CandlePainter extends CustomPainter {
   bool shouldRepaint(covariant _CandlePainter oldDelegate) =>
     !identical(oldDelegate.candles, candles) ||
     oldDelegate.isDark != isDark ||
+    oldDelegate.positions.toString() != positions.toString() ||
     oldDelegate.selectedIndex != selectedIndex ||
     oldDelegate.priceDigits != priceDigits ||
     oldDelegate.showEma != showEma ||

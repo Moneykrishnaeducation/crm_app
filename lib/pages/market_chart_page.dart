@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -230,7 +231,7 @@ class _QuoteValue extends StatelessWidget {
     children: [
       Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height: 3),
-      Text(value?.toStringAsFixed(5) ?? '—', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color, fontFeatures: const [])),
+      Text(value?.toStringAsFixed(5) ?? '—', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
     ],
   );
 }

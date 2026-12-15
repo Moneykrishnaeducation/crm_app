@@ -72,6 +72,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   int _requestSequence = 0;
   String? _activeRequestId;
   bool _fullscreen = false;
+  int _activeMarketTab = 0;
+  bool _positionsLoading = false;
+  String? _positionsError;
+  List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
   bool _showEma = false;
   bool _showBollinger = false;
   bool _showRsi = false;
@@ -87,6 +91,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     unawaited(_startLiveSubscription());
     unawaited(_loadHistory());
     unawaited(_loadDrawings());
+    unawaited(_loadChartPositions());
   }
 
   Future<void> _startLiveSubscription() async {
@@ -104,6 +109,151 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _ask = (quote['ask'] as num?)?.toDouble();
       });
     }
+  }
+
+  Future<void> _loadChartPositions() async {
+    if (_positionsLoading) return;
+    setState(() {
+      _positionsLoading = true;
+      _positionsError = null;
+    });
+    try {
+      final rows = await AuthApi.instance.getOpenPositionsByLogin(widget.accountLogin);
+      if (!mounted) return;
+      setState(() {
+        _openPositions = rows.where((row) {
+          final symbol = (row['symbol'] ?? row['Symbol'] ?? '').toString();
+          return symbol.isEmpty || symbol == widget.symbol;
+        }).toList(growable: false);
+        _positionsLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _positionsError = error.toString();
+        _positionsLoading = false;
+      });
+    }
+  }
+
+  String _positionValue(Map<String, dynamic> row, List<String> keys, {String fallback = '—'}) {
+    for (final key in keys) {
+      final value = row[key];
+      if (value != null && value.toString().isNotEmpty) return value.toString();
+    }
+    return fallback;
+  }
+
+  Widget _buildInfoTab(Color foreground, Color muted) {
+    final latest = _candles.isEmpty ? null : _candles.last;
+    final high = _candles.isEmpty ? null : _candles.map((c) => c.high).reduce(math.max);
+    final low = _candles.isEmpty ? null : _candles.map((c) => c.low).reduce(math.min);
+    Widget item(String label, String value) => Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: TextStyle(fontSize: 11, color: muted)),
+        const SizedBox(height: 6),
+        Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: foreground)),
+      ]),
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(widget.symbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: foreground)),
+        const SizedBox(height: 4),
+        Text('MT5 · Account ${widget.accountLogin}', style: TextStyle(fontSize: 12, color: muted)),
+        const SizedBox(height: 16),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 2.2,
+          children: [
+            item('Bid', _bid?.toStringAsFixed(_priceDigits) ?? '—'),
+            item('Ask', _ask?.toStringAsFixed(_priceDigits) ?? '—'),
+            item('Spread', _bid != null && _ask != null ? (_ask! - _bid!).toStringAsFixed(_priceDigits) : '—'),
+            item('Timeframe', _timeframe),
+            item('Latest open', latest?.open.toStringAsFixed(_priceDigits) ?? '—'),
+            item('Latest close', latest?.close.toStringAsFixed(_priceDigits) ?? '—'),
+            item('Session high', high?.toStringAsFixed(_priceDigits) ?? '—'),
+            item('Session low', low?.toStringAsFixed(_priceDigits) ?? '—'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text('Market data is supplied by the connected MT5 account.', style: TextStyle(fontSize: 11, color: muted)),
+      ]),
+    );
+  }
+
+  Widget _buildPositionsTab(Color foreground, Color muted) {
+    if (_positionsLoading) return const Center(child: CircularProgressIndicator());
+    if (_positionsError != null) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off_rounded, size: 34),
+          const SizedBox(height: 10),
+          Text('Unable to load positions', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(_positionsError!, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(onPressed: _loadChartPositions, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+        ]),
+      ));
+    }
+    if (_openPositions.isEmpty) {
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.show_chart_rounded, size: 38, color: muted),
+        const SizedBox(height: 10),
+        Text('No open positions for ${widget.symbol}', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 5),
+        Text('Account ${widget.accountLogin}', style: TextStyle(color: muted, fontSize: 12)),
+        TextButton.icon(onPressed: _loadChartPositions, icon: const Icon(Icons.refresh), label: const Text('Refresh')),
+      ]));
+    }
+    return RefreshIndicator(
+      onRefresh: _loadChartPositions,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(12),
+        itemCount: _openPositions.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final row = _openPositions[index];
+          final side = _positionValue(row, ['type', 'Type', 'side', 'trade_type'], fallback: 'Position');
+          final volume = _positionValue(row, ['volume', 'Volume', 'lots', 'size']);
+          final openPrice = _positionValue(row, ['price_open', 'open_price', 'openPrice', 'price']);
+          final pnlRaw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'];
+          final pnl = pnlRaw is num ? pnlRaw.toDouble() : double.tryParse(pnlRaw?.toString() ?? '');
+          final isBuy = side.toLowerCase().contains('buy') || side == '0';
+          return Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(_positionValue(row, ['symbol', 'Symbol'], fallback: widget.symbol), style: const TextStyle(fontWeight: FontWeight.w800))),
+                  Text(side, style: TextStyle(fontWeight: FontWeight.w700, color: isBuy ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
+                  const SizedBox(width: 8),
+                  Text(pnl == null ? '—' : pnl.toStringAsFixed(2), style: TextStyle(fontWeight: FontWeight.w800, color: pnl == null ? foreground : pnl >= 0 ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
+                ]),
+                const SizedBox(height: 10),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('Volume  $volume', style: TextStyle(fontSize: 12, color: muted)),
+                  Text('Open  $openPrice', style: TextStyle(fontSize: 12, color: muted)),
+                  Text('Ticket  ${_positionValue(row, ['ticket', 'Ticket', 'position_id', 'id'])}', style: TextStyle(fontSize: 11, color: muted)),
+                ]),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${widget.symbol}_$_timeframe';
@@ -785,6 +935,44 @@ class _MarketChartPageState extends State<MarketChartPage> {
       appBar: null,
       body: Column(
         children: [
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: Row(
+              children: [
+                for (final entry in const [(0, 'Chart'), (1, 'Info'), (2, 'Positions')])
+                  Expanded(
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _activeMarketTab = entry.$1);
+                        if (entry.$1 == 2) _loadChartPositions();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(entry.$2, style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: _activeMarketTab == entry.$1 ? FontWeight.w800 : FontWeight.w500,
+                            color: _activeMarketTab == entry.$1 ? Theme.of(context).colorScheme.primary : muted,
+                          )),
+                          const SizedBox(height: 8),
+                          Container(height: 2.5, width: 34, decoration: BoxDecoration(
+                            color: _activeMarketTab == entry.$1 ? Theme.of(context).colorScheme.primary : Colors.transparent,
+                            borderRadius: BorderRadius.circular(4),
+                          )),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _activeMarketTab == 1
+                ? _buildInfoTab(foreground, muted)
+                : _activeMarketTab == 2
+                    ? _buildPositionsTab(foreground, muted)
+                    : Column(
+                        children: [
           // Indicators are isolated from drawing tools to prevent mixed, crowded rows.
           SizedBox(
             height: 40,
@@ -948,67 +1136,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
           ),
-          // Multi-indicator selector, matching the compact tab strip used by trading charts.
-          SizedBox(
-            height: 38,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final indicator in const ['MA', 'BOLL', 'EMA', 'BBI', 'VOL', 'MACD', 'KDJ'])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setState(() {
-                        if (_selectedChartIndicators.contains(indicator)) {
-                          _selectedChartIndicators.remove(indicator);
-                        } else {
-                          _selectedChartIndicators.add(indicator);
-                        }
-                        _showEma = _selectedChartIndicators.contains('EMA') ||
-                            _selectedChartIndicators.contains('MA') ||
-                            _selectedChartIndicators.contains('BBI');
-                        _showBollinger = _selectedChartIndicators.contains('BOLL');
-                        _showMacd = _selectedChartIndicators.contains('MACD');
-                        _showRsi = _selectedChartIndicators.contains('KDJ');
-                      }),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              indicator,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: _selectedChartIndicators.contains(indicator)
-                                    ? FontWeight.w800 : FontWeight.w500,
-                                color: _selectedChartIndicators.contains(indicator)
-                                    ? Theme.of(context).colorScheme.primary
-                                    : muted,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 150),
-                              height: 2,
-                              width: 22,
-                              decoration: BoxDecoration(
-                                color: _selectedChartIndicators.contains(indicator)
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
           // Live directional tick pressure. This is an uptick/downtick proxy,
           // not exchange-reported executed buy/sell volume.
           if (_uptickCount + _downtickCount > 0)
@@ -1122,6 +1249,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 ),
               ),
             ),
+                      ],
+                    ),
+          ),
         ],
       ),
     );

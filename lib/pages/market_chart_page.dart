@@ -586,8 +586,16 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final plotBottom = height * 0.70;
-    final fraction = (plotBottom - point.dy) / (plotBottom - 12);
+    final hasLowerPane = widget.showRsi || widget.showMacd;
+    final volumeHeight = height * (hasLowerPane ? 0.12 : 0.19);
+    final volumeTop = height - volumeHeight - 18;
+    final paneHeight = height * 0.12;
+    final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
+    final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
+    final plotTop = 12.0;
+    final plotBottom = (widget.showMacd ? macdTop : rsiTop) - 22;
+    if (point.dy < plotTop || point.dy > plotBottom) return null;
+    final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
   }
 
@@ -706,19 +714,13 @@ class _CandleChartState extends State<_CandleChart> {
                   _selectAt(details.localPosition.dx, constraints.maxWidth);
                 }
               },
-              onPanStart: widget.drawingTool == _DrawingTool.trendline ? (details) => setState(() { _drawStart = details.localPosition; _drawCurrent = details.localPosition; }) : null,
-              onPanUpdate: widget.drawingTool == _DrawingTool.trendline ? (details) => setState(() => _drawCurrent = details.localPosition) : null,
-              onPanEnd: widget.drawingTool == _DrawingTool.trendline ? (_) {
-                if (_drawStart != null && _drawCurrent != null) {
-                  final a = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
-                  final b = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
-                  if (a != null && b != null) widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.trendline, price1: a, price2: b));
-                }
-                setState(() { _drawStart = null; _drawCurrent = null; });
-              } : null,
               onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onScaleStart: (details) {
+                if (widget.drawingTool == _DrawingTool.trendline && details.pointerCount == 1) {
+                  _drawStart = details.localFocalPoint;
+                  _drawCurrent = details.localFocalPoint;
+                }
                 _gestureStartX = details.focalPoint.dx;
                 _gestureStartY = details.focalPoint.dy;
                 _gestureStartCount = _visibleCount;
@@ -726,7 +728,9 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartScaleOffset = _priceScaleOffset;
               },
               onScaleUpdate: (details) {
-                if (details.pointerCount >= 2 && details.focalPoint.dx >= constraints.maxWidth - 74) {
+                if (widget.drawingTool == _DrawingTool.trendline && details.pointerCount == 1 && _drawStart != null) {
+                  setState(() => _drawCurrent = details.localFocalPoint);
+                } else if (details.pointerCount >= 2 && details.focalPoint.dx >= constraints.maxWidth - 74) {
                   final nextScale = (_gestureStartScaleFactor * details.scale).clamp(0.35, 5.0).toDouble();
                   setState(() => _priceScaleFactor = nextScale);
                 } else if (details.pointerCount >= 2) {
@@ -750,7 +754,18 @@ class _CandleChartState extends State<_CandleChart> {
                   }
                 }
               },
-              onScaleEnd: (_) { _gestureStartX = null; _gestureStartY = null; },
+              onScaleEnd: (_) {
+                if (widget.drawingTool == _DrawingTool.trendline && _drawStart != null && _drawCurrent != null) {
+                  final a = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
+                  final b = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
+                  if (a != null && b != null) {
+                    widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.trendline, price1: a, price2: b));
+                  }
+                  setState(() { _drawStart = null; _drawCurrent = null; });
+                }
+                _gestureStartX = null;
+                _gestureStartY = null;
+              },
               child: CustomPaint(
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(

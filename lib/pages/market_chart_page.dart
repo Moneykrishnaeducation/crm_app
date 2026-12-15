@@ -1785,7 +1785,7 @@ class _CandleChartState extends State<_CandleChart> {
     return widget.positions.map((row) {
       final rowTicket = (row['ticket'] ?? row['Ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
       if (rowTicket != ticket) return row;
-      return <String, dynamic>{...row, isSl ? 'stop_loss' : 'take_profit': price};
+      return <String, dynamic>{...row, (isSl ? 'stop_loss' : 'take_profit'): price};
     }).toList(growable: false);
   }
 

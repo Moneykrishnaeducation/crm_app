@@ -97,6 +97,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
   double? _draftStopLoss;
   double? _draftTakeProfit;
   bool _savingPositionChanges = false;
+  bool _positionPanelModifyMode = true;
+  bool _editingStopLossLevel = false;
+  bool _editingTakeProfitLevel = false;
 
   @override
   void initState() {
@@ -218,6 +221,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _selectedChartPosition = position;
       _draftStopLoss = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
       _draftTakeProfit = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+      _positionPanelModifyMode = true;
+      _editingStopLossLevel = false;
+      _editingTakeProfitLevel = false;
     });
   }
 
@@ -237,12 +243,54 @@ class _MarketChartPageState extends State<MarketChartPage> {
     if (reference <= 0) return;
     final offset = (entry ?? reference).abs() * 0.001;
     setState(() {
+      _positionPanelModifyMode = true;
+      _editingStopLossLevel = isStopLoss;
+      _editingTakeProfitLevel = !isStopLoss;
       if (isStopLoss && (_draftStopLoss == null || _draftStopLoss == 0)) {
         _draftStopLoss = reference + (isBuy ? -offset : offset);
       } else if (!isStopLoss && (_draftTakeProfit == null || _draftTakeProfit == 0)) {
         _draftTakeProfit = reference + (isBuy ? offset : -offset);
       }
     });
+  }
+
+  Future<void> _closeSelectedChartPosition() async {
+    final position = _selectedChartPosition;
+    if (position == null || _savingPositionChanges) return;
+    final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
+    if (ticket.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Position ticket is missing.')));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Close position?'),
+        content: Text('Close ticket #$ticket at the current market price?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Close position')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _savingPositionChanges = true);
+    try {
+      final result = await AuthApi.instance.closePosition(accountId: widget.accountLogin, ticket: ticket);
+      if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the close request.');
+      if (!mounted) return;
+      setState(() {
+        _selectedChartPosition = null;
+        _draftStopLoss = null;
+        _draftTakeProfit = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position close request completed.')));
+      await _loadChartPositions();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to close position: ${error.toString().replaceFirst('Exception: ', '')}')));
+    } finally {
+      if (mounted) setState(() => _savingPositionChanges = false);
+    }
   }
 
   Future<void> _saveChartPositionChanges() async {
@@ -1610,66 +1658,93 @@ class _MarketChartPageState extends State<MarketChartPage> {
               final sideText = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toLowerCase();
               final side = sideText.contains('buy') || sideText == '0' || sideText == 'long' ? 'BUY' : 'SELL';
               final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
-              final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
-              final panelColor = isDark ? const Color(0xFF252A32) : theme.colorScheme.surfaceContainerHighest;
-              Widget levelButton(String label, double? value, Color color, bool isSl) => Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _enableChartDraftLevel(isSl),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: color,
-                    side: BorderSide(color: color.withValues(alpha: 0.65)),
-                    padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text(value == null || value == 0 ? '$label  + Add' : '$label  ${value.toStringAsFixed(_priceDigits)}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              final pnl = _positionNumber(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
+              final panelColor = isDark ? const Color(0xFF292A2D) : theme.colorScheme.surfaceContainerHighest;
+              Widget roundLevel(String label, Color color, bool isSl, bool active) => Material(
+                color: active ? color : Colors.transparent,
+                shape: CircleBorder(side: BorderSide(color: color, width: 1.4)),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _enableChartDraftLevel(isSl),
+                  child: SizedBox(width: 42, height: 42, child: Center(
+                    child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: active ? Colors.white : color)),
+                  )),
                 ),
               );
               return Container(
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                padding: EdgeInsets.fromLTRB(16, 9, 16, MediaQuery.of(context).padding.bottom > 0 ? 12 : 16),
                 decoration: BoxDecoration(
                   color: panelColor,
-                  border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.5))),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                  border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.35))),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.08), blurRadius: 16, offset: const Offset(0, -4))],
                 ),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 38, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(8))),
+                  const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: Text('Modify $side  ${widget.symbol}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
-                    Text('#$ticket  •  ${volume?.toStringAsFixed(2) ?? '—'} lot  •  Entry ${entry?.toStringAsFixed(_priceDigits) ?? '—'}',
-                      style: TextStyle(fontSize: 10, color: muted)),
-                    IconButton(visualDensity: VisualDensity.compact, onPressed: () => setState(() {
-                      _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null;
-                    }), icon: const Icon(Icons.close, size: 19)),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton(
+                          onPressed: _savingPositionChanges ? null : (_positionPanelModifyMode ? _saveChartPositionChanges : _closeSelectedChartPosition),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _positionPanelModifyMode ? const Color(0xFF5968C8) : const Color(0xFFE5A12A),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                            shape: const StadiumBorder(),
+                            minimumSize: const Size(0, 42),
+                          ),
+                          child: _savingPositionChanges
+                            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(_positionPanelModifyMode ? 'MODIFY' : 'CLOSE $side ${volume?.toStringAsFixed(2) ?? ''}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    ),
+                    roundLevel('SL', const Color(0xFFE28A2B), true, _editingStopLossLevel),
+                    const SizedBox(width: 12),
+                    roundLevel('TP', const Color(0xFF25A568), false, _editingTakeProfitLevel),
+                    const SizedBox(width: 14),
+                    IconButton(
+                      tooltip: _positionPanelModifyMode ? 'Apply position changes' : 'Close position',
+                      onPressed: _savingPositionChanges ? null : (_positionPanelModifyMode ? _saveChartPositionChanges : _closeSelectedChartPosition),
+                      icon: const Icon(Icons.arrow_forward_rounded, color: Color(0xFF3987F5), size: 30),
+                    ),
                   ]),
+                  const SizedBox(height: 11),
                   Row(children: [
-                    levelButton('SL', _draftStopLoss, const Color(0xFFE34D59), true),
-                    const SizedBox(width: 8),
-                    levelButton('TP', _draftTakeProfit, const Color(0xFF16A36A), false),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Clear stop loss',
-                      onPressed: _draftStopLoss == null ? null : () => setState(() => _draftStopLoss = null),
-                      icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFE34D59)),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _positionPanelModifyMode = false),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Text('Close position', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: !_positionPanelModifyMode ? const Color(0xFFE5A12A) : muted)),
+                        ),
+                      ),
                     ),
-                    IconButton(
-                      tooltip: 'Clear take profit',
-                      onPressed: _draftTakeProfit == null ? null : () => setState(() => _draftTakeProfit = null),
-                      icon: const Icon(Icons.remove_circle_outline, color: Color(0xFF16A36A)),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _positionPanelModifyMode = true),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Text('Modify position', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _positionPanelModifyMode ? const Color(0xFF7889E8) : muted)),
+                        ),
+                      ),
                     ),
                   ]),
-                  const SizedBox(height: 5),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _savingPositionChanges ? null : _saveChartPositionChanges,
-                      child: _savingPositionChanges
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('MODIFY POSITION'),
+                  if (_positionPanelModifyMode)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Text('Select SL or TP, then drag its line. Changes are sent only when you press Modify.',
+                        textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: muted)),
+                    )
+                  else if (pnl != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Text('Floating P/L  ${pnl >= 0 ? '+' : ''}${pnl.toStringAsFixed(2)}',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pnl >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62))),
                     ),
-                  ),
-                  Text('Tap SL or TP to add a level, then drag its chart line. Changes apply only after Modify.',
-                    textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: muted)),
                 ]),
               );
             }),

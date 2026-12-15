@@ -1353,6 +1353,9 @@ class _QuotesPageState extends State<QuotesPage> {
                       isFavorite: isFav,
                       canTrade: canTrade,
                       onToggleFavorite: () => _toggleFavorite(item.symbol),
+                      onChart: widget.onOpenChart != null && item.accountLogin.isNotEmpty
+                          ? () => widget.onOpenChart!(symbol: item.symbol, accountLogin: item.accountLogin)
+                          : null,
                       onTrade: canTrade
                           ? () => widget.onOpenTrade!(
                               symbol: item.symbol,

@@ -339,8 +339,8 @@ class _CandleChartState extends State<_CandleChart> {
   int _gestureStartCount = 90;
 
   List<ChartCandle> get _visibleCandles {
-    final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length);
-    final start = math.max(0, end - _visibleCount);
+    final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
+    final start = math.max(0, end - _visibleCount).toInt();
     return widget.candles.sublist(start, end);
   }
 
@@ -379,7 +379,7 @@ class _CandleChartState extends State<_CandleChart> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Zoom out',
                 onPressed: _visibleCount >= 500 ? null : () {
-                  setState(() => _visibleCount = math.min(500, _visibleCount + 15));
+                  setState(() => _visibleCount = math.min(500, _visibleCount + 15).toInt());
                 },
                 icon: const Icon(Icons.remove, size: 18),
               ),
@@ -387,7 +387,7 @@ class _CandleChartState extends State<_CandleChart> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Zoom in',
                 onPressed: _visibleCount <= 25 ? null : () {
-                  setState(() => _visibleCount = math.max(25, _visibleCount - 15));
+                  setState(() => _visibleCount = math.max(25, _visibleCount - 15).toInt());
                 },
                 icon: const Icon(Icons.add, size: 18),
               ),
@@ -438,7 +438,7 @@ class _CandleChartState extends State<_CandleChart> {
               },
               onScaleUpdate: (details) {
                 if (details.pointerCount >= 2) {
-                  final next = (_gestureStartCount / details.scale).round().clamp(25, 500);
+                  final next = (_gestureStartCount / details.scale).round().clamp(25, 500).toInt();
                   if (next != _visibleCount) setState(() => _visibleCount = next);
                 } else if (_gestureStartX != null && details.focalPoint.dx != _gestureStartX) {
                   final delta = (details.focalPoint.dx - _gestureStartX!).round();
@@ -446,7 +446,7 @@ class _CandleChartState extends State<_CandleChart> {
                   final shift = (delta / candleWidth).round();
                   if (shift != 0) {
                     setState(() {
-                      _endOffset = (_endOffset + shift).clamp(0, math.max(0, widget.candles.length - 1));
+                      _endOffset = (_endOffset + shift).clamp(0, math.max(0, widget.candles.length - 1)).toInt();
                       _gestureStartX = details.focalPoint.dx;
                     });
                   }

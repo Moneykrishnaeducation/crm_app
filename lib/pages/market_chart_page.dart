@@ -146,8 +146,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
   Widget _buildInfoTab(Color foreground, Color muted) {
     final latest = _candles.isEmpty ? null : _candles.last;
-    final high = _candles.isEmpty ? null : _candles.map((c) => c.high).reduce(math.max);
-    final low = _candles.isEmpty ? null : _candles.map((c) => c.low).reduce(math.min);
+    final high = _candles.isEmpty ? null : _candles.map((c) => c.high).reduce((a, b) => math.max(a, b).toDouble());
+    final low = _candles.isEmpty ? null : _candles.map((c) => c.low).reduce((a, b) => math.min(a, b).toDouble());
     Widget item(String label, String value) => Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(

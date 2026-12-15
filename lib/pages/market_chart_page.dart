@@ -328,36 +328,110 @@ class _CandlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.isEmpty) return;
-    const left = 10.0, right = 56.0, top = 14.0, bottom = 18.0;
-    final plot = Rect.fromLTRB(left, top, size.width - right, size.height - bottom);
-    final minPrice = candles.map((c) => c.low).reduce((a,b) => a < b ? a : b);
-    final maxPrice = candles.map((c) => c.high).reduce((a,b) => a > b ? a : b);
+    const left = 8.0, right = 62.0, top = 16.0, bottom = 24.0;
+    final chartHeight = size.height * 0.76;
+    final plot = Rect.fromLTRB(left, top, size.width - right, chartHeight);
+    final volumePlot = Rect.fromLTRB(left, chartHeight + 28, size.width - right, size.height - bottom);
+    final minPrice = candles.map((c) => c.low).reduce(math.min);
+    final maxPrice = candles.map((c) => c.high).reduce(math.max);
     final range = (maxPrice - minPrice).abs();
     final pad = range == 0 ? (maxPrice.abs() * 0.001 + 0.01) : range * 0.08;
     final low = minPrice - pad, high = maxPrice + pad;
     final usable = high - low;
-    final grid = Paint()..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.10)..strokeWidth = 0.7;
-    final label = TextStyle(color: isDark ? Colors.white60 : Colors.black54, fontSize: 9);
-    for (var i=0;i<=5;i++) {
-      final y = plot.top + plot.height*i/5;
-      canvas.drawLine(Offset(plot.left,y),Offset(plot.right,y),grid);
-      final price = high - usable*i/5;
-      final tp = TextPainter(text: TextSpan(text: price.toStringAsFixed(5),style:label),textDirection:TextDirection.ltr)..layout(maxWidth:right-4);
-      tp.paint(canvas,Offset(plot.right+5,y-6));
+    double py(double price) => plot.bottom - (price - low) / usable * plot.height;
+    final gridColor = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.10);
+    final grid = Paint()..color = gridColor..strokeWidth = 0.7;
+    final labelStyle = TextStyle(color: isDark ? Colors.white60 : Colors.black54, fontSize: 9);
+    for (var i = 0; i <= 5; i++) {
+      final y = plot.top + plot.height * i / 5;
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
+      final price = high - usable * i / 5;
+      final tp = TextPainter(
+        text: TextSpan(text: price.toStringAsFixed(2), style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: right - 4);
+      tp.paint(canvas, Offset(plot.right + 5, y - 6));
     }
+
     final step = plot.width / candles.length;
-    final bodyWidth = (step*0.62).clamp(1.5, 14.0);
-    for (var i=0;i<candles.length;i++) {
-      final c=candles[i];
-      final x=plot.left+step*(i+0.5);
-      double py(double p)=>plot.bottom-(p-low)/usable*plot.height;
-      final up=c.close>=c.open;
-      final color=up ? const Color(0xFF16A34A) : const Color(0xFFEF4444);
-      final paint=Paint()..color=color..strokeWidth=1.1;
-      canvas.drawLine(Offset(x,py(c.high)),Offset(x,py(c.low)),paint);
-      final topY=math.min(py(c.open),py(c.close));
-      final bodyHeight=math.max(1.2,(py(c.open)-py(c.close)).abs());
-      canvas.drawRect(Rect.fromLTWH(x-bodyWidth/2,topY,bodyWidth,bodyHeight),paint);
+    final bodyWidth = (step * 0.64).clamp(1.5, 14.0);
+    final upColor = const Color(0xFF16A36A);
+    final downColor = const Color(0xFFE34D59);
+    final maxVolume = candles.map((c) => c.volume).fold<int>(1, math.max);
+    for (var i = 0; i < candles.length; i++) {
+      final candle = candles[i];
+      final x = plot.left + step * (i + 0.5);
+      final rising = candle.close >= candle.open;
+      final color = rising ? upColor : downColor;
+      final wick = Paint()..color = color..strokeWidth = 1.1;
+      canvas.drawLine(Offset(x, py(candle.high)), Offset(x, py(candle.low)), wick);
+      final bodyTop = math.min(py(candle.open), py(candle.close));
+      final bodyHeight = math.max(1.2, (py(candle.open) - py(candle.close)).abs());
+      canvas.drawRect(
+        Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),
+        Paint()..color = color,
+      );
+      final volumeHeight = volumePlot.height * candle.volume / maxVolume;
+      canvas.drawRect(
+        Rect.fromLTWH(x - bodyWidth / 2, volumePlot.bottom - volumeHeight, bodyWidth, volumeHeight),
+        Paint()..color = color.withValues(alpha: 0.55),
+      );
+    }
+
+    const averages = <int, Color>{
+      5: Color(0xFFE4B64B),
+      10: Color(0xFF39A7C8),
+      20: Color(0xFF3976C8),
+      50: Color(0xFFCE6B91),
+    };
+    for (final entry in averages.entries) {
+      final period = entry.key;
+      if (candles.length < period) continue;
+      final path = Path();
+      var started = false;
+      for (var i = period - 1; i < candles.length; i++) {
+        var total = 0.0;
+        for (var j = i - period + 1; j <= i; j++) {
+          total += candles[j].close;
+        }
+        final point = Offset(plot.left + step * (i + 0.5), py(total / period));
+        if (!started) {
+          path.moveTo(point.dx, point.dy);
+          started = true;
+        } else {
+          path.lineTo(point.dx, point.dy);
+        }
+      }
+      canvas.drawPath(path, Paint()
+        ..color = entry.value
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15
+        ..strokeCap = StrokeCap.round);
+    }
+
+    final lastPriceY = py(candles.last.close);
+    final livePaint = Paint()
+      ..color = upColor.withValues(alpha: 0.8)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    const dashWidth = 5.0, dashGap = 4.0;
+    for (var x = plot.left; x < plot.right; x += dashWidth + dashGap) {
+      canvas.drawLine(Offset(x, lastPriceY), Offset(math.min(x + dashWidth, plot.right), lastPriceY), livePaint);
+    }
+
+    final volumeLabel = TextPainter(
+      text: TextSpan(text: 'VOLUME  ·  MA(5, 10, 20, 50)', style: labelStyle.copyWith(fontSize: 9, fontWeight: FontWeight.w600)),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: plot.width);
+    volumeLabel.paint(canvas, Offset(plot.left, chartHeight + 8));
+
+    final indices = <int>{0, candles.length ~/ 2, candles.length - 1};
+    for (final index in indices) {
+      final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true).toLocal();
+      final label = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+      final tp = TextPainter(text: TextSpan(text: label, style: labelStyle), textDirection: TextDirection.ltr)..layout();
+      final x = (plot.left + step * (index + 0.5) - tp.width / 2).clamp(plot.left, plot.right - tp.width);
+      tp.paint(canvas, Offset(x, size.height - bottom + 5));
     }
   }
 

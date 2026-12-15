@@ -70,6 +70,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _showBollinger = false;
   bool _showRsi = false;
   bool _showMacd = false;
+  final List<_ChartDrawing> _drawings = <_ChartDrawing>[];
+  _DrawingTool _drawingTool = _DrawingTool.none;
+  double? _drawingStartX;
+  double? _drawingStartY;
 
   @override
   void initState() {
@@ -94,6 +98,15 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _ask = (quote['ask'] as num?)?.toDouble();
       });
     }
+  }
+
+  void _addHorizontalLine(double price) {
+    setState(() => _drawings.add(_ChartDrawing(type: _DrawingTool.horizontal, price1: price, price2: price)));
+  }
+
+  void _removeLastDrawing() {
+    if (_drawings.isEmpty) return;
+    setState(() => _drawings.removeLast());
   }
 
   Future<void> _toggleFullscreen() async {
@@ -417,6 +430,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 FilterChip(label: const Text('RSI 14'), selected: _showRsi, onSelected: (v) => setState(() => _showRsi = v), visualDensity: VisualDensity.compact),
                 const SizedBox(width: 6),
                 FilterChip(label: const Text('MACD 12/26/9'), selected: _showMacd, onSelected: (v) => setState(() => _showMacd = v), visualDensity: VisualDensity.compact),
+                const SizedBox(width: 6),
+                FilterChip(label: const Text('Horizontal line'), selected: _drawingTool == _DrawingTool.horizontal, onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.horizontal : _DrawingTool.none), visualDensity: VisualDensity.compact),
+                const SizedBox(width: 6),
+                FilterChip(label: const Text('Trendline'), selected: _drawingTool == _DrawingTool.trendline, onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.trendline : _DrawingTool.none), visualDensity: VisualDensity.compact),
+                IconButton(tooltip: 'Undo last drawing', onPressed: _drawings.isEmpty ? null : _removeLastDrawing, icon: const Icon(Icons.undo, size: 18)),
               ],
             ),
           ),
@@ -460,7 +478,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, onDrawingCreated: (drawing) => setState(() => _drawings.add(drawing))),
                     ),
           ),
           if (!_fullscreen)
@@ -523,7 +541,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd});
+  const _CandleChart({super.key, required this.candles, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.onDrawingCreated});
   final List<ChartCandle> candles;
   final bool isDark;
   final int priceDigits;
@@ -531,6 +549,9 @@ class _CandleChart extends StatefulWidget {
   final bool showBollinger;
   final bool showRsi;
   final bool showMacd;
+  final List<_ChartDrawing> drawings;
+  final _DrawingTool drawingTool;
+  final ValueChanged<_ChartDrawing> onDrawingCreated;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -544,6 +565,8 @@ class _CandleChartState extends State<_CandleChart> {
   double? _gestureStartY;
   double _gestureStartScaleFactor = 1.0;
   double _gestureStartScaleOffset = 0.0;
+  Offset? _drawStart;
+  Offset? _drawCurrent;
   int _gestureStartCount = 90;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
@@ -552,6 +575,20 @@ class _CandleChartState extends State<_CandleChart> {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
     final start = math.max(0, end - _visibleCount).toInt();
     return widget.candles.sublist(start, end);
+  }
+
+  double? _priceAt(Offset point, double width, double height) {
+    if (_visibleCandles.isEmpty || point.dx < 8 || point.dx > width - 74) return null;
+    final minPrice = _visibleCandles.map((c) => c.low).reduce(math.min);
+    final maxPrice = _visibleCandles.map((c) => c.high).reduce(math.max);
+    final range = (maxPrice - minPrice).abs();
+    final pad = range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08;
+    final baseRange = range + 2 * pad;
+    final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
+    final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
+    final plotBottom = height * 0.70;
+    final fraction = (plotBottom - point.dy) / (plotBottom - 12);
+    return center - half + fraction * half * 2;
   }
 
   void _selectAt(double localX, double width) {
@@ -661,7 +698,24 @@ class _CandleChartState extends State<_CandleChart> {
               : LayoutBuilder(
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapDown: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
+              onTapDown: (details) {
+                if (widget.drawingTool == _DrawingTool.horizontal) {
+                  final price = _priceAt(details.localPosition, constraints.maxWidth, constraints.maxHeight);
+                  if (price != null) widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.horizontal, price1: price, price2: price));
+                } else {
+                  _selectAt(details.localPosition.dx, constraints.maxWidth);
+                }
+              },
+              onPanStart: widget.drawingTool == _DrawingTool.trendline ? (details) => setState(() { _drawStart = details.localPosition; _drawCurrent = details.localPosition; }) : null,
+              onPanUpdate: widget.drawingTool == _DrawingTool.trendline ? (details) => setState(() => _drawCurrent = details.localPosition) : null,
+              onPanEnd: widget.drawingTool == _DrawingTool.trendline ? (_) {
+                if (_drawStart != null && _drawCurrent != null) {
+                  final a = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
+                  final b = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
+                  if (a != null && b != null) widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.trendline, price1: a, price2: b));
+                }
+                setState(() { _drawStart = null; _drawCurrent = null; });
+              } : null,
               onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
               onScaleStart: (details) {
@@ -708,6 +762,10 @@ class _CandleChartState extends State<_CandleChart> {
                   showBollinger: widget.showBollinger,
                   showRsi: widget.showRsi,
                   showMacd: widget.showMacd,
+                  drawings: widget.drawings,
+                  drawingTool: widget.drawingTool,
+                  previewStart: _drawStart,
+                  previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
                 ),
@@ -770,6 +828,15 @@ class _LegendDot extends StatelessWidget {
   );
 }
 
+enum _DrawingTool { none, horizontal, trendline }
+
+class _ChartDrawing {
+  const _ChartDrawing({required this.type, required this.price1, required this.price2});
+  final _DrawingTool type;
+  final double price1;
+  final double price2;
+}
+
 class _CandlePainter extends CustomPainter {
   _CandlePainter({
     required this.candles,
@@ -780,6 +847,10 @@ class _CandlePainter extends CustomPainter {
     this.showBollinger = false,
     this.showRsi = false,
     this.showMacd = false,
+    this.drawings = const [],
+    this.drawingTool = _DrawingTool.none,
+    this.previewStart,
+    this.previewEnd,
     this.priceScaleFactor = 1.0,
     this.priceScaleOffset = 0.0,
   });
@@ -791,6 +862,10 @@ class _CandlePainter extends CustomPainter {
   final bool showBollinger;
   final bool showRsi;
   final bool showMacd;
+  final List<_ChartDrawing> drawings;
+  final _DrawingTool drawingTool;
+  final Offset? previewStart;
+  final Offset? previewEnd;
   final double priceScaleFactor;
   final double priceScaleOffset;
 
@@ -1060,6 +1135,25 @@ class _CandlePainter extends CustomPainter {
       title.paint(canvas, Offset(macdPlot.left, macdTop));
     }
 
+    double drawingY(double value) => priceY(value).clamp(plot.top, plot.bottom).toDouble();
+    for (final drawing in drawings) {
+      final paint = Paint()..color = const Color(0xFF3B82F6)..strokeWidth = 1.4..style = PaintingStyle.stroke;
+      if (drawing.type == _DrawingTool.horizontal) {
+        final y = drawingY(drawing.price1);
+        for (var x = plot.left; x < plot.right; x += 9) {
+          canvas.drawLine(Offset(x, y), Offset(math.min(x + 5, plot.right).toDouble(), y), paint);
+        }
+        final tag = TextPainter(text: TextSpan(text: drawing.price1.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout(maxWidth: right - 5);
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18), const Radius.circular(3)), Paint()..color = const Color(0xFF3B82F6));
+        tag.paint(canvas, Offset(plot.right + 4, y - 5));
+      } else {
+        canvas.drawLine(Offset(plot.left, drawingY(drawing.price1)), Offset(plot.right, drawingY(drawing.price2)), paint);
+      }
+    }
+    if (previewStart != null && previewEnd != null && drawingTool == _DrawingTool.trendline) {
+      canvas.drawLine(previewStart!, previewEnd!, Paint()..color = const Color(0xFF3B82F6)..strokeWidth = 1.5..style = PaintingStyle.stroke);
+    }
+
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final selectedX = plot.left + step * (selectedIndex! + 0.5);
       final crosshairPaint = Paint()
@@ -1122,6 +1216,10 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||
     oldDelegate.showMacd != showMacd ||
+    oldDelegate.drawings != drawings ||
+    oldDelegate.drawingTool != drawingTool ||
+    oldDelegate.previewStart != previewStart ||
+    oldDelegate.previewEnd != previewEnd ||
     oldDelegate.priceScaleFactor != priceScaleFactor ||
     oldDelegate.priceScaleOffset != priceScaleOffset;
 }

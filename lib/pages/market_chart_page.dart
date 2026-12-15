@@ -1284,6 +1284,19 @@ class _CandlePainter extends CustomPainter {
     double priceY(double value) => plot.bottom - (value - low) / priceRange * plot.height;
 
     final axisColor = isDark ? Colors.white60 : Colors.black54;
+    final axisBackground = Paint()
+      ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.025);
+    canvas.drawRect(
+      Rect.fromLTRB(plot.right, plot.top, size.width, volumePlot.bottom),
+      axisBackground,
+    );
+    canvas.drawLine(
+      Offset(plot.right, plot.top),
+      Offset(plot.right, volumePlot.bottom),
+      Paint()
+        ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12)
+        ..strokeWidth = 0.8,
+    );
     final grid = Paint()
       ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.09)
       ..strokeWidth = 0.7;
@@ -1296,7 +1309,8 @@ class _CandlePainter extends CustomPainter {
         text: TextSpan(text: value.toStringAsFixed(priceDigits), style: axisStyle),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: right - 5);
-      label.paint(canvas, Offset(plot.right + 5, y - 6));
+      final labelY = (y - 6).clamp(plot.top, plot.bottom - 12).toDouble();
+      label.paint(canvas, Offset(plot.right + 5, labelY));
     }
 
     final step = plot.width / candles.length;
@@ -1304,6 +1318,10 @@ class _CandlePainter extends CustomPainter {
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);
     final maxVolume = candles.map((c) => c.volume).fold<int>(1, (a, b) => a > b ? a : b);
+
+    // Keep candles, overlays, indicators and volume bars inside the shared plot column.
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(plot.left, plot.top, plot.right, volumePlot.bottom));
 
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
@@ -1520,6 +1538,8 @@ class _CandlePainter extends CustomPainter {
       title.paint(canvas, Offset(macdPlot.left, macdTop));
     }
 
+    canvas.restore();
+
     double drawingY(double value) => priceY(value).clamp(plot.top, plot.bottom).toDouble();
     for (final drawing in drawings) {
       final paint = Paint()..color = const Color(0xFF3B82F6)..strokeWidth = 1.4..style = PaintingStyle.stroke;
@@ -1616,7 +1636,14 @@ class _CandlePainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    volumeTitle.paint(canvas, Offset(plot.left, volumeTop));
+    volumeTitle.paint(canvas, Offset(plot.left, volumeTop + 1));
+    canvas.drawLine(
+      Offset(plot.left, volumePlot.top - 5),
+      Offset(plot.right, volumePlot.top - 5),
+      Paint()
+        ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12)
+        ..strokeWidth = 0.8,
+    );
 
     final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
     for (final index in labels) {

@@ -5098,3 +5098,4 @@ Widget _detailTradeRow(
     Container(height: 1, color: border),
   ]),
 );
+

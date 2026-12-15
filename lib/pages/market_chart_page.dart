@@ -773,29 +773,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
       appBar: null,
       body: Column(
         children: [
-          // Live quote strip: fixed gutters keep BID, ASK and feed status aligned.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _QuoteValue(
-                  label: 'BID',
-                  value: _bid,
-                  digits: _priceDigits,
-                  color: const Color(0xFF2563EB),
-                ),
-                const SizedBox(width: 28),
-                _QuoteValue(
-                  label: 'ASK',
-                  value: _ask,
-                  digits: _priceDigits,
-                  color: const Color(0xFFD4A017),
-                ),
-
-              ],
-            ),
-          ),
           // Indicators are isolated from drawing tools to prevent mixed, crowded rows.
           SizedBox(
             height: 40,
@@ -958,43 +935,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
-          ),
-          // Compact status/footer sits above the trade controls, not beneath them.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
-            child: Row(
-              children: [
-                Text(
-                  '${_candles.length} candles',
-                  style: TextStyle(color: muted, fontSize: 10),
-                ),
-                const Spacer(),
-                Text(
-                  _timeframe,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: _loadingOlder ? null : _loadOlderHistory,
-                  icon: _loadingOlder
-                      ? const SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.history_rounded, size: 15),
-                  label: const Text('Older'),
-                ),
-              ],
-            ),
           ),
           if (!_fullscreen)
             SafeArea(

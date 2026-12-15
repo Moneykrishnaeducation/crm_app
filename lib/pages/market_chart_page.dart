@@ -209,6 +209,25 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return symbol.toUpperCase() == widget.symbol.toUpperCase() && entry != null && entry > 0;
   }).toList(growable: false);
 
+  Future<void> _modifyChartPositionLevel(Map<String, dynamic> position, bool isStopLoss, double price) async {
+    final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
+    if (ticket.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to modify position: ticket is missing.')));
+      return;
+    }
+    try {
+      final result = await AuthApi.instance.modifyPosition(accountId: widget.accountLogin, ticket: ticket, stopLoss: isStopLoss ? price : null, takeProfit: isStopLoss ? null : price);
+      if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the position modification.');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? (isStopLoss ? 'Stop Loss updated.' : 'Take Profit updated.'))));
+      await _loadChartPositions();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ' + error.toString().replaceFirst('Exception: ', ''))));
+      await _loadChartPositions();
+    }
+  }
+
   Future<void> _loadChartPositions() async {
     if (_positionsLoading) return;
     setState(() {
@@ -1521,7 +1540,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, onPositionLevelChanged: _modifyChartPositionLevel),
                     ),
           ),
           // Live directional tick pressure. This is an uptick/downtick proxy,
@@ -1711,7 +1730,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -1726,6 +1745,7 @@ class _CandleChart extends StatefulWidget {
   final ValueChanged<_ChartDrawing> onDrawingCreated;
   final ValueChanged<int?> onDrawingSelected;
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
+  final Future<void> Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -1751,6 +1771,23 @@ class _CandleChartState extends State<_CandleChart> {
   Offset? _gestureStartFocalPoint;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
+  Map<String, dynamic>? _draggingPosition;
+  bool? _draggingStopLoss;
+  double? _draggingPrice;
+  bool _savingPositionLevel = false;
+
+  List<Map<String, dynamic>> get _displayPositions {
+    final active = _draggingPosition;
+    final price = _draggingPrice;
+    final isSl = _draggingStopLoss;
+    if (active == null || price == null || isSl == null) return widget.positions;
+    final ticket = (active['ticket'] ?? active['Ticket'] ?? active['position_id'] ?? active['id'] ?? '').toString();
+    return widget.positions.map((row) {
+      final rowTicket = (row['ticket'] ?? row['Ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
+      if (rowTicket != ticket) return row;
+      return <String, dynamic>{...row, isSl ? 'stop_loss' : 'take_profit': price};
+    }).toList(growable: false);
+  }
 
   List<ChartCandle> get _visibleCandles {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
@@ -1758,10 +1795,33 @@ class _CandleChartState extends State<_CandleChart> {
     return widget.candles.sublist(start, end);
   }
 
+  double? _chartPriceValue(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final raw = row[key];
+      if (raw is num) return raw.toDouble();
+      if (raw != null) {
+        final value = double.tryParse(raw.toString().replaceAll(',', '').trim());
+        if (value != null && value.isFinite) return value;
+      }
+    }
+    return null;
+  }
+
   double? _priceAt(Offset point, double width, double height) {
     if (_visibleCandles.isEmpty || point.dx < 8 || point.dx > width - 74) return null;
-    final minPrice = _visibleCandles.map((c) => c.low).reduce(math.min);
-    final maxPrice = _visibleCandles.map((c) => c.high).reduce(math.max);
+    final values = <double>[..._visibleCandles.expand((c) => <double>[c.low, c.high])];
+    for (final row in _displayPositions) {
+      for (final keys in <List<String>>[
+        ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
+        ['stop_loss', 'sl', 'StopLoss', 'stopLoss'],
+        ['take_profit', 'tp', 'TakeProfit', 'takeProfit'],
+      ]) {
+        final value = _chartPriceValue(row, keys);
+        if (value != null && value > 0) values.add(value);
+      }
+    }
+    final minPrice = values.reduce(math.min);
+    final maxPrice = values.reduce(math.max);
     final range = (maxPrice - minPrice).abs();
     final pad = range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08;
     final baseRange = range + 2 * pad;
@@ -1778,6 +1838,56 @@ class _CandleChartState extends State<_CandleChart> {
     if (point.dy < plotTop || point.dy > plotBottom) return null;
     final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
+  }
+
+  double? _priceToScreenY(double price, double width, double height) {
+    final visible = _visibleCandles;
+    if (visible.isEmpty) return null;
+    final values = <double>[...visible.expand((c) => <double>[c.low, c.high])];
+    for (final row in _displayPositions) {
+      for (final keys in <List<String>>[
+        ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
+        ['stop_loss', 'sl', 'StopLoss', 'stopLoss'],
+        ['take_profit', 'tp', 'TakeProfit', 'takeProfit'],
+      ]) {
+        final value = _chartPriceValue(row, keys);
+        if (value != null && value > 0) values.add(value);
+      }
+    }
+    final minPrice = values.reduce(math.min), maxPrice = values.reduce(math.max);
+    final range = (maxPrice - minPrice).abs();
+    final pad = range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08;
+    final baseRange = range + 2 * pad;
+    final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
+    final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
+    final lower = widget.showRsi || widget.showMacd;
+    final volumeTop = height - height * (lower ? 0.12 : 0.19) - 18;
+    final paneHeight = height * 0.12;
+    final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
+    final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
+    final top = 12.0, bottom = (widget.showMacd ? macdTop : rsiTop) - 22;
+    final fraction = (price - (center - half)) / (half * 2);
+    return bottom - fraction * (bottom - top);
+  }
+
+  ({Map<String, dynamic> position, bool isStopLoss})? _hitTestPositionLevel(Offset point, double width, double height) {
+    if (point.dx < 8 || point.dx > width - 74) return null;
+    ({Map<String, dynamic> position, bool isStopLoss})? nearest;
+    var distance = 22.0;
+    for (final row in _displayPositions) {
+      for (final level in <({List<String> keys, bool isSl})>[
+        (keys: ['stop_loss', 'sl', 'StopLoss', 'stopLoss'], isSl: true),
+        (keys: ['take_profit', 'tp', 'TakeProfit', 'takeProfit'], isSl: false),
+      ]) {
+        final value = _chartPriceValue(row, level.keys);
+        if (value == null || value <= 0) continue;
+        final y = _priceToScreenY(value, width, height);
+        if (y == null) continue;
+        final delta = (point.dy - y).abs();
+        if (delta < distance) { distance = delta; nearest = (position: row, isStopLoss: level.isSl); }
+      }
+    }
+    return nearest;
   }
 
   double _snapPriceToCandleExtremum(double price) {
@@ -2030,6 +2140,15 @@ class _CandleChartState extends State<_CandleChart> {
               onScaleStart: (details) {
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
+                _draggingPosition = null;
+                _draggingStopLoss = null;
+                _draggingPrice = null;
+                final positionLevel = widget.drawingTool == _DrawingTool.none ? _hitTestPositionLevel(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight) : null;
+                if (positionLevel != null && details.pointerCount == 1) {
+                  _draggingPosition = positionLevel.position;
+                  _draggingStopLoss = positionLevel.isStopLoss;
+                  _draggingPrice = _chartPriceValue(positionLevel.position, positionLevel.isStopLoss ? ['stop_loss', 'sl', 'StopLoss', 'stopLoss'] : ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+                }
                 final selected = widget.selectedDrawingIndex;
                 if (widget.drawingTool == _DrawingTool.none &&
                     selected != null &&
@@ -2071,7 +2190,10 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartScaleOffset = _priceScaleOffset;
               },
               onScaleUpdate: (details) {
-                if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
+                if (_draggingPosition != null && _draggingStopLoss != null && details.pointerCount == 1) {
+                  final nextPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  if (nextPrice != null && nextPrice > 0) setState(() => _draggingPrice = nextPrice);
+                } else if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
                   final selected = widget.selectedDrawingIndex;
                   final currentPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (selected != null && currentPrice != null) {
@@ -2169,7 +2291,22 @@ class _CandleChartState extends State<_CandleChart> {
                   }
                 }
               },
-              onScaleEnd: (_) {
+              onScaleEnd: (_) async {
+                final position = _draggingPosition;
+                final isStopLoss = _draggingStopLoss;
+                final newPrice = _draggingPrice;
+                _draggingPosition = null;
+                _draggingStopLoss = null;
+                _draggingPrice = null;
+                if (position != null && isStopLoss != null && newPrice != null && !_savingPositionLevel) {
+                  _savingPositionLevel = true;
+                  setState(() {});
+                  try {
+                    await widget.onPositionLevelChanged(position, isStopLoss, double.parse(newPrice.toStringAsFixed(widget.priceDigits)));
+                  } finally {
+                    _savingPositionLevel = false;
+                  }
+                }
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
                 _moveStartPoint = null;
@@ -2196,7 +2333,7 @@ class _CandleChartState extends State<_CandleChart> {
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(
                   candles: visible,
-                  positions: widget.positions,
+                  positions: _displayPositions,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
                   priceDigits: widget.priceDigits,

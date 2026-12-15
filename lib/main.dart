@@ -2593,6 +2593,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         ),
                                         onSelectPage: _selectPage,
                                         onOpenReport: _openDashboardTradeReport,
+                                        onOpenMarketChart: _openMarketChart,
                                         scrollController:
                                             _dashboardScrollController,
                                       ),

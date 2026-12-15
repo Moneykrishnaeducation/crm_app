@@ -66,16 +66,24 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void initState() {
     super.initState();
     _subscription = _ws.messages.listen(_handleMessage);
+    unawaited(_startLiveSubscription());
+    unawaited(_loadHistory());
+  }
+
+  Future<void> _startLiveSubscription() async {
+    final connected = await _ws.connect();
+    if (!mounted || !connected) return;
     _ws.sendJson(<String, dynamic>{
       'type': 'symbols_subscribe',
       'account_id': widget.accountLogin,
       'symbols': <String>[widget.symbol],
     });
-    unawaited(_loadHistory());
     final quote = _ws.cachedSymbolQuote(widget.symbol, accountId: widget.accountLogin);
-    if (quote != null) {
-      _bid = (quote['bid'] as num?)?.toDouble();
-      _ask = (quote['ask'] as num?)?.toDouble();
+    if (quote != null && mounted) {
+      setState(() {
+        _bid = (quote['bid'] as num?)?.toDouble();
+        _ask = (quote['ask'] as num?)?.toDouble();
+      });
     }
   }
 
@@ -177,8 +185,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _candles[_candles.length - 1] = ChartCandle(
         time: last.time,
         open: last.open,
-        high: math.max(last.high, price),
-        low: math.min(last.low, price),
+        high: math.max(last.high, price).toDouble(),
+        low: math.min(last.low, price).toDouble(),
         close: price,
         volume: last.volume,
       );
@@ -186,8 +194,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _candles.add(ChartCandle(
         time: bucket,
         open: last.close,
-        high: math.max(last.close, price),
-        low: math.min(last.close, price),
+        high: math.max(last.close, price).toDouble(),
+        low: math.min(last.close, price).toDouble(),
         close: price,
       ));
       if (_candles.length > 500) _candles.removeAt(0);
@@ -371,7 +379,7 @@ class _CandlePainter extends CustomPainter {
       final color = rising ? upColor : downColor;
       final wick = Paint()..color = color..strokeWidth = 1.1;
       canvas.drawLine(Offset(x, py(candle.high)), Offset(x, py(candle.low)), wick);
-      final bodyTop = math.min(py(candle.open), py(candle.close));
+      final bodyTop = math.min(py(candle.open), py(candle.close)).toDouble();
       final bodyHeight = math.max(1.2, (py(candle.open) - py(candle.close)).abs()).toDouble();
       canvas.drawRect(
         Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),

@@ -3392,6 +3392,12 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.positions.toString() != positions.toString() ||
     oldDelegate.selectedIndex != selectedIndex ||
     oldDelegate.priceDigits != priceDigits ||
+    oldDelegate.pointSize != pointSize ||
+    oldDelegate.tickSize != tickSize ||
+    oldDelegate.tickValue != tickValue ||
+    oldDelegate.profitCurrency != profitCurrency ||
+    oldDelegate.liveBid != liveBid ||
+    oldDelegate.liveAsk != liveAsk ||
     oldDelegate.showEma != showEma ||
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||

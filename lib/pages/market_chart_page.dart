@@ -336,6 +336,13 @@ class _MarketChartPageState extends State<MarketChartPage> {
           IconButton(tooltip: 'Refresh chart', onPressed: _loading ? null : _loadHistory, icon: const Icon(Icons.refresh)),
         ],
       ),
+      floatingActionButton: _fullscreen
+          ? FloatingActionButton.small(
+              tooltip: 'Exit full screen',
+              onPressed: _toggleFullscreen,
+              child: const Icon(Icons.fullscreen_exit),
+            )
+          : null,
       body: Column(
         children: [
           Padding(

@@ -998,23 +998,87 @@ class _CandleChartState extends State<_CandleChart> {
         if (selected != null)
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(8, 0, 8, 5),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(8),
+              color: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest
+                  .withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.35),
+              ),
             ),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 4,
+            child: Row(
               children: [
-                _OhlcValue(label: 'O', value: selected.open, digits: widget.priceDigits, color: muted),
-                _OhlcValue(label: 'H', value: selected.high, digits: widget.priceDigits, color: const Color(0xFF16A36A)),
-                _OhlcValue(label: 'L', value: selected.low, digits: widget.priceDigits, color: const Color(0xFFE34D59)),
-                _OhlcValue(label: 'C', value: selected.close, digits: widget.priceDigits, color: muted),
-                Text(
-                  DateTime.fromMillisecondsSinceEpoch(selected.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
-                  style: TextStyle(fontSize: 10, color: muted),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _OhlcValue(
+                          label: 'O',
+                          value: selected.open,
+                          digits: widget.priceDigits,
+                          color: muted,
+                        ),
+                        const SizedBox(width: 12),
+                        _OhlcValue(
+                          label: 'H',
+                          value: selected.high,
+                          digits: widget.priceDigits,
+                          color: const Color(0xFF16A36A),
+                        ),
+                        const SizedBox(width: 12),
+                        _OhlcValue(
+                          label: 'L',
+                          value: selected.low,
+                          digits: widget.priceDigits,
+                          color: const Color(0xFFE34D59),
+                        ),
+                        const SizedBox(width: 12),
+                        _OhlcValue(
+                          label: 'C',
+                          value: selected.close,
+                          digits: widget.priceDigits,
+                          color: muted,
+                        ),
+                        const SizedBox(width: 12),
+                        _OhlcValue(
+                          label: 'VOL',
+                          value: selected.volume.toDouble(),
+                          digits: 0,
+                          color: muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (selected.close >= selected.open
+                            ? const Color(0xFF16A36A)
+                            : const Color(0xFFE34D59))
+                        .withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${selected.close >= selected.open ? '+' : ''}'
+                    '${(selected.close - selected.open).toStringAsFixed(widget.priceDigits)}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: selected.close >= selected.open
+                          ? const Color(0xFF16A36A)
+                          : const Color(0xFFE34D59),
+                    ),
+                  ),
                 ),
               ],
             ),

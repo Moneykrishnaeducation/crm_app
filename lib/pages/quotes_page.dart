@@ -2444,14 +2444,32 @@ Future<void> _showQuoteActionsSheet(
                 },
               ),
               if (onChart != null)
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  leading: Icon(LucideIcons.chartCandlestick, color: scheme.primary),
-                  title: Text('Chart ${item.symbol}'),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    onChart();
-                  },
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.58),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: scheme.primary.withValues(alpha: 0.22)),
+                  ),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    leading: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(LucideIcons.chartCandlestick, color: scheme.primary, size: 22),
+                    ),
+                    title: Text('Open full chart', style: TextStyle(fontWeight: FontWeight.w800, color: scheme.onSurface)),
+                    subtitle: Text('${item.symbol} · Live MT5 candles, indicators and timeframes', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                    trailing: Icon(Icons.chevron_right_rounded, color: scheme.primary),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      onChart();
+                    },
+                  ),
                 ),
               if (canTrade && onTrade != null)
                 ListTile(

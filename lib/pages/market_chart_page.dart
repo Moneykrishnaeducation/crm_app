@@ -792,38 +792,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   digits: _priceDigits,
                   color: const Color(0xFFD4A017),
                 ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: (_isLive ? const Color(0xFF16A34A) : muted)
-                        .withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: _isLive ? const Color(0xFF16A34A) : muted,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _isLive ? 'LIVE' : 'WAITING',
-                        style: TextStyle(
-                          color: _isLive ? const Color(0xFF16A34A) : muted,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+
               ],
             ),
           ),
@@ -1312,44 +1281,7 @@ class _CandleChartState extends State<_CandleChart> {
           ),
         ),
         // Chart navigation controls occupy a stable, evenly spaced row.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _ChartToolButton(
-                tooltip: 'Zoom out',
-                icon: Icons.remove_rounded,
-                onPressed: _visibleCount >= 500
-                    ? null
-                    : () => setState(() => _visibleCount = math.min(500, _visibleCount + 15).toInt()),
-              ),
-              _ChartToolButton(
-                tooltip: 'Zoom in',
-                icon: Icons.add_rounded,
-                onPressed: _visibleCount <= 25
-                    ? null
-                    : () => setState(() => _visibleCount = math.max(25, _visibleCount - 15).toInt()),
-              ),
-              _ChartToolButton(
-                tooltip: 'Reset price scale',
-                icon: Icons.fit_screen_rounded,
-                onPressed: () => setState(() {
-                  _priceScaleFactor = 1.0;
-                  _priceScaleOffset = 0.0;
-                }),
-              ),
-              _ChartToolButton(
-                tooltip: 'Go to latest candle',
-                icon: Icons.my_location_rounded,
-                onPressed: () => setState(() {
-                  _endOffset = 0;
-                  _selectedIndex = null;
-                }),
-              ),
-            ],
-          ),
-        ),
+
         if (selected != null)
           Container(
             width: double.infinity,

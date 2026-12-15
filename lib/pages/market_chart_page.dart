@@ -1681,6 +1681,75 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition),
                     ),
           ),
+          if (_selectedChartPosition != null)
+            Builder(builder: (context) {
+              final position = _selectedChartPosition!;
+              final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
+              final side = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toUpperCase();
+              final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
+              final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+              final panelColor = isDark ? const Color(0xFF252A32) : theme.colorScheme.surfaceContainerHighest;
+              Widget levelButton(String label, double? value, Color color, bool isSl) => Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _enableChartDraftLevel(isSl),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: color,
+                    side: BorderSide(color: color.withValues(alpha: 0.65)),
+                    padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text(value == null || value == 0 ? '$label  + Add' : '$label  ${value.toStringAsFixed(_priceDigits)}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                ),
+              );
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                decoration: BoxDecoration(
+                  color: panelColor,
+                  border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.5))),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    Expanded(child: Text('Modify $side  ${widget.symbol}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
+                    Text('#$ticket  •  ${volume?.toStringAsFixed(2) ?? '—'} lot  •  Entry ${entry?.toStringAsFixed(_priceDigits) ?? '—'}',
+                      style: TextStyle(fontSize: 10, color: muted)),
+                    IconButton(visualDensity: VisualDensity.compact, onPressed: () => setState(() {
+                      _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null;
+                    }), icon: const Icon(Icons.close, size: 19)),
+                  ]),
+                  Row(children: [
+                    levelButton('SL', _draftStopLoss, const Color(0xFFE34D59), true),
+                    const SizedBox(width: 8),
+                    levelButton('TP', _draftTakeProfit, const Color(0xFF16A36A), false),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Clear stop loss',
+                      onPressed: _draftStopLoss == null ? null : () => setState(() => _draftStopLoss = null),
+                      icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFE34D59)),
+                    ),
+                    IconButton(
+                      tooltip: 'Clear take profit',
+                      onPressed: _draftTakeProfit == null ? null : () => setState(() => _draftTakeProfit = null),
+                      icon: const Icon(Icons.remove_circle_outline, color: Color(0xFF16A36A)),
+                    ),
+                  ]),
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _savingPositionChanges ? null : _saveChartPositionChanges,
+                      child: _savingPositionChanges
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('MODIFY POSITION'),
+                    ),
+                  ),
+                  Text('Tap SL or TP to add a level, then drag its chart line. Changes apply only after Modify.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: muted)),
+                ]),
+              );
+            }),
           // Live directional tick pressure. This is an uptick/downtick proxy,
           // not exchange-reported executed buy/sell volume.
           if (_uptickCount + _downtickCount > 0)
@@ -1883,7 +1952,7 @@ class _CandleChart extends StatefulWidget {
   final ValueChanged<_ChartDrawing> onDrawingCreated;
   final ValueChanged<int?> onDrawingSelected;
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
-  final Future<void> Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
+  final void Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
   final ValueChanged<Map<String, dynamic>> onPositionSelected;
   final Map<String, dynamic>? selectedPosition;
   final double? draftStopLoss;

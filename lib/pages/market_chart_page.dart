@@ -454,39 +454,155 @@ class _MarketChartPageState extends State<MarketChartPage> {
           : null,
       body: Column(
         children: [
+          // Live quote strip: fixed gutters keep BID, ASK and feed status aligned.
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                _QuoteValue(label: 'BID', value: _bid, digits: _priceDigits, color: const Color(0xFF2563EB)),
-                const SizedBox(width: 24),
-                _QuoteValue(label: 'ASK', value: _ask, digits: _priceDigits, color: const Color(0xFFD4A017)),
+                _QuoteValue(
+                  label: 'BID',
+                  value: _bid,
+                  digits: _priceDigits,
+                  color: const Color(0xFF2563EB),
+                ),
+                const SizedBox(width: 28),
+                _QuoteValue(
+                  label: 'ASK',
+                  value: _ask,
+                  digits: _priceDigits,
+                  color: const Color(0xFFD4A017),
+                ),
                 const Spacer(),
-                Text(_isLive ? 'LIVE' : 'WAITING FOR MT5 TICKS', style: TextStyle(color: _isLive ? const Color(0xFF16A34A) : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: (_isLive ? const Color(0xFF16A34A) : muted)
+                        .withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: _isLive ? const Color(0xFF16A34A) : muted,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _isLive ? 'LIVE' : 'WAITING',
+                        style: TextStyle(
+                          color: _isLive ? const Color(0xFF16A34A) : muted,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
+          // Indicators are isolated from drawing tools to prevent mixed, crowded rows.
+          SizedBox(
+            height: 40,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              scrollDirection: Axis.horizontal,
+              children: [
+                FilterChip(
+                  label: const Text('EMA 20'),
+                  selected: _showEma,
+                  onSelected: (v) => setState(() => _showEma = v),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                ),
+                const SizedBox(width: 7),
+                FilterChip(
+                  label: const Text('Bollinger'),
+                  selected: _showBollinger,
+                  onSelected: (v) => setState(() => _showBollinger = v),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                ),
+                const SizedBox(width: 7),
+                FilterChip(
+                  label: const Text('RSI 14'),
+                  selected: _showRsi,
+                  onSelected: (v) => setState(() => _showRsi = v),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                ),
+                const SizedBox(width: 7),
+                FilterChip(
+                  label: const Text('MACD 12/26/9'),
+                  selected: _showMacd,
+                  onSelected: (v) => setState(() => _showMacd = v),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                ),
+              ],
+            ),
+          ),
+          // Drawing tools have their own toolbar and never compete with indicators.
           SizedBox(
             height: 38,
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               scrollDirection: Axis.horizontal,
               children: [
-                FilterChip(label: const Text('EMA 20'), selected: _showEma, onSelected: (v) => setState(() => _showEma = v), visualDensity: VisualDensity.compact),
+                FilterChip(
+                  label: const Text('Cursor'),
+                  selected: _drawingTool == _DrawingTool.none,
+                  onSelected: (_) => setState(() => _drawingTool = _DrawingTool.none),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 const SizedBox(width: 6),
-                FilterChip(label: const Text('Bollinger'), selected: _showBollinger, onSelected: (v) => setState(() => _showBollinger = v), visualDensity: VisualDensity.compact),
+                FilterChip(
+                  label: const Text('Horizontal'),
+                  selected: _drawingTool == _DrawingTool.horizontal,
+                  onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.horizontal : _DrawingTool.none),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 const SizedBox(width: 6),
-                FilterChip(label: const Text('RSI 14'), selected: _showRsi, onSelected: (v) => setState(() => _showRsi = v), visualDensity: VisualDensity.compact),
+                FilterChip(
+                  label: const Text('Trendline'),
+                  selected: _drawingTool == _DrawingTool.trendline,
+                  onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.trendline : _DrawingTool.none),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 const SizedBox(width: 6),
-                FilterChip(label: const Text('MACD 12/26/9'), selected: _showMacd, onSelected: (v) => setState(() => _showMacd = v), visualDensity: VisualDensity.compact),
-                const SizedBox(width: 6),
-                FilterChip(label: const Text('Horizontal line'), selected: _drawingTool == _DrawingTool.horizontal, onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.horizontal : _DrawingTool.none), visualDensity: VisualDensity.compact),
-                const SizedBox(width: 6),
-                FilterChip(label: const Text('Trendline'), selected: _drawingTool == _DrawingTool.trendline, onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.trendline : _DrawingTool.none), visualDensity: VisualDensity.compact),
-                const SizedBox(width: 6),
-                FilterChip(label: const Text('Fibonacci'), selected: _drawingTool == _DrawingTool.fibonacci, onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.fibonacci : _DrawingTool.none), visualDensity: VisualDensity.compact),
-                IconButton(tooltip: 'Undo last drawing', onPressed: _drawings.isEmpty ? null : _removeLastDrawing, icon: const Icon(Icons.undo, size: 18)),
-                IconButton(tooltip: 'Delete selected drawing', onPressed: _selectedDrawingIndex == null ? null : _deleteSelectedDrawing, icon: const Icon(Icons.delete_outline, size: 18)),
+                FilterChip(
+                  label: const Text('Fibonacci'),
+                  selected: _drawingTool == _DrawingTool.fibonacci,
+                  onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.fibonacci : _DrawingTool.none),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                IconButton(
+                  tooltip: 'Undo last drawing',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _drawings.isEmpty ? null : _removeLastDrawing,
+                  icon: const Icon(Icons.undo_rounded, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Delete selected drawing',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _selectedDrawingIndex == null ? null : _deleteSelectedDrawing,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                ),
               ],
             ),
           ),
@@ -496,17 +612,26 @@ class _MarketChartPageState extends State<MarketChartPage> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               scrollDirection: Axis.horizontal,
               children: _timeframes.map((tf) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-                child: ChoiceChip(
-                  label: Text(tf),
-                  selected: tf == _timeframe,
-                  onSelected: (_) {
-                    if (_timeframe == tf) return;
-                    setState(() { _timeframe = tf; _drawings.clear(); _selectedDrawingIndex = null; });
-                    _loadDrawings();
-                    _loadHistory();
-                  },
-                  visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.only(right: 6, top: 4, bottom: 4),
+                child: SizedBox(
+                  width: 48,
+                  child: ChoiceChip(
+                    label: Center(child: Text(tf)),
+                    selected: tf == _timeframe,
+                    onSelected: (_) {
+                      if (_timeframe == tf) return;
+                      setState(() {
+                        _timeframe = tf;
+                        _drawings.clear();
+                        _selectedDrawingIndex = null;
+                      });
+                      _loadDrawings();
+                      _loadHistory();
+                    },
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: EdgeInsets.zero,
+                  ),
                 ),
               )).toList(),
             ),
@@ -530,7 +655,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 : _candles.isEmpty
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
           ),

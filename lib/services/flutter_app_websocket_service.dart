@@ -238,12 +238,14 @@ class FlutterAppWebSocketService {
     required String symbol,
     required String timeframe,
     int limit = 500,
+    int? beforeTime,
   }) => request(<String, dynamic>{
     'type': 'chart_history_request',
     'account_id': accountId,
     'symbol': symbol,
     'timeframe': timeframe,
     'limit': limit,
+    if (beforeTime != null) 'before_time': beforeTime,
   }, responseType: 'chart_history', timeout: const Duration(seconds: 30));
 
   Future<Map<String, dynamic>> request(

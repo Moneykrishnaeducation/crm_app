@@ -1314,7 +1314,7 @@ class _CandlePainter extends CustomPainter {
     }
 
     final step = plot.width / candles.length;
-    final bodyWidth = (step * 0.62).clamp(2.0, 12.0).toDouble();
+    final bodyWidth = (step * 0.68).clamp(0.8, 9.0).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);
     final maxVolume = candles.map((c) => c.volume).fold<int>(1, (a, b) => a > b ? a : b);
@@ -1598,18 +1598,99 @@ class _CandlePainter extends CustomPainter {
 
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final selectedX = plot.left + step * (selectedIndex! + 0.5);
+      final selectedCandle = candles[selectedIndex!];
+      final selectedPrice = selectedCandle.close;
+      final selectedY = priceY(selectedPrice).clamp(plot.top, plot.bottom).toDouble();
       final crosshairPaint = Paint()
-        ..color = axisColor.withValues(alpha: 0.75)
+        ..color = const Color(0xFF64748B).withValues(alpha: 0.82)
         ..strokeWidth = 0.8
         ..style = PaintingStyle.stroke;
-      for (var y = plot.top; y < volumePlot.bottom; y += 8) {
-        canvas.drawLine(Offset(selectedX, y), Offset(selectedX, math.min(y + 4, volumePlot.bottom)), crosshairPaint);
+
+      for (var y = plot.top; y < volumePlot.bottom; y += 9) {
+        canvas.drawLine(
+          Offset(selectedX, y),
+          Offset(selectedX, math.min(y + 4, volumePlot.bottom)),
+          crosshairPaint,
+        );
       }
-      final selectedPrice = candles[selectedIndex!].close;
-      final selectedY = priceY(selectedPrice).clamp(plot.top, plot.bottom).toDouble();
-      canvas.drawLine(Offset(plot.left, selectedY), Offset(plot.right, selectedY), crosshairPaint);
-      canvas.drawCircle(Offset(selectedX, selectedY), 3.2, Paint()..color = const Color(0xFF2563EB));
+      for (var x = plot.left; x < plot.right; x += 9) {
+        canvas.drawLine(
+          Offset(x, selectedY),
+          Offset(math.min(x + 4, plot.right).toDouble(), selectedY),
+          crosshairPaint,
+        );
+      }
+      canvas.drawCircle(
+        Offset(selectedX, selectedY),
+        3.5,
+        Paint()..color = const Color(0xFF2563EB),
+      );
+
+      // Selected candle price marker on the dedicated price axis.
+      final selectedPriceText = TextPainter(
+        text: TextSpan(
+          text: selectedPrice.toStringAsFixed(priceDigits),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 8,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: right - 7);
+      final selectedTagY = (selectedY - 9)
+          .clamp(plot.top, plot.bottom - 18)
+          .toDouble();
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(plot.right + 2, selectedTagY, right - 3, 18),
+          const Radius.circular(3),
+        ),
+        Paint()..color = const Color(0xFF2563EB),
+      );
+      selectedPriceText.paint(
+        canvas,
+        Offset(plot.right + 4, selectedTagY + 4),
+      );
+
+      // Selected candle time marker on the bottom time axis.
+      final selectedDate = DateTime.fromMillisecondsSinceEpoch(
+        selectedCandle.time * 1000,
+        isUtc: true,
+      ).toLocal();
+      final selectedTime = selectedCandle.time == 0
+          ? '--'
+          : '${selectedDate.day.toString().padLeft(2, '0')}/'
+            '${selectedDate.month.toString().padLeft(2, '0')} '
+            '${selectedDate.hour.toString().padLeft(2, '0')}:'
+            '${selectedDate.minute.toString().padLeft(2, '0')}';
+      final timePainter = TextPainter(
+        text: TextSpan(
+          text: selectedTime,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: plot.width);
+      final timeLeft = (selectedX - timePainter.width / 2)
+          .clamp(plot.left, plot.right - timePainter.width)
+          .toDouble();
+      final timeRect = Rect.fromLTWH(
+        timeLeft - 3,
+        size.height - bottom + 1,
+        timePainter.width + 6,
+        13,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(timeRect, const Radius.circular(3)),
+        Paint()..color = const Color(0xFF2563EB),
+      );
+      timePainter.paint(canvas, Offset(timeLeft, size.height - bottom + 3));
     }
+
 
     final current = candles.last.close;
     final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();

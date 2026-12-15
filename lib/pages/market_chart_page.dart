@@ -153,6 +153,70 @@ class _MarketChartPageState extends State<MarketChartPage> {
     unawaited(_saveDrawings());
   }
 
+  void _showDrawingProperties() {
+    final index = _selectedDrawingIndex;
+    if (index == null || index < 0 || index >= _drawings.length) return;
+    final drawing = _drawings[index];
+    final typeLabel = switch (drawing.type) {
+      _DrawingTool.horizontal => 'Horizontal line',
+      _DrawingTool.trendline => 'Trendline',
+      _DrawingTool.fibonacci => 'Fibonacci retracement',
+      _DrawingTool.none => 'Drawing',
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(typeLabel, style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              _OhlcValue(label: 'PRICE 1', value: drawing.price1, digits: _priceDigits, color: Theme.of(sheetContext).colorScheme.primary),
+              if (drawing.type != _DrawingTool.horizontal) ...[
+                const SizedBox(height: 8),
+                _OhlcValue(label: 'PRICE 2', value: drawing.price2, digits: _priceDigits, color: Theme.of(sheetContext).colorScheme.primary),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                drawing.type == _DrawingTool.horizontal
+                    ? 'Drag the line vertically to reposition it.'
+                    : 'Drag either endpoint to reshape the drawing, or drag its body to move it.',
+                style: Theme.of(sheetContext).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _deleteSelectedDrawing();
+                      },
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete drawing'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Done'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _updateDrawing(int index, _ChartDrawing drawing) {
     if (index < 0 || index >= _drawings.length) return;
     setState(() => _drawings[index] = drawing);
@@ -596,6 +660,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   visualDensity: VisualDensity.compact,
                   onPressed: _drawings.isEmpty ? null : _removeLastDrawing,
                   icon: const Icon(Icons.undo_rounded, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Drawing properties',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _selectedDrawingIndex == null ? null : _showDrawingProperties,
+                  icon: const Icon(Icons.tune_rounded, size: 18),
                 ),
                 IconButton(
                   tooltip: 'Delete selected drawing',

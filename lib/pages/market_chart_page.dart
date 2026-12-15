@@ -1123,7 +1123,14 @@ class _CandleChartState extends State<_CandleChart> {
               onTapDown: (details) {
                 if (widget.drawingTool == _DrawingTool.horizontal) {
                   final price = _priceAt(details.localPosition, constraints.maxWidth, constraints.maxHeight);
-                  if (price != null) widget.onDrawingCreated(_ChartDrawing(type: _DrawingTool.horizontal, price1: price, price2: price));
+                  if (price != null) {
+                    final snapped = _snapPriceToCandleExtremum(price);
+                    widget.onDrawingCreated(_ChartDrawing(
+                      type: _DrawingTool.horizontal,
+                      price1: snapped,
+                      price2: snapped,
+                    ));
+                  }
                 } else if (widget.drawingTool == _DrawingTool.none) {
                   final hit = _hitTestDrawing(details.localPosition, constraints.maxWidth, constraints.maxHeight);
                   widget.onDrawingSelected(hit);
@@ -1251,9 +1258,11 @@ class _CandleChartState extends State<_CandleChart> {
                 _moveStartPrice = null;
                 _moveOriginal = null;
                 if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && _drawStart != null && _drawCurrent != null) {
-                  final a = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
-                  final b = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
-                  if (a != null && b != null) {
+                  final rawA = _priceAt(_drawStart!, constraints.maxWidth, constraints.maxHeight);
+                  final rawB = _priceAt(_drawCurrent!, constraints.maxWidth, constraints.maxHeight);
+                  if (rawA != null && rawB != null) {
+                    final a = _snapPriceToCandleExtremum(rawA);
+                    final b = _snapPriceToCandleExtremum(rawB);
                     final plotWidth = constraints.maxWidth - 74;
                     final x1 = ((_drawStart!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
                     final x2 = ((_drawCurrent!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();

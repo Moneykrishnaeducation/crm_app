@@ -843,8 +843,8 @@ class _CandleChartState extends State<_CandleChart> {
                       type: original.type,
                       price1: original.price1 + deltaPrice,
                       price2: original.price2 + deltaPrice,
-                      x1: (original.x1 + deltaX).clamp(0.0, 1.0),
-                      x2: (original.x2 + deltaX).clamp(0.0, 1.0),
+                      x1: (original.x1 + deltaX).clamp(0.0, 1.0).toDouble(),
+                      x2: (original.x2 + deltaX).clamp(0.0, 1.0).toDouble(),
                     ));
                   }
                 } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
@@ -1415,7 +1415,9 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||
     oldDelegate.showMacd != showMacd ||
-    oldDelegate.drawings != drawings ||
+    oldDelegate.drawings.length != drawings.length ||
+    oldDelegate.drawings.map((drawing) => drawing.toJson()).toList().toString() !=
+      drawings.map((drawing) => drawing.toJson()).toList().toString() ||
     oldDelegate.drawingTool != drawingTool ||
     oldDelegate.previewStart != previewStart ||
     oldDelegate.previewEnd != previewEnd ||

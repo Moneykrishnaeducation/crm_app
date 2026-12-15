@@ -1046,11 +1046,15 @@ class AuthApi {
     return _request('GET', 'account-details/$id/');
   }
 
-  Future<Map<String, dynamic>> getSymbolMarketDetails(String symbol) {
+  Future<Map<String, dynamic>> getSymbolMarketDetails(
+    String symbol, {
+    required String accountId,
+  }) {
     final encoded = Uri.encodeQueryComponent(symbol);
+    final account = Uri.encodeQueryComponent(accountId);
     return _request(
       'GET',
-      'symbol-timing/?symbol=$encoded&type=trade',
+      'symbol-timing/?symbol=$encoded&type=trade&account_id=$account',
     );
   }
 

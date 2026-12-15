@@ -2665,7 +2665,7 @@ class _CandlePainter extends CustomPainter {
     final plot = Rect.fromLTRB(left, top, size.width - right, (showMacd ? macdTop : rsiTop) - 10);
     final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumeTop - 4);
     final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : volumeTop - 4));
-    final volumePlot = Rect.fromLTRB(left, volumeTop + 16, size.width - right, size.height - bottom);
+    final volumePlot = Rect.fromLTRB(left, plot.bottom, size.width - right, plot.bottom);
     if (plot.width <= 0 || plot.height <= 0) return;
 
     double? positionValue(Map<String, dynamic> row, List<String> keys) {
@@ -2740,7 +2740,6 @@ class _CandlePainter extends CustomPainter {
     final bodyWidth = (step * 0.68).clamp(0.8, 9.0).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);
-    final maxVolume = candles.map((c) => c.volume).fold<int>(1, (a, b) => a > b ? a : b);
 
     // Keep candles, overlays, indicators and volume bars inside the shared plot column.
     canvas.save();

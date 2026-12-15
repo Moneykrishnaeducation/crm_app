@@ -59,6 +59,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   String _timeframe = 'H1';
   String? _error;
   bool _loading = true;
+  bool _loadingOlder = false;
   bool _isLive = false;
   double? _bid;
   double? _ask;
@@ -230,6 +231,51 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _loading = false;
         _error = error.toString();
       });
+    }
+  }
+
+  Future<void> _loadOlderHistory() async {
+    if (_loadingOlder || _candles.isEmpty) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final response = await _ws.requestChartHistory(
+        accountId: widget.accountLogin,
+        symbol: widget.symbol,
+        timeframe: _timeframe,
+        limit: 500,
+        beforeTime: _candles.first.time,
+      );
+      if (!mounted) return;
+      if (response['success'] == false) {
+        throw StateError((response['message'] ?? 'Unable to load older candles.').toString());
+      }
+      final raw = response['candles'];
+      if (raw is! List) throw StateError('MT5 returned an invalid historical response.');
+      final older = raw.whereType<Map>().map((row) =>
+        ChartCandle.fromJson(row.cast<String, dynamic>())
+      ).where((candle) =>
+        candle.time > 0 && candle.open > 0 && candle.high >= candle.low &&
+        candle.low > 0 && candle.close > 0 && candle.time < _candles.first.time
+      ).toList(growable: false);
+      if (older.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No older candles are available for this timeframe.')),
+        );
+      } else {
+        final merged = <int, ChartCandle>{
+          for (final candle in older) candle.time: candle,
+          for (final candle in _candles) candle.time: candle,
+        }.values.toList()..sort((a, b) => a.time.compareTo(b.time));
+        setState(() => _candles = merged);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Historical data error: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
     }
   }
 
@@ -435,10 +481,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
             child: Row(children: [
               Text('${_candles.length} candles', style: TextStyle(color: muted, fontSize: 11)),
               const Spacer(),
+              TextButton.icon(
+                onPressed: _loadingOlder ? null : _loadOlderHistory,
+                icon: _loadingOlder
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.history, size: 16),
+                label: const Text('Older'),
+              ),
               Text(_timeframe, style: TextStyle(color: foreground, fontSize: 11, fontWeight: FontWeight.w700)),
             ]),
           ),

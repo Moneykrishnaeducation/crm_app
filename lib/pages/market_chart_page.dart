@@ -65,6 +65,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _isLive = false;
   double? _bid;
   double? _ask;
+  double? _previousBid;
+  int _uptickCount = 0;
+  int _downtickCount = 0;
+  final Set<String> _selectedChartIndicators = <String>{'MA', 'VOL'};
   int _requestSequence = 0;
   String? _activeRequestId;
   bool _fullscreen = false;
@@ -700,6 +704,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
         DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (!mounted) return;
     setState(() {
+      if (bid != null && bid > 0 && _previousBid != null) {
+        if (bid > _previousBid!) {
+          _uptickCount++;
+        } else if (bid < _previousBid!) {
+          _downtickCount++;
+        }
+      }
+      if (bid != null && bid > 0) _previousBid = bid;
       _bid = bid;
       _ask = ask;
       _isLive = bid != null && bid > 0 && ask != null && ask > 0;
@@ -936,6 +948,110 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing),
                     ),
           ),
+          // Multi-indicator selector, matching the compact tab strip used by trading charts.
+          SizedBox(
+            height: 38,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final indicator in const ['MA', 'BOLL', 'EMA', 'BBI', 'VOL', 'MACD', 'KDJ'])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() {
+                        if (_selectedChartIndicators.contains(indicator)) {
+                          _selectedChartIndicators.remove(indicator);
+                        } else {
+                          _selectedChartIndicators.add(indicator);
+                        }
+                        _showEma = _selectedChartIndicators.contains('EMA') ||
+                            _selectedChartIndicators.contains('MA') ||
+                            _selectedChartIndicators.contains('BBI');
+                        _showBollinger = _selectedChartIndicators.contains('BOLL');
+                        _showMacd = _selectedChartIndicators.contains('MACD');
+                        _showRsi = _selectedChartIndicators.contains('KDJ');
+                      }),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              indicator,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: _selectedChartIndicators.contains(indicator)
+                                    ? FontWeight.w800 : FontWeight.w500,
+                                color: _selectedChartIndicators.contains(indicator)
+                                    ? Theme.of(context).colorScheme.primary
+                                    : muted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              height: 2,
+                              width: 22,
+                              decoration: BoxDecoration(
+                                color: _selectedChartIndicators.contains(indicator)
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          // Live directional tick pressure. This is an uptick/downtick proxy,
+          // not exchange-reported executed buy/sell volume.
+          if (_uptickCount + _downtickCount > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'BUY ${(_uptickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
+                        style: const TextStyle(color: Color(0xFFE11D48), fontSize: 11, fontWeight: FontWeight.w800),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'SELL ${(_downtickCount * 100 / (_uptickCount + _downtickCount)).round()}%',
+                        style: const TextStyle(color: Color(0xFF16A36A), fontSize: 11, fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      height: 7,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: _uptickCount,
+                            child: const ColoredBox(color: Color(0xFFE11D48)),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            flex: _downtickCount,
+                            child: const ColoredBox(color: Color(0xFF16A36A)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (!_fullscreen)
             SafeArea(
               top: false,

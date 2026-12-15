@@ -332,8 +332,8 @@ class _CandlePainter extends CustomPainter {
     final chartHeight = size.height * 0.76;
     final plot = Rect.fromLTRB(left, top, size.width - right, chartHeight);
     final volumePlot = Rect.fromLTRB(left, chartHeight + 28, size.width - right, size.height - bottom);
-    final minPrice = candles.map((c) => c.low).reduce(math.min);
-    final maxPrice = candles.map((c) => c.high).reduce(math.max);
+    final minPrice = candles.map((c) => c.low).reduce((a, b) => a < b ? a : b);
+    final maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b);
     final range = (maxPrice - minPrice).abs();
     final pad = range == 0 ? (maxPrice.abs() * 0.001 + 0.01) : range * 0.08;
     final low = minPrice - pad, high = maxPrice + pad;
@@ -354,10 +354,10 @@ class _CandlePainter extends CustomPainter {
     }
 
     final step = plot.width / candles.length;
-    final bodyWidth = (step * 0.64).clamp(1.5, 14.0);
+    final bodyWidth = (step * 0.64).clamp(1.5, 14.0).toDouble();
     final upColor = const Color(0xFF16A36A);
     final downColor = const Color(0xFFE34D59);
-    final maxVolume = candles.map((c) => c.volume).fold<int>(1, math.max);
+    final maxVolume = candles.map((c) => c.volume).fold<int>(1, (a, b) => a > b ? a : b);
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
       final x = plot.left + step * (i + 0.5);
@@ -366,7 +366,7 @@ class _CandlePainter extends CustomPainter {
       final wick = Paint()..color = color..strokeWidth = 1.1;
       canvas.drawLine(Offset(x, py(candle.high)), Offset(x, py(candle.low)), wick);
       final bodyTop = math.min(py(candle.open), py(candle.close));
-      final bodyHeight = math.max(1.2, (py(candle.open) - py(candle.close)).abs());
+      final bodyHeight = math.max(1.2, (py(candle.open) - py(candle.close)).abs()).toDouble();
       canvas.drawRect(
         Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),
         Paint()..color = color,
@@ -416,7 +416,7 @@ class _CandlePainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     const dashWidth = 5.0, dashGap = 4.0;
     for (var x = plot.left; x < plot.right; x += dashWidth + dashGap) {
-      canvas.drawLine(Offset(x, lastPriceY), Offset(math.min(x + dashWidth, plot.right), lastPriceY), livePaint);
+      canvas.drawLine(Offset(x, lastPriceY), Offset(math.min(x + dashWidth, plot.right).toDouble(), lastPriceY), livePaint);
     }
 
     final volumeLabel = TextPainter(
@@ -430,7 +430,7 @@ class _CandlePainter extends CustomPainter {
       final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true).toLocal();
       final label = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
       final tp = TextPainter(text: TextSpan(text: label, style: labelStyle), textDirection: TextDirection.ltr)..layout();
-      final x = (plot.left + step * (index + 0.5) - tp.width / 2).clamp(plot.left, plot.right - tp.width);
+      final x = (plot.left + step * (index + 0.5) - tp.width / 2).clamp(plot.left, plot.right - tp.width).toDouble();
       tp.paint(canvas, Offset(x, size.height - bottom + 5));
     }
   }

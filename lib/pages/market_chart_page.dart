@@ -65,6 +65,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void initState() {
     super.initState();
     _subscription = _ws.messages.listen(_handleMessage);
+    _ws.sendJson(<String, dynamic>{
+      'type': 'symbols_subscribe',
+      'account_id': widget.accountLogin,
+      'symbols': <String>[widget.symbol],
+    });
     unawaited(_loadHistory());
     final quote = _ws.cachedSymbolQuote(widget.symbol, accountId: widget.accountLogin);
     if (quote != null) {
@@ -77,6 +82,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void dispose() {
     _activeRequestId = null;
     _subscription?.cancel();
+    _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
   }
 
@@ -95,12 +101,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
         limit: 500,
       );
       if (!mounted || _activeRequestId != requestId) return;
+      if (response['success'] == false) {
+        throw StateError((response['message'] ?? 'MT5 chart history is unavailable.').toString());
+      }
       final raw = response['candles'];
-      if (raw is! List) throw StateError('Invalid candle history response.');
+      if (raw is! List) throw StateError('MT5 returned an invalid candle history response.');
+      final parsed = raw.whereType<Map>().map((row) =>
+        ChartCandle.fromJson(row.cast<String, dynamic>())
+      ).where((candle) =>
+        candle.time > 0 && candle.open > 0 && candle.high >= candle.low &&
+        candle.low > 0 && candle.close > 0
+      ).toList(growable: true);
+      parsed.sort((a, b) => a.time.compareTo(b.time));
       setState(() {
-        _candles = raw.whereType<Map>().map((row) =>
-          ChartCandle.fromJson(row.cast<String, dynamic>())
-        ).toList(growable: false);
+        _candles = parsed;
         _loading = false;
       });
     } catch (error) {
@@ -118,11 +132,60 @@ class _MarketChartPageState extends State<MarketChartPage> {
         (message['account_id'] ?? widget.accountLogin).toString() != widget.accountLogin) {
       return;
     }
+    final bid = (message['bid'] as num?)?.toDouble();
+    final ask = (message['ask'] as num?)?.toDouble();
+    final tickTime = (message['time'] as num?)?.toInt() ??
+        DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (!mounted) return;
     setState(() {
-      _bid = (message['bid'] as num?)?.toDouble();
-      _ask = (message['ask'] as num?)?.toDouble();
+      _bid = bid;
+      _ask = ask;
+      if (bid != null && bid > 0) _applyLiveBidTick(bid, tickTime);
     });
+  }
+
+  int _bucketStart(int timestamp) {
+    const seconds = <String, int>{
+      'M1': 60, 'M5': 300, 'M15': 900, 'M30': 1800,
+      'H1': 3600, 'H4': 14400, 'D1': 86400,
+    };
+    final step = seconds[_timeframe];
+    if (step != null) return timestamp ~/ step * step;
+    final date = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000, isUtc: true);
+    if (_timeframe == 'W1') {
+      final monday = date.subtract(Duration(days: date.weekday - 1));
+      return DateTime.utc(monday.year, monday.month, monday.day).millisecondsSinceEpoch ~/ 1000;
+    }
+    if (_timeframe == 'MN1') {
+      return DateTime.utc(date.year, date.month).millisecondsSinceEpoch ~/ 1000;
+    }
+    return timestamp;
+  }
+
+  void _applyLiveBidTick(double price, int timestamp) {
+    if (_candles.isEmpty) return;
+    final bucket = _bucketStart(timestamp);
+    final last = _candles.last;
+    if (bucket < last.time) return;
+    if (bucket == last.time) {
+      _candles[_candles.length - 1] = ChartCandle(
+        time: last.time,
+        open: last.open,
+        high: math.max(last.high, price),
+        low: math.min(last.low, price),
+        close: price,
+        volume: last.volume,
+      );
+    } else {
+      _candles.add(ChartCandle(
+        time: bucket,
+        open: last.close,
+        high: math.max(last.close, price),
+        low: math.min(last.close, price),
+        close: price,
+      ));
+      if (_candles.length > 500) _candles.removeAt(0);
+    }
   }
 
   @override

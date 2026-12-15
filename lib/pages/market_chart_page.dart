@@ -770,30 +770,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     final foreground = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
-      appBar: _fullscreen ? null : AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.symbol, style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text('MT5 · Account ${widget.accountLogin}', style: TextStyle(fontSize: 11, color: muted)),
-          ],
-        ),
-        actions: [
-          IconButton(tooltip: 'Landscape full screen', onPressed: _toggleFullscreen, icon: const Icon(Icons.fullscreen)),
-          IconButton(tooltip: 'Refresh chart', onPressed: _loading ? null : _loadHistory, icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      floatingActionButton: _fullscreen
-          ? FloatingActionButton.small(
-              tooltip: 'Exit full screen',
-              onPressed: _toggleFullscreen,
-              child: const Icon(Icons.fullscreen_exit),
-            )
-          : null,
+      appBar: null,
       body: Column(
         children: [
           // Live quote strip: fixed gutters keep BID, ASK and feed status aligned.

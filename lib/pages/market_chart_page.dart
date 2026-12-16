@@ -243,7 +243,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
       setState(() { _chartSymbolsLoading = false; _chartSymbolsError = 'Unable to connect to market data.'; });
     }
     if (!mounted) return;
-    var selectedCategory = 'All';
+    var selectedCategory = 'Favorites';
     await showModalBottomSheet<void>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(builder: (context, refreshSheet) {

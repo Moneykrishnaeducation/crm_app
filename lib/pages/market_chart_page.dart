@@ -232,6 +232,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
 
   Future<void> _showSymbolPicker() async {
+    final favoriteSymbols = await loadMarketFavorites();
     _symbolSearchController.clear();
     setState(() { _chartSymbolsLoading = true; _chartSymbolsError = null; });
     final connected = await _ws.connect();
@@ -247,16 +248,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
       builder: (ctx) => StatefulBuilder(builder: (context, refreshSheet) {
         _symbolPickerSetState = refreshSheet;
         final q = _symbolSearchController.text.trim().toLowerCase();
-        final categorySet = _availableChartSymbols
-            .map((e) => e['category'].toString().trim())
-            .where((value) => value.isNotEmpty && value.toLowerCase() != 'all')
-            .toSet().toList()
-          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-        final categories = <String>['All', ...categorySet];
-        if (!categories.contains(selectedCategory)) selectedCategory = 'All';
+        const categories = <String>[
+          'Favorites', 'Forex', 'Metals', 'Indices', 'Crypto', 'Stocks', 'Others', 'All',
+        ];
+        if (!categories.contains(selectedCategory)) selectedCategory = 'Favorites';
+        const knownCategories = <String>{'forex', 'metals', 'indices', 'crypto', 'stocks'};
         final rows = _availableChartSymbols.where((e) {
-          final categoryMatches = selectedCategory == 'All' ||
-              e['category'].toString().trim().toLowerCase() == selectedCategory.toLowerCase();
+          final sourceCategory = e['category'].toString().trim().toLowerCase();
+          final symbol = e['symbol'].toString().trim().toUpperCase();
+          final categoryMatches = switch (selectedCategory) {
+            'Favorites' => favoriteSymbols.contains(symbol),
+            'All' => true,
+            'Others' => !knownCategories.contains(sourceCategory),
+            _ => sourceCategory == selectedCategory.toLowerCase(),
+          };
           final searchMatches = q.isEmpty ||
               e['symbol'].toString().toLowerCase().contains(q) ||
               e['description'].toString().toLowerCase().contains(q);

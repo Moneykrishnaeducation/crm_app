@@ -2199,6 +2199,8 @@ class _CandleChartState extends State<_CandleChart> {
     }).toList(growable: false);
   }
 
+  int get _maxEndOffset => math.max(0, widget.candles.length - _visibleCount);
+
   List<ChartCandle> get _visibleCandles {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
     final start = math.max(0, end - _visibleCount).toInt();
@@ -2216,6 +2218,21 @@ class _CandleChartState extends State<_CandleChart> {
   @override
   void didUpdateWidget(covariant _CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final prependedCount = widget.candles.length - oldWidget.candles.length;
+    final historyWasPrepended = prependedCount > 0 &&
+        oldWidget.candles.isNotEmpty &&
+        widget.candles.isNotEmpty &&
+        widget.candles.first.time < oldWidget.candles.first.time &&
+        widget.candles.last.time == oldWidget.candles.last.time;
+    if (historyWasPrepended) {
+      // Keep the same candle anchored under the viewport after older bars arrive.
+      _endOffset = (_endOffset + prependedCount)
+          .clamp(0, math.max(0, widget.candles.length - _visibleCount))
+          .toInt();
+      _selectedIndex = null;
+    } else {
+      _endOffset = _endOffset.clamp(0, _maxEndOffset).toInt();
+    }
     final historyChanged = oldWidget.candles.length != widget.candles.length ||
         (oldWidget.loadingOlder && !widget.loadingOlder);
     if (historyChanged && widget.hasMoreHistory && !widget.loadingOlder) {
@@ -2239,7 +2256,7 @@ class _CandleChartState extends State<_CandleChart> {
     if (widget.candles.isEmpty) return;
     setState(() {
       _endOffset = (_endOffset + candleCount)
-          .clamp(0, math.max(0, widget.candles.length - 1))
+          .clamp(0, _maxEndOffset)
           .toInt();
       _selectedIndex = null;
     });
@@ -2848,7 +2865,7 @@ class _CandleChartState extends State<_CandleChart> {
                     setState(() {
                       _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
-                          .clamp(0, math.max(0, widget.candles.length - 1))
+                          .clamp(0, math.max(0, widget.candles.length - nextCount))
                           .toInt();
                       _priceScaleOffset = _gestureStartScaleOffset +
                           delta.dy / constraints.maxHeight * 0.9;
@@ -2867,7 +2884,7 @@ class _CandleChartState extends State<_CandleChart> {
                   final shift = (delta / candleWidth).round();
                   if (shift != 0) {
                     setState(() {
-                      _endOffset = (_endOffset + shift).clamp(0, math.max(0, widget.candles.length - 1)).toInt();
+                      _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();
                       _selectedIndex = null;
                       _gestureStartX = details.focalPoint.dx;
                     });

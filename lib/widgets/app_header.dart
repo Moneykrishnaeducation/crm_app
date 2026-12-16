@@ -62,7 +62,6 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
       title: _usesBrandHeader
           ? _buildPrimaryBrandTitle(context)
           : _buildDetailTitle(context),
-      titleSpacing: _usesBrandHeader ? 16 : 0,
       actions: _buildPrimaryBrandActions(context),
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1),

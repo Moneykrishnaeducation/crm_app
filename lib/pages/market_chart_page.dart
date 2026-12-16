@@ -954,6 +954,248 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return entries.map((entry) => '${entry['open'] ?? '—'} – ${entry['close'] ?? '—'}').join('  ·  ');
   }
 
+  final Set<String> _chartPositionBusyTickets = <String>{};
+
+  String _chartTicket(Map<String, dynamic> row) =>
+      _positionValue(row, ['ticket', 'Ticket', 'position_id', 'order', 'id'], fallback: '');
+
+  double _chartNumber(Map<String, dynamic> row, List<String> keys) {
+    final raw = _positionValue(row, keys, fallback: '0');
+    return double.tryParse(raw.replaceAll(',', '')) ?? 0;
+  }
+
+  Widget _chartMetric(String label, String value, Color muted, Color foreground) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.42),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label.toUpperCase(), style: TextStyle(fontSize: 8, letterSpacing: .4, fontWeight: FontWeight.w800, color: muted)),
+          const SizedBox(height: 4),
+          Text(value.isEmpty ? '—' : value, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: foreground, fontFeatures: const [FontFeature.tabularFigures()])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildChartPositionCard({
+    required Map<String, dynamic> row,
+    required int tabIndex,
+    required String symbol,
+    required String side,
+    required String volume,
+    required String price,
+    required double? profit,
+    required Color foreground,
+    required Color muted,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isBuy = side.toLowerCase().contains('buy') || side == '0';
+    final accent = isBuy ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
+    final ticket = _chartTicket(row);
+    final busy = _chartPositionBusyTickets.contains(ticket);
+    final pnlColor = (profit ?? 0) >= 0 ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
+    final time = _positionValue(row, ['time', 'time_setup', 'created_at', 'close_time', 'date', 'transaction_date']);
+    final current = _positionValue(row, ['price_current', 'current_price', 'price_current_value', 'close_price']);
+    final sl = _positionValue(row, ['sl', 'stop_loss', 'StopLoss', 'stopLoss'], fallback: '0');
+    final tp = _positionValue(row, ['tp', 'take_profit', 'TakeProfit', 'takeProfit'], fallback: '0');
+    final isOpen = tabIndex == 0;
+    final isPending = tabIndex == 1;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: theme.brightness == Brightness.dark ? const Color(0xFF142238) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.brightness == Brightness.dark ? const Color(0xFF263B59) : const Color(0xFFE4EAF3)),
+        boxShadow: [BoxShadow(color: const Color(0xFF102B57).withValues(alpha: theme.brightness == Brightness.dark ? .10 : .04), blurRadius: 14, offset: const Offset(0, 5))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 36, height: 36, decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(11)),
+            child: Icon(isBuy ? Icons.trending_up_rounded : Icons.trending_down_rounded, color: accent, size: 18)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(symbol, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Row(children: [
+              Text(side.toUpperCase(), style: TextStyle(color: accent, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .5)),
+              Container(width: 3, height: 3, margin: const EdgeInsets.symmetric(horizontal: 6), decoration: BoxDecoration(color: muted, shape: BoxShape.circle)),
+              Text('$volume lots', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
+              if (ticket.isNotEmpty) ...[
+                Container(width: 3, height: 3, margin: const EdgeInsets.symmetric(horizontal: 6), decoration: BoxDecoration(color: muted, shape: BoxShape.circle)),
+                Flexible(child: Text('#$ticket', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 9))),
+              ],
+            ]),
+          ])),
+          if (profit != null) Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(isOpen ? 'FLOATING P&L' : 'RESULT', style: TextStyle(color: muted, fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: .4)),
+            const SizedBox(height: 3),
+            Text('${profit >= 0 ? '+' : '−'}${profit.abs().toStringAsFixed(2)}', style: TextStyle(color: pnlColor, fontSize: 14, fontWeight: FontWeight.w900, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]) else Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(color: accent.withValues(alpha: .10), borderRadius: BorderRadius.circular(7)),
+            child: Text(isPending ? 'PENDING' : 'CLOSED', style: TextStyle(color: accent, fontSize: 9, fontWeight: FontWeight.w900))),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          _chartMetric(isPending ? 'Order price' : 'Open price', price, muted, foreground),
+          const SizedBox(width: 8),
+          _chartMetric(isPending ? 'Market price' : 'Current price', current == '—' ? price : current, muted, foreground),
+          const SizedBox(width: 8),
+          _chartMetric('Volume', volume, muted, foreground),
+        ]),
+        if (isOpen || isPending) ...[
+          const SizedBox(height: 9),
+          Row(children: [
+            _chartMetric('Stop loss', sl == '0' ? '—' : sl, muted, foreground),
+            const SizedBox(width: 8),
+            _chartMetric('Take profit', tp == '0' ? '—' : tp, muted, foreground),
+          ]),
+        ],
+        if (time != '—') ...[
+          const SizedBox(height: 10),
+          Row(children: [Icon(Icons.schedule_rounded, size: 12, color: muted), const SizedBox(width: 5),
+            Expanded(child: Text(time, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9.5, color: muted)))]),
+        ],
+        if (isOpen || isPending) ...[
+          const SizedBox(height: 12),
+          if (_isChartInvestorAccount)
+            Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9)),
+              child: Text('Investor account · Read only', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)))
+          else Row(children: [
+            Expanded(child: SizedBox(height: 38, child: OutlinedButton.icon(
+              onPressed: busy ? null : () => _showChartTradeModify(row, isPending: isPending),
+              icon: const Icon(Icons.tune_rounded, size: 14),
+              label: Text(isPending ? 'Modify order' : 'Modify S/L · T/P', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+              style: OutlinedButton.styleFrom(foregroundColor: scheme.primary, side: BorderSide(color: scheme.primary.withValues(alpha: .4)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            ))),
+            const SizedBox(width: 8),
+            Expanded(child: SizedBox(height: 38, child: FilledButton.icon(
+              onPressed: busy ? null : () => _confirmChartTradeAction(row, isPending: isPending),
+              icon: Icon(isPending ? Icons.delete_outline_rounded : Icons.close_rounded, size: 15),
+              label: Text(isPending ? 'Cancel order' : 'Close position', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFEEEE), foregroundColor: const Color(0xFFD93645), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            ))),
+          ]),
+        ],
+      ]),
+    );
+  }
+
+  bool get _isChartInvestorAccount {
+    final role = (widget.accountLogin).toLowerCase();
+    return role.contains('investor');
+  }
+
+  Future<void> _confirmChartTradeAction(Map<String, dynamic> row, {required bool isPending}) async {
+    final ticket = _chartTicket(row);
+    if (ticket.isEmpty) return;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context, useSafeArea: true, backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(isPending ? 'Cancel pending order?' : 'Close position?', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 7),
+        Text('${_positionValue(row, ['symbol', 'Symbol'], fallback: _activeSymbol)} · #$ticket', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+        const SizedBox(height: 18),
+        Row(children: [
+          Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep'))),
+          const SizedBox(width: 10),
+          Expanded(child: FilledButton(onPressed: () => Navigator.pop(ctx, true), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD93645)), child: Text(isPending ? 'Cancel order' : 'Close position'))),
+        ]),
+      ])),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _chartPositionBusyTickets.add(ticket));
+    try {
+      if (isPending) {
+        await AuthApi.instance.cancelPendingOrder(accountId: widget.accountLogin, ticket: ticket);
+        await _loadOtherPositionTabs();
+      } else {
+        await AuthApi.instance.closePosition(accountId: widget.accountLogin, ticket: ticket);
+        await _loadChartPositions();
+      }
+      if (mounted) showAppMessage(isPending ? 'Pending order cancelled.' : 'Position closed.');
+    } catch (error) {
+      if (mounted) showAppMessage(error is AuthApiException ? error.message : error.toString());
+    } finally {
+      if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
+    }
+  }
+
+  Future<void> _showChartTradeModify(Map<String, dynamic> row, {required bool isPending}) async {
+    final ticket = _chartTicket(row);
+    if (ticket.isEmpty) return;
+    final orderPrice = _chartNumber(row, ['price_order', 'priceOpen', 'price_open', 'price', 'entry_price']);
+    final triggerPrice = _chartNumber(row, ['price_trigger', 'trigger_price']);
+    final sl = _chartNumber(row, ['sl', 'stop_loss', 'StopLoss', 'stopLoss']);
+    final tp = _chartNumber(row, ['tp', 'take_profit', 'TakeProfit', 'takeProfit']);
+    final priceController = TextEditingController(text: orderPrice > 0 ? '$orderPrice' : '');
+    final triggerController = TextEditingController(text: triggerPrice > 0 ? '$triggerPrice' : '');
+    final slController = TextEditingController(text: sl > 0 ? '$sl' : '0');
+    final tpController = TextEditingController(text: tp > 0 ? '$tp' : '0');
+    try {
+      final values = await showModalBottomSheet<Map<String, double>>(
+        context: context, isScrollControlled: true, useSafeArea: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (ctx) => Padding(padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(isPending ? 'Modify pending order' : 'Modify position protection', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 5),
+            Text('${_positionValue(row, ['symbol', 'Symbol'], fallback: _activeSymbol)} · #$ticket', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+            const SizedBox(height: 16),
+            if (isPending) ...[
+              TextField(controller: priceController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Order price')),
+              const SizedBox(height: 10),
+              if (_positionValue(row, ['type', 'Type', 'order_type']).toUpperCase().contains('STOP LIMIT')) ...[
+                TextField(controller: triggerController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Trigger price')),
+                const SizedBox(height: 10),
+              ],
+            ],
+            Row(children: [
+              Expanded(child: TextField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop loss'))),
+              const SizedBox(width: 10),
+              Expanded(child: TextField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take profit'))),
+            ]),
+            const SizedBox(height: 18),
+            FilledButton(onPressed: () {
+              final s = double.tryParse(slController.text.trim());
+              final t = double.tryParse(tpController.text.trim());
+              final p = double.tryParse(priceController.text.trim());
+              final tr = double.tryParse(triggerController.text.trim());
+              if (s == null || t == null || s < 0 || t < 0 || (isPending && (p == null || p <= 0))) {
+                showAppMessage('Enter valid non-negative S/L and T/P values and a valid order price.');
+                return;
+              }
+              Navigator.pop(ctx, <String, double>{'sl': s, 'tp': t, if (p != null) 'price': p, if (tr != null) 'trigger': tr});
+            }, child: const Text('Save changes')),
+          ]))),
+      );
+      if (values == null || !mounted) return;
+      setState(() => _chartPositionBusyTickets.add(ticket));
+      if (isPending) {
+        await AuthApi.instance.modifyPendingOrder(accountId: widget.accountLogin, ticket: ticket,
+          orderPrice: values['price']!, triggerPrice: values['trigger'], stopLoss: values['sl']!, takeProfit: values['tp']!);
+        await _loadOtherPositionTabs();
+      } else {
+        await AuthApi.instance.modifyPosition(accountId: widget.accountLogin, ticket: ticket, stopLoss: values['sl'], takeProfit: values['tp']);
+        await _loadChartPositions();
+      }
+      if (mounted) showAppMessage('Trade settings updated.');
+    } catch (error) {
+      if (mounted) showAppMessage(error is AuthApiException ? error.message : error.toString());
+    } finally {
+      priceController.dispose(); triggerController.dispose(); slController.dispose(); tpController.dispose();
+      if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
+    }
+  }
+
   Widget _buildPositionsTab(Color foreground, Color muted) {
     const tabs = ['Open', 'Pending', 'Closed'];
     final lists = [_openPositions, _pendingOrders, _closedPositions];
@@ -1020,26 +1262,16 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     final raw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'] ?? row['amount'];
                     final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
                     final isBuy = side.toLowerCase().contains('buy') || side == '0';
-                    return Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            Expanded(child: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w800))),
-                            Text(side, style: TextStyle(fontWeight: FontWeight.w700, color: isBuy ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
-                            const SizedBox(width: 8),
-                            Text(value == null ? '—' : value.toStringAsFixed(2), style: TextStyle(fontWeight: FontWeight.w800, color: value == null ? foreground : value >= 0 ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
-                          ]),
-                          const SizedBox(height: 9),
-                          Wrap(spacing: 14, runSpacing: 7, children: [
-                            Text('Volume  $volume', style: TextStyle(fontSize: 12, color: muted)),
-                            Text('Price  $price', style: TextStyle(fontSize: 12, color: muted)),
-                            Text('Ticket  ${_positionValue(row, ['ticket', 'Ticket', 'position_id', 'id'])}', style: TextStyle(fontSize: 11, color: muted)),
-                            Text(_positionValue(row, ['time', 'created_at', 'close_time', 'date', 'transaction_date']), style: TextStyle(fontSize: 11, color: muted)),
-                          ]),
-                        ]),
-                      ),
+                    return _buildChartPositionCard(
+                      row: row,
+                      tabIndex: _activePositionTab,
+                      symbol: symbol,
+                      side: side,
+                      volume: volume,
+                      price: price,
+                      profit: value,
+                      foreground: foreground,
+                      muted: muted,
                     );
                   },
                 ),

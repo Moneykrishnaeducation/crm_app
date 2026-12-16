@@ -41,10 +41,10 @@ class ChartCandle {
 
 class MarketChartSymbolPickerController {
   VoidCallback? _open;
-  ValueChanged<String>? onSymbolChanged;
+  final ValueNotifier<String> symbolNotifier = ValueNotifier<String>('');
 
   void open() => _open?.call();
-  void symbolChanged(String symbol) => onSymbolChanged?.call(symbol);
+  void symbolChanged(String symbol) => symbolNotifier.value = symbol;
 }
 
 class MarketChartPage extends StatefulWidget {

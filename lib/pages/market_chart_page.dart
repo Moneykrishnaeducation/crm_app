@@ -2926,54 +2926,12 @@ class _CandleChartState extends State<_CandleChart> {
         final muted = Theme.of(context).colorScheme.onSurfaceVariant;
         return Column(
       children: [
-        // Moving-average legend is independently scrollable on narrow screens.
-        SizedBox(
-          height: 26,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: const [
-              _LegendDot(color: Color(0xFFE4B64B), label: 'MA 5'),
-              SizedBox(width: 12),
-              _LegendDot(color: Color(0xFF39A7C8), label: 'MA 10'),
-              SizedBox(width: 12),
-              _LegendDot(color: Color(0xFF3976C8), label: 'MA 20'),
-              SizedBox(width: 12),
-              _LegendDot(color: Color(0xFFCE6B91), label: 'MA 50'),
-            ],
-          ),
-        ),
         // Compact navigation toolbar: makes historical mode explicit and
         // provides precise stepping without requiring a swipe gesture.
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: _endOffset == 0
-                      ? const Color(0xFF16A36A).withValues(alpha: 0.12)
-                      : Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _endOffset == 0 ? Icons.circle : Icons.history,
-                      size: 8,
-                      color: _endOffset == 0 ? const Color(0xFF16A36A) : muted,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      _endOffset == 0 ? 'LIVE' : 'HISTORY',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
-                        color: _endOffset == 0 ? const Color(0xFF16A36A) : muted),
-                    ),
-                  ],
-                ),
-              ),
               const Spacer(),
               IconButton(
                 tooltip: 'Older candles',

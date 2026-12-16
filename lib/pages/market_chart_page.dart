@@ -2142,6 +2142,25 @@ class _CandleChartState extends State<_CandleChart> {
     if (firstVisibleIndex <= 24) widget.onLoadOlderHistory!();
   }
 
+  void _shiftViewport(int candleCount) {
+    if (widget.candles.isEmpty) return;
+    setState(() {
+      _endOffset = (_endOffset + candleCount)
+          .clamp(0, math.max(0, widget.candles.length - 1))
+          .toInt();
+      _selectedIndex = null;
+    });
+    _maybePrefetchOlderHistory();
+  }
+
+  void _jumpToLatest() {
+    if (_endOffset == 0) return;
+    setState(() {
+      _endOffset = 0;
+      _selectedIndex = null;
+    });
+  }
+
   double? _chartPriceValue(Map<String, dynamic> row, List<String> keys) {
     for (final key in keys) {
       final raw = row[key];
@@ -2375,7 +2394,66 @@ class _CandleChartState extends State<_CandleChart> {
             ],
           ),
         ),
-        // Chart navigation controls occupy a stable, evenly spaced row.
+        // Compact navigation toolbar: makes historical mode explicit and
+        // provides precise stepping without requiring a swipe gesture.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: _endOffset == 0
+                      ? const Color(0xFF16A36A).withValues(alpha: 0.12)
+                      : Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _endOffset == 0 ? Icons.circle : Icons.history,
+                      size: 8,
+                      color: _endOffset == 0 ? const Color(0xFF16A36A) : muted,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      _endOffset == 0 ? 'LIVE' : 'HISTORY',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+                        color: _endOffset == 0 ? const Color(0xFF16A36A) : muted),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Older candles',
+                visualDensity: VisualDensity.compact,
+                onPressed: widget.candles.isEmpty ? null : () => _shiftViewport(math.max(10, _visibleCount ~/ 4)),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              IconButton(
+                tooltip: 'Newer candles',
+                visualDensity: VisualDensity.compact,
+                onPressed: _endOffset == 0 ? null : () => _shiftViewport(-math.max(10, _visibleCount ~/ 4)),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+              const SizedBox(width: 2),
+              if (widget.loadingOlder)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              else
+                IconButton(
+                  tooltip: 'Jump to latest',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _endOffset == 0 ? null : _jumpToLatest,
+                  icon: const Icon(Icons.my_location_rounded, size: 19),
+                ),
+            ],
+          ),
+        ),
 
         if (selected != null)
           Container(

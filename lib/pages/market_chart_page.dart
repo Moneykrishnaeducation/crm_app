@@ -3252,9 +3252,11 @@ class _CandleChartState extends State<_CandleChart> {
                         .toInt();
                     final candleWidth =
                         (constraints.maxWidth - 74) / _gestureStartCount;
+                    // Dragging the chart left advances into older
+                    // candles, so the historical end-offset increases.
                     final horizontalShift = candleWidth <= 0
                         ? 0
-                        : (delta.dx / candleWidth).round();
+                        : (-delta.dx / candleWidth).round();
                     setState(() {
                       _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
@@ -3274,7 +3276,10 @@ class _CandleChartState extends State<_CandleChart> {
                 } else if (_gestureStartX != null && details.focalPoint.dx != _gestureStartX) {
                   final delta = (details.focalPoint.dx - _gestureStartX!).round();
                   final candleWidth = (constraints.maxWidth - 74) / _visibleCount;
-                  final shift = (delta / candleWidth).round();
+                  // A left swipe moves the viewport into history.
+                  // Invert the finger delta because endOffset counts backward
+                  // from the newest candle.
+                  final shift = (-delta / candleWidth).round();
                   if (shift != 0) {
                     setState(() {
                       _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();

@@ -68,6 +68,8 @@ class MarketChartPage extends StatefulWidget {
 class _MarketChartPageState extends State<MarketChartPage> {
   static const _timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1', 'MN1'];
   final _ws = FlutterAppWebSocketService.instance;
+  final GlobalKey<_CandleChartState> _candleChartKey =
+      GlobalKey<_CandleChartState>();
   late String _activeSymbol;
   List<Map<String, dynamic>> _availableChartSymbols = <Map<String, dynamic>>[];
   bool _chartSymbolsLoading = false;
@@ -2024,78 +2026,119 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     ? _buildPositionsTab(foreground, muted)
                     : Column(
                         children: [
-          // Compact chart controls: keep the chart canvas dominant, as in the reference UI.
+          // Fixed control rail: tools on the left, scrollable timeframes
+          // in the center, and a dedicated return-to-live action on the right.
           SizedBox(
             height: 44,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              scrollDirection: Axis.horizontal,
-              children: [
-                PopupMenuButton<String>(
-                  tooltip: 'Indicators',
-                  icon: const Icon(Icons.show_chart_rounded, size: 20),
-                  onSelected: (value) => setState(() {
-                    if (value == 'ema') _showEma = !_showEma;
-                    if (value == 'bollinger') _showBollinger = !_showBollinger;
-                    if (value == 'rsi') _showRsi = !_showRsi;
-                    if (value == 'macd') _showMacd = !_showMacd;
-                  }),
-                  itemBuilder: (context) => [
-                    CheckedPopupMenuItem(value: 'ema', checked: _showEma, child: const Text('EMA 20')),
-                    CheckedPopupMenuItem(value: 'bollinger', checked: _showBollinger, child: const Text('Bollinger Bands')),
-                    CheckedPopupMenuItem(value: 'rsi', checked: _showRsi, child: const Text('RSI 14')),
-                    CheckedPopupMenuItem(value: 'macd', checked: _showMacd, child: const Text('MACD 12/26/9')),
-                  ],
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Drawing tools',
-                  icon: const Icon(Icons.edit_outlined, size: 19),
-                  onSelected: (value) {
-                    if (value == 'undo') { _removeLastDrawing(); return; }
-                    if (value == 'manager') { _showDrawingManager(); return; }
-                    if (value == 'properties') { _showDrawingProperties(); return; }
-                    if (value == 'delete') { _deleteSelectedDrawing(); return; }
-                    setState(() => _drawingTool = _DrawingTool.values.firstWhere((tool) => tool.name == value));
-                  },
-                  itemBuilder: (context) => [
-                    CheckedPopupMenuItem(value: 'none', checked: _drawingTool == _DrawingTool.none, child: const Text('Cursor')),
-                    CheckedPopupMenuItem(value: 'horizontal', checked: _drawingTool == _DrawingTool.horizontal, child: const Text('Horizontal line')),
-                    CheckedPopupMenuItem(value: 'trendline', checked: _drawingTool == _DrawingTool.trendline, child: const Text('Trendline')),
-                    CheckedPopupMenuItem(value: 'fibonacci', checked: _drawingTool == _DrawingTool.fibonacci, child: const Text('Fibonacci')),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(value: 'undo', enabled: _drawings.isNotEmpty, child: const Text('Undo last drawing')),
-                    const PopupMenuItem(value: 'manager', child: Text('Drawing objects')),
-                    PopupMenuItem(value: 'properties', enabled: _selectedDrawingIndex != null, child: const Text('Drawing properties')),
-                    PopupMenuItem(value: 'delete', enabled: _selectedDrawingIndex != null, child: const Text('Delete selected')),
-                  ],
-                ),
-                const SizedBox(width: 4),
-                Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(vertical: 11), color: theme.dividerColor),
-                for (final tf in _timeframes)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 5, top: 6, bottom: 6),
-                    child: SizedBox(
-                      width: 43,
-                      child: ChoiceChip(
-                        label: Center(child: Text(tf, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
-                        selected: tf == _timeframe,
-                        onSelected: (_) {
-                          if (_timeframe == tf) return;
-                          setState(() {
-                            _timeframe = tf;
-                            _drawings.clear();
-                            _selectedDrawingIndex = null;
-                          });
-                          _loadDrawings();
-                          _loadHistory();
-                        },
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        padding: EdgeInsets.zero,
-                      ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 36,
+                    child: PopupMenuButton<String>(
+                      tooltip: 'Indicators',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.show_chart_rounded, size: 20),
+                      onSelected: (value) => setState(() {
+                        if (value == 'ema') _showEma = !_showEma;
+                        if (value == 'bollinger') _showBollinger = !_showBollinger;
+                        if (value == 'rsi') _showRsi = !_showRsi;
+                        if (value == 'macd') _showMacd = !_showMacd;
+                      }),
+                      itemBuilder: (context) => [
+                        CheckedPopupMenuItem(value: 'ema', checked: _showEma, child: const Text('EMA 20')),
+                        CheckedPopupMenuItem(value: 'bollinger', checked: _showBollinger, child: const Text('Bollinger Bands')),
+                        CheckedPopupMenuItem(value: 'rsi', checked: _showRsi, child: const Text('RSI 14')),
+                        CheckedPopupMenuItem(value: 'macd', checked: _showMacd, child: const Text('MACD 12/26/9')),
+                      ],
                     ),
                   ),
-              ],
+                  SizedBox(
+                    width: 36,
+                    child: PopupMenuButton<String>(
+                      tooltip: 'Drawing tools',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.edit_outlined, size: 19),
+                      onSelected: (value) {
+                        if (value == 'undo') { _removeLastDrawing(); return; }
+                        if (value == 'manager') { _showDrawingManager(); return; }
+                        if (value == 'properties') { _showDrawingProperties(); return; }
+                        if (value == 'delete') { _deleteSelectedDrawing(); return; }
+                        setState(() => _drawingTool = _DrawingTool.values.firstWhere((tool) => tool.name == value));
+                      },
+                      itemBuilder: (context) => [
+                        CheckedPopupMenuItem(value: 'none', checked: _drawingTool == _DrawingTool.none, child: const Text('Cursor')),
+                        CheckedPopupMenuItem(value: 'horizontal', checked: _drawingTool == _DrawingTool.horizontal, child: const Text('Horizontal line')),
+                        CheckedPopupMenuItem(value: 'trendline', checked: _drawingTool == _DrawingTool.trendline, child: const Text('Trendline')),
+                        CheckedPopupMenuItem(value: 'fibonacci', checked: _drawingTool == _DrawingTool.fibonacci, child: const Text('Fibonacci')),
+                        const PopupMenuDivider(),
+                        PopupMenuItem(value: 'undo', enabled: _drawings.isNotEmpty, child: const Text('Undo last drawing')),
+                        const PopupMenuItem(value: 'manager', child: Text('Drawing objects')),
+                        PopupMenuItem(value: 'properties', enabled: _selectedDrawingIndex != null, child: const Text('Drawing properties')),
+                        PopupMenuItem(value: 'delete', enabled: _selectedDrawingIndex != null, child: const Text('Delete selected')),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 22,
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    color: theme.dividerColor,
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      itemCount: _timeframes.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 4),
+                      itemBuilder: (context, index) {
+                        final tf = _timeframes[index];
+                        return Center(
+                          child: SizedBox(
+                            width: 42,
+                            height: 32,
+                            child: ChoiceChip(
+                              label: Center(
+                                child: Text(tf, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                              ),
+                              selected: tf == _timeframe,
+                              onSelected: (_) {
+                                if (_timeframe == tf) return;
+                                setState(() {
+                                  _timeframe = tf;
+                                  _drawings.clear();
+                                  _selectedDrawingIndex = null;
+                                });
+                                _loadDrawings();
+                                _loadHistory();
+                              },
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.zero,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    height: 34,
+                    child: TextButton.icon(
+                      onPressed: () => _candleChartKey.currentState?._jumpToLatest(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF16A36A),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.my_location_rounded, size: 15),
+                      label: const Text('Live', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -2159,7 +2202,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     )
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
+                      child: _CandleChart(key: _candleChartKey, candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
                     ),
           ),
           if (_selectedChartPosition != null)

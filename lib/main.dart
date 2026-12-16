@@ -1352,6 +1352,7 @@ BrokerAccount _mapBrokerAccountFromApi(Map<String, dynamic> item) {
 }
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  final MarketChartSymbolPickerController _chartSymbolPickerController = MarketChartSymbolPickerController();
   ThemeMode? _currentThemeMode;
   ThemeMode get _effectiveThemeMode => _currentThemeMode ?? widget.themeMode;
   String _selectedPage = 'Dashboard';
@@ -2424,6 +2425,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             symbol: _chartInitialSymbol,
             accountLogin: _chartInitialAccountLogin,
             onBack: _handleBack,
+            symbolPickerController: _chartSymbolPickerController,
           ),
           'Quotes' => QuotesPage(
             initialAccounts: [
@@ -2550,6 +2552,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             _ => _handleBack,
           },
           onSelectPage: _selectPage,
+          onChartSymbolTap: _selectedPage == 'Market Chart' ? _chartSymbolPickerController.open : null,
           accounts: List<BrokerAccount>.unmodifiable(_accounts),
           selectedAccountLogin: _selectedAccount?.login,
           onRefreshAccounts: () =>

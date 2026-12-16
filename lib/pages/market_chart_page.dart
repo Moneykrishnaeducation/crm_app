@@ -1996,9 +1996,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
           if (_selectedChartPosition == null && !_fullscreen)
             SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: Row(
+              child: ValueListenableBuilder<int>(
+                valueListenable: _chartQuoteRevision,
+                builder: (context, revision, child) => Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Row(
                   children: [
                     Expanded(
                       child: SizedBox(
@@ -2104,6 +2106,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       ),
                     ),
                   ],
+                  ),
                 ),
               ),
             ),

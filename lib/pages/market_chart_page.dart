@@ -61,6 +61,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   Timer? _quoteUiTimer;
   static const Duration _quoteUiInterval = Duration(milliseconds: 100);
   final ValueNotifier<int> _chartQuoteRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> _chartCandleRevision = ValueNotifier<int>(0);
   final ValueNotifier<double?> _chartLiveBid = ValueNotifier<double?>(null);
   final ValueNotifier<double?> _chartLiveAsk = ValueNotifier<double?>(null);
   List<ChartCandle> _candles = const [];
@@ -190,10 +191,16 @@ class _MarketChartPageState extends State<MarketChartPage> {
     });
     final quote = _ws.cachedSymbolQuote(symbol, accountId: accountLogin);
     if (quote != null && mounted) {
+      final cachedBid = (quote['bid'] as num?)?.toDouble();
+      final cachedAsk = (quote['ask'] as num?)?.toDouble();
       setState(() {
-        _bid = (quote['bid'] as num?)?.toDouble();
-        _ask = (quote['ask'] as num?)?.toDouble();
+        _bid = cachedBid;
+        _ask = cachedAsk;
+        _isLive = cachedBid != null && cachedBid > 0 && cachedAsk != null && cachedAsk > 0;
       });
+      _chartLiveBid.value = cachedBid;
+      _chartLiveAsk.value = cachedAsk;
+      _chartQuoteRevision.value++;
     }
   }
 
@@ -1233,6 +1240,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _quoteUiTimer?.cancel();
     _quoteUiTimer = null;
     _chartQuoteRevision.dispose();
+    _chartCandleRevision.dispose();
     _chartLiveBid.dispose();
     _chartLiveAsk.dispose();
     _subscription?.cancel();
@@ -1606,11 +1614,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
     final last = _candles.last;
     if (bucket < last.time) return;
     if (bucket == last.time) {
+      final nextHigh = math.max(last.high, price).toDouble();
+      final nextLow = math.min(last.low, price).toDouble();
+      if (last.close == price && last.high == nextHigh && last.low == nextLow) return;
       _candles[_candles.length - 1] = ChartCandle(
         time: last.time,
         open: last.open,
-        high: math.max(last.high, price).toDouble(),
-        low: math.min(last.low, price).toDouble(),
+        high: nextHigh,
+        low: nextLow,
         close: price,
         volume: last.volume,
       );
@@ -1625,6 +1636,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
       ));
       if (_candles.length > 500) _candles.removeAt(0);
     }
+    // The candle list is updated in place; invalidate the visible slice and
+    // indicator cache without rebuilding the entire parent page.
+    _chartCandleRevision.value++;
   }
 
   @override
@@ -1835,7 +1849,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -2121,7 +2135,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.liveBidListenable, required this.liveAskListenable, this.loadingOlder = false, this.hasMoreHistory = false, this.onLoadOlderHistory});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.candleRevision, required this.liveBidListenable, required this.liveAskListenable, this.loadingOlder = false, this.hasMoreHistory = false, this.onLoadOlderHistory});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -2147,6 +2161,7 @@ class _CandleChart extends StatefulWidget {
   final double tickValue;
   final String profitCurrency;
   final ValueListenable<int> quoteRevision;
+  final ValueListenable<int> candleRevision;
   final ValueListenable<double?> liveBidListenable;
   final ValueListenable<double?> liveAskListenable;
   final bool loadingOlder;
@@ -2169,6 +2184,7 @@ class _CandleChartState extends State<_CandleChart> {
   List<ChartCandle>? _cachedVisibleSource;
   int _cachedVisibleStart = -1;
   int _cachedVisibleEnd = -1;
+  int _cachedVisibleCandleRevision = -1;
   int _endOffset = 0;
   int? _selectedIndex;
   double? _crosshairPrice;
@@ -2218,13 +2234,15 @@ class _CandleChartState extends State<_CandleChart> {
     if (cached != null &&
         identical(_cachedVisibleSource, widget.candles) &&
         _cachedVisibleStart == start &&
-        _cachedVisibleEnd == end) {
+        _cachedVisibleEnd == end &&
+        _cachedVisibleCandleRevision == widget.candleRevision.value) {
       return cached;
     }
     final visible = widget.candles.sublist(start, end);
     _cachedVisibleSource = widget.candles;
     _cachedVisibleStart = start;
     _cachedVisibleEnd = end;
+    _cachedVisibleCandleRevision = widget.candleRevision.value;
     _cachedVisibleCandles = visible;
     return visible;
   }
@@ -3363,6 +3381,8 @@ class _CandlePainter extends CustomPainter {
     final chartPrices = <double>[
       ...candles.expand((c) => <double>[c.low, c.high]),
     ];
+    if (liveBid != null && liveBid! > 0) chartPrices.add(liveBid!);
+    if (liveAsk != null && liveAsk! > 0) chartPrices.add(liveAsk!);
     for (final position in positions) {
       for (final keys in <List<String>>[
         ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
@@ -3797,22 +3817,44 @@ class _CandlePainter extends CustomPainter {
     }
 
 
-    final current = candles.last.close;
-    final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();
-    final currentLine = Paint()
-      ..color = up.withValues(alpha: 0.85)
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    for (var x = plot.left; x < plot.right; x += 8) {
-      canvas.drawLine(Offset(x, currentY), Offset(math.min(x + 4, plot.right).toDouble(), currentY), currentLine);
+    void drawLivePrice(double value, Color color, String label) {
+      final y = priceY(value).clamp(plot.top, plot.bottom).toDouble();
+      final linePaint = Paint()
+        ..color = color.withValues(alpha: 0.9)
+        ..strokeWidth = 1.1;
+      const dashWidth = 5.0;
+      const dashGap = 3.0;
+      for (var x = plot.left; x < plot.right; x += dashWidth + dashGap) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(x + dashWidth, plot.right).toDouble(), y),
+          linePaint,
+        );
+      }
+      final tag = Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(tag, const Radius.circular(3)),
+        Paint()..color = color,
+      );
+      final text = TextPainter(
+        text: TextSpan(
+          text: label.isEmpty ? value.toStringAsFixed(priceDigits) : label + ' ' + value.toStringAsFixed(priceDigits),
+          style: const TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.w700),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: right - 5);
+      text.paint(canvas, Offset(plot.right + 4, y - 5));
     }
-    final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 9, right - 3, 18);
-    canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = up);
-    final currentLabel = TextPainter(
-      text: TextSpan(text: current.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: right - 5);
-    currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
+
+    final currentBid = liveBid != null && liveBid! > 0 ? liveBid! : candles.last.close;
+    drawLivePrice(
+      currentBid,
+      const Color(0xFF16A36A),
+      liveBid != null && liveBid! > 0 ? 'B' : '',
+    );
+    if (liveAsk != null && liveAsk! > 0 && liveAsk != currentBid) {
+      drawLivePrice(liveAsk!, const Color(0xFFE34D59), 'A');
+    }
 
     final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
     for (final index in labels) {

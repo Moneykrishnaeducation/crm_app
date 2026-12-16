@@ -59,7 +59,30 @@ class _MarketChartPageState extends State<MarketChartPage> {
   final _ws = FlutterAppWebSocketService.instance;
   StreamSubscription<Map<String, dynamic>>? _subscription;
   Timer? _quoteUiTimer;
+  Timer? _quoteHealthTimer;
+  DateTime? _lastQuoteReceivedAt;
+  int? _lastQuoteTickTime;
   static const Duration _quoteUiInterval = Duration(milliseconds: 100);
+  static const Duration _quoteMaxAge = Duration(seconds: 3);
+  static const int _maxQuoteTickAgeSeconds = 10;
+  bool get _isQuoteFresh {
+    final receivedAt = _lastQuoteReceivedAt;
+    final tickTime = _lastQuoteTickTime;
+    if (receivedAt == null || tickTime == null || _bid == null || _ask == null) return false;
+    final now = DateTime.now();
+    final receivedAge = now.difference(receivedAt);
+    final tickAge = now.millisecondsSinceEpoch ~/ 1000 - tickTime;
+    return !receivedAge.isNegative && receivedAge <= _quoteMaxAge && tickAge >= -5 && tickAge <= _maxQuoteTickAgeSeconds;
+  }
+  void _ensureQuoteHealthTimer() {
+    _quoteHealthTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_isLive || _isQuoteFresh) return;
+      setState(() { _isLive = false; _bid = null; _ask = null; });
+      _chartLiveBid.value = null;
+      _chartLiveAsk.value = null;
+      _chartQuoteRevision.value++;
+    });
+  }
   final ValueNotifier<int> _chartQuoteRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> _chartCandleRevision = ValueNotifier<int>(0);
   final ValueNotifier<double?> _chartLiveBid = ValueNotifier<double?>(null);
@@ -116,6 +139,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void initState() {
     super.initState();
     _subscription = _ws.messages.listen(_handleMessage);
+    _ensureQuoteHealthTimer();
     unawaited(_startLiveSubscription());
     unawaited(_loadHistory());
     unawaited(_loadDrawings());
@@ -136,6 +160,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     _quoteUiTimer?.cancel();
     _quoteUiTimer = null;
+    _lastQuoteReceivedAt = null;
+    _lastQuoteTickTime = null;
+    _savingPositionChanges = false;
+    _placingChartOrder = false;
     _chartLiveBid.value = null;
     _chartLiveAsk.value = null;
     _chartQuoteRevision.value++;
@@ -193,14 +221,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
     if (quote != null && mounted) {
       final cachedBid = (quote['bid'] as num?)?.toDouble();
       final cachedAsk = (quote['ask'] as num?)?.toDouble();
-      setState(() {
-        _bid = cachedBid;
-        _ask = cachedAsk;
-        _isLive = cachedBid != null && cachedBid > 0 && cachedAsk != null && cachedAsk > 0;
-      });
-      _chartLiveBid.value = cachedBid;
-      _chartLiveAsk.value = cachedAsk;
-      _chartQuoteRevision.value++;
+      final cachedTime = (quote['time'] as num?)?.toInt();
+      final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final cacheIsFresh = cachedBid != null && cachedBid > 0 && cachedAsk != null && cachedAsk >= cachedBid && cachedTime != null && nowSeconds - cachedTime >= -5 && nowSeconds - cachedTime <= _maxQuoteTickAgeSeconds;
+      if (cacheIsFresh) {
+        _lastQuoteReceivedAt = DateTime.now();
+        _lastQuoteTickTime = cachedTime;
+        setState(() { _bid = cachedBid; _ask = cachedAsk; _isLive = true; });
+        _chartLiveBid.value = cachedBid;
+        _chartLiveAsk.value = cachedAsk;
+        _chartQuoteRevision.value++;
+      }
     }
   }
 
@@ -345,6 +376,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _closeSelectedChartPosition() async {
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
     final position = _selectedChartPosition;
     if (position == null || _savingPositionChanges) return;
     final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
@@ -363,12 +396,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
     setState(() => _savingPositionChanges = true);
     try {
-      final result = await AuthApi.instance.closePosition(accountId: widget.accountLogin, ticket: ticket);
+      final result = await AuthApi.instance.closePosition(accountId: accountLogin, ticket: ticket);
       if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the close request.');
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
       setState(() {
         _selectedChartPosition = null;
         _draftStopLoss = null;
@@ -377,13 +410,15 @@ class _MarketChartPageState extends State<MarketChartPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position close request completed.')));
       await _loadChartPositions();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to close position: ${error.toString().replaceFirst('Exception: ', '')}')));
+      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to close position: ${error.toString().replaceFirst('Exception: ', '')}')));
     } finally {
-      if (mounted) setState(() => _savingPositionChanges = false);
+      if (mounted && generation == _contextGeneration) setState(() => _savingPositionChanges = false);
     }
   }
 
   Future<void> _saveChartPositionChanges() async {
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
     final position = _selectedChartPosition;
     if (position == null || _savingPositionChanges) return;
     final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
@@ -409,20 +444,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
     setState(() => _savingPositionChanges = true);
     try {
       final result = await AuthApi.instance.modifyPosition(
-        accountId: widget.accountLogin,
+        accountId: accountLogin,
         ticket: ticket,
         stopLoss: slChanged ? newSl : null,
         takeProfit: tpChanged ? newTp : null,
       );
       if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position protection updated.')));
       setState(() { _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null; });
       await _loadChartPositions();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ${error.toString().replaceFirst('Exception: ', '')}')));
+      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ${error.toString().replaceFirst('Exception: ', '')}')));
     } finally {
-      if (mounted) setState(() => _savingPositionChanges = false);
+      if (mounted && generation == _contextGeneration) setState(() => _savingPositionChanges = false);
     }
   }
 
@@ -1239,6 +1274,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _activeRequestId = null;
     _quoteUiTimer?.cancel();
     _quoteUiTimer = null;
+    _quoteHealthTimer?.cancel();
+    _quoteHealthTimer = null;
     _chartQuoteRevision.dispose();
     _chartCandleRevision.dispose();
     _chartLiveBid.dispose();
@@ -1250,6 +1287,13 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
   Future<void> _placeChartOrder(String side) async {
     if (_placingChartOrder) return;
+    if (!_isQuoteFresh) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Live market price is stale. Wait for a fresh quote before placing an order.')));
+      return;
+    }
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
+    final symbol = widget.symbol;
     final spec = _symbolMarketDetails['specification'] is Map
         ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
         : <String, dynamic>{};
@@ -1280,9 +1324,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
             children: [
               Text('${side.toUpperCase()} ${widget.symbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 5),
-              Text(
-                'Live price: ${(side == 'buy' ? _ask : _bid)?.toStringAsFixed(_priceDigits) ?? '—'}',
-                style: TextStyle(fontSize: 12, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant),
+              ValueListenableBuilder<int>(
+                valueListenable: _chartQuoteRevision,
+                builder: (context, revision, child) => Text(
+                  'Live price: ${_isQuoteFresh ? (side == 'buy' ? _ask : _bid)?.toStringAsFixed(_priceDigits) : 'STALE'}',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _isQuoteFresh ? Theme.of(sheetContext).colorScheme.onSurfaceVariant : Theme.of(sheetContext).colorScheme.error),
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -1325,10 +1372,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
         ),
       ),
     );
-    if (accepted != true || !mounted) {
+    if (accepted != true || !mounted || generation != _contextGeneration || accountLogin != widget.accountLogin || symbol != widget.symbol) {
       volumeController.dispose();
       slController.dispose();
       tpController.dispose();
+      return;
+    }
+    if (!_isQuoteFresh) {
+      volumeController.dispose();
+      slController.dispose();
+      tpController.dispose();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Live market price became stale. No order was sent.')));
       return;
     }
     setState(() => _placingChartOrder = true);
@@ -1339,8 +1393,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
         throw const FormatException('Stop Loss and Take Profit must be valid non-negative prices.');
       }
       final result = await AuthApi.instance.placeMarketOrder(
-        accountId: widget.accountLogin,
-        symbol: widget.symbol,
+        accountId: accountLogin,
+        symbol: symbol,
         side: side,
         volume: double.parse(volumeController.text.trim()),
         stopLoss: sl,
@@ -1349,14 +1403,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
       if (result['success'] == false) {
         throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
       }
-      if (mounted) {
+      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == widget.symbol) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(result['message']?.toString() ?? '${side.toUpperCase()} order accepted by MT5.')),
         );
         await _loadChartPositions();
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == widget.symbol) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Order failed: ${error.toString().replaceFirst('Exception: ', '')}')),
         );
@@ -1365,7 +1419,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
       volumeController.dispose();
       slController.dispose();
       tpController.dispose();
-      if (mounted) setState(() => _placingChartOrder = false);
+      if (mounted && generation == _contextGeneration) setState(() => _placingChartOrder = false);
     }
   }
 
@@ -1505,15 +1559,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
     if (message['type'] != 'symbol_quote' ||
         (message['symbol'] ?? '').toString().toUpperCase() != widget.symbol.toUpperCase() ||
-        (message['account_id'] ?? widget.accountLogin).toString() != widget.accountLogin) {
+        (message['account_id'] ?? '').toString() != widget.accountLogin) {
       return;
     }
 
     final bid = (message['bid'] as num?)?.toDouble();
     final ask = (message['ask'] as num?)?.toDouble();
-    final tickTime = (message['time'] as num?)?.toInt() ??
-        DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    if (!mounted) return;
+    final tickTime = (message['time'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (!mounted || bid == null || ask == null || !bid.isFinite || !ask.isFinite || bid <= 0 || ask < bid || nowSeconds - tickTime < -5 || nowSeconds - tickTime > _maxQuoteTickAgeSeconds) return;
+    _lastQuoteReceivedAt = DateTime.now();
+    _lastQuoteTickTime = tickTime;
 
     // Keep the market state current for calculations, but do not rebuild the
     // complete page for every incoming quote. The chart is visually refreshed
@@ -2015,7 +2071,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _bid == null || _placingChartOrder
+                          onPressed: !_isQuoteFresh || _placingChartOrder
                               ? null
                               : () => _placeChartOrder('sell'),
                           child: FittedBox(
@@ -2067,7 +2123,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _ask == null || _placingChartOrder
+                          onPressed: !_isQuoteFresh || _placingChartOrder
                               ? null
                               : () => _placeChartOrder('buy'),
                           child: FittedBox(
@@ -2354,6 +2410,8 @@ class _CandleChartState extends State<_CandleChart> {
   double? _priceAt(Offset point, double width, double height) {
     if (_visibleCandles.isEmpty || point.dx < 8 || point.dx > width - 74) return null;
     final values = <double>[..._visibleCandles.expand((c) => <double>[c.low, c.high])];
+    final liveBid = widget.liveBidListenable.value;
+    if (liveBid != null && liveBid > 0) values.add(liveBid);
     for (final row in _displayPositions) {
       for (final keys in <List<String>>[
         ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
@@ -2386,6 +2444,8 @@ class _CandleChartState extends State<_CandleChart> {
     final visible = _visibleCandles;
     if (visible.isEmpty) return null;
     final values = <double>[...visible.expand((c) => <double>[c.low, c.high])];
+    final liveBid = widget.liveBidListenable.value;
+    if (liveBid != null && liveBid > 0) values.add(liveBid);
     for (final row in _displayPositions) {
       for (final keys in <List<String>>[
         ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
@@ -2406,7 +2466,7 @@ class _CandleChartState extends State<_CandleChart> {
     final paneHeight = height * 0.12;
     final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
-    final top = 12.0, bottom = (widget.showMacd ? macdTop : rsiTop) - 22;
+    final top = 12.0, bottom = (widget.showMacd ? macdTop : rsiTop) - 10;
     final fraction = (price - (center - half)) / (half * 2);
     return bottom - fraction * (bottom - top);
   }
@@ -3384,6 +3444,7 @@ class _CandlePainter extends CustomPainter {
     final chartPrices = <double>[
       ...candles.expand((c) => <double>[c.low, c.high]),
     ];
+    if (liveBid != null && liveBid! > 0) chartPrices.add(liveBid!);
     for (final position in positions) {
       for (final keys in <List<String>>[
         ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
@@ -3725,7 +3786,7 @@ class _CandlePainter extends CustomPainter {
       final ticketLabel = ticket.isEmpty ? '' : ' #$ticket';
       final livePrice = isBuy ? liveBid : liveAsk;
       final actualProfit = positionValue(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
-      final floatingProfit = actualProfit ?? (livePrice == null ? null : estimatedProfit(livePrice));
+      final floatingProfit = livePrice == null ? actualProfit : (estimatedProfit(livePrice) ?? actualProfit);
       final floatingPoints = livePrice == null ? null : pointsFromEntry(livePrice);
       final entryDetail = floatingProfit == null ? '' : '${money(floatingProfit)}${floatingPoints == null ? '' : '  $floatingPoints points'}';
       drawLevel(entry, '${isBuy ? 'BUY' : 'SELL'}$sizeLabel$ticketLabel', color, strong: true, detail: entryDetail);
@@ -3818,7 +3879,9 @@ class _CandlePainter extends CustomPainter {
     }
 
 
-    final current = candles.last.close;
+    // Do not label a historical candle close as the current market price.
+    final current = liveBid;
+    if (current != null && current > 0) {
     final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();
     final currentLine = Paint()
       ..color = up.withValues(alpha: 0.85)
@@ -3834,6 +3897,7 @@ class _CandlePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: right - 5);
     currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
+    }
 
     final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
     for (final index in labels) {

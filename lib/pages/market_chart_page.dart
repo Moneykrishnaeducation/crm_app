@@ -1333,7 +1333,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
       setState(() {
         _candles = normalized;
         _loading = false;
-        _hasMoreHistory = normalized.length >= 500;
+        // A backend page can contain fewer than 500 candles (especially D1/W1/MN1)
+        // because MT5 history is fetched in bounded time windows. Keep paging
+        // until a request returns no older candles.
+        _hasMoreHistory = normalized.isNotEmpty;
       });
     } catch (error) {
       if (!mounted || generation != _historyGeneration || _activeRequestId != requestId) return;
@@ -1403,7 +1406,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         if (currentIndex < current.length) merged.addAll(current.skip(currentIndex));
         setState(() {
           _candles = merged;
-          _hasMoreHistory = older.length >= 500;
+          _hasMoreHistory = older.isNotEmpty;
         });
       }
     } catch (error) {
@@ -2133,6 +2136,28 @@ class _CandleChartState extends State<_CandleChart> {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
     final start = math.max(0, end - _visibleCount).toInt();
     return widget.candles.sublist(start, end);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybePrefetchOlderHistory();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _CandleChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final historyChanged = oldWidget.candles.length != widget.candles.length ||
+        (oldWidget.loadingOlder && !widget.loadingOlder);
+    if (historyChanged && widget.hasMoreHistory && !widget.loadingOlder) {
+      // Continue paging when a short batch was prepended while the viewport
+      // is still near the oldest loaded candle (common on W1/MN1).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybePrefetchOlderHistory();
+      });
+    }
   }
 
   // Prefetch before the viewport reaches the oldest loaded candle. The

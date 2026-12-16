@@ -300,8 +300,15 @@ class FlutterAppWebSocketService {
       _lastSymbolsRequestAccountId =
           (payload['account_id'] ?? '').toString().trim();
     } else if (type == 'symbols_subscribe') {
-      _lastSubscribedQuotesAccountId =
-          (payload['account_id'] ?? '').toString().trim();
+      final nextAccountId = (payload['account_id'] ?? '').toString().trim();
+      if (_lastSubscribedQuotesAccountId.isNotEmpty &&
+          _lastSubscribedQuotesAccountId != nextAccountId) {
+        // Do not let a quote from the previously selected trading account
+        // seed the next account's chart.
+        _latestQuoteByAccountSymbol.clear();
+        _latestQuoteBySymbol.clear();
+      }
+      _lastSubscribedQuotesAccountId = nextAccountId;
       _activeSymbolSubscription = Map<String, dynamic>.from(payload);
     } else if (type == 'symbols_unsubscribe') {
       _lastSubscribedQuotesAccountId = '';

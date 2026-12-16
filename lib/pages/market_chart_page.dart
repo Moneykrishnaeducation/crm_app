@@ -2586,7 +2586,7 @@ class _CandleChartState extends State<_CandleChart> {
     if(t==null)return 8+(w-74)*x;
     final v=_visibleCandles;if(v.isEmpty)return 8+(w-74)*x;
     if(v.length==1)return 8+(w-74)*0.5;
-    var i=0;while(i<v.length-1&&v[i+1].time<t){i++;}
+    var i=0;while(i<v.length-2&&v[i+1].time<t){i++;}
     final j=math.min(i+1,v.length-1).toInt(),a=v[i].time,b=v[j].time;
     final f=b==a?0.0:(t-a)/(b-a);
     return 8+(w-74)*((i+f+0.5)/v.length);
@@ -3951,7 +3951,7 @@ class _CandlePainter extends CustomPainter {
     double drawingX(int? t,double legacyX) {
       if(t==null||candles.isEmpty)return plot.left+plot.width*legacyX;
       if(candles.length==1)return plot.left+step*0.5;
-      var i=0;while(i<candles.length-1&&candles[i+1].time<t){i++;}
+      var i=0;while(i<candles.length-2&&candles[i+1].time<t){i++;}
       final j=math.min(i+1,candles.length-1).toInt(),a=candles[i].time,b=candles[j].time;
       final f=b==a?0.0:(t-a)/(b-a);
       return plot.left+step*(i+f+0.5);

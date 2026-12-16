@@ -1395,10 +1395,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _unauthorizedSubscription = AuthApi.instance.onUnauthorizedSession.listen(
       _handleUnauthorizedSession,
     );
-    _chartSymbolPickerController.onSymbolChanged = (symbol) {
-      if (!mounted || _chartHeaderSymbol == symbol) return;
-      setState(() => _chartHeaderSymbol = symbol);
-    };
     _currentThemeMode = widget.themeMode;
     AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(
       _applyLivePortfolioPnl,
@@ -1527,7 +1523,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _chartSymbolPickerController.onSymbolChanged = null;
     AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(
       _applyLivePortfolioPnl,
     );
@@ -2180,6 +2175,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     setState(() {
       _chartInitialSymbol = symbol;
       _chartHeaderSymbol = symbol;
+      _chartSymbolPickerController.symbolChanged(symbol);
       _chartInitialAccountLogin = accountLogin;
       _selectedPage = 'Market Chart';
     });
@@ -2545,6 +2541,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       },
       child: Scaffold(
         appBar: _AppHeader(
+          titleListenable: _selectedPage == 'Market Chart'
+              ? _chartSymbolPickerController.symbolNotifier
+              : null,
           title: _selectedPage == 'Platform'
               ? 'Download Center'
               : _selectedPage == 'Market Chart'

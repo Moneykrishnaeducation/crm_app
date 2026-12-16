@@ -3342,22 +3342,36 @@ class _ChartIndicatorData {
     List<double?>? rsiValues;
     if (showRsi) {
       rsiValues = List<double?>.filled(closes.length, null);
-      var averageGain = 0.0;
-      var averageLoss = 0.0;
-      for (var i = 1; i < closes.length; i++) {
-        final change = closes[i] - closes[i - 1];
-        final gain = change > 0 ? change : 0.0;
-        final loss = change < 0 ? -change : 0.0;
-        if (i <= 14) {
-          averageGain += gain / 14;
-          averageLoss += loss / 14;
-        } else {
+      // Wilder RSI: seed with the first 14 price changes; the first valid
+      // reading is at index 14, then each value uses Wilder smoothing.
+      if (closes.length > 14) {
+        var gainTotal = 0.0;
+        var lossTotal = 0.0;
+        for (var i = 1; i <= 14; i++) {
+          final change = closes[i] - closes[i - 1];
+          if (change > 0) {
+            gainTotal += change;
+          } else if (change < 0) {
+            lossTotal -= change;
+          }
+        }
+        var averageGain = gainTotal / 14;
+        var averageLoss = lossTotal / 14;
+        double rsiValue() {
+          if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
+          if (averageGain == 0) return 0.0;
+          final relativeStrength = averageGain / averageLoss;
+          return 100 - 100 / (1 + relativeStrength);
+        }
+        rsiValues[14] = rsiValue();
+        for (var i = 15; i < closes.length; i++) {
+          final change = closes[i] - closes[i - 1];
+          final gain = change > 0 ? change : 0.0;
+          final loss = change < 0 ? -change : 0.0;
           averageGain = (averageGain * 13 + gain) / 14;
           averageLoss = (averageLoss * 13 + loss) / 14;
+          rsiValues[i] = rsiValue();
         }
-        rsiValues[i] = averageLoss == 0
-            ? (averageGain == 0 ? 50.0 : 100.0)
-            : 100 - 100 / (1 + averageGain / averageLoss);
       }
     }
 
@@ -3453,13 +3467,14 @@ class _CandlePainter extends CustomPainter {
     if (candles.isEmpty || size.isEmpty) return;
     const left = 8.0, right = 66.0, top = 12.0, bottom = 18.0;
     final volumeTop = size.height - bottom;
-    final paneHeight = size.height * 0.12;
-    final rsiTop = volumeTop - (showRsi ? paneHeight + 16 : 0);
+    final paneHeight = (size.height * 0.12).clamp(34.0, 76.0).toDouble();
+    final volumePlot = Rect.fromLTRB(left, volumeTop - paneHeight, size.width - right, volumeTop);
+    final rsiTop = volumePlot.top - (showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (showMacd ? paneHeight + 16 : 0);
-    final plot = Rect.fromLTRB(left, top, size.width - right, (showMacd ? macdTop : rsiTop) - 10);
-    final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumeTop - 4);
-    final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : volumeTop - 4));
-    final volumePlot = Rect.fromLTRB(left, plot.bottom, size.width - right, plot.bottom);
+    final pricePaneBottom = (showMacd ? macdTop : showRsi ? rsiTop : volumePlot.top) - 10;
+    final plot = Rect.fromLTRB(left, top, size.width - right, pricePaneBottom);
+    final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumePlot.top - 4);
+    final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : volumePlot.top - 4));
     if (plot.width <= 0 || plot.height <= 0) return;
 
     double? positionValue(Map<String, dynamic> row, List<String> keys) {
@@ -3536,9 +3551,9 @@ class _CandlePainter extends CustomPainter {
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);
 
-    // Keep candles, overlays, indicators and volume bars inside the shared plot column.
+    // Price candles and overlays are clipped to the price pane only.
     canvas.save();
-    canvas.clipRect(Rect.fromLTRB(plot.left, plot.top, plot.right, volumePlot.bottom));
+    canvas.clipRect(plot);
 
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
@@ -3707,6 +3722,40 @@ class _CandlePainter extends CustomPainter {
       title.paint(canvas, Offset(macdPlot.left, macdTop));
     }
 
+    canvas.restore();
+
+    // Tick-volume histogram has an independent scale and shares candle x positions.
+    final maxVolume = candles.fold<int>(0, (maximum, candle) =>
+        candle.volume > maximum ? candle.volume : maximum);
+    if (maxVolume > 0 && volumePlot.height > 8) {
+      canvas.drawLine(
+        Offset(volumePlot.left, volumePlot.top),
+        Offset(volumePlot.right, volumePlot.top),
+        Paint()..color = axisColor.withValues(alpha: 0.18)..strokeWidth = 0.6,
+      );
+      final volumeLabel = TextPainter(
+        text: TextSpan(text: 'VOL', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      volumeLabel.paint(canvas, Offset(volumePlot.left, volumePlot.top + 1));
+      canvas.save();
+      canvas.clipRect(volumePlot);
+      for (var i = 0; i < candles.length; i++) {
+        final candle = candles[i];
+        if (candle.volume <= 0) continue;
+        final barHeight = (candle.volume / maxVolume * (volumePlot.height - 13))
+            .clamp(1.0, volumePlot.height - 13).toDouble();
+        final x = plot.left + step * (i + 0.5);
+        final color = candle.close >= candle.open ? up : down;
+        canvas.drawRect(
+          Rect.fromLTRB(x - bodyWidth / 2, volumePlot.bottom - barHeight,
+              x + bodyWidth / 2, volumePlot.bottom),
+          Paint()..color = color.withValues(alpha: 0.48),
+        );
+      }
+      canvas.restore();
+    }
+
     // Crosshair follows the selected candle and aligns with its closing price.
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final index = selectedIndex!;
@@ -3727,8 +3776,6 @@ class _CandlePainter extends CustomPainter {
       canvas.drawCircle(Offset(crossX, crossY), 3.2, Paint()..color = candle.close >= candle.open ? up : down);
       canvas.drawCircle(Offset(crossX, crossY), 1.4, Paint()..color = Colors.white);
     }
-
-    canvas.restore();
 
     // Axis labels remain outside the plot clip so the selected value and time
     // are readable without covering candles or indicator panes.

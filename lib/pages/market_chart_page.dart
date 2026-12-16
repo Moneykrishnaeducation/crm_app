@@ -2477,6 +2477,12 @@ class _CandleChartState extends State<_CandleChart> {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
+                        Text(
+                          DateTime.fromMillisecondsSinceEpoch(selected.time * 1000, isUtc: true)
+                              .toLocal().toString().substring(0, 16),
+                          style: TextStyle(fontSize: 10, color: muted, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(width: 12),
                         _OhlcValue(
                           label: 'O',
                           value: selected.open,
@@ -3312,6 +3318,27 @@ class _CandlePainter extends CustomPainter {
       canvas.drawPath(signalPath, Paint()..color = const Color(0xFFD4A017)..style = PaintingStyle.stroke..strokeWidth = 1.2);
       final title = TextPainter(text: TextSpan(text: 'MACD 12, 26, 9', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout();
       title.paint(canvas, Offset(macdPlot.left, macdTop));
+    }
+
+    // Crosshair follows the selected candle and aligns with its closing price.
+    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
+      final index = selectedIndex!;
+      final candle = candles[index];
+      final crossX = plot.left + step * (index + 0.5);
+      final crossY = priceY(candle.close);
+      final crossPaint = Paint()
+        ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.58)
+        ..strokeWidth = 0.8;
+      const dash = 4.0;
+      const gap = 3.0;
+      for (var y = plot.top; y < plot.bottom; y += dash + gap) {
+        canvas.drawLine(Offset(crossX, y), Offset(crossX, math.min(y + dash, plot.bottom)), crossPaint);
+      }
+      for (var x = plot.left; x < plot.right; x += dash + gap) {
+        canvas.drawLine(Offset(x, crossY), Offset(math.min(x + dash, plot.right), crossY), crossPaint);
+      }
+      canvas.drawCircle(Offset(crossX, crossY), 3.2, Paint()..color = candle.close >= candle.open ? up : down);
+      canvas.drawCircle(Offset(crossX, crossY), 1.4, Paint()..color = Colors.white);
     }
 
     canvas.restore();

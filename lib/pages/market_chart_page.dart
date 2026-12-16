@@ -67,6 +67,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
   String? _error;
   bool _loading = true;
   bool _loadingOlder = false;
+  bool _hasMoreHistory = true;
+  int _historyGeneration = 0;
+  int _olderHistoryRequestId = 0;
   bool _isLive = false;
   double? _bid;
   double? _ask;
@@ -1291,20 +1294,26 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _loadHistory() async {
+    final generation = ++_historyGeneration;
+    // Invalidate any older-history request from the previous timeframe.
+    _olderHistoryRequestId++;
+    final timeframe = _timeframe;
     final requestId = 'chart_${DateTime.now().microsecondsSinceEpoch}_${++_requestSequence}';
     _activeRequestId = requestId;
     setState(() {
       _loading = true;
+      _loadingOlder = false;
+      _hasMoreHistory = true;
       _error = null;
     });
     try {
       final response = await _ws.requestChartHistory(
         accountId: widget.accountLogin,
         symbol: widget.symbol,
-        timeframe: _timeframe,
+        timeframe: timeframe,
         limit: 500,
       );
-      if (!mounted || _activeRequestId != requestId) return;
+      if (!mounted || generation != _historyGeneration || _activeRequestId != requestId) return;
       if (response['success'] == false) {
         throw StateError((response['message'] ?? 'MT5 chart history is unavailable.').toString());
       }
@@ -1317,12 +1326,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
         candle.low > 0 && candle.close > 0
       ).toList(growable: true);
       parsed.sort((a, b) => a.time.compareTo(b.time));
+      // Deduplicate timestamps from broker responses before publishing history.
+      final unique = <int, ChartCandle>{for (final candle in parsed) candle.time: candle};
+      final normalized = unique.values.toList()
+        ..sort((a, b) => a.time.compareTo(b.time));
       setState(() {
-        _candles = parsed;
+        _candles = normalized;
         _loading = false;
+        _hasMoreHistory = normalized.length >= 500;
       });
     } catch (error) {
-      if (!mounted || _activeRequestId != requestId) return;
+      if (!mounted || generation != _historyGeneration || _activeRequestId != requestId) return;
       setState(() {
         _loading = false;
         _error = error.toString();
@@ -1331,17 +1345,22 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _loadOlderHistory() async {
-    if (_loadingOlder || _candles.isEmpty) return;
+    if (_loadingOlder || !_hasMoreHistory || _candles.isEmpty) return;
+    final generation = _historyGeneration;
+    final requestId = ++_olderHistoryRequestId;
+    final timeframe = _timeframe;
+    final beforeTime = _candles.first.time;
     setState(() => _loadingOlder = true);
     try {
       final response = await _ws.requestChartHistory(
         accountId: widget.accountLogin,
         symbol: widget.symbol,
-        timeframe: _timeframe,
+        timeframe: timeframe,
         limit: 500,
-        beforeTime: _candles.first.time,
+        beforeTime: beforeTime,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _historyGeneration ||
+          requestId != _olderHistoryRequestId || timeframe != _timeframe) return;
       if (response['success'] == false) {
         throw StateError((response['message'] ?? 'Unable to load older candles.').toString());
       }
@@ -1351,27 +1370,53 @@ class _MarketChartPageState extends State<MarketChartPage> {
         ChartCandle.fromJson(row.cast<String, dynamic>())
       ).where((candle) =>
         candle.time > 0 && candle.open > 0 && candle.high >= candle.low &&
-        candle.low > 0 && candle.close > 0 && candle.time < _candles.first.time
-      ).toList(growable: false);
+        candle.low > 0 && candle.close > 0 && candle.time < beforeTime
+      ).toList(growable: true)
+        ..sort((a, b) => a.time.compareTo(b.time));
       if (older.isEmpty) {
+        setState(() => _hasMoreHistory = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No older candles are available for this timeframe.')),
         );
       } else {
-        final merged = <int, ChartCandle>{
-          for (final candle in older) candle.time: candle,
-          for (final candle in _candles) candle.time: candle,
-        }.values.toList()..sort((a, b) => a.time.compareTo(b.time));
-        setState(() => _candles = merged);
+        // Merge two sorted ranges in linear time, dropping duplicate timestamps.
+        final current = _candles;
+        final merged = <ChartCandle>[];
+        var olderIndex = 0;
+        var currentIndex = 0;
+        while (olderIndex < older.length && currentIndex < current.length) {
+          final oldCandle = older[olderIndex];
+          final currentCandle = current[currentIndex];
+          if (oldCandle.time < currentCandle.time) {
+            merged.add(oldCandle);
+            olderIndex++;
+          } else if (oldCandle.time > currentCandle.time) {
+            merged.add(currentCandle);
+            currentIndex++;
+          } else {
+            merged.add(currentCandle);
+            olderIndex++;
+            currentIndex++;
+          }
+        }
+        if (olderIndex < older.length) merged.addAll(older.skip(olderIndex));
+        if (currentIndex < current.length) merged.addAll(current.skip(currentIndex));
+        setState(() {
+          _candles = merged;
+          _hasMoreHistory = older.length >= 500;
+        });
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && generation == _historyGeneration &&
+          requestId == _olderHistoryRequestId) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Historical data error: $error')),
         );
       }
     } finally {
-      if (mounted) setState(() => _loadingOlder = false);
+      if (mounted && requestId == _olderHistoryRequestId) {
+        setState(() => _loadingOlder = false);
+      }
     }
   }
 

@@ -954,6 +954,13 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return entries.map((entry) => '${entry['open'] ?? '—'} – ${entry['close'] ?? '—'}').join('  ·  ');
   }
 
+  void _showChartMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   final Set<String> _chartPositionBusyTickets = <String>{};
 
   String _chartTicket(Map<String, dynamic> row) =>
@@ -1120,9 +1127,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
         await AuthApi.instance.closePosition(accountId: widget.accountLogin, ticket: ticket);
         await _loadChartPositions();
       }
-      if (mounted) showAppMessage(isPending ? 'Pending order cancelled.' : 'Position closed.');
+      if (mounted) _showChartMessage(isPending ? 'Pending order cancelled.' : 'Position closed.');
     } catch (error) {
-      if (mounted) showAppMessage(error is AuthApiException ? error.message : error.toString());
+      if (mounted) _showChartMessage(error is AuthApiException ? error.message : error.toString());
     } finally {
       if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
     }
@@ -1170,7 +1177,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
               final p = double.tryParse(priceController.text.trim());
               final tr = double.tryParse(triggerController.text.trim());
               if (s == null || t == null || s < 0 || t < 0 || (isPending && (p == null || p <= 0))) {
-                showAppMessage('Enter valid non-negative S/L and T/P values and a valid order price.');
+                _showChartMessage('Enter valid non-negative S/L and T/P values and a valid order price.');
                 return;
               }
               Navigator.pop(ctx, <String, double>{'sl': s, 'tp': t, if (p != null) 'price': p, if (tr != null) 'trigger': tr});
@@ -1187,9 +1194,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
         await AuthApi.instance.modifyPosition(accountId: widget.accountLogin, ticket: ticket, stopLoss: values['sl'], takeProfit: values['tp']);
         await _loadChartPositions();
       }
-      if (mounted) showAppMessage('Trade settings updated.');
+      if (mounted) _showChartMessage('Trade settings updated.');
     } catch (error) {
-      if (mounted) showAppMessage(error is AuthApiException ? error.message : error.toString());
+      if (mounted) _showChartMessage(error is AuthApiException ? error.message : error.toString());
     } finally {
       priceController.dispose(); triggerController.dispose(); slController.dispose(); tpController.dispose();
       if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));

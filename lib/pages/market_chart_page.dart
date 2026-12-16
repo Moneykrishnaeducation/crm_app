@@ -2268,6 +2268,10 @@ class _CandleChartState extends State<_CandleChart> {
   List<ChartCandle>? _cachedVisibleCandles;
   _ChartIndicatorData? _cachedIndicatorData;
   List<ChartCandle>? _cachedIndicatorCandles;
+  DateTime? _cachedIndicatorComputedAt;
+  int? _cachedIndicatorFirstTime;
+  int? _cachedIndicatorLastTime;
+  int? _cachedIndicatorLength;
   bool? _cachedShowEma;
   bool? _cachedShowBollinger;
   bool? _cachedShowRsi;
@@ -2339,12 +2343,22 @@ class _CandleChartState extends State<_CandleChart> {
   }
  
   _ChartIndicatorData _indicatorDataFor(List<ChartCandle> visible) {
-    if (identical(_cachedIndicatorCandles, visible) &&
-        _cachedShowEma == widget.showEma &&
+    final now = DateTime.now();
+    final sameViewport = visible.isNotEmpty &&
+        _cachedIndicatorFirstTime == visible.first.time &&
+        _cachedIndicatorLastTime == visible.last.time &&
+        _cachedIndicatorLength == visible.length;
+    final computedAt = _cachedIndicatorComputedAt;
+    final withinRefreshWindow = computedAt != null &&
+        now.difference(computedAt) >= Duration.zero &&
+        now.difference(computedAt) < const Duration(milliseconds: 250);
+    final sameSettings = _cachedShowEma == widget.showEma &&
         _cachedShowBollinger == widget.showBollinger &&
         _cachedShowRsi == widget.showRsi &&
-        _cachedShowMacd == widget.showMacd &&
-        _cachedIndicatorData != null) {
+        _cachedShowMacd == widget.showMacd;
+    if (_cachedIndicatorData != null && sameSettings &&
+        (identical(_cachedIndicatorCandles, visible) ||
+            (sameViewport && withinRefreshWindow))) {
       return _cachedIndicatorData!;
     }
     final data = _ChartIndicatorData.calculate(
@@ -2355,6 +2369,10 @@ class _CandleChartState extends State<_CandleChart> {
       showMacd: widget.showMacd,
     );
     _cachedIndicatorCandles = visible;
+    _cachedIndicatorComputedAt = now;
+    _cachedIndicatorFirstTime = visible.isEmpty ? null : visible.first.time;
+    _cachedIndicatorLastTime = visible.isEmpty ? null : visible.last.time;
+    _cachedIndicatorLength = visible.length;
     _cachedShowEma = widget.showEma;
     _cachedShowBollinger = widget.showBollinger;
     _cachedShowRsi = widget.showRsi;
@@ -2462,11 +2480,12 @@ class _CandleChartState extends State<_CandleChart> {
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
     final volumeTop = height - 18;
-    final paneHeight = height * 0.12;
-    final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
+    final paneHeight = (height * 0.12).clamp(34.0, 76.0).toDouble();
+    final volumePlotTop = volumeTop - paneHeight;
+    final rsiTop = volumePlotTop - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
     final plotTop = 12.0;
-    final plotBottom = (widget.showMacd ? macdTop : rsiTop) - 10;
+    final plotBottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : volumePlotTop) - 10;
     if (point.dy < plotTop || point.dy > plotBottom) return null;
     final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
@@ -2495,10 +2514,11 @@ class _CandleChartState extends State<_CandleChart> {
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
     final volumeTop = height - 18;
-    final paneHeight = height * 0.12;
-    final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
+    final paneHeight = (height * 0.12).clamp(34.0, 76.0).toDouble();
+    final volumePlotTop = volumeTop - paneHeight;
+    final rsiTop = volumePlotTop - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
-    final top = 12.0, bottom = (widget.showMacd ? macdTop : rsiTop) - 10;
+    final top = 12.0, bottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : volumePlotTop) - 10;
     final fraction = (price - (center - half)) / (half * 2);
     return bottom - fraction * (bottom - top);
   }

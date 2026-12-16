@@ -287,7 +287,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _activeSymbol = symbol; _candles = const []; _loading = true; _loadingOlder = false;
       _hasMoreHistory = true; _error = null; _isLive = false; _bid = null; _ask = null;
       _previousBid = null; _uptickCount = 0; _downtickCount = 0;
-      _openPositions = []; _pendingOrders = []; _closedPositions = []; _fundTransactions = [];
+      _openPositions = []; _pendingOrders = []; _closedPositions = [];
       _symbolMarketDetails = {}; _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null;
       _drawings.clear(); _selectedDrawingIndex = null; _positionsError = null; _symbolDetailsError = null;
       _positionsLoading = false; _otherPositionsLoading = false; _symbolDetailsLoading = false;

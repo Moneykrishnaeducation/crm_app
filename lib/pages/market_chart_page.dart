@@ -241,12 +241,27 @@ class _MarketChartPageState extends State<MarketChartPage> {
       setState(() { _chartSymbolsLoading = false; _chartSymbolsError = 'Unable to connect to market data.'; });
     }
     if (!mounted) return;
+    var selectedCategory = 'All';
     await showModalBottomSheet<void>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(builder: (context, refreshSheet) {
         _symbolPickerSetState = refreshSheet;
         final q = _symbolSearchController.text.trim().toLowerCase();
-        final rows = _availableChartSymbols.where((e) => q.isEmpty || e['symbol'].toString().toLowerCase().contains(q) || e['description'].toString().toLowerCase().contains(q)).toList();
+        final categorySet = _availableChartSymbols
+            .map((e) => e['category'].toString().trim())
+            .where((value) => value.isNotEmpty && value.toLowerCase() != 'all')
+            .toSet().toList()
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        final categories = <String>['All', ...categorySet];
+        if (!categories.contains(selectedCategory)) selectedCategory = 'All';
+        final rows = _availableChartSymbols.where((e) {
+          final categoryMatches = selectedCategory == 'All' ||
+              e['category'].toString().trim().toLowerCase() == selectedCategory.toLowerCase();
+          final searchMatches = q.isEmpty ||
+              e['symbol'].toString().toLowerCase().contains(q) ||
+              e['description'].toString().toLowerCase().contains(q);
+          return categoryMatches && searchMatches;
+        }).toList();
         return SafeArea(child: Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
           child: Container(
@@ -267,6 +282,29 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 controller: _symbolSearchController, onChanged: (_) => refreshSheet(() {}),
                 decoration: InputDecoration(hintText: 'Search symbol or description', prefixIcon: const Icon(Icons.search_rounded), filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
               )),
+              const SizedBox(height: 10),
+              if (!_chartSymbolsLoading && _availableChartSymbols.isNotEmpty)
+                SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: categories.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final category = categories[index];
+                      final selected = category == selectedCategory;
+                      return ChoiceChip(
+                        label: Text(category),
+                        selected: selected,
+                        showCheckmark: false,
+                        onSelected: (_) => refreshSheet(() => selectedCategory = category),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      );
+                    },
+                  ),
+                ),
               const SizedBox(height: 8),
               Expanded(child: _chartSymbolsLoading
                 ? const Center(child: CircularProgressIndicator())

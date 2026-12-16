@@ -2091,6 +2091,7 @@ class _CandleChartState extends State<_CandleChart> {
   int _visibleCount = 90;
   int _endOffset = 0;
   int? _selectedIndex;
+  double? _crosshairPrice;
   double? _gestureStartX;
   double? _gestureStartY;
   double _gestureStartScaleFactor = 1.0;
@@ -2198,7 +2199,7 @@ class _CandleChartState extends State<_CandleChart> {
     final rsiTop = volumeTop - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
     final plotTop = 12.0;
-    final plotBottom = (widget.showMacd ? macdTop : rsiTop) - 22;
+    final plotBottom = (widget.showMacd ? macdTop : rsiTop) - 10;
     if (point.dy < plotTop || point.dy > plotBottom) return null;
     final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
@@ -2355,13 +2356,23 @@ class _CandleChartState extends State<_CandleChart> {
     return null;
   }
 
-  void _selectAt(double localX, double width) {
+  void _selectAt(double localX, double width, {double? localY, double? height}) {
     final plotWidth = width - 74;
-    if (plotWidth <= 0 || _visibleCandles.isEmpty) return;
-    final index = ((localX - 8) / plotWidth * _visibleCandles.length)
+    final visible = _visibleCandles;
+    if (plotWidth <= 0 || visible.isEmpty) return;
+    final index = ((localX - 8) / plotWidth * visible.length)
         .floor()
-        .clamp(0, _visibleCandles.length - 1).toInt();
-    if (_selectedIndex != index) setState(() => _selectedIndex = index);
+        .clamp(0, visible.length - 1).toInt();
+    final pointerPrice = localY != null && height != null
+        ? _priceAt(Offset(localX, localY), width, height)
+        : null;
+    final nextPrice = pointerPrice ?? visible[index].close;
+    if (_selectedIndex != index || _crosshairPrice != nextPrice) {
+      setState(() {
+        _selectedIndex = index;
+        _crosshairPrice = nextPrice;
+      });
+    }
   }
 
   @override
@@ -2608,13 +2619,13 @@ class _CandleChartState extends State<_CandleChart> {
                 } else if (widget.drawingTool == _DrawingTool.none) {
                   final hit = _hitTestDrawing(details.localPosition, constraints.maxWidth, constraints.maxHeight);
                   widget.onDrawingSelected(hit);
-                  if (hit == null) _selectAt(details.localPosition.dx, constraints.maxWidth);
+                  if (hit == null) _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight);
                 } else {
                   _selectAt(details.localPosition.dx, constraints.maxWidth);
                 }
               },
-              onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
-              onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth),
+              onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight),
+              onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight),
               onScaleStart: (details) {
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
@@ -2817,6 +2828,7 @@ class _CandleChartState extends State<_CandleChart> {
                   positions: _displayPositions,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
+                  crosshairPrice: _crosshairPrice,
                   priceDigits: widget.priceDigits,
                   pointSize: widget.pointSize,
                   tickSize: widget.tickSize,
@@ -2985,6 +2997,7 @@ class _CandlePainter extends CustomPainter {
     this.positions = const [],
     required this.isDark,
     this.selectedIndex,
+    this.crosshairPrice,
     this.priceDigits = 2,
     this.pointSize = 0.01,
     this.tickSize = 0.01,
@@ -3008,6 +3021,7 @@ class _CandlePainter extends CustomPainter {
   final List<Map<String, dynamic>> positions;
   final bool isDark;
   final int? selectedIndex;
+  final double? crosshairPrice;
   final int priceDigits;
   final double pointSize;
   final double tickSize;
@@ -3325,7 +3339,7 @@ class _CandlePainter extends CustomPainter {
       final index = selectedIndex!;
       final candle = candles[index];
       final crossX = plot.left + step * (index + 0.5);
-      final crossY = priceY(candle.close);
+      final crossY = priceY(crosshairPrice ?? candle.close);
       final crossPaint = Paint()
         ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.58)
         ..strokeWidth = 0.8;
@@ -3342,6 +3356,48 @@ class _CandlePainter extends CustomPainter {
     }
 
     canvas.restore();
+
+    // Axis labels remain outside the plot clip so the selected value and time
+    // are readable without covering candles or indicator panes.
+    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
+      final index = selectedIndex!;
+      final candle = candles[index];
+      final crossX = plot.left + step * (index + 0.5);
+      final selectedValue = crosshairPrice ?? candle.close;
+      final crossY = priceY(selectedValue);
+      final labelColor = isDark ? const Color(0xFF263238) : const Color(0xFF263238);
+      final valuePainter = TextPainter(
+        text: TextSpan(
+          text: selectedValue.toStringAsFixed(priceDigits),
+          style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: right - 6);
+      final valueRect = Rect.fromLTWH(
+        plot.right + 3,
+        (crossY - 9).clamp(plot.top, plot.bottom - 18).toDouble(),
+        right - 6,
+        18,
+      );
+      canvas.drawRRect(RRect.fromRectAndRadius(valueRect, const Radius.circular(3)), Paint()..color = labelColor);
+      valuePainter.paint(canvas, Offset(valueRect.left + 3, valueRect.top + 4));
+
+      final timeText = DateTime.fromMillisecondsSinceEpoch(candle.time * 1000, isUtc: true)
+          .toLocal().toString().substring(11, 16);
+      final timePainter = TextPainter(
+        text: TextSpan(
+          text: timeText,
+          style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final timeWidth = timePainter.width + 10;
+      final timeLeft = (crossX - timeWidth / 2)
+          .clamp(plot.left, plot.right - timeWidth).toDouble();
+      final timeRect = Rect.fromLTWH(timeLeft, plot.bottom + 2, timeWidth, 17);
+      canvas.drawRRect(RRect.fromRectAndRadius(timeRect, const Radius.circular(3)), Paint()..color = labelColor);
+      timePainter.paint(canvas, Offset(timeRect.left + 5, timeRect.top + 3));
+    }
 
     // Open position overlays are drawn with the same price transform as candles.
     for (final position in positions) {

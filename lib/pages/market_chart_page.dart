@@ -1340,10 +1340,43 @@ class _MarketChartPageState extends State<MarketChartPage> {
               const SizedBox(height: 5),
               ValueListenableBuilder<int>(
                 valueListenable: _chartQuoteRevision,
-                builder: (context, revision, child) => Text(
-                  'Live price: ${_isQuoteFresh ? (side == 'buy' ? _ask : _bid)?.toStringAsFixed(_priceDigits) : 'STALE'}',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _isQuoteFresh ? Theme.of(sheetContext).colorScheme.onSurfaceVariant : Theme.of(sheetContext).colorScheme.error),
-                ),
+                builder: (context, revision, child) {
+                  final fresh = _isQuoteFresh;
+                  final executionPrice = side == 'buy' ? _ask : _bid;
+                  final spread = _bid != null && _ask != null ? (_ask! - _bid!) : null;
+                  final status = fresh ? 'LIVE QUOTE' : (!_ws.isConnected ? 'OFFLINE' : (_lastQuoteReceivedAt == null ? 'WAITING FOR QUOTE' : 'STALE QUOTE'));
+                  final statusColor = fresh ? const Color(0xFF16A36A) : Theme.of(sheetContext).colorScheme.error;
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(sheetContext).colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: statusColor.withValues(alpha: 0.45)),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(children: [
+                        Icon(Icons.circle, size: 8, color: statusColor),
+                        const SizedBox(width: 6),
+                        Text(status, style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w900, letterSpacing: 0.4)),
+                        const Spacer(),
+                        Text(side == 'buy' ? 'BUY AT ASK' : 'SELL AT BID', style: TextStyle(fontSize: 10, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w800)),
+                      ]),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Expanded(child: _OrderQuoteValue(label: 'BID', value: fresh ? _bid?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
+                        Expanded(child: _OrderQuoteValue(label: 'ASK', value: fresh ? _ask?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
+                        Expanded(child: _OrderQuoteValue(label: 'SPREAD', value: fresh && spread != null ? spread.toStringAsFixed(_priceDigits) : '—')),
+                      ]),
+                      const SizedBox(height: 8),
+                      Text(
+                        fresh && executionPrice != null
+                            ? 'Estimated execution price: ${executionPrice.toStringAsFixed(_priceDigits)}'
+                            : 'Waiting for a fresh market quote. Order confirmation is disabled.',
+                        style: TextStyle(fontSize: 11, color: fresh ? Theme.of(sheetContext).colorScheme.onSurfaceVariant : statusColor, fontWeight: FontWeight.w700),
+                      ),
+                    ]),
+                  );
+                },
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -1769,6 +1802,72 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     ? _buildPositionsTab(foreground, muted)
                     : Column(
                         children: [
+          // Compact quote-health strip: distinguish a live feed from waiting,
+          // stale data, and a disconnected socket without rebuilding the page.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: ValueListenableBuilder<int>(
+              valueListenable: _chartQuoteRevision,
+              builder: (context, revision, child) {
+                final fresh = _isQuoteFresh;
+                final connected = _ws.isConnected;
+                final status = fresh ? 'LIVE' : (!connected ? 'OFFLINE' : (_lastQuoteReceivedAt == null ? 'WAITING' : 'STALE'));
+                final statusColor = fresh
+                    ? const Color(0xFF16A36A)
+                    : (!connected ? theme.colorScheme.error : theme.colorScheme.tertiary);
+                final spread = _bid != null && _ask != null
+                    ? (_ask! - _bid!).toStringAsFixed(_priceDigits)
+                    : '—';
+                Widget quoteValue(String label, double? value, Color color) => Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 9, color: muted, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(
+                        fresh && value != null ? value.toStringAsFixed(_priceDigits) : '—',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: fresh ? color : muted, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
+                    ],
+                  ),
+                );
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.55)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                        decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(width: 6, height: 6, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
+                          const SizedBox(width: 5),
+                          Text(status, style: TextStyle(fontSize: 9, color: statusColor, fontWeight: FontWeight.w900, letterSpacing: 0.4)),
+                        ]),
+                      ),
+                      const SizedBox(width: 12),
+                      quoteValue('BID', _bid, const Color(0xFFE05A5A)),
+                      const SizedBox(width: 8),
+                      quoteValue('ASK', _ask, const Color(0xFF16A36A)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text('SPREAD', style: TextStyle(fontSize: 9, color: muted, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(fresh ? spread : '—', style: TextStyle(fontSize: 12, color: fresh ? foreground : muted, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+                      ])),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
           // Indicators are isolated from drawing tools to prevent mixed, crowded rows.
           SizedBox(
             height: 40,
@@ -1911,7 +2010,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
           ),
           Expanded(
             child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 3, color: theme.colorScheme.primary)),
+                    const SizedBox(height: 18),
+                    Text('Loading ${widget.symbol} candles', style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text('Connecting to MT5 market history…', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
+                    const SizedBox(height: 18),
+                    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(minHeight: 3, backgroundColor: theme.colorScheme.surfaceContainerHighest)),
+                  ]),
+                ),
+              )
               : _error != null
                 ? Center(child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -1926,7 +2038,35 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     ]),
                   ))
                 : _candles.isEmpty
-                  ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 340),
+                          child: Container(
+                            padding: const EdgeInsets.all(22),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
+                            ),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.query_stats_rounded, size: 42, color: muted),
+                              const SizedBox(height: 12),
+                              Text('No candle history yet', style: TextStyle(color: foreground, fontSize: 16, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 6),
+                              Text(
+                                'MT5 has not returned historical candles for ${widget.symbol} on $_timeframe. Check market availability or retry.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: muted, fontSize: 12, height: 1.4),
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(onPressed: _loading ? null : _loadHistory, icon: const Icon(Icons.refresh_rounded), label: const Text('Reload candles')),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    )
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                       child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
@@ -3182,6 +3322,22 @@ class _CandleChartState extends State<_CandleChart> {
       },
     );
   }
+}
+
+class _OrderQuoteValue extends StatelessWidget {
+  const _OrderQuoteValue({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 3),
+      Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+    ],
+  );
 }
 
 class _ChartToolButton extends StatelessWidget {

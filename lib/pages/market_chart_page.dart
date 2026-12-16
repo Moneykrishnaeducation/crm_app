@@ -2159,6 +2159,10 @@ class _CandleChart extends StatefulWidget {
 
 class _CandleChartState extends State<_CandleChart> {
   int _visibleCount = 90;
+  List<ChartCandle>? _cachedVisibleCandles;
+  List<ChartCandle>? _cachedVisibleSource;
+  int _cachedVisibleStart = -1;
+  int _cachedVisibleEnd = -1;
   int _endOffset = 0;
   int? _selectedIndex;
   double? _crosshairPrice;
@@ -2204,7 +2208,19 @@ class _CandleChartState extends State<_CandleChart> {
   List<ChartCandle> get _visibleCandles {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
     final start = math.max(0, end - _visibleCount).toInt();
-    return widget.candles.sublist(start, end);
+    final cached = _cachedVisibleCandles;
+    if (cached != null &&
+        identical(_cachedVisibleSource, widget.candles) &&
+        _cachedVisibleStart == start &&
+        _cachedVisibleEnd == end) {
+      return cached;
+    }
+    final visible = widget.candles.sublist(start, end);
+    _cachedVisibleSource = widget.candles;
+    _cachedVisibleStart = start;
+    _cachedVisibleEnd = end;
+    _cachedVisibleCandles = visible;
+    return visible;
   }
 
   @override

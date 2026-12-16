@@ -3732,7 +3732,9 @@ class _CandlePainter extends CustomPainter {
   final Offset? previewEnd;
   final double priceScaleFactor;
   final double priceScaleOffset;
-  final int rightPaddingSlots;
+  // Nullable for compatibility with existing CustomPainter instances
+  // retained during Flutter hot reload after this field was introduced.
+  final int? rightPaddingSlots;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -3820,7 +3822,9 @@ class _CandlePainter extends CustomPainter {
 
     // In live mode reserve an equal-width future area so the newest
     // candle sits around the horizontal center, like a trading terminal.
-    final step = plot.width / (candles.length + rightPaddingSlots);
+    final effectiveRightPaddingSlots =
+        (rightPaddingSlots ?? 0).clamp(0, candles.length).toInt();
+    final step = plot.width / (candles.length + effectiveRightPaddingSlots);
     final bodyWidth = (step * 0.68).clamp(0.8, 9.0).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);

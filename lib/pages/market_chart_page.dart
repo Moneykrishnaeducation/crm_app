@@ -1415,7 +1415,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return fallback;
   }
 
-  double get _symbolPointSize => math.pow(10, -_priceDigits).toDouble();
+  double get _symbolPointSize => _marketNumber(
+    ['point', 'point_size', 'trade_point'],
+    fallback: math.pow(10, -_priceDigits).toDouble(),
+  );
   double get _symbolTickSize => _marketNumber(['tick_size', 'trade_tick_size'], fallback: _symbolPointSize);
   double get _symbolTickValue => _marketNumber(['tick_value', 'trade_tick_value', 'trade_tick_value_profit', 'tick_value_profit']);
   String get _symbolProfitCurrency {
@@ -1424,6 +1427,18 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   int get _priceDigits {
+    // Prefer the broker's MT5 symbol specification. Different brokers can
+    // quote the same instrument with different precision.
+    final specification = _symbolMarketDetails['specification'] is Map
+        ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    for (final source in [_symbolMarketDetails, specification]) {
+      final raw = source['digits'] ?? source['precision'] ?? source['price_digits'];
+      final parsed = raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '');
+      if (parsed != null && parsed >= 0 && parsed <= 10) return parsed;
+    }
+
+    // Fallback only until the symbol specification has loaded.
     final symbol = widget.symbol.toUpperCase();
     if (symbol.startsWith('XAU') || symbol.startsWith('XAG')) return 2;
     if (symbol.contains('JPY')) return 3;
@@ -1801,11 +1816,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'SELL $sellPercent%',
+                          'SELL TICKS $sellPercent%',
                           style: const TextStyle(color: Color(0xFFE11D48), fontSize: 11, fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          'BUY $buyPercent%',
+                          'BUY TICKS $buyPercent%',
                           style: const TextStyle(color: Color(0xFF16A36A), fontSize: 11, fontWeight: FontWeight.w800),
                         ),
                       ],
@@ -2388,30 +2403,24 @@ class _CandleChartState extends State<_CandleChart> {
                 // Recognize SL/TP touches on both the dashed line and its
                 // price-axis label. This also makes the level visibly selectable.
                 if (widget.drawingTool == _DrawingTool.none) {
-                  final entryPosition = _hitTestPositionEntry(details.localPosition, constraints.maxWidth, constraints.maxHeight);
-                  if (entryPosition != null) {
-                    widget.onPositionSelected(entryPosition);
-                    return;
-                  }
+                  // Resolve SL/TP before the entry line so a nearby
+                  // protection level remains directly selectable.
                   final level = _hitTestPositionLevel(
                     details.localPosition,
                     constraints.maxWidth,
                     constraints.maxHeight,
                   );
                   if (level != null) {
-                    final ticket = (level.position['ticket'] ??
-                        level.position['Ticket'] ??
-                        level.position['position_id'] ??
-                        level.position['id'] ??
-                        '').toString();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Position #$ticket — press and drag the ${level.isStopLoss ? 'SL' : 'TP'} line to modify it.',
-                        ),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
+                    widget.onPositionSelected(level.position);
+                    return;
+                  }
+                  final entryPosition = _hitTestPositionEntry(
+                    details.localPosition,
+                    constraints.maxWidth,
+                    constraints.maxHeight,
+                  );
+                  if (entryPosition != null) {
+                    widget.onPositionSelected(entryPosition);
                     return;
                   }
                   if (widget.selectedPosition != null) {

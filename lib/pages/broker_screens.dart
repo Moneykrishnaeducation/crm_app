@@ -967,7 +967,26 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
             final accountCurrency = account.currency.trim().isEmpty
                 ? 'Currency not set'
                 : account.currency.trim().toUpperCase();
+            final liveCenter = AppNotificationCenter.instance;
+            final liveAccountPnl = liveCenter.hasPortfolioSnapshot
+                ? liveCenter.portfolioPositionsNotifier.value
+                      .where(
+                        (row) =>
+                            (row['_accountId'] ?? '').toString() ==
+                            account.login,
+                      )
+                      .fold<double>(
+                        0,
+                        (sum, row) =>
+                            sum +
+                            (parseFinancialNumber(
+                                  row['profit'] ?? row['pnl'] ?? row['floating_pnl'],
+                                ) ??
+                                0),
+                      )
+                : null;
             final pnl =
+                liveAccountPnl ??
                 account.floatingPnl ??
                 ((parseFinancialNumber(account.equity) ?? 0) -
                     (parseFinancialNumber(account.balance) ?? 0));

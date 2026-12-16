@@ -1395,7 +1395,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _unauthorizedSubscription = AuthApi.instance.onUnauthorizedSession.listen(
       _handleUnauthorizedSession,
     );
-    _chartSymbolPickerController._onSymbolChanged = (symbol) {
+    _chartSymbolPickerController.onSymbolChanged = (symbol) {
       if (!mounted || _chartHeaderSymbol == symbol) return;
       setState(() => _chartHeaderSymbol = symbol);
     };
@@ -1527,7 +1527,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _chartSymbolPickerController._onSymbolChanged = null;
+    _chartSymbolPickerController.onSymbolChanged = null;
     AppNotificationCenter.instance.portfolioPositionsNotifier.removeListener(
       _applyLivePortfolioPnl,
     );

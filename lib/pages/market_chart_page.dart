@@ -2941,7 +2941,7 @@ class _CandleChartState extends State<_CandleChart> {
     final plotWidth = width - 74;
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
-    final rightPaddingSlots = _endOffset == 0 ? visible.length : 0;
+    final rightPaddingSlots = math.max(0, visible.length - _endOffset);
     final index = ((localX - 8) / plotWidth * (visible.length + rightPaddingSlots))
         .floor()
         .clamp(0, visible.length - 1).toInt();
@@ -3352,7 +3352,10 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
-                  rightPaddingSlots: _endOffset == 0 ? visible.length : 0,
+                  // Reduce future-space gradually as the user pans into
+                  // history. A one-candle movement must not snap the newest
+                  // candle from center to the far-right edge.
+                  rightPaddingSlots: math.max(0, visible.length - _endOffset),
                 ),
               ),
             ),

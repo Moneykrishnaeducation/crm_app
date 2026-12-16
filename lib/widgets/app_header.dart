@@ -8,6 +8,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.accounts = const <BrokerAccount>[],
     this.selectedAccountLogin,
     this.onRefreshAccounts,
+    this.onChartSymbolTap,
   });
 
   final String title;
@@ -16,6 +17,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final List<BrokerAccount> accounts;
   final String? selectedAccountLogin;
   final VoidCallback? onRefreshAccounts;
+  final VoidCallback? onChartSymbolTap;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -60,7 +62,17 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
       title: _usesBrandHeader
           ? _buildPrimaryBrandTitle(context)
           : _buildDetailTitle(context),
-      actions: _buildPrimaryBrandActions(context),
+      titleSpacing: _usesBrandHeader ? 16 : 0,
+      actions: [
+        if (onChartSymbolTap != null)
+          IconButton(
+            tooltip: 'Change symbol',
+            onPressed: onChartSymbolTap,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 24),
+          ),
+        ..._buildPrimaryBrandActions(context),
+      ],
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1),
         child: Divider(height: 1, thickness: 0.7, color: _border),

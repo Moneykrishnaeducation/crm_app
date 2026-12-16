@@ -2046,10 +2046,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
             }),
           // Live directional tick pressure. This is an uptick/downtick proxy,
           // not exchange-reported executed buy/sell volume.
-          if (_selectedChartPosition == null && _uptickCount + _downtickCount > 0)
+          if (_selectedChartPosition == null)
             Builder(builder: (context) {
               final totalTicks = _uptickCount + _downtickCount;
-              final sellRatio = _downtickCount / totalTicks;
+              final sellRatio = totalTicks == 0 ? 0.5 : _downtickCount / totalTicks;
               final sellPercent = (sellRatio * 100).round();
               final buyPercent = 100 - sellPercent;
               return Padding(

@@ -325,12 +325,15 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       itemBuilder: (context, i) {
                         final item = rows[i]; final symbol = item['symbol'].toString();
                         final selected = symbol.toUpperCase() == _activeSymbol.toUpperCase();
-                        return ListTile(
-                          leading: const CircleAvatar(child: Icon(Icons.show_chart_rounded)),
-                          title: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w800)),
-                          subtitle: Text(item['description'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                          trailing: selected ? const Icon(Icons.check_circle_rounded) : const Icon(Icons.chevron_right_rounded),
-                          onTap: () { Navigator.pop(context); if (!selected) _switchChartSymbol(symbol); },
+                        return Material(
+                          color: Colors.transparent,
+                          child: ListTile(
+                            leading: const CircleAvatar(child: Icon(Icons.show_chart_rounded)),
+                            title: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w800)),
+                            subtitle: Text(item['description'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: selected ? const Icon(Icons.check_circle_rounded) : const Icon(Icons.chevron_right_rounded),
+                            onTap: () { Navigator.pop(context); if (!selected) _switchChartSymbol(symbol); },
+                          ),
                         );
                       },
                     )),

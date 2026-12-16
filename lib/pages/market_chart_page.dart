@@ -59,6 +59,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
   StreamSubscription<Map<String, dynamic>>? _subscription;
   Timer? _quoteUiTimer;
   static const Duration _quoteUiInterval = Duration(milliseconds: 100);
+  final ValueNotifier<int> _chartQuoteRevision = ValueNotifier<int>(0);
+  final ValueNotifier<double?> _chartLiveBid = ValueNotifier<double?>(null);
+  final ValueNotifier<double?> _chartLiveAsk = ValueNotifier<double?>(null);
   List<ChartCandle> _candles = const [];
   String _timeframe = 'H1';
   String? _error;
@@ -1158,6 +1161,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _activeRequestId = null;
     _quoteUiTimer?.cancel();
     _quoteUiTimer = null;
+    _chartQuoteRevision.dispose();
+    _chartLiveBid.dispose();
+    _chartLiveAsk.dispose();
     _subscription?.cancel();
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
@@ -1405,16 +1411,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _applyLiveBidTick(bid, tickTime);
     }
 
-    // One UI update per 100 ms at most (about 10 FPS), regardless of tick rate.
-    // This preserves the latest quote/candle while avoiding repeated full-page
-    // builds during high-frequency market activity.
+    // Refresh only the chart subtree. Market ticks must not rebuild the
+    // surrounding page, toolbars, position panels, or account information.
     _quoteUiTimer ??= Timer(_quoteUiInterval, () {
       _quoteUiTimer = null;
       if (!mounted) return;
-      setState(() {
-        // A new identity signals CustomPainter to repaint the updated candle.
-        _candles = List<ChartCandle>.of(_candles);
-      });
+      _chartLiveBid.value = _bid;
+      _chartLiveAsk.value = _ask;
+      _chartQuoteRevision.value++;
     });
   }
 
@@ -1716,7 +1720,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, liveBid: _bid, liveAsk: _ask, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -2003,7 +2007,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', this.liveBid, this.liveAsk});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.liveBidListenable, required this.liveAskListenable});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -2028,8 +2032,9 @@ class _CandleChart extends StatefulWidget {
   final double tickSize;
   final double tickValue;
   final String profitCurrency;
-  final double? liveBid;
-  final double? liveAsk;
+  final ValueListenable<int> quoteRevision;
+  final ValueListenable<double?> liveBidListenable;
+  final ValueListenable<double?> liveAskListenable;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -2287,13 +2292,16 @@ class _CandleChartState extends State<_CandleChart> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _visibleCandles;
-    final selected = _selectedIndex != null && _selectedIndex! < visible.length
-        ? visible[_selectedIndex!]
-        : null;
-    final last = widget.candles.isEmpty ? null : widget.candles.last;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Column(
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.quoteRevision,
+      builder: (context, quoteRevision, child) {
+        final visible = _visibleCandles;
+        final selected = _selectedIndex != null && _selectedIndex! < visible.length
+            ? visible[_selectedIndex!]
+            : null;
+        final last = widget.candles.isEmpty ? null : widget.candles.last;
+        final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+        return Column(
       children: [
         // Moving-average legend is independently scrollable on narrow screens.
         SizedBox(
@@ -2673,8 +2681,8 @@ class _CandleChartState extends State<_CandleChart> {
                   tickSize: widget.tickSize,
                   tickValue: widget.tickValue,
                   profitCurrency: widget.profitCurrency,
-                  liveBid: widget.liveBid,
-                  liveAsk: widget.liveAsk,
+                  liveBid: widget.liveBidListenable.value,
+                  liveAsk: widget.liveAskListenable.value,
                   showEma: widget.showEma,
                   showBollinger: widget.showBollinger,
                   showRsi: widget.showRsi,
@@ -2707,7 +2715,9 @@ class _CandleChartState extends State<_CandleChart> {
             ],
           ),
         ),
-      ],
+        ],
+        );
+      },
     );
   }
 }

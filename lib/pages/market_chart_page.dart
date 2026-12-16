@@ -1802,144 +1802,78 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     ? _buildPositionsTab(foreground, muted)
                     : Column(
                         children: [
-          // Indicators are isolated from drawing tools to prevent mixed, crowded rows.
-          SizedBox(
-            height: 40,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              scrollDirection: Axis.horizontal,
-              children: [
-                FilterChip(
-                  label: const Text('EMA 20'),
-                  selected: _showEma,
-                  onSelected: (v) => setState(() => _showEma = v),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                ),
-                const SizedBox(width: 7),
-                FilterChip(
-                  label: const Text('Bollinger'),
-                  selected: _showBollinger,
-                  onSelected: (v) => setState(() => _showBollinger = v),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                ),
-                const SizedBox(width: 7),
-                FilterChip(
-                  label: const Text('RSI 14'),
-                  selected: _showRsi,
-                  onSelected: (v) => setState(() => _showRsi = v),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                ),
-                const SizedBox(width: 7),
-                FilterChip(
-                  label: const Text('MACD 12/26/9'),
-                  selected: _showMacd,
-                  onSelected: (v) => setState(() => _showMacd = v),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                ),
-              ],
-            ),
-          ),
-          // Drawing tools have their own toolbar and never compete with indicators.
-          SizedBox(
-            height: 38,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              scrollDirection: Axis.horizontal,
-              children: [
-                FilterChip(
-                  label: const Text('Cursor'),
-                  selected: _drawingTool == _DrawingTool.none,
-                  onSelected: (_) => setState(() => _drawingTool = _DrawingTool.none),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                const SizedBox(width: 6),
-                FilterChip(
-                  label: const Text('Horizontal'),
-                  selected: _drawingTool == _DrawingTool.horizontal,
-                  onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.horizontal : _DrawingTool.none),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                const SizedBox(width: 6),
-                FilterChip(
-                  label: const Text('Trendline'),
-                  selected: _drawingTool == _DrawingTool.trendline,
-                  onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.trendline : _DrawingTool.none),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                const SizedBox(width: 6),
-                FilterChip(
-                  label: const Text('Fibonacci'),
-                  selected: _drawingTool == _DrawingTool.fibonacci,
-                  onSelected: (v) => setState(() => _drawingTool = v ? _DrawingTool.fibonacci : _DrawingTool.none),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                IconButton(
-                  tooltip: 'Undo last drawing',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _drawings.isEmpty ? null : _removeLastDrawing,
-                  icon: const Icon(Icons.undo_rounded, size: 18),
-                ),
-                IconButton(
-                  tooltip: 'Drawing objects',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _showDrawingManager,
-                  icon: const Icon(Icons.layers_outlined, size: 18),
-                ),
-                IconButton(
-                  tooltip: 'Drawing properties',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _selectedDrawingIndex == null ? null : _showDrawingProperties,
-                  icon: const Icon(Icons.tune_rounded, size: 18),
-                ),
-                IconButton(
-                  tooltip: 'Delete selected drawing',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _selectedDrawingIndex == null ? null : _deleteSelectedDrawing,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                ),
-              ],
-            ),
-          ),
+          // Compact chart controls: keep the chart canvas dominant, as in the reference UI.
           SizedBox(
             height: 44,
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               scrollDirection: Axis.horizontal,
-              children: _timeframes.map((tf) => Padding(
-                padding: const EdgeInsets.only(right: 6, top: 4, bottom: 4),
-                child: SizedBox(
-                  width: 48,
-                  child: ChoiceChip(
-                    label: Center(child: Text(tf)),
-                    selected: tf == _timeframe,
-                    onSelected: (_) {
-                      if (_timeframe == tf) return;
-                      setState(() {
-                        _timeframe = tf;
-                        _drawings.clear();
-                        _selectedDrawingIndex = null;
-                      });
-                      _loadDrawings();
-                      _loadHistory();
-                    },
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: EdgeInsets.zero,
-                  ),
+              children: [
+                PopupMenuButton<String>(
+                  tooltip: 'Indicators',
+                  icon: const Icon(Icons.show_chart_rounded, size: 20),
+                  onSelected: (value) => setState(() {
+                    if (value == 'ema') _showEma = !_showEma;
+                    if (value == 'bollinger') _showBollinger = !_showBollinger;
+                    if (value == 'rsi') _showRsi = !_showRsi;
+                    if (value == 'macd') _showMacd = !_showMacd;
+                  }),
+                  itemBuilder: (context) => [
+                    CheckedPopupMenuItem(value: 'ema', checked: _showEma, child: const Text('EMA 20')),
+                    CheckedPopupMenuItem(value: 'bollinger', checked: _showBollinger, child: const Text('Bollinger Bands')),
+                    CheckedPopupMenuItem(value: 'rsi', checked: _showRsi, child: const Text('RSI 14')),
+                    CheckedPopupMenuItem(value: 'macd', checked: _showMacd, child: const Text('MACD 12/26/9')),
+                  ],
                 ),
-              )).toList(),
+                PopupMenuButton<String>(
+                  tooltip: 'Drawing tools',
+                  icon: const Icon(Icons.edit_outlined, size: 19),
+                  onSelected: (value) {
+                    if (value == 'undo') { _removeLastDrawing(); return; }
+                    if (value == 'manager') { _showDrawingManager(); return; }
+                    if (value == 'properties') { _showDrawingProperties(); return; }
+                    if (value == 'delete') { _deleteSelectedDrawing(); return; }
+                    setState(() => _drawingTool = _DrawingTool.values.firstWhere((tool) => tool.name == value));
+                  },
+                  itemBuilder: (context) => [
+                    CheckedPopupMenuItem(value: 'none', checked: _drawingTool == _DrawingTool.none, child: const Text('Cursor')),
+                    CheckedPopupMenuItem(value: 'horizontal', checked: _drawingTool == _DrawingTool.horizontal, child: const Text('Horizontal line')),
+                    CheckedPopupMenuItem(value: 'trendline', checked: _drawingTool == _DrawingTool.trendline, child: const Text('Trendline')),
+                    CheckedPopupMenuItem(value: 'fibonacci', checked: _drawingTool == _DrawingTool.fibonacci, child: const Text('Fibonacci')),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(value: 'undo', enabled: _drawings.isNotEmpty, child: const Text('Undo last drawing')),
+                    const PopupMenuItem(value: 'manager', child: Text('Drawing objects')),
+                    PopupMenuItem(value: 'properties', enabled: _selectedDrawingIndex != null, child: const Text('Drawing properties')),
+                    PopupMenuItem(value: 'delete', enabled: _selectedDrawingIndex != null, child: const Text('Delete selected')),
+                  ],
+                ),
+                const SizedBox(width: 4),
+                Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(vertical: 11), color: theme.dividerColor),
+                for (final tf in _timeframes)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 5, top: 6, bottom: 6),
+                    child: SizedBox(
+                      width: 43,
+                      child: ChoiceChip(
+                        label: Center(child: Text(tf, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+                        selected: tf == _timeframe,
+                        onSelected: (_) {
+                          if (_timeframe == tf) return;
+                          setState(() {
+                            _timeframe = tf;
+                            _drawings.clear();
+                            _selectedDrawingIndex = null;
+                          });
+                          _loadDrawings();
+                          _loadHistory();
+                        },
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           Expanded(

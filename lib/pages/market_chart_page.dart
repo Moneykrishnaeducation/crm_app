@@ -57,6 +57,12 @@ class MarketChartPage extends StatefulWidget {
 class _MarketChartPageState extends State<MarketChartPage> {
   static const _timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1', 'MN1'];
   final _ws = FlutterAppWebSocketService.instance;
+  late String _activeSymbol;
+  List<Map<String, dynamic>> _availableChartSymbols = <Map<String, dynamic>>[];
+  bool _chartSymbolsLoading = false;
+  String? _chartSymbolsError;
+  StateSetter? _symbolPickerSetState;
+  final TextEditingController _symbolSearchController = TextEditingController();
   StreamSubscription<Map<String, dynamic>>? _subscription;
   Timer? _quoteUiTimer;
   Timer? _quoteHealthTimer;
@@ -138,6 +144,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   @override
   void initState() {
     super.initState();
+    _activeSymbol = widget.symbol;
     _subscription = _ws.messages.listen(_handleMessage);
     _ensureQuoteHealthTimer();
     unawaited(_startLiveSubscription());
@@ -150,7 +157,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   @override
   void didUpdateWidget(covariant MarketChartPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.symbol == widget.symbol && oldWidget.accountLogin == widget.accountLogin) return;
+    if (oldWidget.symbol == _activeSymbol && oldWidget.accountLogin == widget.accountLogin) return;
 
     // Invalidate every in-flight response tied to the previous account/symbol.
     _contextGeneration++;
@@ -205,17 +212,103 @@ class _MarketChartPageState extends State<MarketChartPage> {
     if (_activePositionTab != 0) unawaited(_loadOtherPositionTabs());
   }
 
+
+  Future<void> _showSymbolPicker() async {
+    _symbolSearchController.clear();
+    setState(() { _chartSymbolsLoading = true; _chartSymbolsError = null; });
+    final connected = await _ws.connect();
+    if (connected) {
+      _ws.sendJson({'type': 'symbols_list_request', 'account_id': widget.accountLogin, 'request_id': DateTime.now().microsecondsSinceEpoch});
+    } else {
+      setState(() { _chartSymbolsLoading = false; _chartSymbolsError = 'Unable to connect to market data.'; });
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(builder: (context, refreshSheet) {
+        _symbolPickerSetState = refreshSheet;
+        final q = _symbolSearchController.text.trim().toLowerCase();
+        final rows = _availableChartSymbols.where((e) => q.isEmpty || e['symbol'].toString().toLowerCase().contains(q) || e['description'].toString().toLowerCase().contains(q)).toList();
+        return SafeArea(child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Container(
+            height: MediaQuery.of(context).size.height * .72,
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
+            child: Column(children: [
+              const SizedBox(height: 10),
+              Container(width: 38, height: 4, decoration: BoxDecoration(color: Theme.of(context).colorScheme.outlineVariant, borderRadius: BorderRadius.circular(8))),
+              Padding(padding: const EdgeInsets.fromLTRB(18, 16, 14, 12), child: Row(children: [
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Select symbol', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  SizedBox(height: 3),
+                  Text('Instruments available for this account', style: TextStyle(fontSize: 11)),
+                ])),
+                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+              ])),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TextField(
+                controller: _symbolSearchController, onChanged: (_) => refreshSheet(() {}),
+                decoration: InputDecoration(hintText: 'Search symbol or description', prefixIcon: const Icon(Icons.search_rounded), filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+              )),
+              const SizedBox(height: 8),
+              Expanded(child: _chartSymbolsLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _chartSymbolsError != null && _availableChartSymbols.isEmpty
+                  ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_chartSymbolsError!, textAlign: TextAlign.center)))
+                  : ListView.separated(
+                      itemCount: rows.length, padding: const EdgeInsets.symmetric(horizontal: 12),
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, i) {
+                        final item = rows[i]; final symbol = item['symbol'].toString();
+                        final selected = symbol.toUpperCase() == _activeSymbol.toUpperCase();
+                        return ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.show_chart_rounded)),
+                          title: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: Text(item['description'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: selected ? const Icon(Icons.check_circle_rounded) : const Icon(Icons.chevron_right_rounded),
+                          onTap: () { Navigator.pop(context); if (!selected) _switchChartSymbol(symbol); },
+                        );
+                      },
+                    )),
+            ]),
+          ),
+        ));
+      }),
+    );
+    _symbolPickerSetState = null;
+  }
+
+  void _switchChartSymbol(String symbol) {
+    if (symbol.isEmpty || symbol == _activeSymbol) return;
+    _contextGeneration++; _historyGeneration++; _olderHistoryRequestId++; _activeRequestId = null;
+    _ws.sendJson({'type': 'symbols_unsubscribe'});
+    _quoteUiTimer?.cancel(); _quoteUiTimer = null;
+    _lastQuoteReceivedAt = null; _lastQuoteTickTime = null;
+    _chartLiveBid.value = null; _chartLiveAsk.value = null; _chartQuoteRevision.value++;
+    setState(() {
+      _activeSymbol = symbol; _candles = const []; _loading = true; _loadingOlder = false;
+      _hasMoreHistory = true; _error = null; _isLive = false; _bid = null; _ask = null;
+      _previousBid = null; _uptickCount = 0; _downtickCount = 0;
+      _openPositions = []; _pendingOrders = []; _closedPositions = []; _fundTransactions = [];
+      _symbolMarketDetails = {}; _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null;
+      _drawings.clear(); _selectedDrawingIndex = null; _positionsError = null; _symbolDetailsError = null;
+      _positionsLoading = false; _otherPositionsLoading = false; _symbolDetailsLoading = false;
+    });
+    unawaited(_startLiveSubscription()); unawaited(_loadHistory()); unawaited(_loadDrawings());
+    unawaited(_loadChartPositions()); unawaited(_loadSymbolMarketDetails());
+    if (_activePositionTab != 0) unawaited(_loadOtherPositionTabs());
+  }
+
   Future<void> _startLiveSubscription() async {
     final generation = _contextGeneration;
-    final symbol = widget.symbol;
+    final symbol = _activeSymbol;
     final accountLogin = widget.accountLogin;
     final connected = await _ws.connect();
     if (!mounted || !connected || generation != _contextGeneration ||
-        symbol != widget.symbol || accountLogin != widget.accountLogin) return;
+        symbol != _activeSymbol || accountLogin != widget.accountLogin) return;
     _ws.sendJson(<String, dynamic>{
       'type': 'symbols_subscribe',
       'account_id': widget.accountLogin,
-      'symbols': <String>[widget.symbol],
+      'symbols': <String>[_activeSymbol],
     });
     final quote = _ws.cachedSymbolQuote(symbol, accountId: accountLogin);
     if (quote != null && mounted) {
@@ -237,7 +330,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
   Future<void> _loadSymbolMarketDetails() async {
     final generation = _contextGeneration;
-    final symbol = widget.symbol;
+    final symbol = _activeSymbol;
     final accountLogin = widget.accountLogin;
     if (_symbolDetailsLoading) return;
     setState(() {
@@ -246,7 +339,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     });
     try {
       final response = await AuthApi.instance.getSymbolMarketDetails(symbol, accountId: accountLogin);
-      if (!mounted || generation != _contextGeneration || symbol != widget.symbol || accountLogin != widget.accountLogin) return;
+      if (!mounted || generation != _contextGeneration || symbol != _activeSymbol || accountLogin != widget.accountLogin) return;
       final payload = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
@@ -255,7 +348,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _symbolDetailsLoading = false;
       });
     } catch (error) {
-      if (!mounted || generation != _contextGeneration || symbol != widget.symbol || accountLogin != widget.accountLogin) return;
+      if (!mounted || generation != _contextGeneration || symbol != _activeSymbol || accountLogin != widget.accountLogin) return;
       setState(() {
         _symbolDetailsError = error.toString();
         _symbolDetailsLoading = false;
@@ -336,7 +429,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   List<Map<String, dynamic>> get _chartOpenPositions => _openPositions.where((row) {
     final symbol = (row['symbol'] ?? row['Symbol'] ?? row['symbol_name'] ?? '').toString();
     final entry = _positionNumber(row, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
-    return symbol.toUpperCase() == widget.symbol.toUpperCase() && entry != null && entry > 0;
+    return symbol.toUpperCase() == _activeSymbol.toUpperCase() && entry != null && entry > 0;
   }).toList(growable: false);
 
   void _dismissChartPositionPanel() {
@@ -665,7 +758,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         children: [
           Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(widget.symbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: foreground)),
+              Text(_activeSymbol, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: foreground)),
               const SizedBox(height: 3),
               Text(_detailText(spec['description']) == '—' ? 'MT5 symbol specifications' : _detailText(spec['description']), style: TextStyle(fontSize: 11, color: muted)),
             ])),
@@ -831,7 +924,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   itemBuilder: (context, index) {
                     final row = selectedRows[index];
                     final side = _positionValue(row, ['type', 'Type', 'side', 'trade_type', 'order_type', 'action'], fallback: tabs[_activePositionTab]);
-                    final symbol = _positionValue(row, ['symbol', 'Symbol'], fallback: widget.symbol);
+                    final symbol = _positionValue(row, ['symbol', 'Symbol'], fallback: _activeSymbol);
                     final volume = _positionValue(row, ['volume', 'Volume', 'lots', 'size', 'amount']);
                     final price = _positionValue(row, ['price_open', 'open_price', 'openPrice', 'price', 'entry_price']);
                     final raw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'] ?? row['amount'];
@@ -865,7 +958,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     ]);
   }
 
-  String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${widget.symbol}_$_timeframe';
+  String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${_activeSymbol}_$_timeframe';
 
   Future<void> _loadDrawings() async {
     final generation = _contextGeneration;
@@ -1297,6 +1390,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _subscription?.cancel();
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
+    _symbolSearchController.dispose();
   }
 
   Future<void> _placeChartOrder(String side) async {
@@ -1307,7 +1401,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
     final generation = _contextGeneration;
     final accountLogin = widget.accountLogin;
-    final symbol = widget.symbol;
+    final symbol = _activeSymbol;
     final spec = _symbolMarketDetails['specification'] is Map
         ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
         : <String, dynamic>{};
@@ -1336,7 +1430,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('${side.toUpperCase()} ${widget.symbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text('${side.toUpperCase()} ${_activeSymbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 5),
               ValueListenableBuilder<int>(
                 valueListenable: _chartQuoteRevision,
@@ -1422,7 +1516,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         ),
       ),
     );
-    if (accepted != true || !mounted || generation != _contextGeneration || accountLogin != widget.accountLogin || symbol != widget.symbol) {
+    if (accepted != true || !mounted || generation != _contextGeneration || accountLogin != widget.accountLogin || symbol != _activeSymbol) {
       volumeController.dispose();
       slController.dispose();
       tpController.dispose();
@@ -1453,14 +1547,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
       if (result['success'] == false) {
         throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
       }
-      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == widget.symbol) {
+      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == _activeSymbol) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(result['message']?.toString() ?? '${side.toUpperCase()} order accepted by MT5.')),
         );
         await _loadChartPositions();
       }
     } catch (error) {
-      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == widget.symbol) {
+      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == _activeSymbol) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Order failed: ${error.toString().replaceFirst('Exception: ', '')}')),
         );
@@ -1489,7 +1583,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     try {
       final response = await _ws.requestChartHistory(
         accountId: widget.accountLogin,
-        symbol: widget.symbol,
+        symbol: _activeSymbol,
         timeframe: timeframe,
         limit: 500,
       );
@@ -1536,7 +1630,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     try {
       final response = await _ws.requestChartHistory(
         accountId: widget.accountLogin,
-        symbol: widget.symbol,
+        symbol: _activeSymbol,
         timeframe: timeframe,
         limit: 500,
         beforeTime: beforeTime,
@@ -1603,6 +1697,33 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   void _handleMessage(Map<String, dynamic> message) {
+    final type = (message['type'] ?? '').toString();
+    if (type == 'symbols_list') {
+      final account = (message['account_id'] ?? '').toString().trim();
+      if (account.isNotEmpty && account != widget.accountLogin) return;
+      final raw = message['symbols'];
+      final items = <Map<String, dynamic>>[];
+      if (raw is List) {
+        for (final value in raw.whereType<Map>()) {
+          final row = value.cast<String, dynamic>();
+          final symbol = (row['symbol'] ?? '').toString().trim();
+          if (symbol.isEmpty) continue;
+          items.add({'symbol': symbol, 'description': (row['description'] ?? row['name'] ?? row['path'] ?? '').toString(), 'category': (row['category'] ?? 'Other').toString()});
+        }
+      }
+      items.sort((x, y) => (x['symbol'] as String).compareTo(y['symbol'] as String));
+      if (!mounted) return;
+      setState(() { _availableChartSymbols = items; _chartSymbolsLoading = false; _chartSymbolsError = items.isEmpty ? 'No symbols returned for this account group.' : null; });
+      _symbolPickerSetState?.call(() {});
+      return;
+    }
+    if (type == 'symbols_list_error') {
+      if (!mounted) return;
+      setState(() { _chartSymbolsLoading = false; _chartSymbolsError = (message['message'] ?? 'Unable to load symbols.').toString(); });
+      _symbolPickerSetState?.call(() {});
+      return;
+    }
+
     if (message['type'] == 'symbols_error') {
       if (mounted) {
         setState(() { _isLive = false; _bid = null; _ask = null; });
@@ -1615,7 +1736,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
       return;
     }
     if (message['type'] != 'symbol_quote' ||
-        (message['symbol'] ?? '').toString().toUpperCase() != widget.symbol.toUpperCase() ||
+        (message['symbol'] ?? '').toString().toUpperCase() != _activeSymbol.toUpperCase() ||
         (message['account_id'] ?? widget.accountLogin).toString() != widget.accountLogin) {
       return;
     }
@@ -1697,7 +1818,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
 
     // Fallback only until the symbol specification has loaded.
-    final symbol = widget.symbol.toUpperCase();
+    final symbol = _activeSymbol.toUpperCase();
     if (symbol.startsWith('XAU') || symbol.startsWith('XAG')) return 2;
     if (symbol.contains('JPY')) return 3;
     return 5;
@@ -1764,6 +1885,21 @@ class _MarketChartPageState extends State<MarketChartPage> {
       appBar: null,
       body: Column(
         children: [
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: InkWell(
+              onTap: _showSymbolPicker,
+              child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 14, 8), child: Row(children: [
+                Icon(Icons.arrow_back_rounded, size: 19, color: muted),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_activeSymbol, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: foreground)),
+                  Text('Tap to change symbol', style: TextStyle(fontSize: 10, color: muted)),
+                ])),
+                Icon(Icons.keyboard_arrow_down_rounded, color: muted),
+              ])),
+            ),
+          ),
           Material(
             color: Theme.of(context).colorScheme.surface,
             child: Row(
@@ -1884,7 +2020,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 3, color: theme.colorScheme.primary)),
                     const SizedBox(height: 18),
-                    Text('Loading ${widget.symbol} candles', style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w800)),
+                    Text('Loading ${_activeSymbol} candles', style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     Text('Connecting to MT5 market history…', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
                     const SizedBox(height: 18),
@@ -1924,7 +2060,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               Text('No candle history yet', style: TextStyle(color: foreground, fontSize: 16, fontWeight: FontWeight.w800)),
                               const SizedBox(height: 6),
                               Text(
-                                'MT5 has not returned historical candles for ${widget.symbol} on $_timeframe. Check market availability or retry.',
+                                'MT5 has not returned historical candles for ${_activeSymbol} on $_timeframe. Check market availability or retry.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: muted, fontSize: 12, height: 1.4),
                               ),

@@ -3381,8 +3381,6 @@ class _CandlePainter extends CustomPainter {
     final chartPrices = <double>[
       ...candles.expand((c) => <double>[c.low, c.high]),
     ];
-    if (liveBid != null && liveBid! > 0) chartPrices.add(liveBid!);
-    if (liveAsk != null && liveAsk! > 0) chartPrices.add(liveAsk!);
     for (final position in positions) {
       for (final keys in <List<String>>[
         ['price_open', 'open_price', 'openPrice', 'entry_price', 'price'],
@@ -3817,44 +3815,22 @@ class _CandlePainter extends CustomPainter {
     }
 
 
-    void drawLivePrice(double value, Color color, String label) {
-      final y = priceY(value).clamp(plot.top, plot.bottom).toDouble();
-      final linePaint = Paint()
-        ..color = color.withValues(alpha: 0.9)
-        ..strokeWidth = 1.1;
-      const dashWidth = 5.0;
-      const dashGap = 3.0;
-      for (var x = plot.left; x < plot.right; x += dashWidth + dashGap) {
-        canvas.drawLine(
-          Offset(x, y),
-          Offset(math.min(x + dashWidth, plot.right).toDouble(), y),
-          linePaint,
-        );
-      }
-      final tag = Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(tag, const Radius.circular(3)),
-        Paint()..color = color,
-      );
-      final text = TextPainter(
-        text: TextSpan(
-          text: label.isEmpty ? value.toStringAsFixed(priceDigits) : label + ' ' + value.toStringAsFixed(priceDigits),
-          style: const TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.w700),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: right - 5);
-      text.paint(canvas, Offset(plot.right + 4, y - 5));
+    final current = candles.last.close;
+    final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();
+    final currentLine = Paint()
+      ..color = up.withValues(alpha: 0.85)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    for (var x = plot.left; x < plot.right; x += 8) {
+      canvas.drawLine(Offset(x, currentY), Offset(math.min(x + 4, plot.right).toDouble(), currentY), currentLine);
     }
-
-    final currentBid = liveBid != null && liveBid! > 0 ? liveBid! : candles.last.close;
-    drawLivePrice(
-      currentBid,
-      const Color(0xFF16A36A),
-      liveBid != null && liveBid! > 0 ? 'B' : '',
-    );
-    if (liveAsk != null && liveAsk! > 0 && liveAsk != currentBid) {
-      drawLivePrice(liveAsk!, const Color(0xFFE34D59), 'A');
-    }
+    final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 9, right - 3, 18);
+    canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = up);
+    final currentLabel = TextPainter(
+      text: TextSpan(text: current.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: right - 5);
+    currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
 
     final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
     for (final index in labels) {

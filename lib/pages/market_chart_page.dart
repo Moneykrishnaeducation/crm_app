@@ -122,7 +122,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
   String? _otherPositionsError;
   List<Map<String, dynamic>> _pendingOrders = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _closedPositions = <Map<String, dynamic>>[];
-  List<Map<String, dynamic>> _fundTransactions = <Map<String, dynamic>>[];
   Map<String, dynamic> _symbolMarketDetails = <String, dynamic>{};
   bool _symbolDetailsLoading = false;
   String? _symbolDetailsError;
@@ -191,7 +190,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
       _openPositions = <Map<String, dynamic>>[];
       _pendingOrders = <Map<String, dynamic>>[];
       _closedPositions = <Map<String, dynamic>>[];
-      _fundTransactions = <Map<String, dynamic>>[];
       _symbolMarketDetails = <String, dynamic>{};
       _selectedChartPosition = null;
       _draftStopLoss = null;
@@ -618,18 +616,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
       final results = await Future.wait<dynamic>([
         AuthApi.instance.getPendingOrders(accountLogin),
         AuthApi.instance.getClosedPositions(accountLogin, daysBack: 90),
-        AuthApi.instance.getUserTransactions(search: accountLogin, pageSize: 100),
       ]);
       if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
-      final funds = _extractRows(results[2], ['transactions', 'results', 'data'])
-          .where((row) {
-            final type = (row['type'] ?? row['transaction_type'] ?? row['category'] ?? '').toString().toLowerCase();
-            return type.contains('deposit') || type.contains('withdraw') || type.contains('fund') || type.contains('transfer');
-          }).toList(growable: false);
       setState(() {
         _pendingOrders = _extractRows(results[0], ['pending_orders', 'orders', 'positions', 'results']);
         _closedPositions = _extractRows(results[1], ['closed_positions', 'positions', 'history', 'trades', 'results']);
-        _fundTransactions = funds;
         _otherPositionsLoading = false;
       });
     } catch (error) {
@@ -866,8 +857,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Widget _buildPositionsTab(Color foreground, Color muted) {
-    const tabs = ['Open', 'Pending', 'Closed', 'Funds'];
-    final lists = [_openPositions, _pendingOrders, _closedPositions, _fundTransactions];
+    const tabs = ['Open', 'Pending', 'Closed'];
+    final lists = [_openPositions, _pendingOrders, _closedPositions];
     final selectedRows = lists[_activePositionTab];
     final loading = _activePositionTab == 0 ? _positionsLoading : _otherPositionsLoading;
     final error = _activePositionTab == 0 ? _positionsError : _otherPositionsError;
@@ -879,7 +870,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
             Expanded(child: InkWell(
               onTap: () {
                 setState(() => _activePositionTab = i);
-                if (i > 0 && _pendingOrders.isEmpty && _closedPositions.isEmpty && _fundTransactions.isEmpty) unawaited(_loadOtherPositionTabs());
+                if (i > 0 && (_pendingOrders.isEmpty || _closedPositions.isEmpty)) unawaited(_loadOtherPositionTabs());
                 if (i == 0) unawaited(_loadChartPositions());
               },
               child: Padding(
@@ -909,7 +900,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
             ))
           : selectedRows.isEmpty
             ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(_activePositionTab == 3 ? Icons.account_balance_wallet_outlined : Icons.show_chart_rounded, size: 38, color: muted),
+                Icon(Icons.show_chart_rounded, size: 38, color: muted),
                 const SizedBox(height: 10),
                 Text('No ${tabs[_activePositionTab].toLowerCase()} records', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 5),
@@ -931,7 +922,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     final raw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'] ?? row['amount'];
                     final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
                     final isBuy = side.toLowerCase().contains('buy') || side == '0';
-                    final funds = _activePositionTab == 3;
                     return Card(
                       margin: EdgeInsets.zero,
                       child: Padding(
@@ -939,14 +929,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
                             Expanded(child: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w800))),
-                            Text(side, style: TextStyle(fontWeight: FontWeight.w700, color: funds ? foreground : isBuy ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
+                            Text(side, style: TextStyle(fontWeight: FontWeight.w700, color: isBuy ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
                             const SizedBox(width: 8),
                             Text(value == null ? '—' : value.toStringAsFixed(2), style: TextStyle(fontWeight: FontWeight.w800, color: value == null ? foreground : value >= 0 ? const Color(0xFF16A36A) : const Color(0xFFE34D59))),
                           ]),
                           const SizedBox(height: 9),
                           Wrap(spacing: 14, runSpacing: 7, children: [
-                            Text('${funds ? 'Amount' : 'Volume'}  $volume', style: TextStyle(fontSize: 12, color: muted)),
-                            if (!funds) Text('Price  $price', style: TextStyle(fontSize: 12, color: muted)),
+                            Text('Volume  $volume', style: TextStyle(fontSize: 12, color: muted)),
+                            Text('Price  $price', style: TextStyle(fontSize: 12, color: muted)),
                             Text('Ticket  ${_positionValue(row, ['ticket', 'Ticket', 'position_id', 'id'])}', style: TextStyle(fontSize: 11, color: muted)),
                             Text(_positionValue(row, ['time', 'created_at', 'close_time', 'date', 'transaction_date']), style: TextStyle(fontSize: 11, color: muted)),
                           ]),

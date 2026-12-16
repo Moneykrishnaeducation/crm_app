@@ -2160,6 +2160,12 @@ class _CandleChart extends StatefulWidget {
 class _CandleChartState extends State<_CandleChart> {
   int _visibleCount = 90;
   List<ChartCandle>? _cachedVisibleCandles;
+  _ChartIndicatorData? _cachedIndicatorData;
+  List<ChartCandle>? _cachedIndicatorCandles;
+  bool? _cachedShowEma;
+  bool? _cachedShowBollinger;
+  bool? _cachedShowRsi;
+  bool? _cachedShowMacd;
   List<ChartCandle>? _cachedVisibleSource;
   int _cachedVisibleStart = -1;
   int _cachedVisibleEnd = -1;
@@ -2221,6 +2227,31 @@ class _CandleChartState extends State<_CandleChart> {
     _cachedVisibleEnd = end;
     _cachedVisibleCandles = visible;
     return visible;
+  }
+ 
+  _ChartIndicatorData _indicatorDataFor(List<ChartCandle> visible) {
+    if (identical(_cachedIndicatorCandles, visible) &&
+        _cachedShowEma == widget.showEma &&
+        _cachedShowBollinger == widget.showBollinger &&
+        _cachedShowRsi == widget.showRsi &&
+        _cachedShowMacd == widget.showMacd &&
+        _cachedIndicatorData != null) {
+      return _cachedIndicatorData!;
+    }
+    final data = _ChartIndicatorData.calculate(
+      visible,
+      showEma: widget.showEma,
+      showBollinger: widget.showBollinger,
+      showRsi: widget.showRsi,
+      showMacd: widget.showMacd,
+    );
+    _cachedIndicatorCandles = visible;
+    _cachedShowEma = widget.showEma;
+    _cachedShowBollinger = widget.showBollinger;
+    _cachedShowRsi = widget.showRsi;
+    _cachedShowMacd = widget.showMacd;
+    _cachedIndicatorData = data;
+    return data;
   }
 
   @override
@@ -2950,6 +2981,7 @@ class _CandleChartState extends State<_CandleChart> {
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(
                   candles: visible,
+                  indicatorData: _indicatorDataFor(visible),
                   positions: _displayPositions,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
@@ -3116,9 +3148,145 @@ class _ChartDrawing {
   );
 }
 
+class _ChartIndicatorData {
+  const _ChartIndicatorData({
+    this.movingAverages = const {},
+    this.ema,
+    this.bollingerUpper,
+    this.bollingerLower,
+    this.rsi,
+    this.macd,
+    this.signal,
+    this.histogram,
+  });
+
+  final Map<int, List<double?>> movingAverages;
+  final List<double>? ema;
+  final List<double?>? bollingerUpper;
+  final List<double?>? bollingerLower;
+  final List<double?>? rsi;
+  final List<double>? macd;
+  final List<double>? signal;
+  final List<double>? histogram;
+
+  factory _ChartIndicatorData.calculate(
+    List<ChartCandle> candles, {
+    required bool showEma,
+    required bool showBollinger,
+    required bool showRsi,
+    required bool showMacd,
+  }) {
+    final closes = candles.map((candle) => candle.close).toList(growable: false);
+    final averages = <int, List<double?>>{};
+    for (final period in const [5, 10, 20, 50]) {
+      if (closes.length < period) continue;
+      final values = List<double?>.filled(closes.length, null);
+      var total = 0.0;
+      for (var i = 0; i < closes.length; i++) {
+        total += closes[i];
+        if (i >= period) total -= closes[i - period];
+        if (i >= period - 1) values[i] = total / period;
+      }
+      averages[period] = values;
+    }
+
+    List<double>? emaValues;
+    if (showEma && closes.length >= 20) {
+      const alpha = 2 / 21;
+      emaValues = List<double>.filled(closes.length, 0);
+      var ema = closes.first;
+      for (var i = 0; i < closes.length; i++) {
+        ema = i == 0 ? closes[i] : closes[i] * alpha + ema * (1 - alpha);
+        emaValues[i] = ema;
+      }
+    }
+
+    List<double?>? upperValues;
+    List<double?>? lowerValues;
+    if (showBollinger && closes.length >= 20) {
+      upperValues = List<double?>.filled(closes.length, null);
+      lowerValues = List<double?>.filled(closes.length, null);
+      var sum = 0.0;
+      var squareSum = 0.0;
+      for (var i = 0; i < closes.length; i++) {
+        final close = closes[i];
+        sum += close;
+        squareSum += close * close;
+        if (i >= 20) {
+          final removed = closes[i - 20];
+          sum -= removed;
+          squareSum -= removed * removed;
+        }
+        if (i < 19) continue;
+        final mean = sum / 20;
+        final variance = math.max(0.0, squareSum / 20 - mean * mean);
+        final deviation = math.sqrt(variance) * 2;
+        upperValues[i] = mean + deviation;
+        lowerValues[i] = mean - deviation;
+      }
+    }
+
+    List<double?>? rsiValues;
+    if (showRsi) {
+      rsiValues = List<double?>.filled(closes.length, null);
+      var averageGain = 0.0;
+      var averageLoss = 0.0;
+      for (var i = 1; i < closes.length; i++) {
+        final change = closes[i] - closes[i - 1];
+        final gain = change > 0 ? change : 0.0;
+        final loss = change < 0 ? -change : 0.0;
+        if (i <= 14) {
+          averageGain += gain / 14;
+          averageLoss += loss / 14;
+        } else {
+          averageGain = (averageGain * 13 + gain) / 14;
+          averageLoss = (averageLoss * 13 + loss) / 14;
+        }
+        rsiValues[i] = averageLoss == 0
+            ? (averageGain == 0 ? 50.0 : 100.0)
+            : 100 - 100 / (1 + averageGain / averageLoss);
+      }
+    }
+
+    List<double>? macdValues;
+    List<double>? signalValues;
+    List<double>? histogramValues;
+    if (showMacd && closes.length >= 26) {
+      macdValues = List<double>.filled(closes.length, 0);
+      signalValues = List<double>.filled(closes.length, 0);
+      histogramValues = List<double>.filled(closes.length, 0);
+      var fastEma = closes.first;
+      var slowEma = closes.first;
+      var signalEma = 0.0;
+      for (var i = 0; i < closes.length; i++) {
+        final close = closes[i];
+        fastEma = i == 0 ? close : close * (2 / 13) + fastEma * (11 / 13);
+        slowEma = i == 0 ? close : close * (2 / 27) + slowEma * (25 / 27);
+        final macd = fastEma - slowEma;
+        signalEma = i == 0 ? macd : macd * 0.2 + signalEma * 0.8;
+        macdValues[i] = macd;
+        signalValues[i] = signalEma;
+        histogramValues[i] = macd - signalEma;
+      }
+    }
+
+    return _ChartIndicatorData(
+      movingAverages: averages,
+      ema: emaValues,
+      bollingerUpper: upperValues,
+      bollingerLower: lowerValues,
+      rsi: rsiValues,
+      macd: macdValues,
+      signal: signalValues,
+      histogram: histogramValues,
+    );
+  }
+}
+
 class _CandlePainter extends CustomPainter {
   _CandlePainter({
     required this.candles,
+    required this.indicatorData,
     this.positions = const [],
     required this.isDark,
     this.selectedIndex,
@@ -3143,6 +3311,7 @@ class _CandlePainter extends CustomPainter {
     this.priceScaleOffset = 0.0,
   });
   final List<ChartCandle> candles;
+  final _ChartIndicatorData indicatorData;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
   final int? selectedIndex;
@@ -3278,27 +3447,24 @@ class _CandlePainter extends CustomPainter {
 
     }
 
-    const movingAverages = <int, Color>{
+    const movingAverageColors = <int, Color>{
       5: Color(0xFFE4B64B),
       10: Color(0xFF39A7C8),
       20: Color(0xFF3976C8),
       50: Color(0xFFCE6B91),
     };
-    for (final entry in movingAverages.entries) {
-      final period = entry.key;
-      if (candles.length < period) continue;
+    for (final entry in movingAverageColors.entries) {
+      final values = indicatorData.movingAverages[entry.key];
+      if (values == null) continue;
       final path = Path();
-      var rollingTotal = 0.0;
-      for (var i = 0; i < candles.length; i++) {
-        rollingTotal += candles[i].close;
-        if (i >= period) rollingTotal -= candles[i - period].close;
-        if (i < period - 1) continue;
-        final point = Offset(
-          plot.left + step * (i + 0.5),
-          priceY(rollingTotal / period),
-        );
-        if (i == period - 1) {
+      var started = false;
+      for (var i = 0; i < values.length; i++) {
+        final value = values[i];
+        if (value == null) continue;
+        final point = Offset(plot.left + step * (i + 0.5), priceY(value));
+        if (!started) {
           path.moveTo(point.dx, point.dy);
+          started = true;
         } else {
           path.lineTo(point.dx, point.dy);
         }
@@ -3310,17 +3476,15 @@ class _CandlePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round);
     }
 
-    if (showEma && candles.length >= 20) {
+    final emaValues = indicatorData.ema;
+    if (emaValues != null) {
       final path = Path();
-      const period = 20;
-      final alpha = 2 / (period + 1);
-      var ema = candles.first.close;
-      for (var i = 0; i < candles.length; i++) {
-        ema = i == 0 ? candles[i].close : candles[i].close * alpha + ema * (1 - alpha);
+      for (var i = 0; i < emaValues.length; i++) {
+        final point = Offset(plot.left + step * (i + 0.5), priceY(emaValues[i]));
         if (i == 0) {
-          path.moveTo(plot.left + step * (i + 0.5), priceY(ema));
+          path.moveTo(point.dx, point.dy);
         } else {
-          path.lineTo(plot.left + step * (i + 0.5), priceY(ema));
+          path.lineTo(point.dx, point.dy);
         }
       }
       canvas.drawPath(path, Paint()
@@ -3329,33 +3493,24 @@ class _CandlePainter extends CustomPainter {
         ..strokeWidth = 1.5);
     }
 
-    if (showBollinger && candles.length >= 20) {
-      const period = 20;
+    final upperValues = indicatorData.bollingerUpper;
+    final lowerValues = indicatorData.bollingerLower;
+    if (upperValues != null && lowerValues != null) {
       final upper = Path();
       final lower = Path();
-      var rollingSum = 0.0;
-      var rollingSquareSum = 0.0;
-      for (var i = 0; i < candles.length; i++) {
-        final close = candles[i].close;
-        rollingSum += close;
-        rollingSquareSum += close * close;
-        if (i >= period) {
-          final removed = candles[i - period].close;
-          rollingSum -= removed;
-          rollingSquareSum -= removed * removed;
-        }
-        if (i < period - 1) continue;
-        final mean = rollingSum / period;
-        // E[x²] - E[x]² computes population variance in constant time.
-        final variance = math.max(0.0, rollingSquareSum / period - mean * mean);
-        final deviation = math.sqrt(variance) * 2;
+      var started = false;
+      for (var i = 0; i < upperValues.length; i++) {
+        final upperValue = upperValues[i];
+        final lowerValue = lowerValues[i];
+        if (upperValue == null || lowerValue == null) continue;
         final x = plot.left + step * (i + 0.5);
-        if (i == period - 1) {
-          upper.moveTo(x, priceY(mean + deviation));
-          lower.moveTo(x, priceY(mean - deviation));
+        if (!started) {
+          upper.moveTo(x, priceY(upperValue));
+          lower.moveTo(x, priceY(lowerValue));
+          started = true;
         } else {
-          upper.lineTo(x, priceY(mean + deviation));
-          lower.lineTo(x, priceY(mean - deviation));
+          upper.lineTo(x, priceY(upperValue));
+          lower.lineTo(x, priceY(lowerValue));
         }
       }
       final bandPaint = Paint()
@@ -3366,9 +3521,9 @@ class _CandlePainter extends CustomPainter {
       canvas.drawPath(lower, bandPaint);
     }
 
-    if (showRsi) {
+    final rsiValues = indicatorData.rsi;
+    if (showRsi && rsiValues != null) {
       final rsiPath = Path();
-      final rsiValues = <double>[];
       final rsiGrid = Paint()
         ..color = axisColor.withValues(alpha: 0.25)
         ..strokeWidth = 0.7;
@@ -3376,32 +3531,15 @@ class _CandlePainter extends CustomPainter {
         final y = rsiPlot.bottom - level / 100 * rsiPlot.height;
         canvas.drawLine(Offset(rsiPlot.left, y), Offset(rsiPlot.right, y), rsiGrid);
       }
-      // Wilder's smoothed RSI (the standard RSI calculation).
-      rsiValues.clear();
-      var averageGain = 0.0;
-      var averageLoss = 0.0;
-      for (var i = 1; i < candles.length; i++) {
-        final change = candles[i].close - candles[i - 1].close;
-        final gain = change > 0 ? change : 0.0;
-        final loss = change < 0 ? -change : 0.0;
-        if (i <= 14) {
-          averageGain += gain / 14;
-          averageLoss += loss / 14;
-        } else {
-          averageGain = (averageGain * 13 + gain) / 14;
-          averageLoss = (averageLoss * 13 + loss) / 14;
-        }
-        final rsi = averageLoss == 0
-            ? (averageGain == 0 ? 50.0 : 100.0)
-            : 100 - 100 / (1 + averageGain / averageLoss);
-        rsiValues.add(rsi);
-      }
-      for (var i = 0; i < rsiValues.length; i++) {
-        final candleIndex = i + 1;
+      var started = false;
+      for (var candleIndex = 0; candleIndex < rsiValues.length; candleIndex++) {
+        final value = rsiValues[candleIndex];
+        if (value == null) continue;
         final x = rsiPlot.left + step * (candleIndex + 0.5);
-        final y = rsiPlot.bottom - rsiValues[i] / 100 * rsiPlot.height;
-        if (i == 0) {
+        final y = rsiPlot.bottom - value / 100 * rsiPlot.height;
+        if (!started) {
           rsiPath.moveTo(x, y);
+          started = true;
         } else {
           rsiPath.lineTo(x, y);
         }
@@ -3417,29 +3555,13 @@ class _CandlePainter extends CustomPainter {
       rsiLabel.paint(canvas, Offset(rsiPlot.left, rsiTop));
     }
 
-    if (showMacd && candles.length >= 26) {
-      // Standard MACD: EMA(12) - EMA(26), with EMA(9) signal.
-      final fast = <double>[];
-      final slow = <double>[];
-      var fastEma = candles.first.close;
-      var slowEma = candles.first.close;
-      for (var i = 0; i < candles.length; i++) {
-        final close = candles[i].close;
-        fastEma = i == 0 ? close : close * (2 / 13) + fastEma * (11 / 13);
-        slowEma = i == 0 ? close : close * (2 / 27) + slowEma * (25 / 27);
-        fast.add(fastEma); slow.add(slowEma);
-      }
-      final macd = List<double>.generate(candles.length, (i) => fast[i] - slow[i]);
-      final signal = <double>[];
-      var signalEma = macd.first;
-      for (var i = 0; i < macd.length; i++) {
-        signalEma = i == 0 ? macd[i] : macd[i] * 0.2 + signalEma * 0.8;
-        signal.add(signalEma);
-      }
-      final histogram = List<double>.generate(macd.length, (i) => macd[i] - signal[i]);
+    final macdValues = indicatorData.macd;
+    final signalValues = indicatorData.signal;
+    final histogramValues = indicatorData.histogram;
+    if (showMacd && macdValues != null && signalValues != null && histogramValues != null) {
       var extent = 0.0;
-      for (var i = 0; i < macd.length; i++) {
-        extent = math.max(extent, math.max(macd[i].abs(), math.max(signal[i].abs(), histogram[i].abs()))).toDouble();
+      for (var i = 0; i < macdValues.length; i++) {
+        extent = math.max(extent, math.max(macdValues[i].abs(), math.max(signalValues[i].abs(), histogramValues[i].abs()))).toDouble();
       }
       extent = extent == 0 ? 1e-8 : extent * 1.15;
       double macdY(double value) => macdPlot.center.dy - value / extent * macdPlot.height / 2;
@@ -3448,14 +3570,26 @@ class _CandlePainter extends CustomPainter {
       final macdPath = Path();
       for (var i = 25; i < candles.length; i++) {
         final x = plot.left + step * (i + 0.5);
-        if (i == 25) { macdPath.moveTo(x, macdY(macd[i])); signalPath.moveTo(x, macdY(signal[i])); }
-        else { macdPath.lineTo(x, macdY(macd[i])); signalPath.lineTo(x, macdY(signal[i])); }
-        final zero = macdY(0), barY = macdY(histogram[i]);
-        canvas.drawRect(Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)), Paint()..color = histogram[i] >= 0 ? up.withValues(alpha: 0.55) : down.withValues(alpha: 0.55));
+        if (i == 25) {
+          macdPath.moveTo(x, macdY(macdValues[i]));
+          signalPath.moveTo(x, macdY(signalValues[i]));
+        } else {
+          macdPath.lineTo(x, macdY(macdValues[i]));
+          signalPath.lineTo(x, macdY(signalValues[i]));
+        }
+        final zero = macdY(0);
+        final barY = macdY(histogramValues[i]);
+        canvas.drawRect(
+          Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)),
+          Paint()..color = histogramValues[i] >= 0 ? up.withValues(alpha: 0.55) : down.withValues(alpha: 0.55),
+        );
       }
       canvas.drawPath(macdPath, Paint()..color = const Color(0xFF2563EB)..style = PaintingStyle.stroke..strokeWidth = 1.2);
       canvas.drawPath(signalPath, Paint()..color = const Color(0xFFD4A017)..style = PaintingStyle.stroke..strokeWidth = 1.2);
-      final title = TextPainter(text: TextSpan(text: 'MACD 12, 26, 9', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)..layout();
+      final title = TextPainter(
+        text: TextSpan(text: 'MACD 12, 26, 9', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)),
+        textDirection: TextDirection.ltr,
+      )..layout();
       title.paint(canvas, Offset(macdPlot.left, macdTop));
     }
 

@@ -2798,7 +2798,7 @@ class _CandleChartState extends State<_CandleChart> {
                       children: [
                         Text(
                           DateTime.fromMillisecondsSinceEpoch(selected.time * 1000, isUtc: true)
-                              .toLocal().toString().substring(0, 16),
+                              .toString().substring(0, 16),
                           style: TextStyle(fontSize: 10, color: muted, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(width: 12),
@@ -3166,12 +3166,12 @@ class _CandleChartState extends State<_CandleChart> {
           child: Row(
             children: [
               Text(
-                visible.isEmpty ? 'No candles' : DateTime.fromMillisecondsSinceEpoch(visible.first.time * 1000, isUtc: true).toLocal().toString().substring(0, 16),
+                visible.isEmpty ? 'No candles' : DateTime.fromMillisecondsSinceEpoch(visible.first.time * 1000, isUtc: true).toString().substring(0, 16),
                 style: TextStyle(fontSize: 9, color: muted),
               ),
               const Spacer(),
               Text(
-                last == null ? '' : 'LATEST  ${DateTime.fromMillisecondsSinceEpoch(last.time * 1000, isUtc: true).toLocal().toString().substring(11, 16)}',
+                last == null ? '' : 'LATEST  ${DateTime.fromMillisecondsSinceEpoch(last.time * 1000, isUtc: true).toString().substring(11, 16)}',
                 style: TextStyle(fontSize: 9, color: muted, fontWeight: FontWeight.w600),
               ),
             ],
@@ -3852,7 +3852,7 @@ class _CandlePainter extends CustomPainter {
       valuePainter.paint(canvas, Offset(valueRect.left + 3, valueRect.top + 4));
 
       final timeText = DateTime.fromMillisecondsSinceEpoch(candle.time * 1000, isUtc: true)
-          .toLocal().toString().substring(11, 16);
+          .toString().substring(11, 16);
       final timePainter = TextPainter(
         text: TextSpan(
           text: timeText,
@@ -4037,7 +4037,7 @@ class _CandlePainter extends CustomPainter {
 
     final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
     for (final index in labels) {
-      final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true).toLocal();
+      final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true);
       final text = candles[index].time == 0 ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
       final tp = TextPainter(text: TextSpan(text: text, style: axisStyle.copyWith(fontSize: 8)), textDirection: TextDirection.ltr)..layout();
       final x = (plot.left + step * (index + 0.5) - tp.width / 2).clamp(plot.left, plot.right - tp.width).toDouble();

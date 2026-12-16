@@ -1357,6 +1357,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ThemeMode get _effectiveThemeMode => _currentThemeMode ?? widget.themeMode;
   String _selectedPage = 'Dashboard';
   String _chartInitialSymbol = '';
+  String _chartHeaderSymbol = '';
   String _chartInitialAccountLogin = '';
   int _activityRefreshToken = 0;
   final Set<int> _visitedPrimaryTabs = <int>{0};
@@ -1395,8 +1396,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _handleUnauthorizedSession,
     );
     _chartSymbolPickerController._onSymbolChanged = (symbol) {
-      if (!mounted || _chartInitialSymbol == symbol) return;
-      setState(() => _chartInitialSymbol = symbol);
+      if (!mounted || _chartHeaderSymbol == symbol) return;
+      setState(() => _chartHeaderSymbol = symbol);
     };
     _currentThemeMode = widget.themeMode;
     AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(
@@ -2178,6 +2179,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _secondaryPageNavId++;
     setState(() {
       _chartInitialSymbol = symbol;
+      _chartHeaderSymbol = symbol;
       _chartInitialAccountLogin = accountLogin;
       _selectedPage = 'Market Chart';
     });
@@ -2546,7 +2548,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           title: _selectedPage == 'Platform'
               ? 'Download Center'
               : _selectedPage == 'Market Chart'
-                  ? _chartInitialSymbol
+                  ? _chartHeaderSymbol
                   : _selectedPage,
           onBack: switch (_selectedPage) {
             'Dashboard' ||

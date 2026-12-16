@@ -151,7 +151,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void initState() {
     super.initState();
     _activeSymbol = widget.symbol;
-    widget.symbolPickerController?._open = _showSymbolPicker;
+    _bindSymbolPickerController();
     _subscription = _ws.messages.listen(_handleMessage);
     _ensureQuoteHealthTimer();
     unawaited(_startLiveSubscription());
@@ -161,9 +161,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
     unawaited(_loadSymbolMarketDetails());
   }
 
+  void _bindSymbolPickerController() {
+    final controller = widget.symbolPickerController;
+    if (controller != null) controller._open = _showSymbolPicker;
+  }
+
   @override
   void didUpdateWidget(covariant MarketChartPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.symbolPickerController != widget.symbolPickerController) {
+      if (oldWidget.symbolPickerController?._open == _showSymbolPicker) {
+        oldWidget.symbolPickerController?._open = null;
+      }
+      _bindSymbolPickerController();
+    }
     if (oldWidget.symbol == widget.symbol && oldWidget.accountLogin == widget.accountLogin) return;
     if (oldWidget.symbol != widget.symbol) _activeSymbol = widget.symbol;
 

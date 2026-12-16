@@ -319,6 +319,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
     return null;
   }
 
+  double? _estimatedLivePositionProfit(Map<String, dynamic> position) {
+    if (!_isQuoteFresh) return null;
+    final side = (position['type'] ?? position['Type'] ?? position['side'] ?? position['trade_type'] ?? '').toString().toLowerCase();
+    final isBuy = side.contains('buy') || side == '0' || side == 'long';
+    final entry = _positionNumber(position, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
+    final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
+    final closePrice = isBuy ? _bid : _ask;
+    final tickSize = _symbolTickSize;
+    final tickValue = _symbolTickValue;
+    if (entry == null || volume == null || closePrice == null || tickSize <= 0 || tickValue <= 0) return null;
+    final profit = ((closePrice - entry) * (isBuy ? 1 : -1) / tickSize) * tickValue * volume;
+    return profit.isFinite ? profit : null;
+  }
+
   List<Map<String, dynamic>> get _chartOpenPositions => _openPositions.where((row) {
     final symbol = (row['symbol'] ?? row['Symbol'] ?? row['symbol_name'] ?? '').toString();
     final entry = _positionNumber(row, ['price_open', 'open_price', 'openPrice', 'entry_price', 'price']);
@@ -1554,12 +1568,19 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
   void _handleMessage(Map<String, dynamic> message) {
     if (message['type'] == 'symbols_error') {
-      if (mounted && _isLive) setState(() => _isLive = false);
+      if (mounted && _isLive) {
+        setState(() { _isLive = false; _bid = null; _ask = null; });
+        _lastQuoteReceivedAt = null;
+        _lastQuoteTickTime = null;
+        _chartLiveBid.value = null;
+        _chartLiveAsk.value = null;
+        _chartQuoteRevision.value++;
+      }
       return;
     }
     if (message['type'] != 'symbol_quote' ||
         (message['symbol'] ?? '').toString().toUpperCase() != widget.symbol.toUpperCase() ||
-        (message['account_id'] ?? '').toString() != widget.accountLogin) {
+        (message['account_id'] ?? widget.accountLogin).toString() != widget.accountLogin) {
       return;
     }
 
@@ -1995,11 +2016,18 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: Text('Select SL or TP, then drag its line. Changes are sent only when you press Modify.',
                         textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: muted)),
                     )
-                  else if (pnl != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 5),
-                      child: Text('Floating P/L  ${pnl >= 0 ? '+' : ''}${pnl.toStringAsFixed(2)}',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pnl >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62))),
+                  else
+                    ValueListenableBuilder<int>(
+                      valueListenable: _chartQuoteRevision,
+                      builder: (context, revision, child) {
+                        final livePnl = _estimatedLivePositionProfit(position) ?? pnl;
+                        if (livePnl == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text('Floating P/L  ${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}${_isQuoteFresh ? '' : ' · last known'}',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: livePnl >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62))),
+                        );
+                      },
                     ),
                 ]),
               );

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/auth_api.dart';
+import '../services/market_favorites.dart';
 
 import '../services/flutter_app_websocket_service.dart';
 

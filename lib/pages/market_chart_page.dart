@@ -1764,7 +1764,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ? Center(child: Text('No historical candles available for ${widget.symbol}.', style: TextStyle(color: muted)))
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
+                      child: _CandleChart(key: ValueKey(_timeframe), candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -2051,7 +2051,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.liveBidListenable, required this.liveAskListenable});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.liveBidListenable, required this.liveAskListenable, this.loadingOlder = false, this.hasMoreHistory = false, this.onLoadOlderHistory});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -2079,6 +2079,9 @@ class _CandleChart extends StatefulWidget {
   final ValueListenable<int> quoteRevision;
   final ValueListenable<double?> liveBidListenable;
   final ValueListenable<double?> liveAskListenable;
+  final bool loadingOlder;
+  final bool hasMoreHistory;
+  final VoidCallback? onLoadOlderHistory;
 
   @override
   State<_CandleChart> createState() => _CandleChartState();
@@ -2129,6 +2132,14 @@ class _CandleChartState extends State<_CandleChart> {
     final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
     final start = math.max(0, end - _visibleCount).toInt();
     return widget.candles.sublist(start, end);
+  }
+
+  // Prefetch before the viewport reaches the oldest loaded candle. The
+  // end-offset anchor keeps the visible time range stable when data is prepended.
+  void _maybePrefetchOlderHistory() {
+    if (!widget.hasMoreHistory || widget.loadingOlder || widget.onLoadOlderHistory == null) return;
+    final firstVisibleIndex = widget.candles.length - _endOffset - _visibleCount;
+    if (firstVisibleIndex <= 24) widget.onLoadOlderHistory!();
   }
 
   double? _chartPriceValue(Map<String, dynamic> row, List<String> keys) {
@@ -2656,6 +2667,7 @@ class _CandleChartState extends State<_CandleChart> {
                           delta.dy / constraints.maxHeight * 0.9;
                       _selectedIndex = null;
                     });
+                    _maybePrefetchOlderHistory();
                   }
                 } else if (details.focalPoint.dx >= constraints.maxWidth - 74 && _gestureStartY != null) {
                   final delta = details.focalPoint.dy - _gestureStartY!;
@@ -2672,6 +2684,7 @@ class _CandleChartState extends State<_CandleChart> {
                       _selectedIndex = null;
                       _gestureStartX = details.focalPoint.dx;
                     });
+                    _maybePrefetchOlderHistory();
                   }
                 }
               },

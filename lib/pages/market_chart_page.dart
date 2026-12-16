@@ -2926,42 +2926,6 @@ class _CandleChartState extends State<_CandleChart> {
         final muted = Theme.of(context).colorScheme.onSurfaceVariant;
         return Column(
       children: [
-        // Compact navigation toolbar: makes historical mode explicit and
-        // provides precise stepping without requiring a swipe gesture.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
-          child: Row(
-            children: [
-              const Spacer(),
-              IconButton(
-                tooltip: 'Older candles',
-                visualDensity: VisualDensity.compact,
-                onPressed: widget.candles.isEmpty ? null : () => _shiftViewport(math.max(10, _visibleCount ~/ 4)),
-                icon: const Icon(Icons.chevron_left_rounded),
-              ),
-              IconButton(
-                tooltip: 'Newer candles',
-                visualDensity: VisualDensity.compact,
-                onPressed: _endOffset == 0 ? null : () => _shiftViewport(-math.max(10, _visibleCount ~/ 4)),
-                icon: const Icon(Icons.chevron_right_rounded),
-              ),
-              const SizedBox(width: 2),
-              if (widget.loadingOlder)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)),
-                )
-              else
-                IconButton(
-                  tooltip: 'Jump to latest',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _endOffset == 0 ? null : _jumpToLatest,
-                  icon: const Icon(Icons.my_location_rounded, size: 19),
-                ),
-            ],
-          ),
-        ),
-
         if (selected != null)
           Container(
             width: double.infinity,

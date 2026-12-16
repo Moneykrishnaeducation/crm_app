@@ -2587,14 +2587,14 @@ class _CandleChartState extends State<_CandleChart> {
     final v=_visibleCandles;if(v.isEmpty)return 8+(w-74)*x;
     if(v.length==1)return 8+(w-74)*0.5;
     var i=0;while(i<v.length-1&&v[i+1].time<t){i++;}
-    final j=math.min(i+1,v.length-1),a=v[i].time,b=v[j].time;
+    final j=math.min(i+1,v.length-1).toInt(),a=v[i].time,b=v[j].time;
     final f=b==a?0.0:(t-a)/(b-a);
     return 8+(w-74)*((i+f+0.5)/v.length);
   }
   int? _timeAtChartX(Offset p,double w) {
     final v=_visibleCandles,pw=w-74;if(v.isEmpty||pw<=0)return null;
     final i=((p.dx-8)/pw*v.length-0.5).clamp(0.0,v.length-1.0).toDouble();
-    final a=i.floor(),b=math.min(a+1,v.length-1);
+    final a=i.floor(),b=math.min(a+1,v.length-1).toInt();
     return (v[a].time+(v[b].time-v[a].time)*(i-a)).round();
   }
   int? _hitTestDrawingEndpoint(
@@ -3952,7 +3952,7 @@ class _CandlePainter extends CustomPainter {
       if(t==null||candles.isEmpty)return plot.left+plot.width*legacyX;
       if(candles.length==1)return plot.left+step*0.5;
       var i=0;while(i<candles.length-1&&candles[i+1].time<t){i++;}
-      final j=math.min(i+1,candles.length-1),a=candles[i].time,b=candles[j].time;
+      final j=math.min(i+1,candles.length-1).toInt(),a=candles[i].time,b=candles[j].time;
       final f=b==a?0.0:(t-a)/(b-a);
       return plot.left+step*(i+f+0.5);
     }

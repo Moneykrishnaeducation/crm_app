@@ -57,6 +57,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
   static const _timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1', 'MN1'];
   final _ws = FlutterAppWebSocketService.instance;
   StreamSubscription<Map<String, dynamic>>? _subscription;
+  Timer? _quoteUiTimer;
+  static const Duration _quoteUiInterval = Duration(milliseconds: 100);
   List<ChartCandle> _candles = const [];
   String _timeframe = 'H1';
   String? _error;
@@ -1154,6 +1156,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     _activeRequestId = null;
+    _quoteUiTimer?.cancel();
+    _quoteUiTimer = null;
     _subscription?.cancel();
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
@@ -1367,7 +1371,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
   void _handleMessage(Map<String, dynamic> message) {
     if (message['type'] == 'symbols_error') {
-      if (mounted) setState(() => _isLive = false);
+      if (mounted && _isLive) setState(() => _isLive = false);
       return;
     }
     if (message['type'] != 'symbol_quote' ||
@@ -1375,28 +1379,42 @@ class _MarketChartPageState extends State<MarketChartPage> {
         (message['account_id'] ?? widget.accountLogin).toString() != widget.accountLogin) {
       return;
     }
+
     final bid = (message['bid'] as num?)?.toDouble();
     final ask = (message['ask'] as num?)?.toDouble();
     final tickTime = (message['time'] as num?)?.toInt() ??
         DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (!mounted) return;
-    setState(() {
-      if (bid != null && bid > 0 && _previousBid != null) {
-        if (bid > _previousBid!) {
-          _uptickCount++;
-        } else if (bid < _previousBid!) {
-          _downtickCount++;
-        }
+
+    // Keep the market state current for calculations, but do not rebuild the
+    // complete page for every incoming quote. The chart is visually refreshed
+    // at a bounded rate below.
+    if (bid != null && bid > 0 && _previousBid != null) {
+      if (bid > _previousBid!) {
+        _uptickCount++;
+      } else if (bid < _previousBid!) {
+        _downtickCount++;
       }
-      if (bid != null && bid > 0) _previousBid = bid;
-      _bid = bid;
-      _ask = ask;
-      _isLive = bid != null && bid > 0 && ask != null && ask > 0;
-      if (bid != null && bid > 0 && !_loading) {
-        // Use a fresh list identity so CustomPainter reliably repaints live ticks.
+    }
+    if (bid != null && bid > 0) _previousBid = bid;
+    _bid = bid;
+    _ask = ask;
+    _isLive = bid != null && bid > 0 && ask != null && ask > 0;
+
+    if (bid != null && bid > 0 && !_loading) {
+      _applyLiveBidTick(bid, tickTime);
+    }
+
+    // One UI update per 100 ms at most (about 10 FPS), regardless of tick rate.
+    // This preserves the latest quote/candle while avoiding repeated full-page
+    // builds during high-frequency market activity.
+    _quoteUiTimer ??= Timer(_quoteUiInterval, () {
+      _quoteUiTimer = null;
+      if (!mounted) return;
+      setState(() {
+        // A new identity signals CustomPainter to repaint the updated candle.
         _candles = List<ChartCandle>.of(_candles);
-        _applyLiveBidTick(bid, tickTime);
-      }
+      });
     });
   }
 

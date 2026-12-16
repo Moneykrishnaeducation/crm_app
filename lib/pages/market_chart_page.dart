@@ -1325,8 +1325,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         candle.time > 0 && candle.open > 0 && candle.high >= candle.low &&
         candle.low > 0 && candle.close > 0
       ).toList(growable: true);
-      parsed.sort((a, b) => a.time.compareTo(b.time));
-      // Deduplicate timestamps from broker responses before publishing history.
+      // Deduplicate timestamps and sort once before publishing history.
       final unique = <int, ChartCandle>{for (final candle in parsed) candle.time: candle};
       final normalized = unique.values.toList()
         ..sort((a, b) => a.time.compareTo(b.time));

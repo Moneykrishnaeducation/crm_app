@@ -63,16 +63,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
           ? _buildPrimaryBrandTitle(context)
           : _buildDetailTitle(context),
       titleSpacing: _usesBrandHeader ? 16 : 0,
-      actions: [
-        if (onChartSymbolTap != null)
-          IconButton(
-            tooltip: 'Change symbol',
-            onPressed: onChartSymbolTap,
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 24),
-          ),
-        ..._buildPrimaryBrandActions(context),
-      ],
+      actions: _buildPrimaryBrandActions(context),
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1),
         child: Divider(height: 1, thickness: 0.7, color: _border),
@@ -109,7 +100,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _buildDetailTitle(BuildContext context) {
-    return Text(
+    final titleText = Text(
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -119,6 +110,18 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
         fontWeight: FontWeight.w700,
       ),
     );
+    if (onChartSymbolTap == null) return titleText;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: titleText),
+      IconButton(
+        tooltip: 'Change symbol',
+        onPressed: onChartSymbolTap,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.only(left: 2),
+        constraints: const BoxConstraints(minWidth: 30, minHeight: 36),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 23),
+      ),
+    ]);
   }
 
   Widget _headerAction({

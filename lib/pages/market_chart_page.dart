@@ -1878,21 +1878,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
         children: [
           Material(
             color: Theme.of(context).colorScheme.surface,
-            child: InkWell(
-              onTap: _showSymbolPicker,
-              child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 14, 8), child: Row(children: [
-                Icon(Icons.arrow_back_rounded, size: 19, color: muted),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_activeSymbol, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: foreground)),
-                  Text('Tap to change symbol', style: TextStyle(fontSize: 10, color: muted)),
-                ])),
-                Icon(Icons.keyboard_arrow_down_rounded, color: muted),
-              ])),
-            ),
-          ),
-          Material(
-            color: Theme.of(context).colorScheme.surface,
             child: Row(
               children: [
                 for (final entry in const [(0, 'Chart'), (1, 'Info'), (2, 'Positions')])

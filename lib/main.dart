@@ -2548,7 +2548,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           title: _selectedPage == 'Platform'
               ? 'Download Center'
               : _selectedPage == 'Market Chart'
-                  ? _chartHeaderSymbol
+                  ? (_chartHeaderSymbol.isNotEmpty
+                      ? _chartHeaderSymbol
+                      : _chartInitialSymbol)
                   : _selectedPage,
           onBack: switch (_selectedPage) {
             'Dashboard' ||

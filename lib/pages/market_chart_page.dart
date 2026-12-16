@@ -70,6 +70,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   bool _loadingOlder = false;
   bool _hasMoreHistory = true;
   int _historyGeneration = 0;
+  int _contextGeneration = 0;
   int _olderHistoryRequestId = 0;
   bool _isLive = false;
   double? _bid;
@@ -121,15 +122,73 @@ class _MarketChartPageState extends State<MarketChartPage> {
     unawaited(_loadSymbolMarketDetails());
   }
 
+  @override
+  void didUpdateWidget(covariant MarketChartPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.symbol == widget.symbol && oldWidget.accountLogin == widget.accountLogin) return;
+
+    // Invalidate every in-flight response tied to the previous account/symbol.
+    _contextGeneration++;
+    _historyGeneration++;
+    _olderHistoryRequestId++;
+    _activeRequestId = null;
+    _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
+    _quoteUiTimer?.cancel();
+    _quoteUiTimer = null;
+    _chartLiveBid.value = null;
+    _chartLiveAsk.value = null;
+    _chartQuoteRevision.value++;
+
+    setState(() {
+      _candles = const [];
+      _loading = true;
+      _loadingOlder = false;
+      _hasMoreHistory = true;
+      _error = null;
+      _isLive = false;
+      _bid = null;
+      _ask = null;
+      _previousBid = null;
+      _uptickCount = 0;
+      _downtickCount = 0;
+      _openPositions = <Map<String, dynamic>>[];
+      _pendingOrders = <Map<String, dynamic>>[];
+      _closedPositions = <Map<String, dynamic>>[];
+      _fundTransactions = <Map<String, dynamic>>[];
+      _symbolMarketDetails = <String, dynamic>{};
+      _selectedChartPosition = null;
+      _draftStopLoss = null;
+      _draftTakeProfit = null;
+      _drawings.clear();
+      _selectedDrawingIndex = null;
+      _positionsError = null;
+      _symbolDetailsError = null;
+      _positionsLoading = false;
+      _otherPositionsLoading = false;
+      _symbolDetailsLoading = false;
+    });
+
+    unawaited(_startLiveSubscription());
+    unawaited(_loadHistory());
+    unawaited(_loadDrawings());
+    unawaited(_loadChartPositions());
+    unawaited(_loadSymbolMarketDetails());
+    if (_activePositionTab != 0) unawaited(_loadOtherPositionTabs());
+  }
+
   Future<void> _startLiveSubscription() async {
+    final generation = _contextGeneration;
+    final symbol = widget.symbol;
+    final accountLogin = widget.accountLogin;
     final connected = await _ws.connect();
-    if (!mounted || !connected) return;
+    if (!mounted || !connected || generation != _contextGeneration ||
+        symbol != widget.symbol || accountLogin != widget.accountLogin) return;
     _ws.sendJson(<String, dynamic>{
       'type': 'symbols_subscribe',
       'account_id': widget.accountLogin,
       'symbols': <String>[widget.symbol],
     });
-    final quote = _ws.cachedSymbolQuote(widget.symbol, accountId: widget.accountLogin);
+    final quote = _ws.cachedSymbolQuote(symbol, accountId: accountLogin);
     if (quote != null && mounted) {
       setState(() {
         _bid = (quote['bid'] as num?)?.toDouble();
@@ -139,14 +198,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _loadSymbolMarketDetails() async {
+    final generation = _contextGeneration;
+    final symbol = widget.symbol;
+    final accountLogin = widget.accountLogin;
     if (_symbolDetailsLoading) return;
     setState(() {
       _symbolDetailsLoading = true;
       _symbolDetailsError = null;
     });
     try {
-      final response = await AuthApi.instance.getSymbolMarketDetails(widget.symbol, accountId: widget.accountLogin);
-      if (!mounted) return;
+      final response = await AuthApi.instance.getSymbolMarketDetails(symbol, accountId: accountLogin);
+      if (!mounted || generation != _contextGeneration || symbol != widget.symbol || accountLogin != widget.accountLogin) return;
       final payload = response['data'] is Map
           ? (response['data'] as Map).cast<String, dynamic>()
           : response;
@@ -155,7 +217,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _symbolDetailsLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || symbol != widget.symbol || accountLogin != widget.accountLogin) return;
       setState(() {
         _symbolDetailsError = error.toString();
         _symbolDetailsLoading = false;
@@ -358,21 +420,23 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _loadChartPositions() async {
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
     if (_positionsLoading) return;
     setState(() {
       _positionsLoading = true;
       _positionsError = null;
     });
     try {
-      final rows = await AuthApi.instance.getOpenPositionsByLogin(widget.accountLogin);
-      if (!mounted) return;
+      final rows = await AuthApi.instance.getOpenPositionsByLogin(accountLogin);
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
       setState(() {
         // The Positions workspace is account-wide, not restricted to the chart symbol.
         _openPositions = rows;
         _positionsLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
       setState(() {
         _positionsError = error.toString();
         _positionsLoading = false;
@@ -396,15 +460,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _loadOtherPositionTabs() async {
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
     if (_otherPositionsLoading) return;
     setState(() { _otherPositionsLoading = true; _otherPositionsError = null; });
     try {
       final results = await Future.wait<dynamic>([
-        AuthApi.instance.getPendingOrders(widget.accountLogin),
-        AuthApi.instance.getClosedPositions(widget.accountLogin, daysBack: 90),
-        AuthApi.instance.getUserTransactions(search: widget.accountLogin, pageSize: 100),
+        AuthApi.instance.getPendingOrders(accountLogin),
+        AuthApi.instance.getClosedPositions(accountLogin, daysBack: 90),
+        AuthApi.instance.getUserTransactions(search: accountLogin, pageSize: 100),
       ]);
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
       final funds = _extractRows(results[2], ['transactions', 'results', 'data'])
           .where((row) {
             final type = (row['type'] ?? row['transaction_type'] ?? row['category'] ?? '').toString().toLowerCase();
@@ -417,7 +483,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
         _otherPositionsLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
       setState(() { _otherPositionsError = error.toString(); _otherPositionsLoading = false; });
     }
   }
@@ -746,13 +812,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
   String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${widget.symbol}_$_timeframe';
 
   Future<void> _loadDrawings() async {
+    final generation = _contextGeneration;
     final storageKey = _drawingStorageKey;
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(storageKey);
       final decoded = raw == null ? <dynamic>[] : jsonDecode(raw) as List<dynamic>;
       final loaded = decoded.whereType<Map>().map((item) => _ChartDrawing.fromJson(item.cast<String, dynamic>())).toList();
-      if (!mounted) return;
+      if (!mounted || generation != _contextGeneration || storageKey != _drawingStorageKey) return;
       setState(() {
         _drawings..clear()..addAll(loaded);
         _selectedDrawingIndex = null;

@@ -41,7 +41,10 @@ class ChartCandle {
 
 class MarketChartSymbolPickerController {
   VoidCallback? _open;
+  ValueChanged<String>? _onSymbolChanged;
+
   void open() => _open?.call();
+  void symbolChanged(String symbol) => _onSymbolChanged?.call(symbol);
 }
 
 class MarketChartPage extends StatefulWidget {
@@ -339,6 +342,31 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _symbolPickerSetState = null;
   }
 
+  String _resolveChartSymbolCategory({
+    required String symbol,
+    required String description,
+    required String category,
+    required String path,
+  }) {
+    final metadata = '$category $path $description'.toLowerCase();
+    final code = symbol.toUpperCase().split('.').first;
+    if (metadata.contains('metal') || metadata.contains('precious') ||
+        metadata.contains('bullion') || metadata.contains('gold') ||
+        metadata.contains('silver') || metadata.contains('platinum') ||
+        metadata.contains('palladium') ||
+        RegExp(r'^(XAU|XAG|XPT|XPD)').hasMatch(code) ||
+        RegExp(r'^(GOLD|SILVER|PLATINUM|PALLADIUM)').hasMatch(code)) {
+      return 'metals';
+    }
+    if (metadata.contains('forex') || metadata.contains('currency') ||
+        metadata.contains('fx')) return 'forex';
+    if (metadata.contains('indice') || metadata.contains('index')) return 'indices';
+    if (metadata.contains('crypto') || metadata.contains('cryptocurrency')) return 'crypto';
+    if (metadata.contains('stock') || metadata.contains('share') ||
+        metadata.contains('equity')) return 'stocks';
+    return 'other';
+  }
+
   void _switchChartSymbol(String symbol) {
     if (symbol.isEmpty || symbol == _activeSymbol) return;
     _contextGeneration++; _historyGeneration++; _olderHistoryRequestId++; _activeRequestId = null;
@@ -347,7 +375,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _lastQuoteReceivedAt = null; _lastQuoteTickTime = null;
     _chartLiveBid.value = null; _chartLiveAsk.value = null; _chartQuoteRevision.value++;
     setState(() {
-      _activeSymbol = symbol; _candles = const []; _loading = true; _loadingOlder = false;
+      _activeSymbol = symbol;
+      widget.symbolPickerController?.symbolChanged(symbol);
+      _candles = const []; _loading = true; _loadingOlder = false;
       _hasMoreHistory = true; _error = null; _isLive = false; _bid = null; _ask = null;
       _previousBid = null; _uptickCount = 0; _downtickCount = 0;
       _openPositions = []; _pendingOrders = []; _closedPositions = [];
@@ -1763,7 +1793,20 @@ class _MarketChartPageState extends State<MarketChartPage> {
           final row = value.cast<String, dynamic>();
           final symbol = (row['symbol'] ?? '').toString().trim();
           if (symbol.isEmpty) continue;
-          items.add({'symbol': symbol, 'description': (row['description'] ?? row['name'] ?? row['path'] ?? '').toString(), 'category': (row['category'] ?? 'Other').toString()});
+          final description = (row['description'] ?? row['name'] ?? '').toString();
+          final path = (row['path'] ?? row['group'] ?? row['folder'] ?? '').toString();
+          final category = _resolveChartSymbolCategory(
+            symbol: symbol,
+            description: description,
+            category: (row['category'] ?? '').toString(),
+            path: path,
+          );
+          items.add({
+            'symbol': symbol,
+            'description': description.isNotEmpty ? description : path,
+            'category': category,
+            'path': path,
+          });
         }
       }
       items.sort((x, y) => (x['symbol'] as String).compareTo(y['symbol'] as String));

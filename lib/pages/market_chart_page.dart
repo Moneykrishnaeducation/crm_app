@@ -2995,15 +2995,19 @@ class _CandlePainter extends CustomPainter {
       50: Color(0xFFCE6B91),
     };
     for (final entry in movingAverages.entries) {
-      if (candles.length < entry.key) continue;
+      final period = entry.key;
+      if (candles.length < period) continue;
       final path = Path();
-      for (var i = entry.key - 1; i < candles.length; i++) {
-        var total = 0.0;
-        for (var j = i - entry.key + 1; j <= i; j++) {
-          total += candles[j].close;
-        }
-        final point = Offset(plot.left + step * (i + 0.5), priceY(total / entry.key));
-        if (i == entry.key - 1) {
+      var rollingTotal = 0.0;
+      for (var i = 0; i < candles.length; i++) {
+        rollingTotal += candles[i].close;
+        if (i >= period) rollingTotal -= candles[i - period].close;
+        if (i < period - 1) continue;
+        final point = Offset(
+          plot.left + step * (i + 0.5),
+          priceY(rollingTotal / period),
+        );
+        if (i == period - 1) {
           path.moveTo(point.dx, point.dy);
         } else {
           path.lineTo(point.dx, point.dy);
@@ -3036,22 +3040,27 @@ class _CandlePainter extends CustomPainter {
     }
 
     if (showBollinger && candles.length >= 20) {
+      const period = 20;
       final upper = Path();
       final lower = Path();
-      for (var i = 19; i < candles.length; i++) {
-        var sum = 0.0;
-        for (var j = i - 19; j <= i; j++) {
-          sum += candles[j].close;
+      var rollingSum = 0.0;
+      var rollingSquareSum = 0.0;
+      for (var i = 0; i < candles.length; i++) {
+        final close = candles[i].close;
+        rollingSum += close;
+        rollingSquareSum += close * close;
+        if (i >= period) {
+          final removed = candles[i - period].close;
+          rollingSum -= removed;
+          rollingSquareSum -= removed * removed;
         }
-        final mean = sum / 20;
-        var variance = 0.0;
-        for (var j = i - 19; j <= i; j++) {
-          final difference = candles[j].close - mean;
-          variance += difference * difference;
-        }
-        final deviation = math.sqrt(variance / 20) * 2;
+        if (i < period - 1) continue;
+        final mean = rollingSum / period;
+        // E[x²] - E[x]² computes population variance in constant time.
+        final variance = math.max(0.0, rollingSquareSum / period - mean * mean);
+        final deviation = math.sqrt(variance) * 2;
         final x = plot.left + step * (i + 0.5);
-        if (i == 19) {
+        if (i == period - 1) {
           upper.moveTo(x, priceY(mean + deviation));
           lower.moveTo(x, priceY(mean - deviation));
         } else {
@@ -3070,21 +3079,6 @@ class _CandlePainter extends CustomPainter {
     if (showRsi) {
       final rsiPath = Path();
       final rsiValues = <double>[];
-      for (var i = 0; i < candles.length; i++) {
-        if (i < 14) {
-          rsiValues.add(50);
-          continue;
-        }
-        var gains = 0.0;
-        var losses = 0.0;
-        for (var j = i - 13; j <= i; j++) {
-          final change = candles[j].close - candles[j - 1].close;
-          if (change > 0) gains += change;
-          if (change < 0) losses -= change;
-        }
-        final relativeStrength = losses == 0 ? 100.0 : gains / losses;
-        rsiValues.add(100 - (100 / (1 + relativeStrength)));
-      }
       final rsiGrid = Paint()
         ..color = axisColor.withValues(alpha: 0.25)
         ..strokeWidth = 0.7;

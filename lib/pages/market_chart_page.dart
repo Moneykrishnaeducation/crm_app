@@ -157,7 +157,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
   @override
   void didUpdateWidget(covariant MarketChartPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.symbol == _activeSymbol && oldWidget.accountLogin == widget.accountLogin) return;
+    if (oldWidget.symbol == widget.symbol && oldWidget.accountLogin == widget.accountLogin) return;
+    if (oldWidget.symbol != widget.symbol) _activeSymbol = widget.symbol;
 
     // Invalidate every in-flight response tied to the previous account/symbol.
     _contextGeneration++;

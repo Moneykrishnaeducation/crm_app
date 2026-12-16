@@ -38,17 +38,24 @@ class ChartCandle {
   );
 }
 
+class MarketChartSymbolPickerController {
+  VoidCallback? _open;
+  void open() => _open?.call();
+}
+
 class MarketChartPage extends StatefulWidget {
   const MarketChartPage({
     super.key,
     required this.symbol,
     required this.accountLogin,
     this.onBack,
+    this.symbolPickerController,
   });
 
   final String symbol;
   final String accountLogin;
   final VoidCallback? onBack;
+  final MarketChartSymbolPickerController? symbolPickerController;
 
   @override
   State<MarketChartPage> createState() => _MarketChartPageState();
@@ -144,6 +151,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   void initState() {
     super.initState();
     _activeSymbol = widget.symbol;
+    widget.symbolPickerController?._open = _showSymbolPicker;
     _subscription = _ws.messages.listen(_handleMessage);
     _ensureQuoteHealthTimer();
     unawaited(_startLiveSubscription());
@@ -1382,6 +1390,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
     _symbolSearchController.dispose();
+    if (widget.symbolPickerController?._open == _showSymbolPicker) widget.symbolPickerController?._open = null;
   }
 
   Future<void> _placeChartOrder(String side) async {

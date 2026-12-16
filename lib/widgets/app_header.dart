@@ -9,6 +9,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.selectedAccountLogin,
     this.onRefreshAccounts,
     this.onChartSymbolTap,
+    this.titleListenable,
   });
 
   final String title;
@@ -18,6 +19,7 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final String? selectedAccountLogin;
   final VoidCallback? onRefreshAccounts;
   final VoidCallback? onChartSymbolTap;
+  final ValueListenable<String>? titleListenable;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -99,8 +101,8 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _buildDetailTitle(BuildContext context) {
-    final titleText = Text(
-      title,
+    Widget titleFor(String value) => Text(
+      value,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
@@ -109,9 +111,17 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
         fontWeight: FontWeight.w700,
       ),
     );
-    if (onChartSymbolTap == null) return titleText;
+
+    final liveTitle = titleListenable == null
+        ? titleFor(title)
+        : ValueListenableBuilder<String>(
+            valueListenable: titleListenable!,
+            builder: (context, value, _) =>
+                titleFor(value.isNotEmpty ? value : title),
+          );
+    if (onChartSymbolTap == null) return liveTitle;
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Flexible(child: titleText),
+      Flexible(child: liveTitle),
       IconButton(
         tooltip: 'Change symbol',
         onPressed: onChartSymbolTap,

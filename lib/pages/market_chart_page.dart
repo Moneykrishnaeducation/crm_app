@@ -2582,6 +2582,21 @@ class _CandleChartState extends State<_CandleChart> {
     return snappedPrice;
   }
 
+  double _drawingAnchorX(int? t,double x,double w) {
+    if(t==null)return 8+(w-74)*x;
+    final v=_visibleCandles;if(v.isEmpty)return 8+(w-74)*x;
+    if(v.length==1)return 8+(w-74)*0.5;
+    var i=0;while(i<v.length-1&&v[i+1].time<t){i++;}
+    final j=math.min(i+1,v.length-1),a=v[i].time,b=v[j].time;
+    final f=b==a?0.0:(t-a)/(b-a);
+    return 8+(w-74)*((i+f+0.5)/v.length);
+  }
+  int? _timeAtChartX(Offset p,double w) {
+    final v=_visibleCandles,pw=w-74;if(v.isEmpty||pw<=0)return null;
+    final i=((p.dx-8)/pw*v.length-0.5).clamp(0.0,v.length-1.0).toDouble();
+    final a=i.floor(),b=math.min(a+1,v.length-1);
+    return (v[a].time+(v[b].time-v[a].time)*(i-a)).round();
+  }
   int? _hitTestDrawingEndpoint(
     int drawingIndex,
     Offset point,
@@ -2603,13 +2618,15 @@ class _CandleChartState extends State<_CandleChart> {
         (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.16;
     final normalizedX =
         ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0).toDouble();
+    final ax1=(_drawingAnchorX(drawing.time1,drawing.x1,width)-8)/(width-74);
+    final ax2=(_drawingAnchorX(drawing.time2,drawing.x2,width)-8)/(width-74);
     final xTolerance = 18 / (width - 74);
     final firstDistance = math.sqrt(
-      math.pow((normalizedX - drawing.x1) / xTolerance, 2) +
+      math.pow((normalizedX - ax1) / xTolerance, 2) +
           math.pow((currentPrice - drawing.price1) / priceTolerance, 2),
     );
     final secondDistance = math.sqrt(
-      math.pow((normalizedX - drawing.x2) / xTolerance, 2) +
+      math.pow((normalizedX - ax2) / xTolerance, 2) +
           math.pow((currentPrice - drawing.price2) / priceTolerance, 2),
     );
     if (firstDistance > 1 && secondDistance > 1) return null;
@@ -2628,12 +2645,14 @@ class _CandleChartState extends State<_CandleChart> {
     final x = ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0);
     for (var i = widget.drawings.length - 1; i >= 0; i--) {
       final d = widget.drawings[i];
+      final dx1=(_drawingAnchorX(d.time1,d.x1,width)-8)/(width-74);
+      final dx2=(_drawingAnchorX(d.time2,d.x2,width)-8)/(width-74);
       if (d.type == _DrawingTool.horizontal && (price - d.price1).abs() <= tolerance) return i;
       if (d.type == _DrawingTool.trendline) {
-        final span = d.x2 - d.x1;
-        final t = span.abs() < 0.0001 ? 0.0 : ((x - d.x1) / span).clamp(0.0, 1.0);
+        final span = dx2 - dx1;
+        final t = span.abs() < 0.0001 ? 0.0 : ((x - dx1) / span).clamp(0.0, 1.0);
         final expected = d.price1 + (d.price2 - d.price1) * t;
-        if (x >= math.min(d.x1, d.x2) - 0.02 && x <= math.max(d.x1, d.x2) + 0.02 && (price - expected).abs() <= tolerance) return i;
+        if (x >= math.min(dx1, dx2) - 0.02 && x <= math.max(dx1, dx2) + 0.02 && (price - expected).abs() <= tolerance) return i;
       }
       if (d.type == _DrawingTool.fibonacci) {
         for (final level in const [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0]) {
@@ -2985,9 +3004,8 @@ class _CandleChartState extends State<_CandleChart> {
                         original.copyWith(
                           price1: currentPrice,
                           x1: ((details.localFocalPoint.dx - 8) /
-                                  (constraints.maxWidth - 74))
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
+                                  (constraints.maxWidth - 74)).clamp(0.0, 1.0).toDouble(),
+                          time1: _timeAtChartX(details.localFocalPoint,constraints.maxWidth),
                         ),
                       );
                     } else if (_movingDrawingEndpoint == 2) {
@@ -2996,22 +3014,21 @@ class _CandleChartState extends State<_CandleChart> {
                         original.copyWith(
                           price2: currentPrice,
                           x2: ((details.localFocalPoint.dx - 8) /
-                                  (constraints.maxWidth - 74))
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
+                                  (constraints.maxWidth - 74)).clamp(0.0, 1.0).toDouble(),
+                          time2: _timeAtChartX(details.localFocalPoint,constraints.maxWidth),
                         ),
                       );
                     } else {
-                      widget.onDrawingUpdated(
-                        selected,
-                        _ChartDrawing(
-                          type: original.type,
-                          price1: original.price1 + deltaPrice,
-                          price2: original.price2 + deltaPrice,
-                          x1: (original.x1 + deltaX).clamp(0.0, 1.0).toDouble(),
-                          x2: (original.x2 + deltaX).clamp(0.0, 1.0).toDouble(),
-                        ),
-                      );
+                      final ct=_timeAtChartX(details.localFocalPoint,constraints.maxWidth);
+                      final st=_timeAtChartX(_moveStartPoint!,constraints.maxWidth);
+                      final dt=ct!=null&&st!=null?ct-st:0;
+                      widget.onDrawingUpdated(selected,original.copyWith(
+                        price1:original.price1+deltaPrice,price2:original.price2+deltaPrice,
+                        x1:(original.x1+deltaX).clamp(0.0,1.0).toDouble(),
+                        x2:(original.x2+deltaX).clamp(0.0,1.0).toDouble(),
+                        time1:original.time1==null?null:original.time1!+dt,
+                        time2:original.time2==null?null:original.time2!+dt,
+                      ));
                     }
                   }
                 } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
@@ -3102,7 +3119,9 @@ class _CandleChartState extends State<_CandleChart> {
                     final plotWidth = constraints.maxWidth - 74;
                     final x1 = ((_drawStart!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
                     final x2 = ((_drawCurrent!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
-                    widget.onDrawingCreated(_ChartDrawing(type: widget.drawingTool, price1: a, price2: b, x1: x1, x2: x2));
+                    widget.onDrawingCreated(_ChartDrawing(type:widget.drawingTool,price1:a,price2:b,x1:x1,x2:x2,
+                      time1:_timeAtChartX(_drawStart!,constraints.maxWidth),
+                      time2:_timeAtChartX(_drawCurrent!,constraints.maxWidth)));
                   }
                   setState(() { _drawStart = null; _drawCurrent = null; });
                 }
@@ -3230,6 +3249,8 @@ class _ChartDrawing {
     required this.price2,
     this.x1 = 0,
     this.x2 = 1,
+    this.time1,
+    this.time2,
     this.colorValue = 0xFF3B82F6,
     this.lineWidth = 1.5,
     this.lineStyle = 1,
@@ -3240,6 +3261,8 @@ class _ChartDrawing {
   final double price2;
   final double x1;
   final double x2;
+  final int? time1;
+  final int? time2;
   final int colorValue;
   final double lineWidth;
   final int lineStyle; // 0 solid, 1 dashed, 2 dotted
@@ -3249,6 +3272,7 @@ class _ChartDrawing {
 
   _ChartDrawing copyWith({
     double? price1, double? price2, double? x1, double? x2,
+    int? time1, int? time2,
     int? colorValue, double? lineWidth, int? lineStyle, bool? visible,
   }) => _ChartDrawing(
     type: type,
@@ -3256,6 +3280,8 @@ class _ChartDrawing {
     price2: price2 ?? this.price2,
     x1: x1 ?? this.x1,
     x2: x2 ?? this.x2,
+    time1: time1 ?? this.time1,
+    time2: time2 ?? this.time2,
     colorValue: colorValue ?? this.colorValue,
     lineWidth: lineWidth ?? this.lineWidth,
     lineStyle: lineStyle ?? this.lineStyle,
@@ -3264,6 +3290,7 @@ class _ChartDrawing {
 
   Map<String, dynamic> toJson() => {
     'type': type.name, 'price1': price1, 'price2': price2, 'x1': x1, 'x2': x2,
+    'time1': time1, 'time2': time2,
     'colorValue': colorValue, 'lineWidth': lineWidth, 'lineStyle': lineStyle,
     'visible': visible,
   };
@@ -3274,6 +3301,8 @@ class _ChartDrawing {
     price2: (json['price2'] as num).toDouble(),
     x1: (json['x1'] as num?)?.toDouble() ?? 0,
     x2: (json['x2'] as num?)?.toDouble() ?? 1,
+    time1: (json['time1'] as num?)?.toInt(),
+    time2: (json['time2'] as num?)?.toInt(),
     colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF3B82F6,
     lineWidth: (json['lineWidth'] as num?)?.toDouble() ?? 1.5,
     lineStyle: (json['lineStyle'] as num?)?.toInt() ?? 1,
@@ -3919,6 +3948,14 @@ class _CandlePainter extends CustomPainter {
       }
     }
 
+    double drawingX(int? t,double legacyX) {
+      if(t==null||candles.isEmpty)return plot.left+plot.width*legacyX;
+      if(candles.length==1)return plot.left+step*0.5;
+      var i=0;while(i<candles.length-1&&candles[i+1].time<t){i++;}
+      final j=math.min(i+1,candles.length-1),a=candles[i].time,b=candles[j].time;
+      final f=b==a?0.0:(t-a)/(b-a);
+      return plot.left+step*(i+f+0.5);
+    }
     for (final drawing in drawings) {
       if (!drawing.visible) continue;
       if (drawing.type == _DrawingTool.horizontal) {
@@ -3928,8 +3965,8 @@ class _CandlePainter extends CustomPainter {
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(plot.right + 2, y - 9, right - 3, 18), const Radius.circular(3)), Paint()..color = drawing.color);
         tag.paint(canvas, Offset(plot.right + 4, y - 5));
       } else if (drawing.type == _DrawingTool.trendline) {
-        final x1 = plot.left + plot.width * drawing.x1;
-        final x2 = plot.left + plot.width * drawing.x2;
+        final x1 = drawingX(drawing.time1,drawing.x1);
+        final x2 = drawingX(drawing.time2,drawing.x2);
         final selected = drawings.indexOf(drawing) == selectedDrawingIndex;
         final linePaint = Paint()
           ..color = drawing.color
@@ -3964,8 +4001,8 @@ class _CandlePainter extends CustomPainter {
           );
           label.paint(canvas, Offset(plot.left + 6, y - 7));
         }
-        final x1 = plot.left + plot.width * drawing.x1;
-        final x2 = plot.left + plot.width * drawing.x2;
+        final x1 = drawingX(drawing.time1,drawing.x1);
+        final x2 = drawingX(drawing.time2,drawing.x2);
         drawStyledLine(canvas, Offset(x1, drawingY(drawing.price1)), Offset(x2, drawingY(drawing.price2)), Paint()..color = drawing.color..strokeWidth = drawing.lineWidth, drawing.lineStyle);
         if (selected) {
           canvas.drawCircle(Offset(x1, drawingY(drawing.price1)), 5, Paint()..color = drawing.color);

@@ -1375,11 +1375,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 Expanded(child: TextFormField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit (optional)', border: OutlineInputBorder()))),
               ]),
               const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () {
-                  if (formKey.currentState?.validate() ?? false) Navigator.pop(sheetContext, true);
-                },
-                child: Text('Confirm ${side.toUpperCase()}'),
+              ValueListenableBuilder<int>(
+                valueListenable: _chartQuoteRevision,
+                builder: (context, revision, child) => FilledButton(
+                  onPressed: !_isQuoteFresh ? null : () {
+                    if (formKey.currentState?.validate() ?? false) Navigator.pop(sheetContext, true);
+                  },
+                  child: Text(_isQuoteFresh ? 'Confirm ${side.toUpperCase()}' : 'Waiting for live price'),
+                ),
               ),
             ],
           ),
@@ -1568,7 +1571,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
 
   void _handleMessage(Map<String, dynamic> message) {
     if (message['type'] == 'symbols_error') {
-      if (mounted && _isLive) {
+      if (mounted) {
         setState(() { _isLive = false; _bid = null; _ask = null; });
         _lastQuoteReceivedAt = null;
         _lastQuoteTickTime = null;
@@ -2020,11 +2023,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     ValueListenableBuilder<int>(
                       valueListenable: _chartQuoteRevision,
                       builder: (context, revision, child) {
-                        final livePnl = _estimatedLivePositionProfit(position) ?? pnl;
+                        final estimatedPnl = _estimatedLivePositionProfit(position);
+                        final livePnl = estimatedPnl ?? pnl;
                         if (livePnl == null) return const SizedBox.shrink();
                         return Padding(
                           padding: const EdgeInsets.only(top: 5),
-                          child: Text('Floating P/L  ${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}${_isQuoteFresh ? '' : ' · last known'}',
+                          child: Text('Floating P/L  ${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}${estimatedPnl == null ? ' · last known' : ''}',
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: livePnl >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62))),
                         );
                       },

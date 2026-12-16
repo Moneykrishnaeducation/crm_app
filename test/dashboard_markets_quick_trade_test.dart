@@ -18,6 +18,28 @@ void main() {
     );
   }
 
+  testWidgets('Home market filters show Favorites, Forex, then Metals', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(buildTestDashboard());
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.text('Favorites')).dx,
+      lessThan(tester.getTopLeft(find.text('Forex')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('Forex')).dx,
+      lessThan(tester.getTopLeft(find.text('Metals')).dx),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Markets category All loads all symbols', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;

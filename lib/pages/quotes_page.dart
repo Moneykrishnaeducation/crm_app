@@ -138,9 +138,9 @@ class _QuotesPageState extends State<QuotesPage> {
   ];
   static const List<String> _marketTabs = <String>[
     'Favorites',
+    'Forex',
     'Metals',
     'Energy',
-    'Forex',
     'Index',
     'Cryptos',
     'Other',

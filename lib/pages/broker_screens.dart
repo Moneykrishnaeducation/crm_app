@@ -3540,9 +3540,9 @@ class _MarketsSection extends StatefulWidget {
 
   static const List<String> _tabs = [
     'Favorites',
+    'Forex',
     'Metals',
     'Energy',
-    'Forex',
     'Index',
     'Cryptos',
     'Other',

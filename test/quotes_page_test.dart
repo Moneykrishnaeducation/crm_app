@@ -78,6 +78,14 @@ void main() {
     expect(find.text('PAMM'), findsNothing);
     expect(find.text('MAM'), findsNothing);
     expect(find.text('Favorites'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Favorites')).dx,
+      lessThan(tester.getTopLeft(find.text('Forex')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('Forex')).dx,
+      lessThan(tester.getTopLeft(find.text('Metals')).dx),
+    );
     expect(find.text('Metals'), findsOneWidget);
     expect(find.text('Energy'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -710,7 +710,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
+          constraints: const BoxConstraints(maxWidth: 1080),
           child: RefreshIndicator(
             onRefresh: _refreshDashboard,
             child: SingleChildScrollView(
@@ -718,14 +718,19 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+              padding: EdgeInsets.fromLTRB(
+                MediaQuery.sizeOf(context).width >= 700 ? 24 : 16,
+                12,
+                MediaQuery.sizeOf(context).width >= 700 ? 24 : 16,
+                104 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _DashboardVerificationNotice(
                     onComplete: () => widget.onSelectPage('Profile Personal'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,
@@ -3153,7 +3158,7 @@ class _QuickActionsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
@@ -3168,40 +3173,49 @@ class _QuickActionsRow extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.arrowDownToLine,
-              label: 'Deposit',
-              onTap: () => onSelectPage('Deposit'),
-            ),
-          ),
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.arrowUpRight,
-              label: 'Withdraw',
-              onTap: () => onSelectPage('Withdraw'),
-            ),
-          ),
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.arrowLeftRight,
-              label: 'Transfer',
-              onTap: () => onSelectPage('Internal Transfer'),
-            ),
-          ),
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.fileText,
-              label: 'Report Center',
-              onTap: () {
-                onOpenReport();
-              },
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 6.0;
+          final itemWidth = (constraints.maxWidth - gap * 3) / 4;
+          return Wrap(
+            spacing: gap,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.arrowDownToLine,
+                  label: 'Deposit',
+                  onTap: () => onSelectPage('Deposit'),
+                ),
+              ),
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.arrowUpRight,
+                  label: 'Withdraw',
+                  onTap: () => onSelectPage('Withdraw'),
+                ),
+              ),
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.arrowLeftRight,
+                  label: 'Transfer',
+                  onTap: () => onSelectPage('Internal Transfer'),
+                ),
+              ),
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.fileText,
+                  label: 'Reports',
+                  onTap: onOpenReport,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

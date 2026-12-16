@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -1770,7 +1771,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
           if (_selectedChartPosition != null)
             Builder(builder: (context) {
               final position = _selectedChartPosition!;
-              final ticket = (position['ticket'] ?? position['Ticket'] ?? position['position_id'] ?? position['id'] ?? '').toString();
               final sideText = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toLowerCase();
               final side = sideText.contains('buy') || sideText == '0' || sideText == 'long' ? 'BUY' : 'SELL';
               final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
@@ -3398,7 +3398,6 @@ class _CandlePainter extends CustomPainter {
 
     for (final drawing in drawings) {
       if (!drawing.visible) continue;
-      final paint = Paint()..color = const Color(0xFF3B82F6)..strokeWidth = 1.4..style = PaintingStyle.stroke;
       if (drawing.type == _DrawingTool.horizontal) {
         final y = drawingY(drawing.price1);
         drawStyledLine(canvas, Offset(plot.left, y), Offset(plot.right, y), Paint()..color = drawing.color..strokeWidth = drawing.lineWidth, drawing.lineStyle);

@@ -2941,7 +2941,8 @@ class _CandleChartState extends State<_CandleChart> {
     final plotWidth = width - 74;
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
-    final index = ((localX - 8) / plotWidth * visible.length)
+    final rightPaddingSlots = _endOffset == 0 ? visible.length : 0;
+    final index = ((localX - 8) / plotWidth * (visible.length + rightPaddingSlots))
         .floor()
         .clamp(0, visible.length - 1).toInt();
     final pointerPrice = localY != null && height != null
@@ -3351,6 +3352,7 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
+                  rightPaddingSlots: _endOffset == 0 ? visible.length : 0,
                 ),
               ),
             ),
@@ -3696,6 +3698,7 @@ class _CandlePainter extends CustomPainter {
     this.previewEnd,
     this.priceScaleFactor = 1.0,
     this.priceScaleOffset = 0.0,
+    this.rightPaddingSlots = 0,
   });
   final List<ChartCandle> candles;
   final _ChartIndicatorData indicatorData;
@@ -3721,6 +3724,7 @@ class _CandlePainter extends CustomPainter {
   final Offset? previewEnd;
   final double priceScaleFactor;
   final double priceScaleOffset;
+  final int rightPaddingSlots;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -3806,7 +3810,9 @@ class _CandlePainter extends CustomPainter {
       label.paint(canvas, Offset(plot.right + 5, labelY));
     }
 
-    final step = plot.width / candles.length;
+    // In live mode reserve an equal-width future area so the newest
+    // candle sits around the horizontal center, like a trading terminal.
+    final step = plot.width / (candles.length + rightPaddingSlots);
     final bodyWidth = (step * 0.68).clamp(0.8, 9.0).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);

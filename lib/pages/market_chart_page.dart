@@ -3678,7 +3678,7 @@ class _CandlePainter extends CustomPainter {
   bool shouldRepaint(covariant _CandlePainter oldDelegate) =>
     !identical(oldDelegate.candles, candles) ||
     oldDelegate.isDark != isDark ||
-    oldDelegate.positions.toString() != positions.toString() ||
+    !listEquals(oldDelegate.positions, positions) ||
     oldDelegate.selectedIndex != selectedIndex ||
     oldDelegate.crosshairPrice != crosshairPrice ||
     oldDelegate.priceDigits != priceDigits ||
@@ -3692,9 +3692,7 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||
     oldDelegate.showMacd != showMacd ||
-    oldDelegate.drawings.length != drawings.length ||
-    oldDelegate.drawings.map((drawing) => drawing.toJson()).toList().toString() !=
-      drawings.map((drawing) => drawing.toJson()).toList().toString() ||
+    !listEquals(oldDelegate.drawings, drawings) ||
     oldDelegate.selectedDrawingIndex != selectedDrawingIndex ||
     oldDelegate.drawingTool != drawingTool ||
     oldDelegate.previewStart != previewStart ||

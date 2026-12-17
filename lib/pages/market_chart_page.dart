@@ -2837,10 +2837,7 @@ class _CandleChartState extends State<_CandleChart> {
   Offset? _gestureStartFocalPoint;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
-  Map<String, dynamic>? _draggingPosition;
-  bool? _draggingStopLoss;
-  double? _draggingPrice;
-  bool _savingPositionLevel = false;
+  // Position protection levels are intentionally non-draggable on the chart.
 
   List<Map<String, dynamic>> get _displayPositions {
     final selected = widget.selectedPosition;
@@ -2852,9 +2849,7 @@ class _CandleChartState extends State<_CandleChart> {
         ...row,
         'stop_loss': widget.draftStopLoss ?? 0,
         'take_profit': widget.draftTakeProfit ?? 0,
-        if (_draggingPosition != null && _draggingPrice != null && ticket == ((_draggingPosition!['ticket'] ?? _draggingPosition!['Ticket'] ?? _draggingPosition!['position_id'] ?? _draggingPosition!['id'] ?? '').toString()))
-          (_draggingStopLoss == true ? 'stop_loss' : 'take_profit'): _draggingPrice,
-      };
+       };
     }).toList(growable: false);
   }
 
@@ -3398,15 +3393,7 @@ class _CandleChartState extends State<_CandleChart> {
               onScaleStart: (details) {
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
-                _draggingPosition = null;
-                _draggingStopLoss = null;
-                _draggingPrice = null;
-                final positionLevel = widget.drawingTool == _DrawingTool.none ? _hitTestPositionLevel(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight) : null;
-                if (positionLevel != null && details.pointerCount == 1) {
-                  _draggingPosition = positionLevel.position;
-                  _draggingStopLoss = positionLevel.isStopLoss;
-                  _draggingPrice = _chartPriceValue(positionLevel.position, positionLevel.isStopLoss ? ['stop_loss', 'sl', 'StopLoss', 'stopLoss'] : ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
-                }
+                // SL/TP lines remain selectable by tap, but never draggable.
                 final selected = widget.selectedDrawingIndex;
                 if (positionLevel == null &&
                     widget.drawingTool == _DrawingTool.none &&
@@ -3449,10 +3436,7 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartScaleOffset = _priceScaleOffset;
               },
               onScaleUpdate: (details) {
-                if (_draggingPosition != null && _draggingStopLoss != null && details.pointerCount == 1) {
-                  final nextPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
-                  if (nextPrice != null && nextPrice > 0) setState(() => _draggingPrice = nextPrice);
-                } else if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
+                if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
                   final selected = widget.selectedDrawingIndex;
                   final currentPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (selected != null && currentPrice != null) {
@@ -3495,10 +3479,8 @@ class _CandleChartState extends State<_CandleChart> {
                 } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
                   setState(() => _drawCurrent = details.localFocalPoint);
                 } else if (details.pointerCount >= 2) {
-                  // Multi-touch chart navigation:
-                  // pinch on the plot = horizontal/time zoom;
-                  // two-finger vertical drag = price-axis pan;
-                  // pinch on the price scale = vertical/price zoom.
+                  // Multi-touch chart navigation: pinch on the plot zooms time;
+                  // pinch on the price axis zooms price. Vertical panning is disabled.
                   final startPoint = _gestureStartFocalPoint ?? details.focalPoint;
                   final delta = details.focalPoint - startPoint;
                   if (startPoint.dx >= constraints.maxWidth - 74) {
@@ -3507,8 +3489,6 @@ class _CandleChartState extends State<_CandleChart> {
                         .toDouble();
                     setState(() {
                       _priceScaleFactor = nextScale;
-                      _priceScaleOffset = _gestureStartScaleOffset +
-                          delta.dy / constraints.maxHeight * 0.9;
                     });
                   } else {
                     final nextCount = (_gestureStartCount / details.scale)
@@ -3527,18 +3507,13 @@ class _CandleChartState extends State<_CandleChart> {
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
                           .clamp(0, math.max(0, widget.candles.length - nextCount))
                           .toInt();
-                      _priceScaleOffset = _gestureStartScaleOffset +
-                          delta.dy / constraints.maxHeight * 0.9;
-                      _selectedIndex = null;
+                       _selectedIndex = null;
                     });
                     _maybePrefetchOlderHistory();
                   }
-                } else if (details.focalPoint.dx >= constraints.maxWidth - 74 && _gestureStartY != null) {
-                  final delta = details.focalPoint.dy - _gestureStartY!;
-                  setState(() {
-                    _priceScaleOffset = _gestureStartScaleOffset + delta / constraints.maxHeight * 0.9;
-                  });
-                } else if (_gestureStartX != null && details.focalPoint.dx != _gestureStartX) {
+                } else if (_gestureStartX != null &&
+                    _gestureStartX! < constraints.maxWidth - 74 &&
+                    details.focalPoint.dx != _gestureStartX) {
                   final delta = (details.focalPoint.dx - _gestureStartX!).round();
                   final candleWidth = (constraints.maxWidth - 74) / _visibleCount;
                   // Direct-manipulation behavior: the chart follows
@@ -3555,21 +3530,6 @@ class _CandleChartState extends State<_CandleChart> {
                 }
               },
               onScaleEnd: (_) async {
-                final position = _draggingPosition;
-                final isStopLoss = _draggingStopLoss;
-                final newPrice = _draggingPrice;
-                _draggingPosition = null;
-                _draggingStopLoss = null;
-                _draggingPrice = null;
-                if (position != null && isStopLoss != null && newPrice != null && !_savingPositionLevel) {
-                  _savingPositionLevel = true;
-                  setState(() {});
-                  try {
-                    widget.onPositionLevelChanged(position, isStopLoss, double.parse(newPrice.toStringAsFixed(widget.priceDigits)));
-                  } finally {
-                    _savingPositionLevel = false;
-                  }
-                }
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
                 _moveStartPoint = null;

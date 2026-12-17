@@ -4078,9 +4078,9 @@ class _CandlePainter extends CustomPainter {
       ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.09)
       ..strokeWidth = 0.7;
     final axisStyle = TextStyle(color: axisColor, fontSize: 9);
-    // Increase price-axis resolution while keeping labels readable on shorter
-    // chart layouts. A tall chart gets up to 12 intervals instead of 5.
-    final priceDivisions = (plot.height / 85).round().clamp(6, 12).toInt();
+    // Match dense trading-terminal price scales: keep labels roughly
+    // 32–36 px apart and adapt the number of price levels to chart height.
+    final priceDivisions = (plot.height / 34).round().clamp(8, 40).toInt();
     for (var i = 0; i <= priceDivisions; i++) {
       final fraction = i / priceDivisions;
       final y = plot.top + plot.height * fraction;

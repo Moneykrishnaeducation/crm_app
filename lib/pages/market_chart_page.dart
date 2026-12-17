@@ -2230,6 +2230,35 @@ class _MarketChartPageState extends State<MarketChartPage> {
     _chartCandleRevision.value++;
   }
 
+  PopupMenuItem<String> _indicatorMenuItem(
+    String value,
+    String label,
+    bool selected,
+  ) {
+    return PopupMenuItem<String>(
+      value: value,
+      height: 48,
+      child: SizedBox(
+        width: 184,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              child: selected
+                  ? Icon(Icons.check_rounded,
+                      size: 18, color: Theme.of(context).colorScheme.primary)
+                  : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -2308,10 +2337,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
                         if (value == 'macd') _showMacd = !_showMacd;
                       }),
                       itemBuilder: (context) => [
-                        CheckedPopupMenuItem(value: 'ema', checked: _showEma, child: const Text('EMA 20')),
-                        CheckedPopupMenuItem(value: 'bollinger', checked: _showBollinger, child: const Text('Bollinger Bands')),
-                        CheckedPopupMenuItem(value: 'rsi', checked: _showRsi, child: const Text('RSI 14')),
-                        CheckedPopupMenuItem(value: 'macd', checked: _showMacd, child: const Text('MACD 12/26/9')),
+                        _indicatorMenuItem('ema', 'EMA 20', _showEma),
+                        _indicatorMenuItem('bollinger', 'Bollinger Bands', _showBollinger),
+                        _indicatorMenuItem('rsi', 'RSI 14', _showRsi),
+                        _indicatorMenuItem('macd', 'MACD 12/26/9', _showMacd),
                       ],
                     ),
                   ),

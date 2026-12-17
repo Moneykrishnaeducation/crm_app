@@ -3145,18 +3145,25 @@ class _CandleChartState extends State<_CandleChart> {
     return snappedPrice;
   }
 
+  int _futurePaddingSlotsFor(int candleCount) =>
+      (candleCount * 3 / 7).round();
+
   double _drawingAnchorX(int? t,double x,double w) {
-    if(t==null)return 8+(w-74)*x;
-    final v=_visibleCandles;if(v.isEmpty)return 8+(w-74)*x;
-    if(v.length==1)return 8+(w-74)*0.5;
+    final v=_visibleCandles;
+    final plotWidth = w - 74;
+    if (v.isEmpty || plotWidth <= 0) return 8 + plotWidth * x;
+    final totalSlots = v.length + _futurePaddingSlotsFor(v.length);
+    if(t==null)return 8 + plotWidth * (x * v.length / totalSlots);
+    if(v.length==1)return 8 + plotWidth * (0.5 / totalSlots);
     var i=0;while(i<v.length-2&&v[i+1].time<t){i++;}
     final j=math.min(i+1,v.length-1).toInt(),a=v[i].time,b=v[j].time;
     final f=b==a?0.0:(t-a)/(b-a);
-    return 8+(w-74)*((i+f+0.5)/v.length);
+    return 8 + plotWidth * ((i+f+0.5)/totalSlots);
   }
   int? _timeAtChartX(Offset p,double w) {
     final v=_visibleCandles,pw=w-74;if(v.isEmpty||pw<=0)return null;
-    final i=((p.dx-8)/pw*v.length-0.5).clamp(0.0,v.length-1.0).toDouble();
+    final totalSlots = v.length + _futurePaddingSlotsFor(v.length);
+    final i=((p.dx-8)/pw*totalSlots-0.5).clamp(0.0,v.length-1.0).toDouble();
     final a=i.floor(),b=math.min(a+1,v.length-1).toInt();
     return (v[a].time+(v[b].time-v[a].time)*(i-a)).round();
   }
@@ -3205,7 +3212,9 @@ class _CandleChartState extends State<_CandleChart> {
     final maxPrice = visible.map((c) => c.high).reduce(math.max);
     final range = (maxPrice - minPrice).abs();
     final tolerance = (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.08;
-    final x = ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0);
+    final totalSlots = visible.length + _futurePaddingSlotsFor(visible.length);
+    final x = ((point.dx - 8) / (width - 74) * totalSlots - 0.5)
+        .clamp(0.0, visible.length - 1.0);
     for (var i = widget.drawings.length - 1; i >= 0; i--) {
       final d = widget.drawings[i];
       final dx1=(_drawingAnchorX(d.time1,d.x1,width)-8)/(width-74);
@@ -3231,10 +3240,11 @@ class _CandleChartState extends State<_CandleChart> {
     final plotWidth = width - 74;
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
-    // Candle slots always span the full plot width. The latest candle is
-    // right-aligned; the user controls the viewport by dragging horizontally.
-    final index = ((localX - 8) / plotWidth * visible.length)
-        .floor()
+    // Keep 30% forward space after the latest candle (70/30 chart split).
+    // Candle selection uses the same virtual slot geometry as the painter.
+    final totalSlots = visible.length + _futurePaddingSlotsFor(visible.length);
+    final index = (((localX - 8) / plotWidth * totalSlots) - 0.5)
+        .round()
         .clamp(0, visible.length - 1).toInt();
     final pointerPrice = localY != null && height != null
         ? _priceAt(Offset(localX, localY), width, height)
@@ -3625,9 +3635,9 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
-                  // Do not reserve empty slots after the latest candle.
-                  // Horizontal position is controlled by the user's drag.
-                  rightPaddingSlots: 0,
+                  // Keep the latest candle at 70% of the plot width, leaving
+                  // 30% forward space for incoming price action.
+                  rightPaddingSlots: _futurePaddingSlotsFor(visible.length),
                 ),
                 ),
               ),
@@ -4088,8 +4098,7 @@ class _CandlePainter extends CustomPainter {
       label.paint(canvas, Offset(plot.right + 5, labelY));
     }
 
-    // In live mode reserve an equal-width future area so the newest
-    // candle sits around the horizontal center, like a trading terminal.
+    // Reserve forward chart space so the latest candle sits at 70% width.
     final effectiveRightPaddingSlots =
         (rightPaddingSlots ?? 0).clamp(0, candles.length).toInt();
     final step = plot.width / (candles.length + effectiveRightPaddingSlots);

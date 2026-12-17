@@ -3645,6 +3645,11 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tap a symbol to open its chart · Hold for actions',
+                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
                 ],
               ),
             ),
@@ -3687,7 +3692,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                 },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 40),
+                  constraints: const BoxConstraints(minHeight: 44),
                   padding: EdgeInsets.symmetric(
                     horizontal: compactLayout ? 11 : 14,
                     vertical: 8,

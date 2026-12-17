@@ -4108,15 +4108,21 @@ class _CandlePainter extends CustomPainter {
       ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.09)
       ..strokeWidth = 0.7;
     final axisStyle = TextStyle(color: axisColor, fontSize: 9);
-    for (var i = 0; i <= 5; i++) {
-      final y = plot.top + plot.height * i / 5;
+    // Increase price-axis resolution while keeping labels readable on shorter
+    // chart layouts. A tall chart gets up to 12 intervals instead of 5.
+    final priceDivisions = (plot.height / 85).round().clamp(6, 12).toInt();
+    for (var i = 0; i <= priceDivisions; i++) {
+      final fraction = i / priceDivisions;
+      final y = plot.top + plot.height * fraction;
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
-      final value = high - priceRange * i / 5;
+      final value = high - priceRange * fraction;
       final label = TextPainter(
         text: TextSpan(text: value.toStringAsFixed(priceDigits), style: axisStyle),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: right - 5);
-      final labelY = (y - 6).clamp(plot.top, plot.bottom - 12).toDouble();
+      final labelY = (y - label.height / 2)
+          .clamp(plot.top, plot.bottom - label.height)
+          .toDouble();
       label.paint(canvas, Offset(plot.right + 5, labelY));
     }
 

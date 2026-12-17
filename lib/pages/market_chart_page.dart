@@ -4396,27 +4396,17 @@ class _CandlePainter extends CustomPainter {
         final currency = profitCurrency.isEmpty ? '' : ' $profitCurrency';
         return '${value >= 0 ? '+' : '-'}${value.abs().toStringAsFixed(2)}$currency';
       }
+      // SL/TP P/L is a fixed scenario measured from the original entry
+      // price, not a live floating-P/L projection. It must not move when the
+      // bid/ask quote changes.
+      double? estimatedProfit(double target) {
+        if (tickSize <= 0 || tickValue <= 0 || volume == null) return null;
+        final signedMove = (target - entry) * (isBuy ? 1 : -1);
+        final estimate = signedMove / tickSize * tickValue * volume;
+        return estimate.isFinite ? estimate : null;
+      }
       final livePrice = isBuy ? liveBid : liveAsk;
       final actualProfit = positionValue(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
-      double? estimatedProfit(double target) {
-        final signedMove = (target - entry) * (isBuy ? 1 : -1);
-        // Prefer the broker's symbol tick economics when available.
-        if (tickSize > 0 && tickValue > 0 && volume != null) {
-          final estimate = signedMove / tickSize * tickValue * volume;
-          if (estimate.isFinite) return estimate;
-        }
-        // Fallback to the broker-reported floating P/L and live quote. This
-        // keeps SL/TP labels in account currency when tick_value metadata is
-        // absent from the symbol specification.
-        if (actualProfit != null && livePrice != null) {
-          final liveMove = (livePrice - entry) * (isBuy ? 1 : -1);
-          if (liveMove.abs() > math.pow(10, -priceDigits).toDouble() / 2) {
-            final estimate = actualProfit * signedMove / liveMove;
-            if (estimate.isFinite) return estimate;
-          }
-        }
-        return null;
-      }
       int pointsFromEntry(double target) {
         final point = pointSize > 0 ? pointSize : math.pow(10, -priceDigits).toDouble();
         return ((target - entry).abs() / point).round();

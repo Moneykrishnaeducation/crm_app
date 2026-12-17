@@ -2272,7 +2272,12 @@ class _MarketChartPageState extends State<MarketChartPage> {
     );
   }
 
-  @override
+    Widget _buildProtectionLevelCard({required String label, required double? value, required double? original, required Color color, required bool selected, required VoidCallback onTap}) {
+    final changed = ((value ?? 0) - (original ?? 0)).abs() > 0.00000001;
+    final formatted = value == null || value <= 0 ? 'Not set' : value.toStringAsFixed(_priceDigits);
+    return Material(color: selected ? color.withValues(alpha: 0.10) : Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(12), child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: Container(constraints: const BoxConstraints(minHeight: 76), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: selected ? color : Theme.of(context).colorScheme.outlineVariant, width: selected ? 1.6 : 1)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Row(children: [Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)), const SizedBox(width: 6), Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9, letterSpacing: 0.5, fontWeight: FontWeight.w800, color: color))), if (changed) Icon(Icons.edit_rounded, size: 13, color: color)]), const SizedBox(height: 7), Text(formatted, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)), if (changed) Text('Unsaved change', style: TextStyle(fontSize: 9, color: color, fontWeight: FontWeight.w600))]))));
+  }
+@override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -2575,76 +2580,30 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Container(width: 38, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(8))),
                   const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FilledButton(
-                          onPressed: _savingPositionChanges ? null : (_positionPanelModifyMode ? _saveChartPositionChanges : _closeSelectedChartPosition),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _positionPanelModifyMode ? const Color(0xFF5968C8) : const Color(0xFFE5A12A),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                            shape: const StadiumBorder(),
-                            minimumSize: const Size(0, 42),
-                          ),
-                          child: _savingPositionChanges
-                            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : Text(_positionPanelModifyMode ? 'MODIFY' : 'CLOSE $side ${volume?.toStringAsFixed(2) ?? ''}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                        ),
-                      ),
-                    ),
-                    roundLevel('SL', const Color(0xFFE28A2B), true, _editingStopLossLevel),
-                    const SizedBox(width: 12),
-                    roundLevel('TP', const Color(0xFF25A568), false, _editingTakeProfitLevel),
-                    const SizedBox(width: 14),
-                    IconButton(
-                      tooltip: _positionPanelModifyMode ? 'Apply position changes' : 'Close position',
-                      onPressed: _savingPositionChanges ? null : (_positionPanelModifyMode ? _saveChartPositionChanges : _closeSelectedChartPosition),
-                      icon: const Icon(Icons.arrow_forward_rounded, color: Color(0xFF3987F5), size: 30),
-                    ),
-                  ]),
-                  const SizedBox(height: 11),
-                  Row(children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => setState(() => _positionPanelModifyMode = false),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Text('Close position', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: !_positionPanelModifyMode ? const Color(0xFFE5A12A) : muted)),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => setState(() => _positionPanelModifyMode = true),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Text('Modify position', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _positionPanelModifyMode ? const Color(0xFF7889E8) : muted)),
-                        ),
-                      ),
-                    ),
-                  ]),
-                  if (_positionPanelModifyMode)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 5),
-                      child: Text('Select SL or TP, then drag its line. Changes are sent only when you press Modify.',
-                        textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: 1.35, color: muted)),
-                    )
-                  else
-                    ValueListenableBuilder<int>(
-                      valueListenable: _chartQuoteRevision,
-                      builder: (context, revision, child) {
-                        final estimatedPnl = _estimatedLivePositionProfit(position);
-                        final livePnl = estimatedPnl ?? pnl;
-                        if (livePnl == null) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 5),
-                          child: Text('Floating P/L  ${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}${estimatedPnl == null ? ' · last known' : ''}',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: livePnl >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62))),
-                        );
-                      },
-                    ),
+                  if (_positionPanelModifyMode) ...[
+                    Row(children: [Expanded(child: Text('POSITION PROTECTION', style: TextStyle(fontSize: 10, letterSpacing: 0.8, fontWeight: FontWeight.w800, color: muted))), Text('Ticket #${_chartTicket(position)}', style: TextStyle(fontSize: 10, color: muted))]),
+                    const SizedBox(height: 9),
+                    Row(children: [
+                      Expanded(child: _buildProtectionLevelCard(label: 'STOP LOSS', value: _draftStopLoss, original: _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']), color: const Color(0xFFE28A2B), selected: _editingStopLossLevel, onTap: () => _enableChartDraftLevel(true))),
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildProtectionLevelCard(label: 'TAKE PROFIT', value: _draftTakeProfit, original: _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']), color: const Color(0xFF25A568), selected: _editingTakeProfitLevel, onTap: () => _enableChartDraftLevel(false))),
+                    ]),
+                    const SizedBox(height: 9),
+                    Row(children: [
+                      Expanded(child: OutlinedButton.icon(onPressed: _savingPositionChanges ? null : () { setState(() { _draftStopLoss = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']); _draftTakeProfit = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']); _editingStopLossLevel = false; _editingTakeProfitLevel = false; }); }, icon: const Icon(Icons.restart_alt_rounded, size: 17), label: const Text('Reset'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)))),
+                      const SizedBox(width: 10),
+                      Expanded(flex: 2, child: FilledButton.icon(onPressed: _savingPositionChanges ? null : _saveChartPositionChanges, icon: _savingPositionChanges ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.check_rounded, size: 18), label: const Text('Apply changes'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5968C8), foregroundColor: Colors.white, minimumSize: const Size(0, 44)))),
+                    ]),
+                    const SizedBox(height: 5),
+                    Text('Select a level, then drag its line on the chart. Reset discards unsaved edits.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.3, color: muted)),
+                    Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _savingPositionChanges ? null : () => setState(() { _positionPanelModifyMode = false; _editingStopLossLevel = false; _editingTakeProfitLevel = false; }), icon: const Icon(Icons.close_rounded, size: 17), label: const Text('Close position'), style: TextButton.styleFrom(foregroundColor: const Color(0xFFE5A12A)))),
+                  ] else ...[
+                    Row(children: [
+                      Expanded(child: ValueListenableBuilder<int>(valueListenable: _chartQuoteRevision, builder: (context, revision, child) { final estimatedPnl = _estimatedLivePositionProfit(position); final livePnl = estimatedPnl ?? pnl; return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('CLOSE POSITION', style: TextStyle(fontSize: 10, letterSpacing: 0.8, fontWeight: FontWeight.w800, color: muted)), const SizedBox(height: 4), Text('Floating P/L  ${livePnl == null ? '—' : '${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}'}${estimatedPnl == null && livePnl != null ? ' · last known' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: (livePnl ?? 0) >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62)))]); })),
+                      FilledButton(onPressed: _savingPositionChanges ? null : _closeSelectedChartPosition, style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE5A12A), foregroundColor: Colors.white, minimumSize: const Size(0, 44)), child: _savingPositionChanges ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text('Close $side')),
+                    ]),
+                    Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _positionPanelModifyMode = true), icon: const Icon(Icons.tune_rounded, size: 17), label: const Text('Modify SL / TP'))),
+                  ],
                 ]),
               );
             }),

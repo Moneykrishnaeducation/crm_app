@@ -2546,8 +2546,11 @@ class _QuoteRow extends StatelessWidget {
         : scheme.outlineVariant.withValues(alpha: 0.45);
 
     return Semantics(
-      button: canTrade,
+      button: onTap != null,
       label: '${item.symbol}, sell ${item.sell}, buy ${item.buy}',
+      hint: canTrade
+          ? 'Tap to open trade. Long press for chart, trade and favorite actions.'
+          : 'Tap to change favorite. Long press for available symbol actions.',
       child: Material(
         color: Colors.transparent,
         child: InkWell(

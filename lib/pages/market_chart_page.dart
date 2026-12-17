@@ -3153,7 +3153,7 @@ class _CandleChartState extends State<_CandleChart> {
     final plotWidth = w - 74;
     if (v.isEmpty || plotWidth <= 0) return 8 + plotWidth * x;
     final totalSlots = v.length + _futurePaddingSlotsFor(v.length);
-    if(t==null)return 8 + plotWidth * (x * v.length / totalSlots);
+    if(t==null)return 8 + plotWidth * x;
     if(v.length==1)return 8 + plotWidth * (0.5 / totalSlots);
     var i=0;while(i<v.length-2&&v[i+1].time<t){i++;}
     final j=math.min(i+1,v.length-1).toInt(),a=v[i].time,b=v[j].time;
@@ -3213,8 +3213,7 @@ class _CandleChartState extends State<_CandleChart> {
     final range = (maxPrice - minPrice).abs();
     final tolerance = (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.08;
     final totalSlots = visible.length + _futurePaddingSlotsFor(visible.length);
-    final x = ((point.dx - 8) / (width - 74) * totalSlots - 0.5)
-        .clamp(0.0, visible.length - 1.0);
+    final x = ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0);
     for (var i = widget.drawings.length - 1; i >= 0; i--) {
       final d = widget.drawings[i];
       final dx1=(_drawingAnchorX(d.time1,d.x1,width)-8)/(width-74);

@@ -83,7 +83,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   Timer? _quoteHealthTimer;
   DateTime? _lastQuoteReceivedAt;
   int? _lastQuoteTickTime;
-  static const Duration _quoteUiInterval = Duration(milliseconds: 100);
+  static const Duration _quoteUiInterval = Duration(milliseconds: 50);
   static const Duration _quoteMaxAge = Duration(seconds: 3);
   static const int _maxQuoteTickAgeSeconds = 10;
   bool get _isQuoteFresh {
@@ -2891,7 +2891,7 @@ class _CandleChartState extends State<_CandleChart> {
     final computedAt = _cachedIndicatorComputedAt;
     final withinRefreshWindow = computedAt != null &&
         now.difference(computedAt) >= Duration.zero &&
-        now.difference(computedAt) < const Duration(milliseconds: 250);
+        now.difference(computedAt) < const Duration(milliseconds: 500);
     final sameSettings = _cachedShowEma == widget.showEma &&
         _cachedShowBollinger == widget.showBollinger &&
         _cachedShowRsi == widget.showRsi &&
@@ -3573,7 +3573,8 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartY = null;
                 _gestureStartFocalPoint = null;
               },
-              child: CustomPaint(
+              child: RepaintBoundary(
+                child: CustomPaint(
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(
                   candles: visible,
@@ -3604,6 +3605,7 @@ class _CandleChartState extends State<_CandleChart> {
                   // Historical browsing uses the full plot width so candles
                   // remain visible across the right side of the chart.
                   rightPaddingSlots: _endOffset == 0 ? visible.length : 0,
+                ),
                 ),
               ),
             ),

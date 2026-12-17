@@ -3208,8 +3208,9 @@ class _CandleChartState extends State<_CandleChart> {
     final plotWidth = width - 74;
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
-    final rightPaddingSlots = _endOffset == 0 ? visible.length : 0;
-    final index = ((localX - 8) / plotWidth * (visible.length + rightPaddingSlots))
+    // Candle slots always span the full plot width. The latest candle is
+    // right-aligned; the user controls the viewport by dragging horizontally.
+    final index = ((localX - 8) / plotWidth * visible.length)
         .floor()
         .clamp(0, visible.length - 1).toInt();
     final pointerPrice = localY != null && height != null
@@ -3601,10 +3602,9 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
-                  // Keep the latest candle centered only in live mode.
-                  // Historical browsing uses the full plot width so candles
-                  // remain visible across the right side of the chart.
-                  rightPaddingSlots: _endOffset == 0 ? visible.length : 0,
+                  // Do not reserve empty slots after the latest candle.
+                  // Horizontal position is controlled by the user's drag.
+                  rightPaddingSlots: 0,
                 ),
                 ),
               ),

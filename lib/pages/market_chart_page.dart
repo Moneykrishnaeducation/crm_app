@@ -2826,6 +2826,8 @@ class _CandleChartState extends State<_CandleChart> {
   int _cachedVisibleEnd = -1;
   int _cachedVisibleCandleRevision = -1;
   int _endOffset = 0;
+  int _knownCandleCount = 0;
+  int? _knownLastCandleTime;
   int? _selectedIndex;
   double? _crosshairPrice;
   double? _gestureStartX;
@@ -2924,6 +2926,9 @@ class _CandleChartState extends State<_CandleChart> {
   @override
   void initState() {
     super.initState();
+    _knownCandleCount = widget.candles.length;
+    _knownLastCandleTime =
+        widget.candles.isEmpty ? null : widget.candles.last.time;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _maybePrefetchOlderHistory();
     });
@@ -2932,6 +2937,24 @@ class _CandleChartState extends State<_CandleChart> {
   @override
   void didUpdateWidget(covariant _CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // When the user is browsing history, keep the same historical time range
+    // in place as new live candles arrive. At the live edge (_endOffset == 0),
+    // the newest candle continues updating at the right edge.
+    final latestCandleTime =
+        widget.candles.isEmpty ? null : widget.candles.last.time;
+    if (_knownLastCandleTime != null &&
+        latestCandleTime != null &&
+        latestCandleTime > _knownLastCandleTime! &&
+        _endOffset > 0) {
+      final appendedCount =
+          math.max(1, widget.candles.length - _knownCandleCount).toInt();
+      _endOffset = (_endOffset + appendedCount)
+          .clamp(0, math.max(0, widget.candles.length - _visibleCount))
+          .toInt();
+    }
+    _knownCandleCount = widget.candles.length;
+    _knownLastCandleTime = latestCandleTime;
+
     final prependedCount = widget.candles.length - oldWidget.candles.length;
     final historyWasPrepended = prependedCount > 0 &&
         oldWidget.candles.isNotEmpty &&

@@ -2826,6 +2826,9 @@ class _CandleChartState extends State<_CandleChart> {
   int _cachedVisibleEnd = -1;
   int _cachedVisibleCandleRevision = -1;
   int _endOffset = 0;
+  // Fraction of the plot reserved as forward space. Horizontal panning adjusts
+  // this continuously instead of pinning the latest candle to a fixed 70/30.
+  double _futureSpaceRatio = 0.30;
   int _knownCandleCount = 0;
   int? _knownLastCandleTime;
   int? _selectedIndex;
@@ -3001,9 +3004,10 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   void _jumpToLatest() {
-    if (_endOffset == 0) return;
+    if (_endOffset == 0 && (_futureSpaceRatio - 0.30).abs() < 0.0001) return;
     setState(() {
       _endOffset = 0;
+      _futureSpaceRatio = 0.30;
       _selectedIndex = null;
     });
   }
@@ -3145,8 +3149,18 @@ class _CandleChartState extends State<_CandleChart> {
     return snappedPrice;
   }
 
-  int _futurePaddingSlotsFor(int candleCount) =>
-      (candleCount * 3 / 7).round();
+  int _futurePaddingSlotsFor(int candleCount) {
+    final ratio = _futureSpaceRatio.clamp(0.05, 0.60);
+    return (candleCount * ratio / (1 - ratio)).round();
+  }
+
+  void _panFutureSpace(double horizontalDelta, double plotWidth) {
+    if (plotWidth <= 0 || horizontalDelta == 0) return;
+    // Dragging the candles left increases forward space; dragging right
+    // decreases it. This produces a continuous 70/30 -> 71/29 -> 72/28 shift.
+    _futureSpaceRatio =
+        (_futureSpaceRatio - horizontalDelta / plotWidth).clamp(0.05, 0.60);
+  }
 
   double _drawingAnchorX(int? t,double x,double w) {
     final v=_visibleCandles;
@@ -3554,6 +3568,7 @@ class _CandleChartState extends State<_CandleChart> {
                         ? 0
                         : (delta.dx / candleWidth).round();
                     setState(() {
+                      _panFutureSpace(delta.dx, constraints.maxWidth - 74);
                       _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
                           .clamp(0, math.max(0, widget.candles.length - nextCount))
@@ -3570,9 +3585,12 @@ class _CandleChartState extends State<_CandleChart> {
                   // Direct-manipulation behavior: the chart follows
                   // the finger. Drag right to move candles right and browse older bars.
                   final shift = (delta / candleWidth).round();
-                  if (shift != 0) {
+                  if (delta != 0) {
                     setState(() {
-                      _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();
+                      _panFutureSpace(delta.toDouble(), constraints.maxWidth - 74);
+                      if (shift != 0) {
+                        _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();
+                      }
                       _selectedIndex = null;
                       _gestureStartX = details.focalPoint.dx;
                     });

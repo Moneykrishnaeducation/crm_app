@@ -1202,14 +1202,14 @@ class _QuotesPageState extends State<QuotesPage> {
                       compact: compact,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _SourceCategoryStrip(
                     categories: _visibleSourceCategories,
                     accounts: _accounts,
                     selectedCategory: _selectedSourceCategory,
                     onSelect: _selectSourceCategory,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   _AccountSelectorStrip(
                     accounts: visibleAccounts,
                     selectedAccount: _selectedAccount,
@@ -1218,7 +1218,7 @@ class _QuotesPageState extends State<QuotesPage> {
                     loading: _accountsLoading && _accounts.isEmpty,
                     onSelect: _selectAccount,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   _QuotesSearchBar(
                     controller: _searchController,
                     query: _searchQuery,
@@ -1229,7 +1229,7 @@ class _QuotesPageState extends State<QuotesPage> {
                       setState(() => _searchQuery = '');
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   _MarketCategoryStrip(
                     tabs: _marketTabs,
                     selectedIndex: _selectedMarketTabIndex,
@@ -1240,7 +1240,7 @@ class _QuotesPageState extends State<QuotesPage> {
                       setState(() => _selectedMarketTabIndex = index);
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                 ],
               ),
             ),
@@ -1319,7 +1319,10 @@ class _QuotesPageState extends State<QuotesPage> {
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: horizontalPad),
               sliver: SliverToBoxAdapter(
-                child: _QuotesTableHeader(compact: compact),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _QuotesTableHeader(compact: compact),
+                ),
               ),
             ),
             SliverPadding(
@@ -2039,14 +2042,15 @@ class _QuotesLayoutMetrics {
   factory _QuotesLayoutMetrics.of(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 380;
+    final tablet = width >= 700;
     return _QuotesLayoutMetrics(
       compact: compact,
-      pageHorizontalPad: compact ? 10.0 : 12.0,
-      rowHorizontalPad: 6.0,
-      priceWidth: compact ? 62.0 : 68.0,
-      priceGap: 6.0,
-      chevronGap: 4.0,
-      chevronWidth: 16.0,
+      pageHorizontalPad: compact ? 12.0 : tablet ? 24.0 : 16.0,
+      rowHorizontalPad: compact ? 7.0 : tablet ? 12.0 : 9.0,
+      priceWidth: compact ? 62.0 : tablet ? 88.0 : 76.0,
+      priceGap: compact ? 5.0 : 8.0,
+      chevronGap: compact ? 3.0 : 5.0,
+      chevronWidth: 18.0,
     );
   }
 

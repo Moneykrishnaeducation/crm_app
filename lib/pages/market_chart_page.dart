@@ -2466,20 +2466,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
           ),
           Expanded(
             child: _loading
-              ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 3, color: theme.colorScheme.primary)),
-                    const SizedBox(height: 18),
-                    Text('Loading ${_activeSymbol} candles', style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 6),
-                    Text('Connecting to MT5 market history…', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
-                    const SizedBox(height: 18),
-                    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(minHeight: 3, backgroundColor: theme.colorScheme.surfaceContainerHighest)),
-                  ]),
-                ),
-              )
+              // Keep the chart surface clean during the initial history request.
+              // Do not show a blocking spinner or preloader over the chart.
+              ? const SizedBox.expand()
               : _error != null
                 ? Center(child: Padding(
                     padding: const EdgeInsets.all(24),

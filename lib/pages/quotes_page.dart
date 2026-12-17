@@ -1343,6 +1343,8 @@ class _QuotesPageState extends State<QuotesPage> {
                       item.hasLivePrices &&
                       item.accountLogin.isNotEmpty &&
                       widget.onOpenTrade != null;
+                  final canOpenChart =
+                      item.accountLogin.isNotEmpty && widget.onOpenChart != null;
                   final isLast = index == filtered.length - 1;
                   return _QuoteRow(
                     item: item,
@@ -1385,16 +1387,11 @@ class _QuotesPageState extends State<QuotesPage> {
                             )
                           : null,
                     ),
-                    onTap: canTrade
+                    onTap: canOpenChart
                         ? () {
                             AppHaptics.selectionClick();
-                            widget.onOpenTrade!(
+                            widget.onOpenChart!(
                               symbol: item.symbol,
-                              sellPrice: item.sellPrice,
-                              buyPrice: item.buyPrice,
-                              sellDisplay: item.sell,
-                              buyDisplay: item.buy,
-                              digits: item.digits,
                               accountLogin: item.accountLogin,
                             );
                           }
@@ -2549,8 +2546,8 @@ class _QuoteRow extends StatelessWidget {
       button: onTap != null,
       label: '${item.symbol}, sell ${item.sell}, buy ${item.buy}',
       hint: canTrade
-          ? 'Tap to open trade. Long press for chart, trade and favorite actions.'
-          : 'Tap to change favorite. Long press for available symbol actions.',
+          ? 'Tap to open the chart. Long press for quick trade, pending order and favorite actions.'
+          : 'Tap to open the chart. Long press for available symbol actions.',
       child: Material(
         color: Colors.transparent,
         child: InkWell(

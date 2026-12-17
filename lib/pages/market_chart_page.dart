@@ -4537,7 +4537,15 @@ class _CandlePainter extends CustomPainter {
     currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
     }
 
-    final labels = <int>{0, candles.length ~/ 2, candles.length - 1};
+    // Show a denser bottom time scale, similar to a trading terminal.
+    // Keep labels spaced far enough apart to avoid collisions on mobile.
+    final timeLabelCount = (plot.width / 88).floor().clamp(4, 10).toInt();
+    final labels = <int>{};
+    for (var tick = 0; tick <= timeLabelCount; tick++) {
+      labels.add((tick * (candles.length - 1) / timeLabelCount)
+          .round()
+          .clamp(0, candles.length - 1));
+    }
     for (final index in labels) {
       final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true);
       final text = candles[index].time == 0 ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';

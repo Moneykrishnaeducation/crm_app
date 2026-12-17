@@ -1600,8 +1600,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               children: [
                                 IconButton(
                                   tooltip: drawing.visible ? 'Hide drawing' : 'Show drawing',
-                                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                                  padding: EdgeInsets.zero,
+                                              padding: EdgeInsets.zero,
                                   onPressed: () {
                                     _updateDrawing(index, drawing.copyWith(visible: !drawing.visible));
                                     refreshSheet(() {});
@@ -2340,6 +2339,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     child: PopupMenuButton<String>(
                       tooltip: 'Indicators',
                       padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 190),
                       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                       icon: Icon(Icons.show_chart_rounded, size: 21,
                         color: (_showEma || _showBollinger || _showRsi || _showMacd)
@@ -2364,6 +2364,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     child: PopupMenuButton<String>(
                       tooltip: 'Drawing tools',
                       padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 210),
                       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                       icon: Icon(Icons.edit_outlined, size: 20,
                         color: _drawingTool != _DrawingTool.none

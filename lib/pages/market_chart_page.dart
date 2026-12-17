@@ -2837,6 +2837,7 @@ class _CandleChartState extends State<_CandleChart> {
   double? _gestureStartY;
   double _gestureStartScaleFactor = 1.0;
   double _gestureStartScaleOffset = 0.0;
+  double _gestureStartFutureSpaceRatio = 0.30;
   Offset? _drawStart;
   Offset? _drawCurrent;
   bool _movingDrawing = false;
@@ -3494,6 +3495,7 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartEndOffset = _endOffset;
                 _gestureStartScaleFactor = _priceScaleFactor;
                 _gestureStartScaleOffset = _priceScaleOffset;
+                _gestureStartFutureSpaceRatio = _futureSpaceRatio;
               },
               onScaleUpdate: (details) {
                 if (_draggingPositionLevel != null && details.pointerCount == 1) {
@@ -3568,7 +3570,10 @@ class _CandleChartState extends State<_CandleChart> {
                         ? 0
                         : (delta.dx / candleWidth).round();
                     setState(() {
-                      _panFutureSpace(delta.dx, constraints.maxWidth - 74);
+                      final plotWidth = constraints.maxWidth - 74;
+                      _futureSpaceRatio = (_gestureStartFutureSpaceRatio -
+                              delta.dx / plotWidth)
+                          .clamp(0.05, 0.60);
                       _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
                           .clamp(0, math.max(0, widget.candles.length - nextCount))

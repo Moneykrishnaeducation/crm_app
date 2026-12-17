@@ -1595,7 +1595,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
                               children: [
                                 IconButton(
                                   tooltip: drawing.visible ? 'Hide drawing' : 'Show drawing',
-                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                                  padding: EdgeInsets.zero,
                                   onPressed: () {
                                     _updateDrawing(index, drawing.copyWith(visible: !drawing.visible));
                                     refreshSheet(() {});
@@ -2246,7 +2247,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                         if (entry.$1 == 2) _loadChartPositions();
                       },
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           Text(entry.$2, style: TextStyle(
                             fontSize: 14,

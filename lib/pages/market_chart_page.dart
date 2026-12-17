@@ -4396,10 +4396,26 @@ class _CandlePainter extends CustomPainter {
         final currency = profitCurrency.isEmpty ? '' : ' $profitCurrency';
         return '${value >= 0 ? '+' : '-'}${value.abs().toStringAsFixed(2)}$currency';
       }
+      final livePrice = isBuy ? liveBid : liveAsk;
+      final actualProfit = positionValue(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
       double? estimatedProfit(double target) {
-        if (tickSize <= 0 || tickValue <= 0 || volume == null) return null;
         final signedMove = (target - entry) * (isBuy ? 1 : -1);
-        return signedMove / tickSize * tickValue * volume;
+        // Prefer the broker's symbol tick economics when available.
+        if (tickSize > 0 && tickValue > 0 && volume != null) {
+          final estimate = signedMove / tickSize * tickValue * volume;
+          if (estimate.isFinite) return estimate;
+        }
+        // Fallback to the broker-reported floating P/L and live quote. This
+        // keeps SL/TP labels in account currency when tick_value metadata is
+        // absent from the symbol specification.
+        if (actualProfit != null && livePrice != null) {
+          final liveMove = (livePrice - entry) * (isBuy ? 1 : -1);
+          if (liveMove.abs() > math.pow(10, -priceDigits).toDouble() / 2) {
+            final estimate = actualProfit * signedMove / liveMove;
+            if (estimate.isFinite) return estimate;
+          }
+        }
+        return null;
       }
       int pointsFromEntry(double target) {
         final point = pointSize > 0 ? pointSize : math.pow(10, -priceDigits).toDouble();
@@ -4427,8 +4443,6 @@ class _CandlePainter extends CustomPainter {
       }
       final sizeLabel = volume == null ? '' : ' ${volume.toStringAsFixed(2)}';
       final ticketLabel = ticket.isEmpty ? '' : ' #$ticket';
-      final livePrice = isBuy ? liveBid : liveAsk;
-      final actualProfit = positionValue(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
       final floatingProfit = livePrice == null ? actualProfit : (estimatedProfit(livePrice) ?? actualProfit);
       final floatingPoints = livePrice == null ? null : pointsFromEntry(livePrice);
       final entryDetail = floatingProfit == null ? '' : '${money(floatingProfit)}${floatingPoints == null ? '' : '  $floatingPoints points'}';

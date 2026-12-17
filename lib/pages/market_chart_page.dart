@@ -2340,7 +2340,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       tooltip: 'Indicators',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 190),
-                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                       icon: Icon(Icons.show_chart_rounded, size: 21,
                         color: (_showEma || _showBollinger || _showRsi || _showMacd)
                             ? theme.colorScheme.primary : null),
@@ -2365,7 +2364,6 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       tooltip: 'Drawing tools',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 210),
-                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                       icon: Icon(Icons.edit_outlined, size: 20,
                         color: _drawingTool != _DrawingTool.none
                             ? theme.colorScheme.primary : null),

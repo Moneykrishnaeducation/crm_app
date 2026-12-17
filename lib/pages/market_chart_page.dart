@@ -2875,6 +2875,7 @@ class _CandleChartState extends State<_CandleChart> {
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
   ({Map<String, dynamic> position, bool isStopLoss})? _draggingPositionLevel;
+  double _positionDragYOffset = 0;
 
   List<Map<String, dynamic>> get _displayPositions {
     final selected = widget.selectedPosition;
@@ -3454,9 +3455,16 @@ class _CandleChartState extends State<_CandleChart> {
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
                 _draggingPositionLevel = null;
+                _positionDragYOffset = 0;
                 if (widget.allowPositionLevelDrag && widget.drawingTool == _DrawingTool.none && details.pointerCount == 1) {
                   _draggingPositionLevel = _hitTestPositionLevel(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (_draggingPositionLevel != null) {
+                    final levelKeys = _draggingPositionLevel!.isStopLoss
+                        ? ['stop_loss', 'sl', 'StopLoss', 'stopLoss']
+                        : ['take_profit', 'tp', 'TakeProfit', 'takeProfit'];
+                    final currentLevel = _chartPriceValue(_draggingPositionLevel!.position, levelKeys);
+                    final lineY = currentLevel == null ? null : _priceToScreenY(currentLevel, constraints.maxWidth, constraints.maxHeight);
+                    if (lineY != null) _positionDragYOffset = details.localFocalPoint.dy - lineY;
                     widget.onPositionSelected(_draggingPositionLevel!.position);
                   }
                 }
@@ -3503,7 +3511,18 @@ class _CandleChartState extends State<_CandleChart> {
                },
               onScaleUpdate: (details) {
                 if (_draggingPositionLevel != null && details.pointerCount == 1) {
-                  final price = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  // Keep the initial finger-to-line offset to prevent a jump
+                  // when the user grabs the line by its touch target.
+                  final adjustedPoint = Offset(details.localFocalPoint.dx, details.localFocalPoint.dy - _positionDragYOffset);
+                  final rawPrice = _priceAt(adjustedPoint, constraints.maxWidth, constraints.maxHeight);
+                  final increment = widget.tickSize > 0
+                      ? widget.tickSize
+                      : widget.pointSize > 0
+                          ? widget.pointSize
+                          : math.pow(10, -widget.priceDigits).toDouble();
+                  final price = rawPrice == null || !rawPrice.isFinite
+                      ? null
+                      : (rawPrice / increment).roundToDouble() * increment;
                   if (price != null && price.isFinite && price > 0) {
                     widget.onPositionLevelChanged(_draggingPositionLevel!.position, _draggingPositionLevel!.isStopLoss, price);
                   }

@@ -3793,20 +3793,15 @@ class _MarketsSectionState extends State<_MarketsSection> {
                     buy: item.buy,
                     sellColor: item.sellColor,
                     buyColor: item.buyColor,
-                    onTap: item.sellPrice > 0 && item.buyPrice > 0
-                        ? () => _showQuickTradeDialog(
-                            context,
-                            symbol: item.symbol,
-                            sellPrice: item.sellPrice,
-                            buyPrice: item.buyPrice,
-                            sellDisplay: item.sell,
-                            buyDisplay: item.buy,
-                            digits: item.digits,
-                            accountLogin: item.accountLogin.isNotEmpty
-                                ? item.accountLogin
-                                : widget.accountLogin,
-                          )
-                        : null,
+                    onTap: () {
+                      AppHaptics.selectionClick();
+                      widget.onOpenMarketChart(
+                        symbol: item.symbol,
+                        accountLogin: item.accountLogin.isNotEmpty
+                            ? item.accountLogin
+                            : widget.accountLogin,
+                      );
+                    },
                     onLongPress: () => _showMarketSymbolActions(
                       context,
                       item: item,
@@ -4179,6 +4174,7 @@ class _MarketQuoteRow extends StatelessWidget {
         return Semantics(
           button: true,
           label: '$symbol, sell $sell, buy $buy',
+          hint: 'Tap to open chart. Long press for quick trade and symbol actions.',
           child: InkWell(
             onTap: onTap,
             onLongPress: onLongPress,

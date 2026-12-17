@@ -1221,19 +1221,24 @@ class _MarketChartPageState extends State<MarketChartPage> {
         color: Theme.of(context).colorScheme.surface,
         child: Row(children: [
           for (var i = 0; i < tabs.length; i++)
-            Expanded(child: InkWell(
-              onTap: () {
-                setState(() => _activePositionTab = i);
-                if (i > 0 && (_pendingOrders.isEmpty || _closedPositions.isEmpty)) unawaited(_loadOtherPositionTabs());
-                if (i == 0) unawaited(_loadChartPositions());
-              },
-              child: Padding(
+            Expanded(child: Semantics(
+              button: true,
+              selected: _activePositionTab == i,
+              label: '${tabs[i]} positions tab',
+              child: InkWell(
+                onTap: () {
+                  setState(() => _activePositionTab = i);
+                  if (i > 0 && (_pendingOrders.isEmpty || _closedPositions.isEmpty)) unawaited(_loadOtherPositionTabs());
+                  if (i == 0) unawaited(_loadChartPositions());
+                },
+                child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 15),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(tabs[i], style: TextStyle(fontSize: 12, fontWeight: _activePositionTab == i ? FontWeight.w800 : FontWeight.w500, color: _activePositionTab == i ? Theme.of(context).colorScheme.primary : muted)),
                   const SizedBox(height: 7),
                   Container(height: 2.5, width: 30, decoration: BoxDecoration(color: _activePositionTab == i ? Theme.of(context).colorScheme.primary : Colors.transparent, borderRadius: BorderRadius.circular(4))),
                 ]),
+                ),
               ),
             )),
         ]),
@@ -2241,12 +2246,16 @@ class _MarketChartPageState extends State<MarketChartPage> {
               children: [
                 for (final entry in const [(0, 'Chart'), (1, 'Info'), (2, 'Positions')])
                   Expanded(
-                    child: InkWell(
-                      onTap: () {
-                        setState(() => _activeMarketTab = entry.$1);
-                        if (entry.$1 == 2) _loadChartPositions();
-                      },
-                      child: Padding(
+                    child: Semantics(
+                      button: true,
+                      selected: _activeMarketTab == entry.$1,
+                      label: '${entry.$2} tab',
+                      child: InkWell(
+                        onTap: () {
+                          setState(() => _activeMarketTab = entry.$1);
+                          if (entry.$1 == 2) _loadChartPositions();
+                        },
+                        child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           Text(entry.$2, style: TextStyle(
@@ -2260,6 +2269,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                             borderRadius: BorderRadius.circular(4),
                           )),
                         ]),
+                        ),
                       ),
                     ),
                   ),

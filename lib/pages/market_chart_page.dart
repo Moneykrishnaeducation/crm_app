@@ -3086,8 +3086,11 @@ class _CandleChartState extends State<_CandleChart> {
   // end-offset anchor keeps the visible time range stable when data is prepended.
   void _maybePrefetchOlderHistory() {
     if (!widget.hasMoreHistory || widget.loadingOlder || widget.onLoadOlderHistory == null) return;
+    // Start loading well before the viewport reaches the oldest cached bars.
+    // This gives the history request time to complete while the user is still
+    // browsing the current batch, avoiding a hard stop at the history edge.
     final firstVisibleIndex = widget.candles.length - _endOffset - _visibleCount;
-    if (firstVisibleIndex <= 24) widget.onLoadOlderHistory!();
+    if (firstVisibleIndex <= 80) widget.onLoadOlderHistory!();
   }
 
   void _shiftViewport(int candleCount) {
@@ -3684,14 +3687,17 @@ class _CandleChartState extends State<_CandleChart> {
                   // the finger. Drag right to move candles right and browse older bars.
                   final shift = (delta / candleWidth).round();
                   if (delta != 0) {
-                    setState(() {
-                       if (shift != 0) {
+                    // Avoid rebuilding/repainting the chart for every pointer
+                    // event. Only publish a new viewport when a whole candle
+                    // slot has actually moved.
+                    if (shift != 0) {
+                      setState(() {
                         _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();
-                      }
-                      _selectedIndex = null;
-                      _gestureStartX = details.focalPoint.dx;
-                    });
-                    _maybePrefetchOlderHistory();
+                        _selectedIndex = null;
+                      });
+                      _maybePrefetchOlderHistory();
+                    }
+                    _gestureStartX = details.focalPoint.dx;
                   }
                 }
               },

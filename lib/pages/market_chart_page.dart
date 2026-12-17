@@ -2466,9 +2466,30 @@ class _MarketChartPageState extends State<MarketChartPage> {
           ),
           Expanded(
             child: _loading
-              // Keep the chart surface clean during the initial history request.
-              // Do not show a blocking spinner or preloader over the chart.
-              ? const SizedBox.expand()
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 30,
+                        height: 30,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.8,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Loading chart data…',
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
               : _error != null
                 ? Center(child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -3878,8 +3899,9 @@ class _ChartIndicatorData {
     required bool showMacd,
   }) {
     final closes = candles.map((candle) => candle.close).toList(growable: false);
-    // Do not preload SMA overlays. The initial chart opens with price candles
-    // only; users can enable supported indicators from the toolbar.
+    // SMA overlays are disabled by default; keep the data map empty until
+    // an explicit moving-average option is added.
+    final Map<int, List<double?>> averages = <int, List<double?>>{};
 
     List<double>? emaValues;
     if (showEma && closes.length >= 20) {

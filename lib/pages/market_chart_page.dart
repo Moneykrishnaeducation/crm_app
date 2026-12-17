@@ -2235,25 +2235,18 @@ class _MarketChartPageState extends State<MarketChartPage> {
     String label,
     bool selected,
   ) {
+    final color = Theme.of(context).colorScheme.primary;
     return PopupMenuItem<String>(
       value: value,
       height: 48,
-      child: SizedBox(
-        width: 184,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 24,
-              child: selected
-                  ? Icon(Icons.check_rounded,
-                      size: 18, color: Theme.of(context).colorScheme.primary)
-                  : null,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
+      child: Text(
+        '${selected ? '✓  ' : '    '}$label',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: selected ? color : null,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
         ),
       ),
     );

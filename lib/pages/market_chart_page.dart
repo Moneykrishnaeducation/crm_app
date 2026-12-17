@@ -2826,10 +2826,7 @@ class _CandleChartState extends State<_CandleChart> {
   int _cachedVisibleEnd = -1;
   int _cachedVisibleCandleRevision = -1;
   int _endOffset = 0;
-  // Fraction of the plot reserved as forward space. Horizontal panning adjusts
-  // this continuously instead of pinning the latest candle to a fixed 70/30.
-  double _futureSpaceRatio = 0.30;
-  int _knownCandleCount = 0;
+   int _knownCandleCount = 0;
   int? _knownLastCandleTime;
   int? _selectedIndex;
   double? _crosshairPrice;
@@ -2837,8 +2834,7 @@ class _CandleChartState extends State<_CandleChart> {
   double? _gestureStartY;
   double _gestureStartScaleFactor = 1.0;
   double _gestureStartScaleOffset = 0.0;
-  double _gestureStartFutureSpaceRatio = 0.30;
-  Offset? _drawStart;
+   Offset? _drawStart;
   Offset? _drawCurrent;
   bool _movingDrawing = false;
   int? _movingDrawingEndpoint;
@@ -3005,10 +3001,9 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   void _jumpToLatest() {
-    if (_endOffset == 0 && (_futureSpaceRatio - 0.30).abs() < 0.0001) return;
+    if (_endOffset == 0) return;
     setState(() {
       _endOffset = 0;
-      _futureSpaceRatio = 0.30;
       _selectedIndex = null;
     });
   }
@@ -3150,35 +3145,20 @@ class _CandleChartState extends State<_CandleChart> {
     return snappedPrice;
   }
 
-  int _futurePaddingSlotsFor(int candleCount) {
-    final ratio = _futureSpaceRatio.clamp(0.05, 0.60);
-    return (candleCount * ratio / (1 - ratio)).round();
-  }
-
-  void _panFutureSpace(double horizontalDelta, double plotWidth) {
-    if (plotWidth <= 0 || horizontalDelta == 0) return;
-    // Dragging the candles left increases forward space; dragging right
-    // decreases it. This produces a continuous 70/30 -> 71/29 -> 72/28 shift.
-    _futureSpaceRatio =
-        (_futureSpaceRatio - horizontalDelta / plotWidth).clamp(0.05, 0.60);
-  }
-
-  double _drawingAnchorX(int? t,double x,double w) {
+   double _drawingAnchorX(int? t,double x,double w) {
     final v=_visibleCandles;
     final plotWidth = w - 74;
     if (v.isEmpty || plotWidth <= 0) return 8 + plotWidth * x;
-    final totalSlots = v.length + _futurePaddingSlotsFor(v.length);
     if(t==null)return 8 + plotWidth * x;
-    if(v.length==1)return 8 + plotWidth * (0.5 / totalSlots);
+    if(v.length==1)return 8 + plotWidth * 0.5;
     var i=0;while(i<v.length-2&&v[i+1].time<t){i++;}
     final j=math.min(i+1,v.length-1).toInt(),a=v[i].time,b=v[j].time;
     final f=b==a?0.0:(t-a)/(b-a);
-    return 8 + plotWidth * ((i+f+0.5)/totalSlots);
+    return 8 + plotWidth * ((i+f+0.5)/v.length);
   }
   int? _timeAtChartX(Offset p,double w) {
     final v=_visibleCandles,pw=w-74;if(v.isEmpty||pw<=0)return null;
-    final totalSlots = v.length + _futurePaddingSlotsFor(v.length);
-    final i=((p.dx-8)/pw*totalSlots-0.5).clamp(0.0,v.length-1.0).toDouble();
+    final i=((p.dx-8)/pw*v.length-0.5).clamp(0.0,v.length-1.0).toDouble();
     final a=i.floor(),b=math.min(a+1,v.length-1).toInt();
     return (v[a].time+(v[b].time-v[a].time)*(i-a)).round();
   }
@@ -3227,7 +3207,6 @@ class _CandleChartState extends State<_CandleChart> {
     final maxPrice = visible.map((c) => c.high).reduce(math.max);
     final range = (maxPrice - minPrice).abs();
     final tolerance = (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.08;
-    final totalSlots = visible.length + _futurePaddingSlotsFor(visible.length);
     final x = ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0);
     for (var i = widget.drawings.length - 1; i >= 0; i--) {
       final d = widget.drawings[i];
@@ -3254,11 +3233,9 @@ class _CandleChartState extends State<_CandleChart> {
     final plotWidth = width - 74;
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
-    // Keep 30% forward space after the latest candle (70/30 chart split).
-    // Candle selection uses the same virtual slot geometry as the painter.
-    final totalSlots = visible.length + _futurePaddingSlotsFor(visible.length);
-    final index = (((localX - 8) / plotWidth * totalSlots) - 0.5)
-        .round()
+    // Candles use the full plot width; horizontal dragging controls history.
+    final index = ((localX - 8) / plotWidth * visible.length)
+        .floor()
         .clamp(0, visible.length - 1).toInt();
     final pointerPrice = localY != null && height != null
         ? _priceAt(Offset(localX, localY), width, height)
@@ -3495,8 +3472,7 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartEndOffset = _endOffset;
                 _gestureStartScaleFactor = _priceScaleFactor;
                 _gestureStartScaleOffset = _priceScaleOffset;
-                _gestureStartFutureSpaceRatio = _futureSpaceRatio;
-              },
+               },
               onScaleUpdate: (details) {
                 if (_draggingPositionLevel != null && details.pointerCount == 1) {
                   final price = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
@@ -3570,11 +3546,7 @@ class _CandleChartState extends State<_CandleChart> {
                         ? 0
                         : (delta.dx / candleWidth).round();
                     setState(() {
-                      final plotWidth = constraints.maxWidth - 74;
-                      _futureSpaceRatio = (_gestureStartFutureSpaceRatio -
-                              delta.dx / plotWidth)
-                          .clamp(0.05, 0.60);
-                      _visibleCount = nextCount;
+                       _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
                           .clamp(0, math.max(0, widget.candles.length - nextCount))
                           .toInt();
@@ -3592,8 +3564,7 @@ class _CandleChartState extends State<_CandleChart> {
                   final shift = (delta / candleWidth).round();
                   if (delta != 0) {
                     setState(() {
-                      _panFutureSpace(delta.toDouble(), constraints.maxWidth - 74);
-                      if (shift != 0) {
+                       if (shift != 0) {
                         _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();
                       }
                       _selectedIndex = null;
@@ -3657,9 +3628,8 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
-                  // Keep the latest candle at 70% of the plot width, leaving
-                  // 30% forward space for incoming price action.
-                  rightPaddingSlots: _futurePaddingSlotsFor(visible.length),
+                  // Use the full plot width without reserved future slots.
+                  rightPaddingSlots: 0,
                 ),
                 ),
               ),
@@ -4126,10 +4096,8 @@ class _CandlePainter extends CustomPainter {
       label.paint(canvas, Offset(plot.right + 5, labelY));
     }
 
-    // Reserve forward chart space so the latest candle sits at 70% width.
-    final effectiveRightPaddingSlots =
-        (rightPaddingSlots ?? 0).clamp(0, candles.length).toInt();
-    final step = plot.width / (candles.length + effectiveRightPaddingSlots);
+    // Distribute visible candles evenly across the full plot width.
+    final step = plot.width / candles.length;
     final bodyWidth = (step * 0.68).clamp(0.8, 9.0).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);

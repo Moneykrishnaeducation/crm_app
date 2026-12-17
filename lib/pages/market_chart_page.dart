@@ -2540,7 +2540,43 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     )
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: _candleChartKey, candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, allowPositionLevelDrag: !_isChartInvestorAccount, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
+                      child: _CandleChart(
+                        key: _candleChartKey,
+                        candles: _candles,
+                        positions: _chartOpenPositions,
+                        symbolMarketDetails: _symbolMarketDetails,
+                        isDark: isDark,
+                        priceDigits: _priceDigits,
+                        showEma: _showEma,
+                        showBollinger: _showBollinger,
+                        showRsi: _showRsi,
+                        showMacd: _showMacd,
+                        drawings: _drawings,
+                        drawingTool: _drawingTool,
+                        selectedDrawingIndex: _selectedDrawingIndex,
+                        onDrawingCreated: _appendDrawing,
+                        onDrawingSelected: (index) =>
+                            setState(() => _selectedDrawingIndex = index),
+                        onDrawingUpdated: _updateDrawing,
+                        selectedPosition: _selectedChartPosition,
+                        draftStopLoss: _draftStopLoss,
+                        draftTakeProfit: _draftTakeProfit,
+                        pointSize: _symbolPointSize,
+                        tickSize: _symbolTickSize,
+                        tickValue: _symbolTickValue,
+                        profitCurrency: _symbolProfitCurrency,
+                        quoteRevision: _chartQuoteRevision,
+                        candleRevision: _chartCandleRevision,
+                        liveBidListenable: _chartLiveBid,
+                        liveAskListenable: _chartLiveAsk,
+                        loadingOlder: _loadingOlder,
+                        hasMoreHistory: _hasMoreHistory,
+                        onLoadOlderHistory: _loadOlderHistory,
+                        onPositionLevelChanged: _setChartDraftLevel,
+                        allowPositionLevelDrag: !_isChartInvestorAccount,
+                        onPositionSelected: _selectChartPosition,
+                        onPositionDismissed: _dismissChartPositionPanel,
+                      ),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -2797,9 +2833,45 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.allowPositionLevelDrag = true, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.candleRevision, required this.liveBidListenable, required this.liveAskListenable, this.loadingOlder = false, this.hasMoreHistory = false, this.onLoadOlderHistory});
+  const _CandleChart({
+    super.key,
+    required this.candles,
+    required this.positions,
+    required this.symbolMarketDetails,
+    required this.isDark,
+    required this.priceDigits,
+    required this.showEma,
+    required this.showBollinger,
+    required this.showRsi,
+    required this.showMacd,
+    required this.drawings,
+    required this.drawingTool,
+    required this.selectedDrawingIndex,
+    required this.onDrawingCreated,
+    required this.onDrawingSelected,
+    required this.onDrawingUpdated,
+    required this.onPositionLevelChanged,
+    required this.onPositionSelected,
+    required this.onPositionDismissed,
+    this.selectedPosition,
+    this.draftStopLoss,
+    this.draftTakeProfit,
+    this.allowPositionLevelDrag = true,
+    this.pointSize = 0.01,
+    this.tickSize = 0.01,
+    this.tickValue = 0,
+    this.profitCurrency = '',
+    required this.quoteRevision,
+    required this.candleRevision,
+    required this.liveBidListenable,
+    required this.liveAskListenable,
+    this.loadingOlder = false,
+    this.hasMoreHistory = false,
+    this.onLoadOlderHistory,
+  });
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
+  final Map<String, dynamic> symbolMarketDetails;
   final bool isDark;
   final int priceDigits;
   final bool showEma;
@@ -3656,6 +3728,7 @@ class _CandleChartState extends State<_CandleChart> {
                   candles: visible,
                   indicatorData: _indicatorDataFor(visible),
                   positions: _displayPositions,
+                  symbolMarketDetails: widget.symbolMarketDetails,
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
                   crosshairPrice: _crosshairPrice,
@@ -3995,6 +4068,7 @@ class _CandlePainter extends CustomPainter {
     required this.candles,
     required this.indicatorData,
     this.positions = const [],
+    required this.symbolMarketDetails,
     required this.isDark,
     this.selectedIndex,
     this.crosshairPrice,
@@ -4021,6 +4095,7 @@ class _CandlePainter extends CustomPainter {
   final List<ChartCandle> candles;
   final _ChartIndicatorData indicatorData;
   final List<Map<String, dynamic>> positions;
+  final Map<String, dynamic> symbolMarketDetails;
   final bool isDark;
   final int? selectedIndex;
   final double? crosshairPrice;
@@ -4411,11 +4486,12 @@ class _CandlePainter extends CustomPainter {
         // trade_tick_value: contract size converts price movement to the
         // symbol's profit/quote currency. This remains anchored to entry.
         final contractSize = positionValue(
-          _symbolMarketDetails,
+          symbolMarketDetails,
           ['contract_size', 'contractSize', 'trade_contract_size'],
         ) ?? positionValue(
-          _symbolMarketDetails['specification'] is Map
-              ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+          symbolMarketDetails['specification'] is Map
+              ? (symbolMarketDetails['specification'] as Map)
+                    .cast<String, dynamic>()
               : const <String, dynamic>{},
           ['contract_size', 'contractSize', 'trade_contract_size'],
         );
@@ -4597,6 +4673,7 @@ class _CandlePainter extends CustomPainter {
     !identical(oldDelegate.candles, candles) ||
     oldDelegate.isDark != isDark ||
     !listEquals(oldDelegate.positions, positions) ||
+    !mapEquals(oldDelegate.symbolMarketDetails, symbolMarketDetails) ||
     oldDelegate.selectedIndex != selectedIndex ||
     oldDelegate.crosshairPrice != crosshairPrice ||
     oldDelegate.priceDigits != priceDigits ||

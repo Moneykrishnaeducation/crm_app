@@ -737,61 +737,67 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       onOpenAccounts: () =>
                           widget.onSelectPage('Trading Accounts'),
                     )
-                  else if (isMixedCurrency) ...[
-                    _MixedCurrencyPortfolioNotice(
-                      accounts: accounts,
-                      visible: widget.balanceVisible,
-                    ),
+                  else ...[
+                    if (isMixedCurrency)
+                      _MixedCurrencyPortfolioNotice(
+                        accounts: accounts,
+                        visible: widget.balanceVisible,
+                      )
+                    else
+                      _PortfolioSummaryCard(
+                        balance: balance,
+                        equity: equity,
+                        pnl: pnl,
+                        currency: currency,
+                        accountCount: accounts.length,
+                        visible: widget.balanceVisible,
+                        onToggle: widget.onToggleBalance,
+                      ),
                     const SizedBox(height: 14),
-                    _DashboardPerformanceCard(
-                      values: const [],
-                      dates: const [],
-                      loading: false,
-                      currency: currency,
-                      error: 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.',
-                    ),
-                    const SizedBox(height: 14),
-                    _DashboardPositionSummary(
-                      count: _openPositionCount,
-                      pnl: _openPositionPnl,
-                      loading: _loadingDetails,
-                      currency: currency,
-                      mixedCurrency: true,
-                      error: _positionsError,
-                      onRetry: _loadDashboardDetails,
-                    ),
-                  ] else ...[
-                    _PortfolioSummaryCard(
-                      balance: balance,
-                      equity: equity,
-                      pnl: pnl,
-                      currency: currency,
-                      accountCount: accounts.length,
-                      visible: widget.balanceVisible,
-                      onToggle: widget.onToggleBalance,
-                    ),
-                    const SizedBox(height: 14),
-                    _DashboardPerformanceCard(
-                      values: isMixedCurrency ? const [] : _realizedPerformance,
-                      dates: isMixedCurrency
-                          ? const []
-                          : _realizedPerformanceDates,
-                      loading: _loadingPerformance && !isMixedCurrency,
-                      currency: currency,
-                      error: isMixedCurrency
-                          ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'
-                          : _performanceError,
-                      onRetry: _loadDashboardDetails,
-                    ),
-                    const SizedBox(height: 14),
-                    _DashboardPositionSummary(
-                      count: _openPositionCount,
-                      pnl: _openPositionPnl,
-                      loading: _loadingDetails,
-                      currency: currency,
-                      mixedCurrency: isMixedCurrency,
-                      error: _positionsError,
-                      onRetry: _loadDashboardDetails,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final performanceCard = _DashboardPerformanceCard(
+                          values: isMixedCurrency
+                              ? const []
+                              : _realizedPerformance,
+                          dates: isMixedCurrency
+                              ? const []
+                              : _realizedPerformanceDates,
+                          loading: _loadingPerformance && !isMixedCurrency,
+                          currency: currency,
+                          error: isMixedCurrency
+                              ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'
+                              : _performanceError,
+                          onRetry: _loadDashboardDetails,
+                        );
+                        final positionsCard = _DashboardPositionSummary(
+                          count: _openPositionCount,
+                          pnl: _openPositionPnl,
+                          loading: _loadingDetails,
+                          currency: currency,
+                          mixedCurrency: isMixedCurrency,
+                          error: _positionsError,
+                          onRetry: _loadDashboardDetails,
+                        );
+                        if (constraints.maxWidth >= 760) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: performanceCard),
+                              const SizedBox(width: 14),
+                              Expanded(child: positionsCard),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            performanceCard,
+                            const SizedBox(height: 14),
+                            positionsCard,
+                          ],
+                        );
+                      },
                     ),
                   ],
                   const SizedBox(height: 22),

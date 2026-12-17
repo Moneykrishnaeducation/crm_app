@@ -2252,6 +2252,27 @@ class _MarketChartPageState extends State<MarketChartPage> {
     );
   }
 
+  PopupMenuItem<String> _drawingModeMenuItem(
+    String value,
+    String label,
+    bool selected,
+  ) {
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 24,
+            child: selected ? const Icon(Icons.check_rounded, size: 18) : null,
+          ),
+          const SizedBox(width: 8),
+          Text(label),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -2355,10 +2376,26 @@ class _MarketChartPageState extends State<MarketChartPage> {
                         setState(() => _drawingTool = _DrawingTool.values.firstWhere((tool) => tool.name == value));
                       },
                       itemBuilder: (context) => [
-                        CheckedPopupMenuItem(value: 'none', checked: _drawingTool == _DrawingTool.none, child: const Text('Cursor')),
-                        CheckedPopupMenuItem(value: 'horizontal', checked: _drawingTool == _DrawingTool.horizontal, child: const Text('Horizontal line')),
-                        CheckedPopupMenuItem(value: 'trendline', checked: _drawingTool == _DrawingTool.trendline, child: const Text('Trendline')),
-                        CheckedPopupMenuItem(value: 'fibonacci', checked: _drawingTool == _DrawingTool.fibonacci, child: const Text('Fibonacci')),
+                        _drawingModeMenuItem(
+                          'none',
+                          'Cursor',
+                          _drawingTool == _DrawingTool.none,
+                        ),
+                        _drawingModeMenuItem(
+                          'horizontal',
+                          'Horizontal line',
+                          _drawingTool == _DrawingTool.horizontal,
+                        ),
+                        _drawingModeMenuItem(
+                          'trendline',
+                          'Trendline',
+                          _drawingTool == _DrawingTool.trendline,
+                        ),
+                        _drawingModeMenuItem(
+                          'fibonacci',
+                          'Fibonacci',
+                          _drawingTool == _DrawingTool.fibonacci,
+                        ),
                         const PopupMenuDivider(),
                         PopupMenuItem(value: 'undo', enabled: _drawings.isNotEmpty, child: const Text('Undo last drawing')),
                         const PopupMenuItem(value: 'manager', child: Text('Drawing objects')),

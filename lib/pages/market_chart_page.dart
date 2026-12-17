@@ -2809,7 +2809,8 @@ class _CandleChart extends StatefulWidget {
 }
 
 class _CandleChartState extends State<_CandleChart> {
-  int _visibleCount = 90;
+  // Start with a closer candle view; users can still pinch to zoom out.
+  int _visibleCount = 40;
   List<ChartCandle>? _cachedVisibleCandles;
   _ChartIndicatorData? _cachedIndicatorData;
   List<ChartCandle>? _cachedIndicatorCandles;
@@ -2841,7 +2842,7 @@ class _CandleChartState extends State<_CandleChart> {
   Offset? _moveStartPoint;
   double? _moveStartPrice;
   _ChartDrawing? _moveOriginal;
-  int _gestureStartCount = 90;
+  int _gestureStartCount = 40;
   int _gestureStartEndOffset = 0;
   Offset? _gestureStartFocalPoint;
   double _priceScaleFactor = 1.0;

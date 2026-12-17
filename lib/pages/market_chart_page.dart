@@ -2361,8 +2361,8 @@ class _MarketChartPageState extends State<MarketChartPage> {
                         final tf = _timeframes[index];
                         return Center(
                           child: SizedBox(
-                            width: 46,
-                            height: 36,
+                            width: 48,
+                            height: 48,
                             child: ChoiceChip(
                               label: Center(
                                 child: Text(tf, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
@@ -2378,9 +2378,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
                                 _loadDrawings();
                                 _loadHistory();
                               },
-                              visualDensity: VisualDensity.compact,
-                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              padding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.standard,
+                              materialTapTargetSize: MaterialTapTargetSize.padded,
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
                             ),
                           ),
                         );
@@ -2484,9 +2484,15 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => _enableChartDraftLevel(isSl),
-                  child: SizedBox(width: 42, height: 42, child: Center(
-                    child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: active ? Colors.white : color)),
-                  )),
+                  child: Semantics(
+                    button: true,
+                    selected: active,
+                    label: isSl ? 'Stop loss level' : 'Take profit level',
+                    hint: 'Select this level, then drag its line on the chart.',
+                    child: SizedBox(width: 48, height: 48, child: Center(
+                      child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: active ? Colors.white : color)),
+                    )),
+                  ),
                 ),
               );
               return Container(
@@ -2536,7 +2542,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: InkWell(
                         onTap: () => setState(() => _positionPanelModifyMode = false),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           child: Text('Close position', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: !_positionPanelModifyMode ? const Color(0xFFE5A12A) : muted)),
                         ),
                       ),
@@ -2545,7 +2551,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: InkWell(
                         onTap: () => setState(() => _positionPanelModifyMode = true),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           child: Text('Modify position', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _positionPanelModifyMode ? const Color(0xFF7889E8) : muted)),
                         ),
                       ),
@@ -2555,7 +2561,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 5),
                       child: Text('Select SL or TP, then drag its line. Changes are sent only when you press Modify.',
-                        textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: muted)),
+                        textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: 1.35, color: muted)),
                     )
                   else
                     ValueListenableBuilder<int>(
@@ -3062,7 +3068,7 @@ class _CandleChartState extends State<_CandleChart> {
     // touches across the full chart width, not only inside the candle plot.
     if (point.dx < 0 || point.dx > width) return null;
     ({Map<String, dynamic> position, bool isStopLoss})? nearest;
-    var distance = 34.0;
+    var distance = 20.0;
     for (final row in _displayPositions) {
       for (final level in <({List<String> keys, bool isSl})>[
         (keys: ['stop_loss', 'sl', 'StopLoss', 'stopLoss'], isSl: true),

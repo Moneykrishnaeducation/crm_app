@@ -3603,9 +3603,11 @@ class _CandleChartState extends State<_CandleChart> {
                       _priceScaleFactor = nextScale;
                     });
                   } else {
+                    // Allow closer horizontal zoom while retaining enough
+                    // candles for stable rendering and selection.
                     final nextCount = (_gestureStartCount / details.scale)
                         .round()
-                        .clamp(25, 500)
+                        .clamp(5, 500)
                         .toInt();
                     final candleWidth =
                         (constraints.maxWidth - 74) / _gestureStartCount;

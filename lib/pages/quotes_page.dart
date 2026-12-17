@@ -1240,6 +1240,13 @@ class _QuotesPageState extends State<QuotesPage> {
                       setState(() => _selectedMarketTabIndex = index);
                     },
                   ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 2, top: 4),
+                    child: Text(
+                      'Tap a symbol to open its chart · Hold for actions',
+                      style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                 ],
               ),
@@ -1632,6 +1639,7 @@ class _SourceCategoryStrip extends StatelessWidget {
                     borderRadius: BorderRadius.circular(11),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
+                      constraints: const BoxConstraints(minHeight: 44),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
                         vertical: 7,
@@ -2080,7 +2088,7 @@ class _MarketCategoryStrip extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
-    final pillHeight = compact ? 34.0 : 36.0;
+    final pillHeight = 44.0;
     final gap = compact ? 6.0 : 8.0;
 
     Widget buildPill(int index, {bool expand = false}) {

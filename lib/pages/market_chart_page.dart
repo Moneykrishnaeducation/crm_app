@@ -1221,7 +1221,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                 if (i == 0) unawaited(_loadChartPositions());
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 13),
+                padding: const EdgeInsets.symmetric(vertical: 15),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(tabs[i], style: TextStyle(fontSize: 12, fontWeight: _activePositionTab == i ? FontWeight.w800 : FontWeight.w500, color: _activePositionTab == i ? Theme.of(context).colorScheme.primary : muted)),
                   const SizedBox(height: 7),
@@ -2247,7 +2247,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                             color: _activeMarketTab == entry.$1 ? Theme.of(context).colorScheme.primary : muted,
                           )),
                           const SizedBox(height: 8),
-                          Container(height: 2.5, width: 34, decoration: BoxDecoration(
+                          Container(height: 3, width: 42, decoration: BoxDecoration(
                             color: _activeMarketTab == entry.$1 ? Theme.of(context).colorScheme.primary : Colors.transparent,
                             borderRadius: BorderRadius.circular(4),
                           )),
@@ -2268,17 +2268,21 @@ class _MarketChartPageState extends State<MarketChartPage> {
           // Fixed control rail: tools on the left, scrollable timeframes
           // in the center, and a dedicated return-to-live action on the right.
           SizedBox(
-            height: 44,
+            height: 52,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
                 children: [
                   SizedBox(
-                    width: 36,
+                    width: 44,
+                    height: 44,
                     child: PopupMenuButton<String>(
                       tooltip: 'Indicators',
                       padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.show_chart_rounded, size: 20),
+                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                      icon: Icon(Icons.show_chart_rounded, size: 21,
+                        color: (_showEma || _showBollinger || _showRsi || _showMacd)
+                            ? theme.colorScheme.primary : null),
                       onSelected: (value) => setState(() {
                         if (value == 'ema') _showEma = !_showEma;
                         if (value == 'bollinger') _showBollinger = !_showBollinger;
@@ -2294,11 +2298,15 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     ),
                   ),
                   SizedBox(
-                    width: 36,
+                    width: 44,
+                    height: 44,
                     child: PopupMenuButton<String>(
                       tooltip: 'Drawing tools',
                       padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.edit_outlined, size: 19),
+                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                      icon: Icon(Icons.edit_outlined, size: 20,
+                        color: _drawingTool != _DrawingTool.none
+                            ? theme.colorScheme.primary : null),
                       onSelected: (value) {
                         if (value == 'undo') { _removeLastDrawing(); return; }
                         if (value == 'manager') { _showDrawingManager(); return; }
@@ -2335,11 +2343,11 @@ class _MarketChartPageState extends State<MarketChartPage> {
                         final tf = _timeframes[index];
                         return Center(
                           child: SizedBox(
-                            width: 42,
-                            height: 32,
+                            width: 46,
+                            height: 36,
                             child: ChoiceChip(
                               label: Center(
-                                child: Text(tf, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                                child: Text(tf, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                               ),
                               selected: tf == _timeframe,
                               onSelected: (_) {
@@ -2363,17 +2371,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
                   ),
                   const SizedBox(width: 4),
                   SizedBox(
-                    height: 34,
+                    height: 42,
                     child: TextButton.icon(
                       onPressed: () => _candleChartKey.currentState?._jumpToLatest(),
                       style: TextButton.styleFrom(
                         foregroundColor: const Color(0xFF16A36A),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(48, 42),
+                        tapTargetSize: MaterialTapTargetSize.padded,
                       ),
-                      icon: const Icon(Icons.my_location_rounded, size: 15),
-                      label: const Text('Live', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                      icon: const Icon(Icons.my_location_rounded, size: 16),
+                      label: const Text('Live', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                     ),
                   ),
                 ],

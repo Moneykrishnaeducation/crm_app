@@ -2467,7 +2467,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                     )
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                      child: _CandleChart(key: _candleChartKey, candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
+                      child: _CandleChart(key: _candleChartKey, candles: _candles, positions: _chartOpenPositions, isDark: isDark, priceDigits: _priceDigits, showEma: _showEma, showBollinger: _showBollinger, showRsi: _showRsi, showMacd: _showMacd, drawings: _drawings, drawingTool: _drawingTool, selectedDrawingIndex: _selectedDrawingIndex, onDrawingCreated: _appendDrawing, onDrawingSelected: (index) => setState(() => _selectedDrawingIndex = index), onDrawingUpdated: _updateDrawing, selectedPosition: _selectedChartPosition, draftStopLoss: _draftStopLoss, draftTakeProfit: _draftTakeProfit, pointSize: _symbolPointSize, tickSize: _symbolTickSize, tickValue: _symbolTickValue, profitCurrency: _symbolProfitCurrency, quoteRevision: _chartQuoteRevision, candleRevision: _chartCandleRevision, liveBidListenable: _chartLiveBid, liveAskListenable: _chartLiveAsk, loadingOlder: _loadingOlder, hasMoreHistory: _hasMoreHistory, onLoadOlderHistory: _loadOlderHistory, onPositionLevelChanged: _setChartDraftLevel, allowPositionLevelDrag: !_isChartInvestorAccount, onPositionSelected: _selectChartPosition, onPositionDismissed: _dismissChartPositionPanel),
                     ),
           ),
           if (_selectedChartPosition != null)
@@ -2764,7 +2764,7 @@ class _QuoteValue extends StatelessWidget {
 }
 
 class _CandleChart extends StatefulWidget {
-  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.candleRevision, required this.liveBidListenable, required this.liveAskListenable, this.loadingOlder = false, this.hasMoreHistory = false, this.onLoadOlderHistory});
+  const _CandleChart({super.key, required this.candles, required this.positions, required this.isDark, required this.priceDigits, required this.showEma, required this.showBollinger, required this.showRsi, required this.showMacd, required this.drawings, required this.drawingTool, required this.selectedDrawingIndex, required this.onDrawingCreated, required this.onDrawingSelected, required this.onDrawingUpdated, required this.onPositionLevelChanged, required this.onPositionSelected, required this.onPositionDismissed, this.selectedPosition, this.draftStopLoss, this.draftTakeProfit, this.allowPositionLevelDrag = true, this.pointSize = 0.01, this.tickSize = 0.01, this.tickValue = 0, this.profitCurrency = '', required this.quoteRevision, required this.candleRevision, required this.liveBidListenable, required this.liveAskListenable, this.loadingOlder = false, this.hasMoreHistory = false, this.onLoadOlderHistory});
   final List<ChartCandle> candles;
   final List<Map<String, dynamic>> positions;
   final bool isDark;
@@ -2780,6 +2780,7 @@ class _CandleChart extends StatefulWidget {
   final ValueChanged<int?> onDrawingSelected;
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
   final void Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
+  final bool allowPositionLevelDrag;
   final ValueChanged<Map<String, dynamic>> onPositionSelected;
   final VoidCallback onPositionDismissed;
   final Map<String, dynamic>? selectedPosition;
@@ -2837,7 +2838,7 @@ class _CandleChartState extends State<_CandleChart> {
   Offset? _gestureStartFocalPoint;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
-  // Position protection levels are intentionally non-draggable on the chart.
+  ({Map<String, dynamic> position, bool isStopLoss})? _draggingPositionLevel;
 
   List<Map<String, dynamic>> get _displayPositions {
     final selected = widget.selectedPosition;
@@ -3393,7 +3394,13 @@ class _CandleChartState extends State<_CandleChart> {
               onScaleStart: (details) {
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
-                // SL/TP lines remain selectable by tap, but never draggable.
+                _draggingPositionLevel = null;
+                if (widget.allowPositionLevelDrag && widget.drawingTool == _DrawingTool.none && details.pointerCount == 1) {
+                  _draggingPositionLevel = _hitTestPositionLevel(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  if (_draggingPositionLevel != null) {
+                    widget.onPositionSelected(_draggingPositionLevel!.position);
+                  }
+                }
                 final selected = widget.selectedDrawingIndex;
                 if (positionLevel == null &&
                     widget.drawingTool == _DrawingTool.none &&
@@ -3436,7 +3443,12 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartScaleOffset = _priceScaleOffset;
               },
               onScaleUpdate: (details) {
-                if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
+                if (_draggingPositionLevel != null && details.pointerCount == 1) {
+                  final price = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  if (price != null && price.isFinite && price > 0) {
+                    widget.onPositionLevelChanged(_draggingPositionLevel!.position, _draggingPositionLevel!.isStopLoss, price);
+                  }
+                } else if (_movingDrawing && _moveStartPoint != null && _moveStartPrice != null && _moveOriginal != null && details.pointerCount == 1) {
                   final selected = widget.selectedDrawingIndex;
                   final currentPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (selected != null && currentPrice != null) {
@@ -3532,6 +3544,7 @@ class _CandleChartState extends State<_CandleChart> {
               onScaleEnd: (_) async {
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
+                _draggingPositionLevel = null;
                 _moveStartPoint = null;
                 _moveStartPrice = null;
                 _moveOriginal = null;

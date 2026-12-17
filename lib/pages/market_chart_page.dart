@@ -4400,10 +4400,30 @@ class _CandlePainter extends CustomPainter {
       // price, not a live floating-P/L projection. It must not move when the
       // bid/ask quote changes.
       double? estimatedProfit(double target) {
-        if (tickSize <= 0 || tickValue <= 0 || volume == null) return null;
+        if (volume == null || volume <= 0) return null;
         final signedMove = (target - entry) * (isBuy ? 1 : -1);
-        final estimate = signedMove / tickSize * tickValue * volume;
-        return estimate.isFinite ? estimate : null;
+        // Primary: MT5 tick economics are account-currency aware.
+        if (tickSize > 0 && tickValue > 0) {
+          final estimate = signedMove / tickSize * tickValue * volume;
+          if (estimate.isFinite) return estimate;
+        }
+        // Fallback for symbols such as XAUUSD when the broker omits
+        // trade_tick_value: contract size converts price movement to the
+        // symbol's profit/quote currency. This remains anchored to entry.
+        final contractSize = positionValue(
+          _symbolMarketDetails,
+          ['contract_size', 'contractSize', 'trade_contract_size'],
+        ) ?? positionValue(
+          _symbolMarketDetails['specification'] is Map
+              ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+              : const <String, dynamic>{},
+          ['contract_size', 'contractSize', 'trade_contract_size'],
+        );
+        if (contractSize != null && contractSize > 0) {
+          final estimate = signedMove * contractSize * volume;
+          if (estimate.isFinite) return estimate;
+        }
+        return null;
       }
       final livePrice = isBuy ? liveBid : liveAsk;
       final actualProfit = positionValue(position, ['profit', 'Profit', 'floating_profit', 'pnl']);

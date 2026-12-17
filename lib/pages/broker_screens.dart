@@ -5411,6 +5411,33 @@ class ActivityFundTransaction {
   final bool isPartial;
 }
 
+String _brokerAccountCategory(BrokerAccount account) {
+  final metadata =
+      '${account.accountType} ${account.groupName} ${account.name}'
+          .toLowerCase()
+          .replaceAll('_', ' ')
+          .replaceAll('-', ' ');
+  if (account.type.toLowerCase().contains('demo') ||
+      metadata.contains('demo')) {
+    return 'Demo';
+  }
+  final isMam = metadata.contains('mam');
+  final isPamm = metadata.contains('pamm');
+  final isManager =
+      metadata.contains('manager') || metadata.contains('master');
+  final isInvestor =
+      metadata.contains('investor') ||
+      metadata.contains('investment') ||
+      metadata.contains('participant');
+  if (isMam && isManager) return 'MAM Manager';
+  if (isMam && isInvestor) return 'MAM Investor';
+  if (isPamm && isManager) return 'PAMM Manager';
+  if (isPamm && isInvestor) return 'PAMM Investor';
+  if (isMam) return 'MAM Manager';
+  if (isPamm) return 'PAMM Manager';
+  return 'Real Account';
+}
+
 class BrokerTransactionsPage extends StatefulWidget {
   const BrokerTransactionsPage({
     super.key,
@@ -8122,32 +8149,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   // ─── End skeleton helpers ──────────────────────────────────────────────────
 
-  String _accountCategory(BrokerAccount account) {
-    final metadata =
-        '${account.accountType} ${account.groupName} ${account.name}'
-            .toLowerCase()
-            .replaceAll('_', ' ')
-            .replaceAll('-', ' ');
-    if (account.type.toLowerCase().contains('demo') ||
-        metadata.contains('demo')) {
-      return 'Demo';
-    }
-    final isMam = metadata.contains('mam');
-    final isPamm = metadata.contains('pamm');
-    final isManager =
-        metadata.contains('manager') || metadata.contains('master');
-    final isInvestor =
-        metadata.contains('investor') ||
-        metadata.contains('investment') ||
-        metadata.contains('participant');
-    if (isMam && isManager) return 'MAM Manager';
-    if (isMam && isInvestor) return 'MAM Investor';
-    if (isPamm && isManager) return 'PAMM Manager';
-    if (isPamm && isInvestor) return 'PAMM Investor';
-    if (isMam) return 'MAM Manager';
-    if (isPamm) return 'PAMM Manager';
-    return 'Real Account';
-  }
+  String _accountCategory(BrokerAccount account) =>
+      _brokerAccountCategory(account);
 
   bool get _isSelectedInvestorAccount {
     final login = _selectedLogin.trim();

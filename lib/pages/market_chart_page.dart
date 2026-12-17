@@ -3402,7 +3402,7 @@ class _CandleChartState extends State<_CandleChart> {
                   }
                 }
                 final selected = widget.selectedDrawingIndex;
-                if (positionLevel == null &&
+                if (_draggingPositionLevel == null &&
                     widget.drawingTool == _DrawingTool.none &&
                     selected != null &&
                     selected >= 0 &&

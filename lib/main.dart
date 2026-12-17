@@ -2429,8 +2429,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             accountLogin: _chartInitialAccountLogin,
             isInvestorAccount: _accounts.any((account) =>
                 account.login == _chartInitialAccountLogin &&
-                (_accountCategory(account) == 'MAM Investor' ||
-                    _accountCategory(account) == 'PAMM Investor')),
+                (_brokerAccountCategory(account) == 'MAM Investor' ||
+                    _brokerAccountCategory(account) == 'PAMM Investor')),
             onBack: _handleBack,
             symbolPickerController: _chartSymbolPickerController,
           ),

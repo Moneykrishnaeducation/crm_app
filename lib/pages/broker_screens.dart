@@ -800,8 +800,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                       },
                     ),
                   ],
-                  const SizedBox(height: 18),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   _MarketsSection(
                     items: _marketItems,
                     loading: _symbolsLoading,

@@ -52,12 +52,14 @@ class MarketChartPage extends StatefulWidget {
     super.key,
     required this.symbol,
     required this.accountLogin,
+    this.isInvestorAccount = false,
     this.onBack,
     this.symbolPickerController,
   });
 
   final String symbol;
   final String accountLogin;
+  final bool isInvestorAccount;
   final VoidCallback? onBack;
   final MarketChartSymbolPickerController? symbolPickerController;
 
@@ -1075,14 +1077,14 @@ class _MarketChartPageState extends State<MarketChartPage> {
               decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9)),
               child: Text('Investor account · Read only', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)))
           else Row(children: [
-            Expanded(child: SizedBox(height: 38, child: OutlinedButton.icon(
+            Expanded(child: SizedBox(height: 48, child: OutlinedButton.icon(
               onPressed: busy ? null : () => _showChartTradeModify(row, isPending: isPending),
               icon: const Icon(Icons.tune_rounded, size: 14),
               label: Text(isPending ? 'Modify order' : 'Modify S/L · T/P', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
               style: OutlinedButton.styleFrom(foregroundColor: scheme.primary, side: BorderSide(color: scheme.primary.withValues(alpha: .4)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
             ))),
             const SizedBox(width: 8),
-            Expanded(child: SizedBox(height: 38, child: FilledButton.icon(
+            Expanded(child: SizedBox(height: 48, child: FilledButton.icon(
               onPressed: busy ? null : () => _confirmChartTradeAction(row, isPending: isPending),
               icon: Icon(isPending ? Icons.delete_outline_rounded : Icons.close_rounded, size: 15),
               label: Text(isPending ? 'Cancel order' : 'Close position', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
@@ -1094,12 +1096,13 @@ class _MarketChartPageState extends State<MarketChartPage> {
     );
   }
 
-  bool get _isChartInvestorAccount {
-    final role = (widget.accountLogin).toLowerCase();
-    return role.contains('investor');
-  }
+  bool get _isChartInvestorAccount => widget.isInvestorAccount;
 
   Future<void> _confirmChartTradeAction(Map<String, dynamic> row, {required bool isPending}) async {
+    if (_isChartInvestorAccount) {
+      _showChartMessage('Investor accounts are view-only and cannot modify or close trades.');
+      return;
+    }
     final ticket = _chartTicket(row);
     if (ticket.isEmpty) return;
     final confirmed = await showModalBottomSheet<bool>(
@@ -1136,6 +1139,10 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   Future<void> _showChartTradeModify(Map<String, dynamic> row, {required bool isPending}) async {
+    if (_isChartInvestorAccount) {
+      _showChartMessage('Investor accounts are view-only and cannot modify trades.');
+      return;
+    }
     final ticket = _chartTicket(row);
     if (ticket.isEmpty) return;
     final orderPrice = _chartNumber(row, ['price_order', 'priceOpen', 'price_open', 'price', 'entry_price']);

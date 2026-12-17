@@ -1202,14 +1202,14 @@ class _QuotesPageState extends State<QuotesPage> {
                       compact: compact,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   _SourceCategoryStrip(
                     categories: _visibleSourceCategories,
                     accounts: _accounts,
                     selectedCategory: _selectedSourceCategory,
                     onSelect: _selectSourceCategory,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   _AccountSelectorStrip(
                     accounts: visibleAccounts,
                     selectedAccount: _selectedAccount,
@@ -1218,7 +1218,7 @@ class _QuotesPageState extends State<QuotesPage> {
                     loading: _accountsLoading && _accounts.isEmpty,
                     onSelect: _selectAccount,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   _QuotesSearchBar(
                     controller: _searchController,
                     query: _searchQuery,
@@ -1229,7 +1229,7 @@ class _QuotesPageState extends State<QuotesPage> {
                       setState(() => _searchQuery = '');
                     },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   _MarketCategoryStrip(
                     tabs: _marketTabs,
                     selectedIndex: _selectedMarketTabIndex,
@@ -1240,7 +1240,7 @@ class _QuotesPageState extends State<QuotesPage> {
                       setState(() => _selectedMarketTabIndex = index);
                     },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                 ],
               ),
             ),
@@ -1395,7 +1395,7 @@ class _QuotesPageState extends State<QuotesPage> {
                               accountLogin: item.accountLogin,
                             );
                           }
-                        : () => _toggleFavorite(item.symbol),
+                        : null,
                   );
                 },
               ),
@@ -2543,11 +2543,13 @@ class _QuoteRow extends StatelessWidget {
         : scheme.outlineVariant.withValues(alpha: 0.45);
 
     return Semantics(
-      button: onTap != null,
+      button: onTap != null || onLongPress != null,
       label: '${item.symbol}, sell ${item.sell}, buy ${item.buy}',
-      hint: canTrade
-          ? 'Tap to open the chart. Long press for quick trade, pending order and favorite actions.'
-          : 'Tap to open the chart. Long press for available symbol actions.',
+      hint: onTap != null
+          ? (canTrade
+              ? 'Tap to open the chart. Long press for quick trade, pending order and favorite actions.'
+              : 'Tap to open the chart. Long press for available symbol actions.')
+          : 'Chart navigation is unavailable for this account. Long press for available symbol actions.',
       child: Material(
         color: Colors.transparent,
         child: InkWell(

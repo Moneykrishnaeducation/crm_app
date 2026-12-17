@@ -3878,18 +3878,8 @@ class _ChartIndicatorData {
     required bool showMacd,
   }) {
     final closes = candles.map((candle) => candle.close).toList(growable: false);
-    final averages = <int, List<double?>>{};
-    for (final period in const [5, 10, 20, 50]) {
-      if (closes.length < period) continue;
-      final values = List<double?>.filled(closes.length, null);
-      var total = 0.0;
-      for (var i = 0; i < closes.length; i++) {
-        total += closes[i];
-        if (i >= period) total -= closes[i - period];
-        if (i >= period - 1) values[i] = total / period;
-      }
-      averages[period] = values;
-    }
+    // Do not preload SMA overlays. The initial chart opens with price candles
+    // only; users can enable supported indicators from the toolbar.
 
     List<double>? emaValues;
     if (showEma && closes.length >= 20) {
@@ -4173,35 +4163,6 @@ class _CandlePainter extends CustomPainter {
         Paint()..color = color,
       );
 
-    }
-
-    const movingAverageColors = <int, Color>{
-      5: Color(0xFFE4B64B),
-      10: Color(0xFF39A7C8),
-      20: Color(0xFF3976C8),
-      50: Color(0xFFCE6B91),
-    };
-    for (final entry in movingAverageColors.entries) {
-      final values = indicatorData.movingAverages[entry.key];
-      if (values == null) continue;
-      final path = Path();
-      var started = false;
-      for (var i = 0; i < values.length; i++) {
-        final value = values[i];
-        if (value == null) continue;
-        final point = Offset(plot.left + step * (i + 0.5), priceY(value));
-        if (!started) {
-          path.moveTo(point.dx, point.dy);
-          started = true;
-        } else {
-          path.lineTo(point.dx, point.dy);
-        }
-      }
-      canvas.drawPath(path, Paint()
-        ..color = entry.value
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..strokeCap = StrokeCap.round);
     }
 
     final emaValues = indicatorData.ema;

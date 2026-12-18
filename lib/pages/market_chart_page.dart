@@ -2916,6 +2916,12 @@ class _CandleChartState extends State<_CandleChart> {
   @override
   void initState() {
     super.initState();
+    _knownCandleCount = widget.candles.length;
+    _knownLastCandleTime =
+        widget.candles.isEmpty ? null : widget.candles.last.time;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybePrefetchOlderHistory();
+    });
     // Refresh the live-candle countdown independently of quote frequency.
     _candleCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
@@ -3042,17 +3048,6 @@ class _CandleChartState extends State<_CandleChart> {
     _cachedShowMacd = widget.showMacd;
     _cachedIndicatorData = data;
     return data;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _knownCandleCount = widget.candles.length;
-    _knownLastCandleTime =
-        widget.candles.isEmpty ? null : widget.candles.last.time;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _maybePrefetchOlderHistory();
-    });
   }
 
   @override
@@ -4741,7 +4736,7 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.profitCurrency != profitCurrency ||
     oldDelegate.liveBid != liveBid ||
     oldDelegate.liveAsk != liveAsk ||
-    oldDelegate.timeframe != timeframe,
+    oldDelegate.timeframe != timeframe ||
     oldDelegate.showEma != showEma ||
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||

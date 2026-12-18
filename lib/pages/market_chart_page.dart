@@ -2543,6 +2543,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
                       child: _CandleChart(
                         key: _candleChartKey,
                         candles: _candles,
+                        timeframe: _timeframe,
                         positions: _chartOpenPositions,
                         symbolMarketDetails: _symbolMarketDetails,
                         isDark: isDark,
@@ -2836,6 +2837,7 @@ class _CandleChart extends StatefulWidget {
   const _CandleChart({
     super.key,
     required this.candles,
+    required this.timeframe,
     required this.positions,
     required this.symbolMarketDetails,
     required this.isDark,
@@ -2870,6 +2872,7 @@ class _CandleChart extends StatefulWidget {
     this.onLoadOlderHistory,
   });
   final List<ChartCandle> candles;
+  final String timeframe;
   final List<Map<String, dynamic>> positions;
   final Map<String, dynamic> symbolMarketDetails;
   final bool isDark;
@@ -2908,6 +2911,23 @@ class _CandleChart extends StatefulWidget {
 }
 
 class _CandleChartState extends State<_CandleChart> {
+  Timer? _candleCountdownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh the live-candle countdown independently of quote frequency.
+    _candleCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _candleCountdownTimer?.cancel();
+    super.dispose();
+  }
+
   // Start with a closer candle view; users can still pinch to zoom out.
   int _visibleCount = 40;
   List<ChartCandle>? _cachedVisibleCandles;
@@ -3745,6 +3765,7 @@ class _CandleChartState extends State<_CandleChart> {
                   profitCurrency: widget.profitCurrency,
                   liveBid: widget.liveBidListenable.value,
                   liveAsk: widget.liveAskListenable.value,
+                  timeframe: widget.timeframe,
                   showEma: widget.showEma,
                   showBollinger: widget.showBollinger,
                   showRsi: widget.showRsi,
@@ -4085,6 +4106,7 @@ class _CandlePainter extends CustomPainter {
     this.profitCurrency = '',
     this.liveBid,
     this.liveAsk,
+    required this.timeframe,
     this.showEma = false,
     this.showBollinger = false,
     this.showRsi = false,
@@ -4112,6 +4134,7 @@ class _CandlePainter extends CustomPainter {
   final String profitCurrency;
   final double? liveBid;
   final double? liveAsk;
+  final String timeframe;
   final bool showEma;
   final bool showBollinger;
   final bool showRsi;
@@ -4640,21 +4663,49 @@ class _CandlePainter extends CustomPainter {
     // Do not label a historical candle close as the current market price.
     final current = liveBid;
     if (current != null && current > 0) {
-    final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();
-    final currentLine = Paint()
-      ..color = up.withValues(alpha: 0.85)
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    for (var x = plot.left; x < plot.right; x += 8) {
-      canvas.drawLine(Offset(x, currentY), Offset(math.min(x + 4, plot.right).toDouble(), currentY), currentLine);
-    }
-    final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 9, right - 3, 18);
-    canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = up);
-    final currentLabel = TextPainter(
-      text: TextSpan(text: current.toStringAsFixed(priceDigits), style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: right - 5);
-    currentLabel.paint(canvas, Offset(plot.right + 4, currentY - 5));
+      final currentY = priceY(current).clamp(plot.top, plot.bottom).toDouble();
+      final currentLine = Paint()
+        ..color = up.withValues(alpha: 0.85)
+        ..strokeWidth = 1
+        ..style = PaintingStyle.stroke;
+      for (var x = plot.left; x < plot.right; x += 8) {
+        canvas.drawLine(Offset(x, currentY), Offset(math.min(x + 4, plot.right).toDouble(), currentY), currentLine);
+      }
+
+      // Countdown to the close of the active broker timeframe candle.
+      final now = DateTime.now().toUtc();
+      final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
+      final fixedSeconds = <String, int>{
+        'M1': 60, 'M5': 300, 'M15': 900, 'M30': 1800,
+        'H1': 3600, 'H4': 14400, 'D1': 86400, 'W1': 604800,
+      };
+      int remainingSeconds;
+      if (timeframe == 'MN1') {
+        final nextMonth = DateTime.utc(now.year, now.month + 1, 1);
+        remainingSeconds = (nextMonth.millisecondsSinceEpoch ~/ 1000) - nowSeconds;
+      } else {
+        final duration = fixedSeconds[timeframe] ?? 3600;
+        remainingSeconds = duration - (nowSeconds % duration);
+      }
+      remainingSeconds = remainingSeconds.clamp(0, 31 * 24 * 60 * 60).toInt();
+      final hours = remainingSeconds ~/ 3600;
+      final minutes = (remainingSeconds % 3600) ~/ 60;
+      final seconds = remainingSeconds % 60;
+      final countdown = hours > 0
+          ? '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}'
+          : '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+
+      final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 17, right - 3, 34);
+      canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = const Color(0xFF26A69A));
+      final currentLabel = TextPainter(
+        text: TextSpan(
+          text: '${current.toStringAsFixed(priceDigits)}\n$countdown',
+          style: const TextStyle(color: Colors.white, fontSize: 8, height: 1.2, fontWeight: FontWeight.w700),
+        ),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.left,
+      )..layout(maxWidth: right - 5);
+      currentLabel.paint(canvas, Offset(plot.right + 4, currentY - currentLabel.height / 2));
     }
 
     // Show a denser bottom time scale, similar to a trading terminal.
@@ -4690,6 +4741,7 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.profitCurrency != profitCurrency ||
     oldDelegate.liveBid != liveBid ||
     oldDelegate.liveAsk != liveAsk ||
+    oldDelegate.timeframe != timeframe,
     oldDelegate.showEma != showEma ||
     oldDelegate.showBollinger != showBollinger ||
     oldDelegate.showRsi != showRsi ||

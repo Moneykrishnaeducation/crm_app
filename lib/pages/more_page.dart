@@ -67,6 +67,13 @@ class _BrokerMorePageState extends State<BrokerMorePage> {
             _MoreMenuGroup(
               children: [
                 _MoreMenuRow(
+                  icon: LucideIcons.lineChart,
+                  title: 'Market Chart',
+                  subtitle: 'View live price charts and market activity',
+                  accent: const Color(0xFF365CEB),
+                  onTap: () => widget.onSelectPage('Market Chart'),
+                ),
+                _MoreMenuRow(
                   icon: LucideIcons.candlestickChart,
                   title: 'Quotes',
                   subtitle: 'Live MT5 market prices and watchlist',

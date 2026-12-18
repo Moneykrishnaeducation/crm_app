@@ -2000,6 +2000,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         page != 'Version Management') {
       return;
     }
+    if (page == 'Market Chart') {
+      final accountLogin = _selectedAccount?.login ??
+          (_accounts.isNotEmpty ? _accounts.first.login : '');
+      _openMarketChart(
+        symbol: _chartInitialSymbol,
+        accountLogin: accountLogin,
+      );
+      return;
+    }
     final primaryTab = switch (page) {
       'Dashboard' => 0,
       'Transactions' => 1,

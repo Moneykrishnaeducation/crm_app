@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_notifications.dart';
@@ -156,6 +157,10 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   bool _positionPanelModifyMode = true;
   bool _editingStopLossLevel = false;
   bool _editingTakeProfitLevel = false;
+  double _positionPanelDragDy = 0.0;
+  bool? _positionPanelResultSuccess;
+  String _positionPanelResultTitle = '';
+  String _positionPanelResultMessage = '';
   final Set<String> _expandedChartPositionTickets = <String>{};
 
   @override
@@ -205,6 +210,9 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _lastQuoteReceivedAt = null;
     _lastQuoteTickTime = null;
     _savingPositionChanges = false;
+    _positionPanelResultSuccess = null;
+    _positionPanelResultTitle = '';
+    _positionPanelResultMessage = '';
     _placingChartOrder = false;
     _chartLiveBid.value = null;
     _chartLiveAsk.value = null;
@@ -548,6 +556,9 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       _editingStopLossLevel = false;
       _editingTakeProfitLevel = false;
       _positionPanelModifyMode = true;
+      _positionPanelResultSuccess = null;
+      _positionPanelResultTitle = '';
+      _positionPanelResultMessage = '';
     });
   }
 
@@ -559,6 +570,9 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       _positionPanelModifyMode = true;
       _editingStopLossLevel = false;
       _editingTakeProfitLevel = false;
+      _positionPanelResultSuccess = null;
+      _positionPanelResultTitle = '';
+      _positionPanelResultMessage = '';
     });
   }
 
@@ -599,34 +613,26 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Position ticket is missing.')));
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Close position?'),
-        content: Text('Close ticket #$ticket at the current market price?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Close position')),
-        ],
-      ),
+    final confirmed = await _showTradeConfirmBottomSheet(
+      position,
+      onConfirm: () async {
+        final result = await AuthApi.instance.closePosition(accountId: accountLogin, ticket: ticket);
+        if (result['success'] == false) {
+          throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the close request.');
+        }
+        if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin) {
+          setState(() {
+            _selectedChartPosition = null;
+            _draftStopLoss = null;
+            _draftTakeProfit = null;
+          });
+        }
+        await _loadChartPositions();
+        return result['message']?.toString() ?? 'Position closed at current market price.';
+      },
     );
-    if (confirmed != true || !mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
-    setState(() => _savingPositionChanges = true);
-    try {
-      final result = await AuthApi.instance.closePosition(accountId: accountLogin, ticket: ticket);
-      if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the close request.');
-      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
-      setState(() {
-        _selectedChartPosition = null;
-        _draftStopLoss = null;
-        _draftTakeProfit = null;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position close request completed.')));
-      await _loadChartPositions();
-    } catch (error) {
-      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to close position: ${error.toString().replaceFirst('Exception: ', '')}')));
-    } finally {
-      if (mounted && generation == _contextGeneration) setState(() => _savingPositionChanges = false);
+    if (confirmed == true && mounted && generation == _contextGeneration) {
+      setState(() => _savingPositionChanges = false);
     }
   }
 
@@ -655,7 +661,10 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No SL/TP changes to apply.')));
       return;
     }
-    setState(() => _savingPositionChanges = true);
+    setState(() {
+      _savingPositionChanges = true;
+      _positionPanelResultSuccess = null;
+    });
     try {
       final result = await AuthApi.instance.modifyPosition(
         accountId: accountLogin,
@@ -663,15 +672,33 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
         stopLoss: slChanged ? newSl : null,
         takeProfit: tpChanged ? newTp : null,
       );
-      if (result['success'] == false) throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');
+      if (result['success'] == false) {
+        throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');
+      }
       if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Position protection updated.')));
-      setState(() { _selectedChartPosition = null; _draftStopLoss = null; _draftTakeProfit = null; });
+      setState(() {
+        _savingPositionChanges = false;
+        _editingStopLossLevel = false;
+        _editingTakeProfitLevel = false;
+        _positionPanelResultSuccess = true;
+        _positionPanelResultTitle = 'Position Updated!';
+        _positionPanelResultMessage = result['message']?.toString() ?? 'Position protection updated.';
+      });
       await _loadChartPositions();
     } catch (error) {
-      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to modify position: ${error.toString().replaceFirst('Exception: ', '')}')));
+      if (!mounted || generation != _contextGeneration || accountLogin != widget.accountLogin) return;
+      setState(() {
+        _savingPositionChanges = false;
+        _positionPanelResultSuccess = false;
+        _positionPanelResultTitle = 'Modify Rejected';
+        _positionPanelResultMessage = error is AuthApiException
+            ? error.message
+            : error.toString().replaceFirst('Exception: ', '');
+      });
     } finally {
-      if (mounted && generation == _contextGeneration) setState(() => _savingPositionChanges = false);
+      if (mounted && generation == _contextGeneration && _savingPositionChanges) {
+        setState(() => _savingPositionChanges = false);
+      }
     }
   }
 
@@ -777,7 +804,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     };
     if (key == 'trade_mode' && code != null) return tradeModes[code] ?? value.toString();
     if (key == 'trade_execution' && code != null) return executionModes[code] ?? value.toString();
-    if (key == 'digits') return '${value.toString()} decimal places';
+    if (key == 'digits') return '${value.toString()} ';
     if (key == 'contract_size') return '${_detailText(value)} units / lot';
     if (key == 'minimum_volume' || key == 'maximum_volume' || key == 'volume_step') {
       // MT5 Manager exposes these limits in 1/10,000-lot units.
@@ -958,15 +985,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
             ('Saturday', _sessionSummary(quoteSessions, 'Saturday')),
             ('Sunday', _sessionSummary(quoteSessions, 'Sunday')),
           ], foreground, muted),
-          if (spec['path'] != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: Text('MT5 symbol path: ${spec['path']}', style: TextStyle(fontSize: 10, color: muted)),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text('Session times use the broker MT5 server timezone.', style: TextStyle(fontSize: 10, color: muted)),
-          ),
+          
         ],
       ),
     );
@@ -1136,22 +1155,110 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
 
   bool get _isChartInvestorAccount => widget.isInvestorAccount;
 
-  Future<void> _confirmChartTradeAction(Map<String, dynamic> row, {required bool isPending}) async {
-    if (_isChartInvestorAccount) {
-      _showChartMessage('Investor accounts are view-only and cannot modify or close trades.');
-      return;
-    }
+  Widget _buildTradeResultContent({
+    required BuildContext sheetContext,
+    required bool success,
+    required String title,
+    required String message,
+    VoidCallback? onRetry,
+    VoidCallback? onDone,
+  }) {
+    final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF334B6E) : const Color(0xFFE2E8F0),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        success
+            ? SvgPicture.asset('assets/icons/Done1.svg', width: 88, height: 88)
+            : Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF431F25) : const Color(0xFFFFEEEE),
+                  shape: BoxShape.circle,
+                ),
+                child: const Center(
+                  child: Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFDC2626)),
+                ),
+              ),
+        const SizedBox(height: 20),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: Theme.of(sheetContext).colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 28),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: success ? const Color(0xFF10B981) : const Color(0xFFDC2626),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onPressed: () {
+              if (!success && onRetry != null) {
+                onRetry();
+              } else if (onDone != null) {
+                onDone();
+              } else {
+                Navigator.of(sheetContext).pop(success);
+              }
+            },
+            child: Text(
+              success ? 'Done' : 'Try Again',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<bool?> _showTradeConfirmBottomSheet(
+    Map<String, dynamic> row, {
+    bool isPending = false,
+    Future<String> Function()? onConfirm,
+  }) {
     final ticket = _chartTicket(row);
-    if (ticket.isEmpty) return;
     final scheme = Theme.of(context).colorScheme;
     final symbolLabel = _positionValue(row, ['symbol', 'Symbol'], fallback: _activeSymbol);
     final initialVolume = _positionNumber(row, ['volume', 'Volume', 'lots', 'size', 'amount']) ?? 0;
     final initialPrice = _positionNumber(row, ['currentPrice', 'price_current', 'current_price', 'price_open', 'open_price', 'openPrice', 'price']) ?? 0;
     final initialProfit = _positionNumber(row, ['profit', 'Profit', 'floating_profit', 'pnl']) ?? 0;
-    final confirmed = await showModalBottomSheet<bool>(
+    var submitting = false;
+    bool? resultSuccess;
+    var resultTitle = '';
+    var resultMessage = '';
+    return showModalBottomSheet<bool>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
+      isDismissible: true,
+      enableDrag: true,
       backgroundColor: scheme.surface,
       showDragHandle: false,
       shape: const RoundedRectangleBorder(
@@ -1160,197 +1267,258 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.88,
       ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      isPending ? Icons.delete_outline_rounded : Icons.cancel_outlined,
-                      color: const Color(0xFFEF4444),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => PopScope(
+          canPop: !submitting,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: resultSuccess != null
+                  ? _buildTradeResultContent(
+                      sheetContext: ctx,
+                      success: resultSuccess!,
+                      title: resultTitle,
+                      message: resultMessage,
+                      onRetry: () => setModalState(() => resultSuccess = null),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          isPending ? 'Cancel Order' : 'Close Position',
-                          style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
+                        Center(
+                          child: Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                isPending ? Icons.delete_outline_rounded : Icons.cancel_outlined,
+                                color: const Color(0xFFEF4444),
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isPending ? 'Cancel Order' : 'Close Position',
+                                    style: TextStyle(
+                                      color: scheme.onSurface,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '$symbolLabel · #$ticket',
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
                         Text(
-                          '$symbolLabel · #$ticket',
+                          isPending
+                              ? 'Are you sure you want to cancel this pending order?'
+                              : 'Are you sure you want to close this position at the current market price?',
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
-                            fontSize: 12,
+                            fontSize: 13,
+                            height: 1.45,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                isPending
-                    ? 'Are you sure you want to cancel this pending order?'
-                    : 'Are you sure you want to close this position at the current market price?',
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontSize: 13,
-                  height: 1.45,
-                ),
-              ),
-              if (!isPending) ...[
-                const SizedBox(height: 14),
-                ValueListenableBuilder<List<Map<String, dynamic>>>(
-                  valueListenable: AppNotificationCenter.instance.portfolioPositionsNotifier,
-                  builder: (context, allRows, _) {
-                    Map<String, dynamic>? liveRow;
-                    for (final item in allRows) {
-                      final rowAccount = (item['_accountId'] ?? '').toString().trim();
-                      final rowTicket = _chartTicket(item);
-                      if (rowAccount == widget.accountLogin && rowTicket == ticket) {
-                        liveRow = item;
-                        break;
-                      }
-                    }
-                    final livePrice = liveRow == null
-                        ? initialPrice
-                        : (_positionNumber(liveRow, ['currentPrice', 'price_current', 'current_price', 'PriceCurrent']) ?? initialPrice);
-                    final liveProfit = liveRow == null
-                        ? initialProfit
-                        : (_positionNumber(liveRow, ['profit', 'Profit', 'floating_profit', 'pnl']) ?? initialProfit);
-                    Widget confirmRow(String label, String value, {Color? valueColor}) => Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        Text(
-                          value,
-                          style: TextStyle(
-                            color: valueColor ?? scheme.onSurface,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    );
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: scheme.outlineVariant),
-                      ),
-                      child: Column(
-                        children: [
-                          confirmRow('Volume', '${initialVolume.toStringAsFixed(2)} Lots'),
-                          const SizedBox(height: 10),
-                          confirmRow('Market Price', '$livePrice'),
-                          const SizedBox(height: 10),
-                          confirmRow(
-                            'Floating P&L',
-                            '${liveProfit >= 0 ? '+' : '-'}\$ ${liveProfit.abs().toStringAsFixed(2)} USD',
-                            valueColor: liveProfit >= 0 ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
+                        if (!isPending) ...[
+                          const SizedBox(height: 14),
+                          ValueListenableBuilder<List<Map<String, dynamic>>>(
+                            valueListenable: AppNotificationCenter.instance.portfolioPositionsNotifier,
+                            builder: (context, allRows, _) {
+                              Map<String, dynamic>? liveRow;
+                              for (final item in allRows) {
+                                final rowAccount = (item['_accountId'] ?? '').toString().trim();
+                                final rowTicket = _chartTicket(item);
+                                if (rowAccount == widget.accountLogin && rowTicket == ticket) {
+                                  liveRow = item;
+                                  break;
+                                }
+                              }
+                              final livePrice = liveRow == null
+                                  ? initialPrice
+                                  : (_positionNumber(liveRow, ['currentPrice', 'price_current', 'current_price', 'PriceCurrent']) ?? initialPrice);
+                              final liveProfit = liveRow == null
+                                  ? initialProfit
+                                  : (_positionNumber(liveRow, ['profit', 'Profit', 'floating_profit', 'pnl']) ?? initialProfit);
+                              Widget confirmRow(String label, String value, {Color? valueColor}) => Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  Text(
+                                    value,
+                                    style: TextStyle(
+                                      color: valueColor ?? scheme.onSurface,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              );
+                              return Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: scheme.outlineVariant),
+                                ),
+                                child: Column(
+                                  children: [
+                                    confirmRow('Volume', '${initialVolume.toStringAsFixed(2)} Lots'),
+                                    const SizedBox(height: 10),
+                                    confirmRow('Market Price', '$livePrice'),
+                                    const SizedBox(height: 10),
+                                    confirmRow(
+                                      'Floating P&L',
+                                      '${liveProfit >= 0 ? '+' : '-'}\$ ${liveProfit.abs().toStringAsFixed(2)} USD',
+                                      valueColor: liveProfit >= 0 ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                         ],
-                      ),
-                    );
-                  },
-                ),
-              ],
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        foregroundColor: scheme.onSurface,
-                        side: BorderSide(color: scheme.outlineVariant),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                      ),
-                      child: Text(
-                        isPending ? 'Keep Order' : 'Keep Position',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: submitting ? null : () => Navigator.of(ctx).pop(false),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  foregroundColor: scheme.onSurface,
+                                  side: BorderSide(color: scheme.outlineVariant),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                                ),
+                                child: Text(
+                                  isPending ? 'Keep Order' : 'Keep Position',
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: submitting
+                                    ? null
+                                    : () async {
+                                        if (onConfirm == null) {
+                                          Navigator.of(ctx).pop(true);
+                                          return;
+                                        }
+                                        setModalState(() => submitting = true);
+                                        try {
+                                          final msg = await onConfirm();
+                                          if (!ctx.mounted) return;
+                                          setModalState(() {
+                                            submitting = false;
+                                            resultSuccess = true;
+                                            resultTitle = isPending ? 'Order Cancelled!' : 'Position Closed!';
+                                            resultMessage = '${initialVolume.toStringAsFixed(2)} lots of $symbolLabel (#$ticket)\n$msg';
+                                          });
+                                        } catch (error) {
+                                          if (!ctx.mounted) return;
+                                          final errMsg = error is AuthApiException
+                                              ? error.message
+                                              : error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+                                          setModalState(() {
+                                            submitting = false;
+                                            resultSuccess = false;
+                                            resultTitle = isPending ? 'Cancel Rejected' : 'Close Rejected';
+                                            resultMessage = errMsg;
+                                          });
+                                        }
+                                      },
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  backgroundColor: const Color(0xFFEF4444),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                                ),
+                                child: submitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : Text(
+                                        isPending ? 'Confirm Cancel' : 'Confirm Close',
+                                        style: const TextStyle(fontWeight: FontWeight.w800),
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        backgroundColor: const Color(0xFFEF4444),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                      ),
-                      child: Text(
-                        isPending ? 'Confirm Cancel' : 'Confirm Close',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
-    if (confirmed != true || !mounted) return;
-    setState(() => _chartPositionBusyTickets.add(ticket));
-    try {
-      if (isPending) {
-        await AuthApi.instance.cancelPendingOrder(accountId: widget.accountLogin, ticket: ticket);
-        await _loadOtherPositionTabs();
-      } else {
-        await AuthApi.instance.closePosition(accountId: widget.accountLogin, ticket: ticket);
-        await _loadChartPositions();
-      }
-      if (mounted) _showChartMessage(isPending ? 'Pending order cancelled.' : 'Position closed.');
-    } catch (error) {
-      if (mounted) _showChartMessage(error is AuthApiException ? error.message : error.toString());
-    } finally {
-      if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
+  }
+
+  Future<void> _confirmChartTradeAction(Map<String, dynamic> row, {required bool isPending}) async {
+    if (_isChartInvestorAccount) {
+      _showChartMessage('Investor accounts are view-only and cannot modify or close trades.');
+      return;
     }
+    final ticket = _chartTicket(row);
+    if (ticket.isEmpty) return;
+    await _showTradeConfirmBottomSheet(
+      row,
+      isPending: isPending,
+      onConfirm: () async {
+        if (mounted) setState(() => _chartPositionBusyTickets.add(ticket));
+        try {
+          if (isPending) {
+            await AuthApi.instance.cancelPendingOrder(accountId: widget.accountLogin, ticket: ticket);
+            await _loadOtherPositionTabs();
+            return 'Pending order cancelled.';
+          } else {
+            await AuthApi.instance.closePosition(accountId: widget.accountLogin, ticket: ticket);
+            await _loadChartPositions();
+            return 'Position closed at current market price.';
+          }
+        } finally {
+          if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
+        }
+      },
+    );
   }
 
   Future<void> _showChartTradeModify(Map<String, dynamic> row, {required bool isPending}) async {
@@ -1368,57 +1536,213 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     final triggerController = TextEditingController(text: triggerPrice > 0 ? '$triggerPrice' : '');
     final slController = TextEditingController(text: sl > 0 ? '$sl' : '0');
     final tpController = TextEditingController(text: tp > 0 ? '$tp' : '0');
+    var submitting = false;
+    bool? resultSuccess;
+    var resultTitle = '';
+    var resultMessage = '';
+    String? validationError;
     try {
-      final values = await showModalBottomSheet<Map<String, double>>(
-        context: context, isScrollControlled: true, useSafeArea: true,
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        isDismissible: true,
+        enableDrag: true,
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        builder: (ctx) => Padding(padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
-          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(isPending ? 'Modify pending order' : 'Modify position protection', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 5),
-            Text('${_positionValue(row, ['symbol', 'Symbol'], fallback: _activeSymbol)} · #$ticket', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-            const SizedBox(height: 16),
-            if (isPending) ...[
-              TextField(controller: priceController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Order price')),
-              const SizedBox(height: 10),
-              if (_positionValue(row, ['type', 'Type', 'order_type']).toUpperCase().contains('STOP LIMIT')) ...[
-                TextField(controller: triggerController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Trigger price')),
-                const SizedBox(height: 10),
-              ],
-            ],
-            Row(children: [
-              Expanded(child: TextField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop loss'))),
-              const SizedBox(width: 10),
-              Expanded(child: TextField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take profit'))),
-            ]),
-            const SizedBox(height: 18),
-            FilledButton(onPressed: () {
-              final s = double.tryParse(slController.text.trim());
-              final t = double.tryParse(tpController.text.trim());
-              final p = double.tryParse(priceController.text.trim());
-              final tr = double.tryParse(triggerController.text.trim());
-              if (s == null || t == null || s < 0 || t < 0 || (isPending && (p == null || p <= 0))) {
-                _showChartMessage('Enter valid non-negative S/L and T/P values and a valid order price.');
-                return;
-              }
-              Navigator.pop(ctx, <String, double>{'sl': s, 'tp': t, if (p != null) 'price': p, if (tr != null) 'trigger': tr});
-            }, child: const Text('Save changes')),
-          ]))),
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSheetState) => PopScope(
+            canPop: !submitting,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24,
+              ),
+              child: resultSuccess != null
+                  ? _buildTradeResultContent(
+                      sheetContext: ctx,
+                      success: resultSuccess!,
+                      title: resultTitle,
+                      message: resultMessage,
+                      onRetry: () {
+                        setSheetState(() {
+                          resultSuccess = null;
+                          submitting = false;
+                        });
+                      },
+                    )
+                  : SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: Theme.of(ctx).brightness == Brightness.dark
+                                    ? const Color(0xFF334B6E)
+                                    : const Color(0xFFE2E8F0),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            isPending ? 'Modify pending order' : 'Modify position protection',
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${_positionValue(row, ['symbol', 'Symbol'], fallback: _activeSymbol)} · #$ticket',
+                            style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          if (isPending) ...[
+                            TextField(
+                              controller: priceController,
+                              enabled: !submitting,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: const InputDecoration(labelText: 'Order price'),
+                            ),
+                            const SizedBox(height: 10),
+                            if (_positionValue(row, ['type', 'Type', 'order_type']).toUpperCase().contains('STOP LIMIT')) ...[
+                              TextField(
+                                controller: triggerController,
+                                enabled: !submitting,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(labelText: 'Trigger price'),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                          ],
+                          Row(children: [
+                            Expanded(
+                              child: TextField(
+                                controller: slController,
+                                enabled: !submitting,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(labelText: 'Stop loss'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: tpController,
+                                enabled: !submitting,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(labelText: 'Take profit'),
+                              ),
+                            ),
+                          ]),
+                          if (validationError != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              validationError!,
+                              style: const TextStyle(
+                                color: Color(0xFFDC2626),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          FilledButton(
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    final s = double.tryParse(slController.text.trim());
+                                    final t = double.tryParse(tpController.text.trim());
+                                    final p = double.tryParse(priceController.text.trim());
+                                    final tr = double.tryParse(triggerController.text.trim());
+                                    if (s == null || t == null || s < 0 || t < 0 || (isPending && (p == null || p <= 0))) {
+                                      setSheetState(() {
+                                        validationError = 'Enter valid non-negative S/L and T/P values and a valid order price.';
+                                      });
+                                      return;
+                                    }
+                                    setSheetState(() {
+                                      validationError = null;
+                                      submitting = true;
+                                    });
+                                    if (mounted) setState(() => _chartPositionBusyTickets.add(ticket));
+                                    try {
+                                      Map<String, dynamic> result;
+                                      if (isPending) {
+                                        result = await AuthApi.instance.modifyPendingOrder(
+                                          accountId: widget.accountLogin,
+                                          ticket: ticket,
+                                          orderPrice: p!,
+                                          triggerPrice: tr,
+                                          stopLoss: s,
+                                          takeProfit: t,
+                                        );
+                                        if (result['success'] == false) {
+                                          throw AuthApiException(
+                                            result['message']?.toString() ?? 'MT5 rejected the modification.',
+                                          );
+                                        }
+                                        await _loadOtherPositionTabs();
+                                      } else {
+                                        result = await AuthApi.instance.modifyPosition(
+                                          accountId: widget.accountLogin,
+                                          ticket: ticket,
+                                          stopLoss: s,
+                                          takeProfit: t,
+                                        );
+                                        if (result['success'] == false) {
+                                          throw AuthApiException(
+                                            result['message']?.toString() ?? 'MT5 rejected the modification.',
+                                          );
+                                        }
+                                        await _loadChartPositions();
+                                      }
+                                      if (!ctx.mounted) return;
+                                      setSheetState(() {
+                                        submitting = false;
+                                        resultSuccess = true;
+                                        resultTitle = isPending ? 'Order Updated!' : 'Position Updated!';
+                                        resultMessage = result['message']?.toString() ?? 'Trade settings updated.';
+                                      });
+                                    } catch (error) {
+                                      if (!ctx.mounted) return;
+                                      setSheetState(() {
+                                        submitting = false;
+                                        resultSuccess = false;
+                                        resultTitle = 'Modify Rejected';
+                                        resultMessage = error is AuthApiException
+                                            ? error.message
+                                            : error.toString().replaceFirst('Exception: ', '');
+                                      });
+                                    } finally {
+                                      if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
+                                    }
+                                  },
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            child: submitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                                  )
+                                : const Text('Save changes', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ),
       );
-      if (values == null || !mounted) return;
-      setState(() => _chartPositionBusyTickets.add(ticket));
-      if (isPending) {
-        await AuthApi.instance.modifyPendingOrder(accountId: widget.accountLogin, ticket: ticket,
-          orderPrice: values['price']!, triggerPrice: values['trigger'], stopLoss: values['sl']!, takeProfit: values['tp']!);
-        await _loadOtherPositionTabs();
-      } else {
-        await AuthApi.instance.modifyPosition(accountId: widget.accountLogin, ticket: ticket, stopLoss: values['sl'], takeProfit: values['tp']);
-        await _loadChartPositions();
-      }
-      if (mounted) _showChartMessage('Trade settings updated.');
-    } catch (error) {
-      if (mounted) _showChartMessage(error is AuthApiException ? error.message : error.toString());
     } finally {
       priceController.dispose(); triggerController.dispose(); slController.dispose(); tpController.dispose();
       if (mounted) setState(() => _chartPositionBusyTickets.remove(ticket));
@@ -2008,153 +2332,196 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     final slController = TextEditingController();
     final tpController = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    final accepted = await showModalBottomSheet<bool>(
+    var submitting = false;
+    bool? resultSuccess;
+    var resultTitle = '';
+    var resultMessage = '';
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 24),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('${side.toUpperCase()} ${_activeSymbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 5),
-              ValueListenableBuilder<int>(
-                valueListenable: _chartQuoteRevision,
-                builder: (context, revision, child) {
-                  final fresh = _isQuoteFresh;
-                  final executionPrice = side == 'buy' ? _ask : _bid;
-                  final spread = _bid != null && _ask != null ? (_ask! - _bid!) : null;
-                  final status = fresh ? 'LIVE QUOTE' : (!_ws.isConnected ? 'OFFLINE' : (_lastQuoteReceivedAt == null ? 'WAITING FOR QUOTE' : 'STALE QUOTE'));
-                  final statusColor = fresh ? const Color(0xFF16A36A) : Theme.of(sheetContext).colorScheme.error;
-                  return Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(sheetContext).colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: statusColor.withValues(alpha: 0.45)),
+      showDragHandle: false,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setModalState) => PopScope(
+          canPop: !submitting,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 24),
+            child: resultSuccess != null
+                ? _buildTradeResultContent(
+                    sheetContext: sheetContext,
+                    success: resultSuccess!,
+                    title: resultTitle,
+                    message: resultMessage,
+                    onRetry: () => setModalState(() => resultSuccess = null),
+                  )
+                : Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text('${side.toUpperCase()} ${_activeSymbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 5),
+                        ValueListenableBuilder<int>(
+                          valueListenable: _chartQuoteRevision,
+                          builder: (context, revision, child) {
+                            final fresh = _isQuoteFresh;
+                            final executionPrice = side == 'buy' ? _ask : _bid;
+                            final spread = _bid != null && _ask != null ? (_ask! - _bid!) : null;
+                            final status = fresh ? 'LIVE QUOTE' : (!_ws.isConnected ? 'OFFLINE' : (_lastQuoteReceivedAt == null ? 'WAITING FOR QUOTE' : 'STALE QUOTE'));
+                            final statusColor = fresh ? const Color(0xFF16A36A) : Theme.of(sheetContext).colorScheme.error;
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Theme.of(sheetContext).colorScheme.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: statusColor.withValues(alpha: 0.45)),
+                              ),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                Row(children: [
+                                  Icon(Icons.circle, size: 8, color: statusColor),
+                                  const SizedBox(width: 6),
+                                  Text(status, style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w900, letterSpacing: 0.4)),
+                                  const Spacer(),
+                                  Text(side == 'buy' ? 'BUY AT ASK' : 'SELL AT BID', style: TextStyle(fontSize: 10, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w800)),
+                                ]),
+                                const SizedBox(height: 10),
+                                Row(children: [
+                                  Expanded(child: _OrderQuoteValue(label: 'BID', value: fresh ? _bid?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
+                                  Expanded(child: _OrderQuoteValue(label: 'ASK', value: fresh ? _ask?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
+                                  Expanded(child: _OrderQuoteValue(label: 'SPREAD', value: fresh && spread != null ? spread.toStringAsFixed(_priceDigits) : '—')),
+                                ]),
+                                const SizedBox(height: 8),
+                                Text(
+                                  fresh && executionPrice != null
+                                      ? 'Estimated execution price: ${executionPrice.toStringAsFixed(_priceDigits)}'
+                                      : 'Waiting for a fresh market quote. Order confirmation is disabled.',
+                                  style: TextStyle(fontSize: 11, color: fresh ? Theme.of(sheetContext).colorScheme.onSurfaceVariant : statusColor, fontWeight: FontWeight.w700),
+                                ),
+                              ]),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: volumeController,
+                          enabled: !submitting,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: InputDecoration(
+                            labelText: 'Volume (lots)',
+                            helperText: 'Min ${minVolume.toString()}'
+                                '${maxVolume == null ? '' : ' · Max ${maxVolume.toString()}'}'
+                                '${volumeStep == null ? '' : ' · Step ${volumeStep.toString()}'}',
+                            border: const OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            final n = double.tryParse(value ?? '');
+                            if (n == null || !n.isFinite || n <= 0) return 'Enter a valid volume';
+                            if (n < minVolume) return 'Minimum volume is $minVolume lots';
+                            if (maxVolume != null && n > maxVolume) return 'Maximum volume is $maxVolume lots';
+                            if (volumeStep != null && volumeStep > 0) {
+                              final steps = (n - minVolume) / volumeStep;
+                              if ((steps - steps.round()).abs() > 0.000001) return 'Volume must follow $volumeStep lot steps';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: TextFormField(controller: slController, enabled: !submitting, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop Loss (optional)', border: OutlineInputBorder()))),
+                          const SizedBox(width: 10),
+                          Expanded(child: TextFormField(controller: tpController, enabled: !submitting, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit (optional)', border: OutlineInputBorder()))),
+                        ]),
+                        const SizedBox(height: 16),
+                        ValueListenableBuilder<int>(
+                          valueListenable: _chartQuoteRevision,
+                          builder: (context, revision, child) => FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              backgroundColor: side == 'buy' ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                            ),
+                            onPressed: submitting || !_isQuoteFresh
+                                ? null
+                                : () async {
+                                    if (!(formKey.currentState?.validate() ?? false)) return;
+                                    setModalState(() => submitting = true);
+                                    if (mounted && generation == _contextGeneration) {
+                                      setState(() => _placingChartOrder = true);
+                                    }
+                                    try {
+                                      final sl = slController.text.trim().isEmpty ? 0.0 : double.parse(slController.text.trim());
+                                      final tp = tpController.text.trim().isEmpty ? 0.0 : double.parse(tpController.text.trim());
+                                      if (!sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+                                        throw const FormatException('Stop Loss and Take Profit must be valid non-negative prices.');
+                                      }
+                                      final lotSize = double.parse(volumeController.text.trim());
+                                      final result = await AuthApi.instance.placeMarketOrder(
+                                        accountId: accountLogin,
+                                        symbol: symbol,
+                                        side: side,
+                                        volume: lotSize,
+                                        stopLoss: sl,
+                                        takeProfit: tp,
+                                      );
+                                      if (result['success'] == false) {
+                                        throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
+                                      }
+                                      await _loadChartPositions();
+                                      if (!sheetContext.mounted) return;
+                                      setModalState(() {
+                                        submitting = false;
+                                        resultSuccess = true;
+                                        resultTitle = 'Order Successful!';
+                                        resultMessage = '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots of $symbol\n${result['message']?.toString() ?? 'Order request accepted by MT5.'}';
+                                      });
+                                    } catch (error) {
+                                      if (!sheetContext.mounted) return;
+                                      setModalState(() {
+                                        submitting = false;
+                                        resultSuccess = false;
+                                        resultTitle = 'Order Rejected';
+                                        resultMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+                                      });
+                                    } finally {
+                                      if (mounted && generation == _contextGeneration) {
+                                        setState(() => _placingChartOrder = false);
+                                      }
+                                    }
+                                  },
+                            child: submitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : Text(
+                                    _isQuoteFresh ? 'Confirm ${side.toUpperCase()}' : 'Waiting for live price',
+                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                  ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Row(children: [
-                        Icon(Icons.circle, size: 8, color: statusColor),
-                        const SizedBox(width: 6),
-                        Text(status, style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w900, letterSpacing: 0.4)),
-                        const Spacer(),
-                        Text(side == 'buy' ? 'BUY AT ASK' : 'SELL AT BID', style: TextStyle(fontSize: 10, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w800)),
-                      ]),
-                      const SizedBox(height: 10),
-                      Row(children: [
-                        Expanded(child: _OrderQuoteValue(label: 'BID', value: fresh ? _bid?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
-                        Expanded(child: _OrderQuoteValue(label: 'ASK', value: fresh ? _ask?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
-                        Expanded(child: _OrderQuoteValue(label: 'SPREAD', value: fresh && spread != null ? spread.toStringAsFixed(_priceDigits) : '—')),
-                      ]),
-                      const SizedBox(height: 8),
-                      Text(
-                        fresh && executionPrice != null
-                            ? 'Estimated execution price: ${executionPrice.toStringAsFixed(_priceDigits)}'
-                            : 'Waiting for a fresh market quote. Order confirmation is disabled.',
-                        style: TextStyle(fontSize: 11, color: fresh ? Theme.of(sheetContext).colorScheme.onSurfaceVariant : statusColor, fontWeight: FontWeight.w700),
-                      ),
-                    ]),
-                  );
-                },
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: volumeController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: 'Volume (lots)',
-                  helperText: 'Min ${minVolume.toString()}'
-                      '${maxVolume == null ? '' : ' · Max ${maxVolume.toString()}'}'
-                      '${volumeStep == null ? '' : ' · Step ${volumeStep.toString()}'}',
-                  border: const OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  final n = double.tryParse(value ?? '');
-                  if (n == null || !n.isFinite || n <= 0) return 'Enter a valid volume';
-                  if (n < minVolume) return 'Minimum volume is $minVolume lots';
-                  if (maxVolume != null && n > maxVolume) return 'Maximum volume is $maxVolume lots';
-                  if (volumeStep != null && volumeStep > 0) {
-                    final steps = (n - minVolume) / volumeStep;
-                    if ((steps - steps.round()).abs() > 0.000001) return 'Volume must follow $volumeStep lot steps';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: TextFormField(controller: slController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop Loss (optional)', border: OutlineInputBorder()))),
-                const SizedBox(width: 10),
-                Expanded(child: TextFormField(controller: tpController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit (optional)', border: OutlineInputBorder()))),
-              ]),
-              const SizedBox(height: 16),
-              ValueListenableBuilder<int>(
-                valueListenable: _chartQuoteRevision,
-                builder: (context, revision, child) => FilledButton(
-                  onPressed: !_isQuoteFresh ? null : () {
-                    if (formKey.currentState?.validate() ?? false) Navigator.pop(sheetContext, true);
-                  },
-                  child: Text(_isQuoteFresh ? 'Confirm ${side.toUpperCase()}' : 'Waiting for live price'),
-                ),
-              ),
-            ],
+                  ),
           ),
         ),
       ),
     );
-    if (accepted != true || !mounted || generation != _contextGeneration || accountLogin != widget.accountLogin || symbol != _activeSymbol) {
-      volumeController.dispose();
-      slController.dispose();
-      tpController.dispose();
-      return;
-    }
-    if (!_isQuoteFresh) {
-      volumeController.dispose();
-      slController.dispose();
-      tpController.dispose();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Live market price became stale. No order was sent.')));
-      return;
-    }
-    setState(() => _placingChartOrder = true);
-    try {
-      final sl = slController.text.trim().isEmpty ? 0.0 : double.parse(slController.text.trim());
-      final tp = tpController.text.trim().isEmpty ? 0.0 : double.parse(tpController.text.trim());
-      if (!sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-        throw const FormatException('Stop Loss and Take Profit must be valid non-negative prices.');
-      }
-      final result = await AuthApi.instance.placeMarketOrder(
-        accountId: accountLogin,
-        symbol: symbol,
-        side: side,
-        volume: double.parse(volumeController.text.trim()),
-        stopLoss: sl,
-        takeProfit: tp,
-      );
-      if (result['success'] == false) {
-        throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
-      }
-      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == _activeSymbol) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message']?.toString() ?? '${side.toUpperCase()} order accepted by MT5.')),
-        );
-        await _loadChartPositions();
-      }
-    } catch (error) {
-      if (mounted && generation == _contextGeneration && accountLogin == widget.accountLogin && symbol == _activeSymbol) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Order failed: ${error.toString().replaceFirst('Exception: ', '')}')),
-        );
-      }
-    } finally {
-      volumeController.dispose();
-      slController.dispose();
-      tpController.dispose();
-      if (mounted && generation == _contextGeneration) setState(() => _placingChartOrder = false);
-    }
+    volumeController.dispose();
+    slController.dispose();
+    tpController.dispose();
   }
 
   Future<void> _loadHistory({bool silent = false}) async {
@@ -2840,63 +3207,148 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
               final position = _selectedChartPosition!;
               final sideText = (position['type'] ?? position['Type'] ?? position['side'] ?? '').toString().toLowerCase();
               final side = sideText.contains('buy') || sideText == '0' || sideText == 'long' ? 'BUY' : 'SELL';
+              final isBuyPos = side == 'BUY';
+              final sideAccent = isBuyPos ? const Color(0xFF0D9B6C) : const Color(0xFFE04452);
               final volume = _positionNumber(position, ['volume', 'Volume', 'lots', 'size']);
               final pnl = _positionNumber(position, ['profit', 'Profit', 'floating_profit', 'pnl']);
-              final panelColor = isDark ? const Color(0xFF292A2D) : theme.colorScheme.surfaceContainerHighest;
-              Widget roundLevel(String label, Color color, bool isSl, bool active) => Material(
-                color: active ? color : Colors.transparent,
-                shape: CircleBorder(side: BorderSide(color: color, width: 1.4)),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _enableChartDraftLevel(isSl),
-                  child: Semantics(
-                    button: true,
-                    selected: active,
-                    label: isSl ? 'Stop loss level' : 'Take profit level',
-                    hint: 'Select this level, then drag its line on the chart.',
-                    child: SizedBox(width: 48, height: 48, child: Center(
-                      child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: active ? Colors.white : color)),
-                    )),
+              final panelColor = isDark ? const Color(0xFF142238) : theme.colorScheme.surface;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: (_) => _positionPanelDragDy = 0,
+                onVerticalDragUpdate: (details) {
+                  _positionPanelDragDy += details.delta.dy;
+                },
+                onVerticalDragEnd: (details) {
+                  final velocity = details.primaryVelocity ?? 0;
+                  if (_positionPanelDragDy > 36 || velocity > 280) {
+                    _dismissChartPositionPanel();
+                  }
+                  _positionPanelDragDy = 0;
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.of(context).padding.bottom > 0 ? 12 : 16),
+                  decoration: BoxDecoration(
+                    color: panelColor,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                    border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.35))),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.08), blurRadius: 16, offset: const Offset(0, -4))],
                   ),
+                  child: _positionPanelResultSuccess != null
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 8),
+                          child: _buildTradeResultContent(
+                            sheetContext: context,
+                            success: _positionPanelResultSuccess!,
+                            title: _positionPanelResultTitle,
+                            message: _positionPanelResultMessage,
+                            onDone: _dismissChartPositionPanel,
+                            onRetry: () {
+                              setState(() {
+                                _positionPanelResultSuccess = null;
+                              });
+                            },
+                          ),
+                        )
+                      : Column(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 40, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(8))),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: sideAccent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+                        child: Text(
+                          '$side ${volume == null ? '' : volume.toStringAsFixed(2)}'.trim(),
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: sideAccent),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _positionPanelModifyMode ? 'POSITION PROTECTION' : 'CLOSE POSITION',
+                          style: TextStyle(fontSize: 10.5, letterSpacing: 0.7, fontWeight: FontWeight.w800, color: muted),
+                        ),
+                      ),
+                      Text('#${_chartTicket(position)}', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: muted)),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: _dismissChartPositionPanel,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: muted),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    if (_positionPanelModifyMode) ...[
+                      Row(children: [
+                        Expanded(child: _buildProtectionLevelCard(label: 'STOP LOSS', value: _draftStopLoss, original: _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']), color: const Color(0xFFE28A2B), selected: _editingStopLossLevel, onTap: () => _enableChartDraftLevel(true))),
+                        const SizedBox(width: 10),
+                        Expanded(child: _buildProtectionLevelCard(label: 'TAKE PROFIT', value: _draftTakeProfit, original: _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']), color: const Color(0xFF25A568), selected: _editingTakeProfitLevel, onTap: () => _enableChartDraftLevel(false))),
+                      ]),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _savingPositionChanges ? null : () {
+                              setState(() {
+                                _draftStopLoss = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
+                                _draftTakeProfit = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
+                                _editingStopLossLevel = false;
+                                _editingTakeProfitLevel = false;
+                              });
+                            },
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 42),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Reset', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            onPressed: _savingPositionChanges ? null : _saveChartPositionChanges,
+                            icon: _savingPositionChanges
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                : const Icon(Icons.check_rounded, size: 17),
+                            label: const Text('Apply', style: TextStyle(fontWeight: FontWeight.w800)),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF5968C8),
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 42),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: _savingPositionChanges ? null : _closeSelectedChartPosition,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFFFEEEE),
+                              foregroundColor: const Color(0xFFD93645),
+                              minimumSize: const Size(0, 42),
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text('Tap SL or TP, then drag its line on the chart. Drag down to dismiss.', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, height: 1.3, color: muted)),
+                    ] else ...[
+                      Row(children: [
+                        Expanded(child: ValueListenableBuilder<int>(valueListenable: _chartQuoteRevision, builder: (context, revision, child) { final estimatedPnl = _estimatedLivePositionProfit(position); final livePnl = estimatedPnl ?? pnl; return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Floating P/L  ${livePnl == null ? '—' : '${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}'}${estimatedPnl == null && livePnl != null ? ' · last known' : ''}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: (livePnl ?? 0) >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62)))]); })),
+                        FilledButton(onPressed: _savingPositionChanges ? null : _closeSelectedChartPosition, style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD93645), foregroundColor: Colors.white, minimumSize: const Size(0, 42), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: _savingPositionChanges ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text('Close $side')),
+                      ]),
+                      Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _positionPanelModifyMode = true), icon: const Icon(Icons.tune_rounded, size: 17), label: const Text('Modify SL / TP'))),
+                    ],
+                  ]),
                 ),
-              );
-              return Container(
-                width: double.infinity,
-                padding: EdgeInsets.fromLTRB(16, 9, 16, MediaQuery.of(context).padding.bottom > 0 ? 12 : 16),
-                decoration: BoxDecoration(
-                  color: panelColor,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                  border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.35))),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.08), blurRadius: 16, offset: const Offset(0, -4))],
-                ),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(width: 38, height: 4, decoration: BoxDecoration(color: muted.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(8))),
-                  const SizedBox(height: 10),
-                  if (_positionPanelModifyMode) ...[
-                    Row(children: [Expanded(child: Text('POSITION PROTECTION', style: TextStyle(fontSize: 10, letterSpacing: 0.8, fontWeight: FontWeight.w800, color: muted))), Text('Ticket #${_chartTicket(position)}', style: TextStyle(fontSize: 10, color: muted))]),
-                    const SizedBox(height: 9),
-                    Row(children: [
-                      Expanded(child: _buildProtectionLevelCard(label: 'STOP LOSS', value: _draftStopLoss, original: _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']), color: const Color(0xFFE28A2B), selected: _editingStopLossLevel, onTap: () => _enableChartDraftLevel(true))),
-                      const SizedBox(width: 10),
-                      Expanded(child: _buildProtectionLevelCard(label: 'TAKE PROFIT', value: _draftTakeProfit, original: _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']), color: const Color(0xFF25A568), selected: _editingTakeProfitLevel, onTap: () => _enableChartDraftLevel(false))),
-                    ]),
-                    const SizedBox(height: 9),
-                    Row(children: [
-                      Expanded(child: OutlinedButton.icon(onPressed: _savingPositionChanges ? null : () { setState(() { _draftStopLoss = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']); _draftTakeProfit = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']); _editingStopLossLevel = false; _editingTakeProfitLevel = false; }); }, icon: const Icon(Icons.restart_alt_rounded, size: 17), label: const Text('Reset'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)))),
-                      const SizedBox(width: 10),
-                      Expanded(flex: 2, child: FilledButton.icon(onPressed: _savingPositionChanges ? null : _saveChartPositionChanges, icon: _savingPositionChanges ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.check_rounded, size: 18), label: const Text('Apply changes'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5968C8), foregroundColor: Colors.white, minimumSize: const Size(0, 44)))),
-                    ]),
-                    const SizedBox(height: 5),
-                    Text('Select a level, then drag its line on the chart. Reset discards unsaved edits.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.3, color: muted)),
-                    Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _savingPositionChanges ? null : () => setState(() { _positionPanelModifyMode = false; _editingStopLossLevel = false; _editingTakeProfitLevel = false; }), icon: const Icon(Icons.close_rounded, size: 17), label: const Text('Close position'), style: TextButton.styleFrom(foregroundColor: const Color(0xFFE5A12A)))),
-                  ] else ...[
-                    Row(children: [
-                      Expanded(child: ValueListenableBuilder<int>(valueListenable: _chartQuoteRevision, builder: (context, revision, child) { final estimatedPnl = _estimatedLivePositionProfit(position); final livePnl = estimatedPnl ?? pnl; return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('CLOSE POSITION', style: TextStyle(fontSize: 10, letterSpacing: 0.8, fontWeight: FontWeight.w800, color: muted)), const SizedBox(height: 4), Text('Floating P/L  ${livePnl == null ? '—' : '${livePnl >= 0 ? '+' : ''}${livePnl.toStringAsFixed(2)}'}${estimatedPnl == null && livePnl != null ? ' · last known' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: (livePnl ?? 0) >= 0 ? const Color(0xFF25A568) : const Color(0xFFE05A62)))]); })),
-                      FilledButton(onPressed: _savingPositionChanges ? null : _closeSelectedChartPosition, style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE5A12A), foregroundColor: Colors.white, minimumSize: const Size(0, 44)), child: _savingPositionChanges ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text('Close $side')),
-                    ]),
-                    Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _positionPanelModifyMode = true), icon: const Icon(Icons.tune_rounded, size: 17), label: const Text('Modify SL / TP'))),
-                  ],
-                ]),
               );
             }),
           // Live directional tick pressure. This is an uptick/downtick proxy,

@@ -79,6 +79,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   StateSetter? _symbolPickerSetState;
   final TextEditingController _symbolSearchController = TextEditingController();
   StreamSubscription<Map<String, dynamic>>? _subscription;
+  bool _wasWsConnected = false;
   Timer? _quoteUiTimer;
   Timer? _quoteHealthTimer;
   DateTime? _lastQuoteReceivedAt;
@@ -161,6 +162,8 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _activeSymbol = widget.symbol;
     _bindSymbolPickerController();
+    _wasWsConnected = _ws.connectionState.value;
+    _ws.connectionState.addListener(_handleWsConnectionChanged);
     _subscription = _ws.messages.listen(_handleMessage);
     _ensureQuoteHealthTimer();
     unawaited(_startLiveSubscription());
@@ -1713,18 +1716,41 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      unawaited(_startLiveSubscription());
+  void _handleWsConnectionChanged() {
+    final connected = _ws.connectionState.value;
+    final reconnected = connected && !_wasWsConnected;
+    _wasWsConnected = connected;
+    if (reconnected && mounted) {
+      _ws.sendJson(<String, dynamic>{
+        'type': 'symbols_subscribe',
+        'account_id': widget.accountLogin,
+        'symbols': <String>[_activeSymbol],
+      });
       unawaited(_loadHistory(silent: true));
       unawaited(_loadChartPositions());
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_resumeChartSync());
+    }
+  }
+
+  Future<void> _resumeChartSync() async {
+    await _startLiveSubscription();
+    if (!mounted) return;
+    await Future.wait<void>(<Future<void>>[
+      _loadHistory(silent: true),
+      _loadChartPositions(),
+    ]);
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _ws.connectionState.removeListener(_handleWsConnectionChanged);
     if (_fullscreen) {
       SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

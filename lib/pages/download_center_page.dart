@@ -82,7 +82,7 @@ const _mt5AndroidApkUrl =
     'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk?utm_source=www.metatrader5.com&utm_campaign=install.metaquotes';
 const _mt5IphoneUrl =
     'https://apps.apple.com/us/app/metatrader-5/id413251709?utm_campaign=install.metaquotes&utm_source=www.metatrader5.com';
-const _vtindexPlatformUrl = 'https://client.hi5trader.com/platform';
+const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
 
 int _nextDownloadLiveUpdateId = 7788;
 final Set<int> _activeDownloadLiveUpdateIds = <int>{};
@@ -239,7 +239,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         (uri.hasPort && uri.port != 443) ||
         uri.hasFragment ||
         !const {
-          'client.hi5trader.com',
+          'client.vtindex.com',
           'apps.apple.com',
           'download.terminal.free',
         }.contains(uri.host.toLowerCase())) {

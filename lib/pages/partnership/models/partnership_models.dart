@@ -125,7 +125,7 @@ String get partnershipBaseOrigin {
   if (uri.hasScheme && uri.host.isNotEmpty) {
     return uri.origin;
   }
-  return 'https://client.hi5trader.com';
+  return 'https://client.vtindex.com';
 }
 
 /// Builds a fallback referral URL using [partnershipBaseOrigin].

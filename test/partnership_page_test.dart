@@ -33,7 +33,7 @@ Map<String, dynamic> _sampleStatsPayload() => <String, dynamic>{
   'current_month_earnings': '840.25',
   'current_month_volume_traded': '142.80',
   'total_volume_traded': '980.50',
-  'referral_link': 'https://client.hi5trader.com/?ref=VT-TEST',
+  'referral_link': 'https://client.vtindex.com/?ref=VT-TEST',
   'earnings_per_client': [
     {
       'client_id': 'CL-101',
@@ -52,7 +52,7 @@ Map<String, dynamic> _sampleLinksPayload() => <String, dynamic>{
   'referral_links': [
     {
       'profile_name': 'Direct VIP',
-      'referral_link': 'https://client.hi5trader.com/?ref=VIP123',
+      'referral_link': 'https://client.vtindex.com/?ref=VIP123',
       'referral_code': 'VIP123',
       'is_primary': true,
       'clients_count': 18,

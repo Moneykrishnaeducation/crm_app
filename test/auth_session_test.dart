@@ -62,23 +62,23 @@ void main() {
       );
     });
 
-    test('AuthApi connects exclusively to client.hi5trader.com', () {
+    test('AuthApi connects exclusively to client.vtindex.com', () {
       final auth = AuthApi.instance;
       expect(auth.isUsingLocalhost, isFalse);
-      expect(auth.activeHost, equals('client.hi5trader.com'));
+      expect(auth.activeHost, equals('client.vtindex.com'));
       expect(
         auth.baseUri.toString(),
-        startsWith('https://client.hi5trader.com/client/api/'),
+        startsWith('https://client.vtindex.com/client/api/'),
       );
       expect(auth.baseUri.scheme, equals('https'));
 
-      // setUseLocalhost is a no-op; app continues to route exclusively to client.hi5trader.com
+      // setUseLocalhost is a no-op; app continues to route exclusively to client.vtindex.com
       auth.setUseLocalhost(true);
       expect(auth.isUsingLocalhost, isFalse);
-      expect(auth.activeHost, equals('client.hi5trader.com'));
+      expect(auth.activeHost, equals('client.vtindex.com'));
       expect(
         auth.baseUri.toString(),
-        startsWith('https://client.hi5trader.com/client/api/'),
+        startsWith('https://client.vtindex.com/client/api/'),
       );
     });
   });

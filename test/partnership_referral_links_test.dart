@@ -13,14 +13,14 @@ void main() {
         'referral_links': [
           {
             'profile_name': 'Direct VIP',
-            'referral_link': 'https://client.hi5trader.com/?ref=VIP123',
+            'referral_link': 'https://client.vtindex.com/?ref=VIP123',
             'referral_code': 'VIP123',
             'is_primary': true,
             'clients_count': 12,
           },
           {
             'name': 'Sub Partner',
-            'url': 'https://client.hi5trader.com/?ref=SUB456',
+            'url': 'https://client.vtindex.com/?ref=SUB456',
             'code': 'SUB456',
           },
         ],
@@ -40,7 +40,7 @@ void main() {
         'data': [
           {
             'commission_profile_name': 'TEST5',
-            'link': 'https://client.hi5trader.com/?ref=KCO1DAFK',
+            'link': 'https://client.vtindex.com/?ref=KCO1DAFK',
           },
         ],
       });
@@ -49,7 +49,7 @@ void main() {
       expect(wrappedList[0].referralCode, 'KCO1DAFK');
       expect(
         wrappedList[0].effectiveUrl,
-        'https://client.hi5trader.com/?ref=KCO1DAFK',
+        'https://client.vtindex.com/?ref=KCO1DAFK',
       );
 
       final nestedMap = IbReferralLink.listFromResponse({
@@ -71,7 +71,7 @@ void main() {
       final mapObj = IbReferralLink.listFromResponse({
         'referral_link': {
           'profile_name': 'Pro Partner',
-          'url': 'https://client.hi5trader.com/?ref=PRO1',
+          'url': 'https://client.vtindex.com/?ref=PRO1',
           'code': 'PRO1',
         },
       });
@@ -104,7 +104,7 @@ void main() {
         'data': [
           {
             'profile_name': 'Standard Direct',
-            'referral_link': 'https://client.hi5trader.com/?ref=CODE1',
+            'referral_link': 'https://client.vtindex.com/?ref=CODE1',
             'referral_code': 'CODE1',
             'clients_count': 8,
           },

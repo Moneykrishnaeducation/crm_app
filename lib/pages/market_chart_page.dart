@@ -67,7 +67,7 @@ class MarketChartPage extends StatefulWidget {
   State<MarketChartPage> createState() => _MarketChartPageState();
 }
 
-class _MarketChartPageState extends State<MarketChartPage> {
+class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingObserver {
   static const _timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1', 'MN1'];
   final _ws = FlutterAppWebSocketService.instance;
   final GlobalKey<_CandleChartState> _candleChartKey =
@@ -158,6 +158,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _activeSymbol = widget.symbol;
     _bindSymbolPickerController();
     _subscription = _ws.messages.listen(_handleMessage);
@@ -1713,7 +1714,17 @@ class _MarketChartPageState extends State<MarketChartPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_startLiveSubscription());
+      unawaited(_loadHistory(silent: true));
+      unawaited(_loadChartPositions());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_fullscreen) {
       SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1908,19 +1919,21 @@ class _MarketChartPageState extends State<MarketChartPage> {
     }
   }
 
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool silent = false}) async {
     final generation = ++_historyGeneration;
     // Invalidate any older-history request from the previous timeframe.
     _olderHistoryRequestId++;
     final timeframe = _timeframe;
     final requestId = 'chart_${DateTime.now().microsecondsSinceEpoch}_${++_requestSequence}';
     _activeRequestId = requestId;
-    setState(() {
-      _loading = true;
-      _loadingOlder = false;
-      _hasMoreHistory = true;
-      _error = null;
-    });
+    if (!silent || _candles.isEmpty) {
+      setState(() {
+        _loading = true;
+        _loadingOlder = false;
+        _hasMoreHistory = true;
+        _error = null;
+      });
+    }
     try {
       final response = await _ws.requestChartHistory(
         accountId: widget.accountLogin,
@@ -1947,6 +1960,7 @@ class _MarketChartPageState extends State<MarketChartPage> {
       setState(() {
         _candles = normalized;
         _loading = false;
+        _error = null;
         // A backend page can contain fewer than 500 candles (especially D1/W1/MN1)
         // because MT5 history is fetched in bounded time windows. Keep paging
         // until a request returns no older candles.
@@ -1956,7 +1970,9 @@ class _MarketChartPageState extends State<MarketChartPage> {
       if (!mounted || generation != _historyGeneration || _activeRequestId != requestId) return;
       setState(() {
         _loading = false;
-        _error = error.toString();
+        if (!silent || _candles.isEmpty) {
+          _error = error.toString();
+        }
       });
     }
   }

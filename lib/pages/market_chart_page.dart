@@ -13,6 +13,7 @@ import '../services/auth_api.dart';
 import '../services/market_favorites.dart';
 
 import '../services/flutter_app_websocket_service.dart';
+import 'mt5_chart_indicators.dart';
 
 class ChartCandle {
   const ChartCandle({
@@ -126,7 +127,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   double? _previousBid;
   int _uptickCount = 0;
   int _downtickCount = 0;
-  final Set<String> _selectedChartIndicators = <String>{'MA'};
+  List<Mt5IndicatorConfig> _mt5Indicators = <Mt5IndicatorConfig>[];
   int _requestSequence = 0;
   String? _activeRequestId;
   bool _fullscreen = false;
@@ -143,10 +144,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   Map<String, dynamic> _symbolMarketDetails = <String, dynamic>{};
   bool _symbolDetailsLoading = false;
   String? _symbolDetailsError;
-  bool _showEma = false;
-  bool _showBollinger = false;
-  bool _showRsi = false;
-  bool _showMacd = false;
   final List<_ChartDrawing> _drawings = <_ChartDrawing>[];
   _DrawingTool _drawingTool = _DrawingTool.none;
   int? _selectedDrawingIndex;
@@ -2851,26 +2848,14 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _chartCandleRevision.value++;
   }
 
-  PopupMenuItem<String> _indicatorMenuItem(
-    String value,
-    String label,
-    bool selected,
-  ) {
-    final color = Theme.of(context).colorScheme.primary;
-    return PopupMenuItem<String>(
-      value: value,
-      height: 48,
-      child: Text(
-        '${selected ? '✓  ' : '    '}$label',
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: selected ? color : null,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-        ),
-      ),
+  Future<void> _openMt5IndicatorsSheet() async {
+    final updated = await showMt5IndicatorsSheet(
+      context,
+      activeIndicators: _mt5Indicators,
     );
+    if (updated != null && mounted) {
+      setState(() => _mt5Indicators = updated);
+    }
   }
 
   PopupMenuItem<String> _drawingModeMenuItem(
@@ -2963,25 +2948,36 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                   SizedBox(
                     width: 44,
                     height: 44,
-                    child: PopupMenuButton<String>(
+                    child: IconButton(
                       tooltip: 'Indicators',
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 190),
-                      icon: Icon(Icons.show_chart_rounded, size: 21,
-                        color: (_showEma || _showBollinger || _showRsi || _showMacd)
-                            ? theme.colorScheme.primary : null),
-                      onSelected: (value) => setState(() {
-                        if (value == 'ema') _showEma = !_showEma;
-                        if (value == 'bollinger') _showBollinger = !_showBollinger;
-                        if (value == 'rsi') _showRsi = !_showRsi;
-                        if (value == 'macd') _showMacd = !_showMacd;
-                      }),
-                      itemBuilder: (context) => [
-                        _indicatorMenuItem('ema', 'EMA 20', _showEma),
-                        _indicatorMenuItem('bollinger', 'Bollinger Bands', _showBollinger),
-                        _indicatorMenuItem('rsi', 'RSI 14', _showRsi),
-                        _indicatorMenuItem('macd', 'MACD 12/26/9', _showMacd),
-                      ],
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            Icons.show_chart_rounded,
+                            size: 21,
+                            color: _mt5Indicators.isNotEmpty ? theme.colorScheme.primary : null,
+                          ),
+                          if (_mt5Indicators.isNotEmpty)
+                            Positioned(
+                              right: -5,
+                              top: -4,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${_mt5Indicators.length}',
+                                  style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      onPressed: _openMt5IndicatorsSheet,
                     ),
                   ),
                   SizedBox(
@@ -3170,10 +3166,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                         symbolMarketDetails: _symbolMarketDetails,
                         isDark: isDark,
                         priceDigits: _priceDigits,
-                        showEma: _showEma,
-                        showBollinger: _showBollinger,
-                        showRsi: _showRsi,
-                        showMacd: _showMacd,
+                        indicators: _mt5Indicators,
                         drawings: _drawings,
                         drawingTool: _drawingTool,
                         selectedDrawingIndex: _selectedDrawingIndex,
@@ -3549,10 +3542,7 @@ class _CandleChart extends StatefulWidget {
     required this.symbolMarketDetails,
     required this.isDark,
     required this.priceDigits,
-    required this.showEma,
-    required this.showBollinger,
-    required this.showRsi,
-    required this.showMacd,
+    required this.indicators,
     required this.drawings,
     required this.drawingTool,
     required this.selectedDrawingIndex,
@@ -3584,10 +3574,7 @@ class _CandleChart extends StatefulWidget {
   final Map<String, dynamic> symbolMarketDetails;
   final bool isDark;
   final int priceDigits;
-  final bool showEma;
-  final bool showBollinger;
-  final bool showRsi;
-  final bool showMacd;
+  final List<Mt5IndicatorConfig> indicators;
   final List<_ChartDrawing> drawings;
   final _DrawingTool drawingTool;
   final int? selectedDrawingIndex;
@@ -3644,16 +3631,13 @@ class _CandleChartState extends State<_CandleChart> {
   // Start with a closer candle view; users can still pinch to zoom out.
   int _visibleCount = 40;
   List<ChartCandle>? _cachedVisibleCandles;
-  _ChartIndicatorData? _cachedIndicatorData;
-  List<ChartCandle>? _cachedIndicatorCandles;
+  List<Mt5IndicatorSeries> _cachedIndicatorSeries = const [];
+  List<ChartCandle>? _cachedIndicatorSource;
   DateTime? _cachedIndicatorComputedAt;
-  int? _cachedIndicatorFirstTime;
   int? _cachedIndicatorLastTime;
   int? _cachedIndicatorLength;
-  bool? _cachedShowEma;
-  bool? _cachedShowBollinger;
-  bool? _cachedShowRsi;
-  bool? _cachedShowMacd;
+  int _cachedIndicatorCandleRevision = -1;
+  String _cachedIndicatorSignature = '';
   List<ChartCandle>? _cachedVisibleSource;
   int _cachedVisibleStart = -1;
   int _cachedVisibleEnd = -1;
@@ -3729,43 +3713,49 @@ class _CandleChartState extends State<_CandleChart> {
     return visible;
   }
  
-  _ChartIndicatorData _indicatorDataFor(List<ChartCandle> visible) {
+  List<Mt5IndicatorSeries> _indicatorSeriesForFullHistory() {
+    if (widget.indicators.isEmpty || widget.candles.isEmpty) {
+      return const [];
+    }
+    final signature = widget.indicators.map((e) => e.signature).join(';');
     final now = DateTime.now();
-    final sameViewport = visible.isNotEmpty &&
-        _cachedIndicatorFirstTime == visible.first.time &&
-        _cachedIndicatorLastTime == visible.last.time &&
-        _cachedIndicatorLength == visible.length;
     final computedAt = _cachedIndicatorComputedAt;
     final withinRefreshWindow = computedAt != null &&
         now.difference(computedAt) >= Duration.zero &&
         now.difference(computedAt) < const Duration(milliseconds: 500);
-    final sameSettings = _cachedShowEma == widget.showEma &&
-        _cachedShowBollinger == widget.showBollinger &&
-        _cachedShowRsi == widget.showRsi &&
-        _cachedShowMacd == widget.showMacd;
-    if (_cachedIndicatorData != null && sameSettings &&
-        (identical(_cachedIndicatorCandles, visible) ||
-            (sameViewport && withinRefreshWindow))) {
-      return _cachedIndicatorData!;
+    final sameHistory = identical(_cachedIndicatorSource, widget.candles) &&
+        _cachedIndicatorLength == widget.candles.length &&
+        _cachedIndicatorLastTime == widget.candles.last.time &&
+        (_cachedIndicatorCandleRevision == widget.candleRevision.value || withinRefreshWindow);
+    if (sameHistory && _cachedIndicatorSignature == signature) {
+      return _cachedIndicatorSeries;
     }
-    final data = _ChartIndicatorData.calculate(
-      visible,
-      showEma: widget.showEma,
-      showBollinger: widget.showBollinger,
-      showRsi: widget.showRsi,
-      showMacd: widget.showMacd,
-    );
-    _cachedIndicatorCandles = visible;
+
+    final len = widget.candles.length;
+    final opens = List<double>.generate(len, (i) => widget.candles[i].open, growable: false);
+    final highs = List<double>.generate(len, (i) => widget.candles[i].high, growable: false);
+    final lows = List<double>.generate(len, (i) => widget.candles[i].low, growable: false);
+    final closes = List<double>.generate(len, (i) => widget.candles[i].close, growable: false);
+    final series = widget.indicators
+        .map(
+          (config) => Mt5IndicatorEngine.calculateOne(
+            config,
+            opens: opens,
+            highs: highs,
+            lows: lows,
+            closes: closes,
+          ),
+        )
+        .toList(growable: false);
+
+    _cachedIndicatorSource = widget.candles;
     _cachedIndicatorComputedAt = now;
-    _cachedIndicatorFirstTime = visible.isEmpty ? null : visible.first.time;
-    _cachedIndicatorLastTime = visible.isEmpty ? null : visible.last.time;
-    _cachedIndicatorLength = visible.length;
-    _cachedShowEma = widget.showEma;
-    _cachedShowBollinger = widget.showBollinger;
-    _cachedShowRsi = widget.showRsi;
-    _cachedShowMacd = widget.showMacd;
-    _cachedIndicatorData = data;
-    return data;
+    _cachedIndicatorLastTime = widget.candles.last.time;
+    _cachedIndicatorLength = widget.candles.length;
+    _cachedIndicatorCandleRevision = widget.candleRevision.value;
+    _cachedIndicatorSignature = signature;
+    _cachedIndicatorSeries = series;
+    return series;
   }
 
   @override
@@ -3879,12 +3869,9 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final plotBottomBase = height - 18;
-    final paneHeight = (height * 0.12).clamp(34.0, 76.0).toDouble();
-    final rsiTop = plotBottomBase - (widget.showRsi ? paneHeight + 16 : 0);
-    final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
+    final oscillatorCount = widget.indicators.where((i) => !i.type.isOverlay).length;
     final plotTop = 12.0;
-    final plotBottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : plotBottomBase) - 10;
+    final plotBottom = _computeChartPricePaneBottom(height, oscillatorCount);
     if (point.dy < plotTop || point.dy > plotBottom) return null;
     final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
@@ -3912,11 +3899,9 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final plotBottomBase = height - 18;
-    final paneHeight = (height * 0.12).clamp(34.0, 76.0).toDouble();
-    final rsiTop = plotBottomBase - (widget.showRsi ? paneHeight + 16 : 0);
-    final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
-    final top = 12.0, bottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : plotBottomBase) - 10;
+    final oscillatorCount = widget.indicators.where((i) => !i.type.isOverlay).length;
+    final top = 12.0;
+    final bottom = _computeChartPricePaneBottom(height, oscillatorCount);
     final fraction = (price - (center - half)) / (half * 2);
     return bottom - fraction * (bottom - top);
   }
@@ -4471,7 +4456,8 @@ class _CandleChartState extends State<_CandleChart> {
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _CandlePainter(
                   candles: visible,
-                  indicatorData: _indicatorDataFor(visible),
+                  indicatorSeries: _indicatorSeriesForFullHistory(),
+                  indicatorStartIndex: _cachedVisibleStart < 0 ? 0 : _cachedVisibleStart,
                   positions: _displayPositions,
                   symbolMarketDetails: widget.symbolMarketDetails,
                   isDark: widget.isDark,
@@ -4485,10 +4471,6 @@ class _CandleChartState extends State<_CandleChart> {
                   liveBid: widget.liveBidListenable.value,
                   liveAsk: widget.liveAskListenable.value,
                   timeframe: widget.timeframe,
-                  showEma: widget.showEma,
-                  showBollinger: widget.showBollinger,
-                  showRsi: widget.showRsi,
-                  showMacd: widget.showMacd,
                   drawings: widget.drawings,
                   selectedDrawingIndex: widget.selectedDrawingIndex,
                   drawingTool: widget.drawingTool,
@@ -4670,150 +4652,27 @@ class _ChartDrawing {
   );
 }
 
-class _ChartIndicatorData {
-  const _ChartIndicatorData({
-    this.movingAverages = const {},
-    this.ema,
-    this.bollingerUpper,
-    this.bollingerLower,
-    this.rsi,
-    this.macd,
-    this.signal,
-    this.histogram,
-  });
+double _computeChartPaneHeight(double height, int oscillatorCount) {
+  if (oscillatorCount <= 0) return 0.0;
+  return (height * (oscillatorCount == 1 ? 0.16 : oscillatorCount == 2 ? 0.12 : 0.095))
+      .clamp(32.0, 84.0)
+      .toDouble();
+}
 
-  final Map<int, List<double?>> movingAverages;
-  final List<double>? ema;
-  final List<double?>? bollingerUpper;
-  final List<double?>? bollingerLower;
-  final List<double?>? rsi;
-  final List<double>? macd;
-  final List<double>? signal;
-  final List<double>? histogram;
-
-  factory _ChartIndicatorData.calculate(
-    List<ChartCandle> candles, {
-    required bool showEma,
-    required bool showBollinger,
-    required bool showRsi,
-    required bool showMacd,
-  }) {
-    final closes = candles.map((candle) => candle.close).toList(growable: false);
-    // SMA overlays are disabled by default; keep the data map empty until
-    // an explicit moving-average option is added.
-    final Map<int, List<double?>> averages = <int, List<double?>>{};
-
-    List<double>? emaValues;
-    if (showEma && closes.length >= 20) {
-      const alpha = 2 / 21;
-      emaValues = List<double>.filled(closes.length, 0);
-      var ema = closes.first;
-      for (var i = 0; i < closes.length; i++) {
-        ema = i == 0 ? closes[i] : closes[i] * alpha + ema * (1 - alpha);
-        emaValues[i] = ema;
-      }
-    }
-
-    List<double?>? upperValues;
-    List<double?>? lowerValues;
-    if (showBollinger && closes.length >= 20) {
-      upperValues = List<double?>.filled(closes.length, null);
-      lowerValues = List<double?>.filled(closes.length, null);
-      var sum = 0.0;
-      var squareSum = 0.0;
-      for (var i = 0; i < closes.length; i++) {
-        final close = closes[i];
-        sum += close;
-        squareSum += close * close;
-        if (i >= 20) {
-          final removed = closes[i - 20];
-          sum -= removed;
-          squareSum -= removed * removed;
-        }
-        if (i < 19) continue;
-        final mean = sum / 20;
-        final variance = math.max(0.0, squareSum / 20 - mean * mean);
-        final deviation = math.sqrt(variance) * 2;
-        upperValues[i] = mean + deviation;
-        lowerValues[i] = mean - deviation;
-      }
-    }
-
-    List<double?>? rsiValues;
-    if (showRsi) {
-      rsiValues = List<double?>.filled(closes.length, null);
-      // Wilder RSI: seed with the first 14 price changes; the first valid
-      // reading is at index 14, then each value uses Wilder smoothing.
-      if (closes.length > 14) {
-        var gainTotal = 0.0;
-        var lossTotal = 0.0;
-        for (var i = 1; i <= 14; i++) {
-          final change = closes[i] - closes[i - 1];
-          if (change > 0) {
-            gainTotal += change;
-          } else if (change < 0) {
-            lossTotal -= change;
-          }
-        }
-        var averageGain = gainTotal / 14;
-        var averageLoss = lossTotal / 14;
-        double rsiValue() {
-          if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
-          if (averageGain == 0) return 0.0;
-          final relativeStrength = averageGain / averageLoss;
-          return 100 - 100 / (1 + relativeStrength);
-        }
-        rsiValues[14] = rsiValue();
-        for (var i = 15; i < closes.length; i++) {
-          final change = closes[i] - closes[i - 1];
-          final gain = change > 0 ? change : 0.0;
-          final loss = change < 0 ? -change : 0.0;
-          averageGain = (averageGain * 13 + gain) / 14;
-          averageLoss = (averageLoss * 13 + loss) / 14;
-          rsiValues[i] = rsiValue();
-        }
-      }
-    }
-
-    List<double>? macdValues;
-    List<double>? signalValues;
-    List<double>? histogramValues;
-    if (showMacd && closes.length >= 26) {
-      macdValues = List<double>.filled(closes.length, 0);
-      signalValues = List<double>.filled(closes.length, 0);
-      histogramValues = List<double>.filled(closes.length, 0);
-      var fastEma = closes.first;
-      var slowEma = closes.first;
-      var signalEma = 0.0;
-      for (var i = 0; i < closes.length; i++) {
-        final close = closes[i];
-        fastEma = i == 0 ? close : close * (2 / 13) + fastEma * (11 / 13);
-        slowEma = i == 0 ? close : close * (2 / 27) + slowEma * (25 / 27);
-        final macd = fastEma - slowEma;
-        signalEma = i == 0 ? macd : macd * 0.2 + signalEma * 0.8;
-        macdValues[i] = macd;
-        signalValues[i] = signalEma;
-        histogramValues[i] = macd - signalEma;
-      }
-    }
-
-    return _ChartIndicatorData(
-      movingAverages: averages,
-      ema: emaValues,
-      bollingerUpper: upperValues,
-      bollingerLower: lowerValues,
-      rsi: rsiValues,
-      macd: macdValues,
-      signal: signalValues,
-      histogram: histogramValues,
-    );
-  }
+double _computeChartPricePaneBottom(double height, int oscillatorCount) {
+  final plotBottomBase = height - 18.0;
+  if (oscillatorCount <= 0) return plotBottomBase - 10.0;
+  final paneHeight = _computeChartPaneHeight(height, oscillatorCount);
+  return (plotBottomBase - oscillatorCount * (paneHeight + 14.0) - 10.0)
+      .clamp(90.0, plotBottomBase - 10.0)
+      .toDouble();
 }
 
 class _CandlePainter extends CustomPainter {
   _CandlePainter({
     required this.candles,
-    required this.indicatorData,
+    this.indicatorSeries = const [],
+    this.indicatorStartIndex = 0,
     this.positions = const [],
     required this.symbolMarketDetails,
     required this.isDark,
@@ -4827,10 +4686,6 @@ class _CandlePainter extends CustomPainter {
     this.liveBid,
     this.liveAsk,
     required this.timeframe,
-    this.showEma = false,
-    this.showBollinger = false,
-    this.showRsi = false,
-    this.showMacd = false,
     this.drawings = const [],
     this.selectedDrawingIndex,
     this.drawingTool = _DrawingTool.none,
@@ -4842,7 +4697,8 @@ class _CandlePainter extends CustomPainter {
     this.showCountdown = true,
   });
   final List<ChartCandle> candles;
-  final _ChartIndicatorData indicatorData;
+  final List<Mt5IndicatorSeries> indicatorSeries;
+  final int indicatorStartIndex;
   final List<Map<String, dynamic>> positions;
   final Map<String, dynamic> symbolMarketDetails;
   final bool isDark;
@@ -4856,10 +4712,6 @@ class _CandlePainter extends CustomPainter {
   final double? liveBid;
   final double? liveAsk;
   final String timeframe;
-  final bool showEma;
-  final bool showBollinger;
-  final bool showRsi;
-  final bool showMacd;
   final List<_ChartDrawing> drawings;
   final int? selectedDrawingIndex;
   final _DrawingTool drawingTool;
@@ -4877,13 +4729,11 @@ class _CandlePainter extends CustomPainter {
     if (candles.isEmpty || size.isEmpty) return;
     const left = 8.0, right = 48.0, top = 12.0, bottom = 18.0;
     final plotBottomBase = size.height - bottom;
-    final paneHeight = (size.height * 0.12).clamp(34.0, 76.0).toDouble();
-    final rsiTop = plotBottomBase - (showRsi ? paneHeight + 16 : 0);
-    final macdTop = rsiTop - (showMacd ? paneHeight + 16 : 0);
-    final pricePaneBottom = (showMacd ? macdTop : showRsi ? rsiTop : plotBottomBase) - 10;
+    final overlaySeries = indicatorSeries.where((s) => s.config.type.isOverlay).toList(growable: false);
+    final oscillatorSeries = indicatorSeries.where((s) => !s.config.type.isOverlay).toList(growable: false);
+    final paneHeight = _computeChartPaneHeight(size.height, oscillatorSeries.length);
+    final pricePaneBottom = _computeChartPricePaneBottom(size.height, oscillatorSeries.length);
     final plot = Rect.fromLTRB(left, top, size.width - right, pricePaneBottom);
-    final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, plotBottomBase - 4);
-    final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : plotBottomBase - 4));
     if (plot.width <= 0 || plot.height <= 0) return;
 
     double? positionValue(Map<String, dynamic> row, List<String> keys) {
@@ -4995,124 +4845,281 @@ class _CandlePainter extends CustomPainter {
 
     }
 
-    final emaValues = indicatorData.ema;
-    if (emaValues != null) {
-      final path = Path();
-      for (var i = 0; i < emaValues.length; i++) {
-        final point = Offset(plot.left + step * (i + 0.5), priceY(emaValues[i]));
-        if (i == 0) {
-          path.moveTo(point.dx, point.dy);
-        } else {
-          path.lineTo(point.dx, point.dy);
-        }
+    for (final series in overlaySeries) {
+      final color = series.config.color;
+      switch (series.config.type) {
+        case Mt5IndicatorType.ma:
+          final path = Path();
+          var started = false;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final val = series.primary[srcIdx];
+            if (val == null) continue;
+            final pt = Offset(plot.left + step * (i + 0.5), priceY(val));
+            if (!started) {
+              path.moveTo(pt.dx, pt.dy);
+              started = true;
+            } else {
+              path.lineTo(pt.dx, pt.dy);
+            }
+          }
+          canvas.drawPath(
+            path,
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5,
+          );
+        case Mt5IndicatorType.bollinger:
+          final upper = Path();
+          final middle = Path();
+          final lower = Path();
+          var started = false;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final u = series.primary[srcIdx];
+            final m = series.secondary[srcIdx];
+            final l = series.tertiary[srcIdx];
+            if (u == null || m == null || l == null) continue;
+            final x = plot.left + step * (i + 0.5);
+            if (!started) {
+              upper.moveTo(x, priceY(u));
+              middle.moveTo(x, priceY(m));
+              lower.moveTo(x, priceY(l));
+              started = true;
+            } else {
+              upper.lineTo(x, priceY(u));
+              middle.lineTo(x, priceY(m));
+              lower.lineTo(x, priceY(l));
+            }
+          }
+          final bandPaint = Paint()
+            ..color = color.withValues(alpha: 0.8)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1;
+          canvas.drawPath(upper, bandPaint);
+          canvas.drawPath(lower, bandPaint);
+          canvas.drawPath(
+            middle,
+            Paint()
+              ..color = color.withValues(alpha: 0.45)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.9,
+          );
+        case Mt5IndicatorType.sar:
+          final dotPaint = Paint()..color = color;
+          final radius = math.max(1.6, math.min(3.0, step * 0.22)).toDouble();
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final val = series.primary[srcIdx];
+            if (val == null) continue;
+            canvas.drawCircle(Offset(plot.left + step * (i + 0.5), priceY(val)), radius, dotPaint);
+          }
+        default:
+          break;
       }
-      canvas.drawPath(path, Paint()
-        ..color = const Color(0xFF8B5CF6)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5);
-    }
-
-    final upperValues = indicatorData.bollingerUpper;
-    final lowerValues = indicatorData.bollingerLower;
-    if (upperValues != null && lowerValues != null) {
-      final upper = Path();
-      final lower = Path();
-      var started = false;
-      for (var i = 0; i < upperValues.length; i++) {
-        final upperValue = upperValues[i];
-        final lowerValue = lowerValues[i];
-        if (upperValue == null || lowerValue == null) continue;
-        final x = plot.left + step * (i + 0.5);
-        if (!started) {
-          upper.moveTo(x, priceY(upperValue));
-          lower.moveTo(x, priceY(lowerValue));
-          started = true;
-        } else {
-          upper.lineTo(x, priceY(upperValue));
-          lower.lineTo(x, priceY(lowerValue));
-        }
-      }
-      final bandPaint = Paint()
-        ..color = const Color(0xFF8B5CF6).withValues(alpha: 0.7)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
-      canvas.drawPath(upper, bandPaint);
-      canvas.drawPath(lower, bandPaint);
-    }
-
-    final rsiValues = indicatorData.rsi;
-    if (showRsi && rsiValues != null) {
-      final rsiPath = Path();
-      final rsiGrid = Paint()
-        ..color = axisColor.withValues(alpha: 0.25)
-        ..strokeWidth = 0.7;
-      for (final level in [30.0, 50.0, 70.0]) {
-        final y = rsiPlot.bottom - level / 100 * rsiPlot.height;
-        canvas.drawLine(Offset(rsiPlot.left, y), Offset(rsiPlot.right, y), rsiGrid);
-      }
-      var started = false;
-      for (var candleIndex = 0; candleIndex < rsiValues.length; candleIndex++) {
-        final value = rsiValues[candleIndex];
-        if (value == null) continue;
-        final x = rsiPlot.left + step * (candleIndex + 0.5);
-        final y = rsiPlot.bottom - value / 100 * rsiPlot.height;
-        if (!started) {
-          rsiPath.moveTo(x, y);
-          started = true;
-        } else {
-          rsiPath.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(rsiPath, Paint()
-        ..color = const Color(0xFF8B5CF6)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.25);
-      final rsiLabel = TextPainter(
-        text: TextSpan(text: 'RSI 14', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      rsiLabel.paint(canvas, Offset(rsiPlot.left, rsiTop));
-    }
-
-    final macdValues = indicatorData.macd;
-    final signalValues = indicatorData.signal;
-    final histogramValues = indicatorData.histogram;
-    if (showMacd && macdValues != null && signalValues != null && histogramValues != null) {
-      var extent = 0.0;
-      for (var i = 0; i < macdValues.length; i++) {
-        extent = math.max(extent, math.max(macdValues[i].abs(), math.max(signalValues[i].abs(), histogramValues[i].abs()))).toDouble();
-      }
-      extent = extent == 0 ? 1e-8 : extent * 1.15;
-      double macdY(double value) => macdPlot.center.dy - value / extent * macdPlot.height / 2;
-      canvas.drawLine(Offset(macdPlot.left, macdY(0)), Offset(macdPlot.right, macdY(0)), Paint()..color = axisColor.withValues(alpha: 0.3)..strokeWidth = 0.7);
-      final signalPath = Path();
-      final macdPath = Path();
-      for (var i = 25; i < candles.length; i++) {
-        final x = plot.left + step * (i + 0.5);
-        if (i == 25) {
-          macdPath.moveTo(x, macdY(macdValues[i]));
-          signalPath.moveTo(x, macdY(signalValues[i]));
-        } else {
-          macdPath.lineTo(x, macdY(macdValues[i]));
-          signalPath.lineTo(x, macdY(signalValues[i]));
-        }
-        final zero = macdY(0);
-        final barY = macdY(histogramValues[i]);
-        canvas.drawRect(
-          Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)),
-          Paint()..color = histogramValues[i] >= 0 ? up.withValues(alpha: 0.55) : down.withValues(alpha: 0.55),
-        );
-      }
-      canvas.drawPath(macdPath, Paint()..color = const Color(0xFF2563EB)..style = PaintingStyle.stroke..strokeWidth = 1.2);
-      canvas.drawPath(signalPath, Paint()..color = const Color(0xFFD4A017)..style = PaintingStyle.stroke..strokeWidth = 1.2);
-      final title = TextPainter(
-        text: TextSpan(text: 'MACD 12, 26, 9', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      title.paint(canvas, Offset(macdPlot.left, macdTop));
     }
 
     canvas.restore();
+
+    void drawLineSeries(
+      List<double?> values,
+      Rect pane,
+      double Function(double) toY,
+      Color color, {
+      double strokeWidth = 1.2,
+    }) {
+      final path = Path();
+      var started = false;
+      for (var i = 0; i < candles.length; i++) {
+        final srcIdx = indicatorStartIndex + i;
+        if (srcIdx < 0 || srcIdx >= values.length) continue;
+        final val = values[srcIdx];
+        if (val == null) continue;
+        final x = pane.left + step * (i + 0.5);
+        final y = toY(val);
+        if (!started) {
+          path.moveTo(x, y);
+          started = true;
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth,
+      );
+    }
+
+    void drawOscAxisLevels(Rect pane, List<(double y, String label)> levels) {
+      final levelGrid = Paint()
+        ..color = axisColor.withValues(alpha: 0.24)
+        ..strokeWidth = 0.7;
+      for (final (y, text) in levels) {
+        canvas.drawLine(Offset(pane.left, y), Offset(pane.right, y), levelGrid);
+        final tp = TextPainter(
+          text: TextSpan(text: text, style: axisStyle.copyWith(fontSize: 8)),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: right - 5);
+        tp.paint(canvas, Offset(pane.right + 5, (y - tp.height / 2).clamp(pane.top - 2, pane.bottom - tp.height).toDouble()));
+      }
+    }
+
+    for (var paneIdx = 0; paneIdx < oscillatorSeries.length; paneIdx++) {
+      final series = oscillatorSeries[paneIdx];
+      final paneTop = pricePaneBottom + 10.0 + paneIdx * (paneHeight + 14.0);
+      final panePlot = Rect.fromLTRB(left, paneTop + 12.0, size.width - right, paneTop + paneHeight + 10.0);
+      if (panePlot.height <= 4) continue;
+
+      canvas.drawLine(
+        Offset(panePlot.left, paneTop + 2),
+        Offset(panePlot.right, paneTop + 2),
+        Paint()
+          ..color = axisColor.withValues(alpha: 0.22)
+          ..strokeWidth = 0.7,
+      );
+
+      final titlePainter = TextPainter(
+        text: TextSpan(
+          text: series.config.shortLabel,
+          style: axisStyle.copyWith(fontSize: 8.5, fontWeight: FontWeight.w700),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      titlePainter.paint(canvas, Offset(panePlot.left, paneTop + 3));
+
+      canvas.save();
+      canvas.clipRect(panePlot);
+
+      switch (series.config.type) {
+        case Mt5IndicatorType.rsi:
+          double rsiY(double v) => panePlot.bottom - v.clamp(0.0, 100.0) / 100.0 * panePlot.height;
+          drawLineSeries(series.primary, panePlot, rsiY, series.config.color, strokeWidth: 1.25);
+        case Mt5IndicatorType.stochastic:
+          double stochY(double v) => panePlot.bottom - v.clamp(0.0, 100.0) / 100.0 * panePlot.height;
+          drawLineSeries(series.primary, panePlot, stochY, series.config.color, strokeWidth: 1.25);
+          drawLineSeries(series.secondary, panePlot, stochY, const Color(0xFFEF4444), strokeWidth: 1.0);
+        case Mt5IndicatorType.macd:
+          var extent = 0.0;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final m = series.primary[srcIdx];
+            final s = series.secondary[srcIdx];
+            if (m != null) extent = math.max(extent, m.abs()).toDouble();
+            if (s != null) extent = math.max(extent, s.abs()).toDouble();
+          }
+          extent = extent == 0 ? 1e-8 : extent * 1.15;
+          double macdY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          final zero = macdY(0);
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final m = series.primary[srcIdx];
+            if (m == null) continue;
+            final x = panePlot.left + step * (i + 0.5);
+            final barY = macdY(m);
+            canvas.drawRect(
+              Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)),
+              Paint()..color = series.config.color.withValues(alpha: 0.6),
+            );
+          }
+          drawLineSeries(series.secondary, panePlot, macdY, const Color(0xFFEF4444), strokeWidth: 1.2);
+        case Mt5IndicatorType.atr:
+          var minV = double.infinity;
+          var maxV = double.negativeInfinity;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final v = series.primary[srcIdx];
+            if (v == null) continue;
+            minV = math.min(minV, v);
+            maxV = math.max(maxV, v);
+          }
+          if (minV.isFinite && maxV.isFinite) {
+            final span = (maxV - minV).abs();
+            final lo = minV - (span == 0 ? 1e-6 : span * 0.1);
+            final hi = maxV + (span == 0 ? 1e-6 : span * 0.1);
+            double atrY(double v) => panePlot.bottom - (v - lo) / (hi - lo) * panePlot.height;
+            drawLineSeries(series.primary, panePlot, atrY, series.config.color, strokeWidth: 1.25);
+          }
+        case Mt5IndicatorType.cci:
+          var extent = 120.0;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final v = series.primary[srcIdx];
+            if (v != null) extent = math.max(extent, v.abs() * 1.1).toDouble();
+          }
+          double cciY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawLineSeries(series.primary, panePlot, cciY, series.config.color, strokeWidth: 1.25);
+        case Mt5IndicatorType.adx:
+          var maxV = 40.0;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            for (final v in [series.primary[srcIdx], series.secondary[srcIdx], series.tertiary[srcIdx]]) {
+              if (v != null) maxV = math.max(maxV, v * 1.08).toDouble();
+            }
+          }
+          double adxY(double v) => panePlot.bottom - v.clamp(0.0, maxV) / maxV * panePlot.height;
+          drawLineSeries(series.secondary, panePlot, adxY, const Color(0xFF10B981), strokeWidth: 1.0);
+          drawLineSeries(series.tertiary, panePlot, adxY, const Color(0xFFEF4444), strokeWidth: 1.0);
+          drawLineSeries(series.primary, panePlot, adxY, series.config.color, strokeWidth: 1.35);
+        default:
+          break;
+      }
+      canvas.restore();
+
+      switch (series.config.type) {
+        case Mt5IndicatorType.rsi:
+          drawOscAxisLevels(panePlot, [
+            (panePlot.bottom - 0.70 * panePlot.height, '70'),
+            (panePlot.bottom - 0.30 * panePlot.height, '30'),
+          ]);
+        case Mt5IndicatorType.stochastic:
+          drawOscAxisLevels(panePlot, [
+            (panePlot.bottom - 0.80 * panePlot.height, '80'),
+            (panePlot.bottom - 0.20 * panePlot.height, '20'),
+          ]);
+        case Mt5IndicatorType.macd:
+          drawOscAxisLevels(panePlot, [(panePlot.center.dy, '0')]);
+        case Mt5IndicatorType.cci:
+          var extent = 120.0;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final v = series.primary[srcIdx];
+            if (v != null) extent = math.max(extent, v.abs() * 1.1).toDouble();
+          }
+          drawOscAxisLevels(panePlot, [
+            (panePlot.center.dy - 100.0 / extent * panePlot.height / 2, '100'),
+            (panePlot.center.dy + 100.0 / extent * panePlot.height / 2, '-100'),
+          ]);
+        case Mt5IndicatorType.adx:
+          var maxV = 40.0;
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            for (final v in [series.primary[srcIdx], series.secondary[srcIdx], series.tertiary[srcIdx]]) {
+              if (v != null) maxV = math.max(maxV, v * 1.08).toDouble();
+            }
+          }
+          drawOscAxisLevels(panePlot, [
+            (panePlot.bottom - 25.0 / maxV * panePlot.height, '25'),
+          ]);
+        case Mt5IndicatorType.atr:
+          break;
+        default:
+          break;
+      }
+    }
 
     // Crosshair follows the selected candle and aligns with its closing price.
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
@@ -5439,10 +5446,8 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.liveBid != liveBid ||
     oldDelegate.liveAsk != liveAsk ||
     oldDelegate.timeframe != timeframe ||
-    oldDelegate.showEma != showEma ||
-    oldDelegate.showBollinger != showBollinger ||
-    oldDelegate.showRsi != showRsi ||
-    oldDelegate.showMacd != showMacd ||
+    !listEquals(oldDelegate.indicatorSeries, indicatorSeries) ||
+    oldDelegate.indicatorStartIndex != indicatorStartIndex ||
     !listEquals(oldDelegate.drawings, drawings) ||
     oldDelegate.selectedDrawingIndex != selectedDrawingIndex ||
     oldDelegate.drawingTool != drawingTool ||

@@ -1781,7 +1781,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
         ]),
       ),
       Expanded(child: loading
-        ? const Center(child: CircularProgressIndicator())
+        ? _buildPositionsSkeleton()
         : error != null
           ? Center(child: Padding(
               padding: const EdgeInsets.all(24),
@@ -1795,14 +1795,23 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
               ]),
             ))
           : selectedRows.isEmpty
-            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.show_chart_rounded, size: 38, color: muted),
-                const SizedBox(height: 10),
-                Text('No ${tabs[_activePositionTab].toLowerCase()} records', style: TextStyle(color: foreground, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 5),
-                Text('Account ${widget.accountLogin}', style: TextStyle(color: muted, fontSize: 12)),
-                TextButton.icon(onPressed: _activePositionTab == 0 ? _loadChartPositions : _loadOtherPositionTabs, icon: const Icon(Icons.refresh), label: const Text('Refresh')),
-              ]))
+            ? const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ChartPositionsEmptyIllustration(),
+                    SizedBox(height: 2),
+                    Text(
+                      'No Data',
+                      style: TextStyle(
+                        color: Color(0xFF9AAAC2),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              )
             : RefreshIndicator(
                 onRefresh: _activePositionTab == 0 ? _loadChartPositions : _loadOtherPositionTabs,
                 child: ListView.separated(
@@ -1833,6 +1842,50 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                 ),
               )),
     ]);
+  }
+
+  Widget _buildPositionsSkeleton() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? const Color(0xFF162238) : Colors.white;
+    final borderColor = isDark ? const Color(0xFF223452) : const Color(0xFFE2E7EF);
+    return AppSkeletonizer(
+      enabled: true,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(12),
+        itemCount: 4,
+        separatorBuilder: (_, __) => const SizedBox(height: 9),
+        itemBuilder: (context, index) => Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(width: 72, height: 15, color: Colors.grey),
+                  Container(width: 58, height: 22, color: Colors.grey),
+                ],
+              ),
+              const SizedBox(height: 13),
+              Container(width: 138, height: 12, color: Colors.grey),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: Container(height: 12, color: Colors.grey)),
+                  const SizedBox(width: 18),
+                  Expanded(child: Container(height: 12, color: Colors.grey)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   String get _drawingStorageKey => 'chart_drawings_${widget.accountLogin}_${_activeSymbol}_$_timeframe';
@@ -3532,6 +3585,111 @@ class _QuoteValue extends StatelessWidget {
       Text(value?.toStringAsFixed(digits) ?? '—', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
     ],
   );
+}
+
+class _ChartPositionsEmptyIllustration extends StatelessWidget {
+  const _ChartPositionsEmptyIllustration();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    width: 150,
+    height: 150,
+    child: CustomPaint(painter: _ChartPositionsEmptyPainter()),
+  );
+}
+
+class _ChartPositionsEmptyPainter extends CustomPainter {
+  const _ChartPositionsEmptyPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = math.min(size.width / 150, size.height / 150);
+    canvas.save();
+    canvas.translate((size.width - 150 * scale) / 2, (size.height - 150 * scale) / 2);
+    canvas.scale(scale);
+
+    final dotsPaint = Paint()..color = const Color(0xFFD7E5F8);
+    for (final point in const [Offset(25, 55), Offset(37, 47), Offset(49, 40), Offset(62, 34), Offset(76, 29), Offset(91, 25)]) {
+      canvas.drawCircle(point, 1.3, dotsPaint);
+    }
+
+    final planePaint = Paint()
+      ..color = const Color(0xFFB9CDE8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round;
+    final plane = Path()
+      ..moveTo(103, 22)
+      ..lineTo(126, 13)
+      ..lineTo(115, 34)
+      ..lineTo(111, 25)
+      ..close();
+    canvas.drawPath(plane, planePaint);
+    canvas.drawLine(const Offset(111, 25), const Offset(126, 13), planePaint);
+
+    final flapPaint = Paint()..color = const Color(0xFFE5EEF9);
+    final flapLeft = Path()
+      ..moveTo(75, 64)
+      ..lineTo(49, 73)
+      ..lineTo(75, 84)
+      ..lineTo(101, 73)
+      ..close();
+    canvas.drawPath(flapLeft, flapPaint);
+    final flapRight = Path()
+      ..moveTo(75, 64)
+      ..lineTo(103, 72)
+      ..lineTo(115, 66)
+      ..lineTo(91, 58)
+      ..close();
+    canvas.drawPath(flapRight, Paint()..color = const Color(0xFFEDF3FB));
+    final flapBack = Path()
+      ..moveTo(75, 64)
+      ..lineTo(56, 57)
+      ..lineTo(44, 62)
+      ..lineTo(62, 70)
+      ..close();
+    canvas.drawPath(flapBack, Paint()..color = const Color(0xFFF0F5FC));
+
+    final leftSide = Path()
+      ..moveTo(62, 72)
+      ..lineTo(87, 82)
+      ..lineTo(87, 117)
+      ..lineTo(62, 107)
+      ..close();
+    canvas.drawPath(leftSide, Paint()..color = const Color(0xFFD7E5F6));
+    final rightSide = Path()
+      ..moveTo(87, 82)
+      ..lineTo(111, 72)
+      ..lineTo(111, 107)
+      ..lineTo(87, 117)
+      ..close();
+    canvas.drawPath(rightSide, Paint()..color = const Color(0xFFC3D7EF));
+    final frontSide = Path()
+      ..moveTo(62, 72)
+      ..lineTo(87, 82)
+      ..lineTo(111, 72)
+      ..lineTo(87, 62)
+      ..close();
+    canvas.drawPath(frontSide, Paint()..color = const Color(0xFFE5EEF9));
+    final detailPaint = Paint()
+      ..color = const Color(0xFFB5CBE7)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawLine(const Offset(62, 72), const Offset(87, 82), detailPaint);
+    canvas.drawLine(const Offset(87, 82), const Offset(111, 72), detailPaint);
+    canvas.drawLine(const Offset(87, 82), const Offset(87, 117), detailPaint);
+    final smallPlane = Path()
+      ..moveTo(115, 112)
+      ..lineTo(126, 108)
+      ..lineTo(120, 116)
+      ..close();
+    canvas.drawPath(smallPlane, Paint()..color = const Color(0xFFAFC9EA));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChartPositionsEmptyPainter oldDelegate) => false;
 }
 
 class _CandleChart extends StatefulWidget {

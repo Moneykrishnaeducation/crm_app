@@ -2,16 +2,57 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+enum Mt5IndicatorCategory {
+  trend,
+  oscillators,
+  volumes,
+  billWilliams,
+}
+
+extension Mt5IndicatorCategoryX on Mt5IndicatorCategory {
+  String get label => switch (this) {
+        Mt5IndicatorCategory.trend => 'TREND',
+        Mt5IndicatorCategory.oscillators => 'OSCILLATORS',
+        Mt5IndicatorCategory.volumes => 'VOLUMES',
+        Mt5IndicatorCategory.billWilliams => 'BILL WILLIAMS',
+      };
+}
+
 enum Mt5IndicatorType {
+  // Trend
   ma,
   bollinger,
+  envelopes,
+  ichimoku,
   sar,
+  stddev,
+  adx,
+  // Oscillators
   rsi,
   macd,
+  osma,
   stochastic,
   atr,
   cci,
-  adx,
+  wpr,
+  momentum,
+  rvi,
+  demarker,
+  force,
+  bulls,
+  bears,
+  trix,
+  // Volumes
+  volumes,
+  obv,
+  mfi,
+  ad,
+  // Bill Williams
+  alligator,
+  fractals,
+  ao,
+  ac,
+  gator,
 }
 
 enum Mt5MaMethod {
@@ -33,42 +74,113 @@ extension Mt5IndicatorTypeX on Mt5IndicatorType {
   bool get isOverlay =>
       this == Mt5IndicatorType.ma ||
       this == Mt5IndicatorType.bollinger ||
-      this == Mt5IndicatorType.sar;
+      this == Mt5IndicatorType.envelopes ||
+      this == Mt5IndicatorType.ichimoku ||
+      this == Mt5IndicatorType.sar ||
+      this == Mt5IndicatorType.alligator ||
+      this == Mt5IndicatorType.fractals;
+
+  Mt5IndicatorCategory get category => switch (this) {
+        Mt5IndicatorType.ma ||
+        Mt5IndicatorType.bollinger ||
+        Mt5IndicatorType.envelopes ||
+        Mt5IndicatorType.ichimoku ||
+        Mt5IndicatorType.sar ||
+        Mt5IndicatorType.stddev ||
+        Mt5IndicatorType.adx =>
+          Mt5IndicatorCategory.trend,
+        Mt5IndicatorType.rsi ||
+        Mt5IndicatorType.macd ||
+        Mt5IndicatorType.osma ||
+        Mt5IndicatorType.stochastic ||
+        Mt5IndicatorType.atr ||
+        Mt5IndicatorType.cci ||
+        Mt5IndicatorType.wpr ||
+        Mt5IndicatorType.momentum ||
+        Mt5IndicatorType.rvi ||
+        Mt5IndicatorType.demarker ||
+        Mt5IndicatorType.force ||
+        Mt5IndicatorType.bulls ||
+        Mt5IndicatorType.bears ||
+        Mt5IndicatorType.trix =>
+          Mt5IndicatorCategory.oscillators,
+        Mt5IndicatorType.volumes ||
+        Mt5IndicatorType.obv ||
+        Mt5IndicatorType.mfi ||
+        Mt5IndicatorType.ad =>
+          Mt5IndicatorCategory.volumes,
+        Mt5IndicatorType.alligator ||
+        Mt5IndicatorType.fractals ||
+        Mt5IndicatorType.ao ||
+        Mt5IndicatorType.ac ||
+        Mt5IndicatorType.gator =>
+          Mt5IndicatorCategory.billWilliams,
+      };
 
   String get displayName => switch (this) {
         Mt5IndicatorType.ma => 'Moving Average',
         Mt5IndicatorType.bollinger => 'Bollinger Bands',
+        Mt5IndicatorType.envelopes => 'Envelopes',
+        Mt5IndicatorType.ichimoku => 'Ichimoku Kinko Hyo',
         Mt5IndicatorType.sar => 'Parabolic SAR',
+        Mt5IndicatorType.stddev => 'Standard Deviation',
+        Mt5IndicatorType.adx => 'Average Directional Index',
         Mt5IndicatorType.rsi => 'Relative Strength Index',
         Mt5IndicatorType.macd => 'MACD',
+        Mt5IndicatorType.osma => 'Moving Average of Oscillator (OsMA)',
         Mt5IndicatorType.stochastic => 'Stochastic Oscillator',
         Mt5IndicatorType.atr => 'Average True Range',
         Mt5IndicatorType.cci => 'Commodity Channel Index',
-        Mt5IndicatorType.adx => 'Average Directional Index',
-      };
-
-  String get shortName => switch (this) {
-        Mt5IndicatorType.ma => 'MA',
-        Mt5IndicatorType.bollinger => 'Bands',
-        Mt5IndicatorType.sar => 'SAR',
-        Mt5IndicatorType.rsi => 'RSI',
-        Mt5IndicatorType.macd => 'MACD',
-        Mt5IndicatorType.stochastic => 'Stoch',
-        Mt5IndicatorType.atr => 'ATR',
-        Mt5IndicatorType.cci => 'CCI',
-        Mt5IndicatorType.adx => 'ADX',
+        Mt5IndicatorType.wpr => "Williams' Percent Range",
+        Mt5IndicatorType.momentum => 'Momentum',
+        Mt5IndicatorType.rvi => 'Relative Vigor Index',
+        Mt5IndicatorType.demarker => 'DeMarker',
+        Mt5IndicatorType.force => 'Force Index',
+        Mt5IndicatorType.bulls => 'Bulls Power',
+        Mt5IndicatorType.bears => 'Bears Power',
+        Mt5IndicatorType.trix => 'Triple Exponential Average (TRIX)',
+        Mt5IndicatorType.volumes => 'Volumes',
+        Mt5IndicatorType.obv => 'On Balance Volume',
+        Mt5IndicatorType.mfi => 'Money Flow Index',
+        Mt5IndicatorType.ad => 'Accumulation/Distribution',
+        Mt5IndicatorType.alligator => 'Alligator',
+        Mt5IndicatorType.fractals => 'Fractals',
+        Mt5IndicatorType.ao => 'Awesome Oscillator',
+        Mt5IndicatorType.ac => 'Accelerator Oscillator',
+        Mt5IndicatorType.gator => 'Gator Oscillator',
       };
 
   String get subtitle => switch (this) {
         Mt5IndicatorType.ma => 'SMA, EMA, SMMA, LWMA trend line',
         Mt5IndicatorType.bollinger => 'Upper, middle & lower volatility bands',
+        Mt5IndicatorType.envelopes => 'Percentage bands around moving average',
+        Mt5IndicatorType.ichimoku => 'Tenkan, Kijun, Senkou Span A/B & Chikou',
         Mt5IndicatorType.sar => 'Stop & reverse trend dots',
+        Mt5IndicatorType.stddev => 'Price dispersion / volatility measure',
+        Mt5IndicatorType.adx => 'Trend strength with +DI / -DI',
         Mt5IndicatorType.rsi => 'Momentum oscillator (0–100)',
         Mt5IndicatorType.macd => 'Histogram & SMA signal line',
+        Mt5IndicatorType.osma => 'Difference between MACD and Signal',
         Mt5IndicatorType.stochastic => '%K and %D momentum lines (0–100)',
         Mt5IndicatorType.atr => 'Market volatility average range',
         Mt5IndicatorType.cci => 'Typical price deviation (-100/+100)',
-        Mt5IndicatorType.adx => 'Trend strength with +DI / -DI',
+        Mt5IndicatorType.wpr => 'Overbought/oversold (-100 to 0)',
+        Mt5IndicatorType.momentum => 'Price rate of change around 100',
+        Mt5IndicatorType.rvi => 'Close-open vigor vs high-low range',
+        Mt5IndicatorType.demarker => 'High/low demand oscillator (0–1)',
+        Mt5IndicatorType.force => 'Price change weighted by volume',
+        Mt5IndicatorType.bulls => 'High minus EMA(Close)',
+        Mt5IndicatorType.bears => 'Low minus EMA(Close)',
+        Mt5IndicatorType.trix => 'Triple-smoothed EMA rate of change',
+        Mt5IndicatorType.volumes => 'Tick volume activity bars',
+        Mt5IndicatorType.obv => 'Cumulative volume flow',
+        Mt5IndicatorType.mfi => 'Volume-weighted RSI (0–100)',
+        Mt5IndicatorType.ad => 'Cumulative money flow by close location',
+        Mt5IndicatorType.alligator => 'Jaw (13), Teeth (8), Lips (5) SMMA',
+        Mt5IndicatorType.fractals => '5-bar swing high/low markers',
+        Mt5IndicatorType.ao => 'SMA(5) - SMA(34) of Median Price',
+        Mt5IndicatorType.ac => 'AO minus SMA(5) of AO',
+        Mt5IndicatorType.gator => 'Alligator convergence/divergence histogram',
       };
 }
 
@@ -134,6 +246,22 @@ class Mt5IndicatorConfig {
           deviation: 2.0,
           color: const Color(0xFF8B5CF6),
         ),
+      Mt5IndicatorType.envelopes => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 14,
+          maMethod: Mt5MaMethod.sma,
+          deviation: 0.10,
+          color: const Color(0xFF2563EB),
+        ),
+      Mt5IndicatorType.ichimoku => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          fastPeriod: 9,
+          slowPeriod: 26,
+          signalPeriod: 52,
+          color: const Color(0xFF2563EB),
+        ),
       Mt5IndicatorType.sar => Mt5IndicatorConfig(
           id: resolvedId,
           type: type,
@@ -141,13 +269,26 @@ class Mt5IndicatorConfig {
           sarMax: 0.2,
           color: const Color(0xFF0EA5E9),
         ),
+      Mt5IndicatorType.stddev => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 20,
+          maMethod: Mt5MaMethod.sma,
+          color: const Color(0xFF10B981),
+        ),
+      Mt5IndicatorType.adx => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 14,
+          color: const Color(0xFF3B82F6),
+        ),
       Mt5IndicatorType.rsi => Mt5IndicatorConfig(
           id: resolvedId,
           type: type,
           period: 14,
           color: const Color(0xFF8B5CF6),
         ),
-      Mt5IndicatorType.macd => Mt5IndicatorConfig(
+      Mt5IndicatorType.macd || Mt5IndicatorType.osma => Mt5IndicatorConfig(
           id: resolvedId,
           type: type,
           fastPeriod: 12,
@@ -175,11 +316,106 @@ class Mt5IndicatorConfig {
           period: 14,
           color: const Color(0xFF06B6D4),
         ),
-      Mt5IndicatorType.adx => Mt5IndicatorConfig(
+      Mt5IndicatorType.wpr => Mt5IndicatorConfig(
           id: resolvedId,
           type: type,
           period: 14,
+          color: const Color(0xFF8B5CF6),
+        ),
+      Mt5IndicatorType.momentum => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 14,
+          color: const Color(0xFF2563EB),
+        ),
+      Mt5IndicatorType.rvi => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 10,
+          color: const Color(0xFF10B981),
+        ),
+      Mt5IndicatorType.demarker => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 14,
+          color: const Color(0xFF06B6D4),
+        ),
+      Mt5IndicatorType.force => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 13,
+          maMethod: Mt5MaMethod.sma,
           color: const Color(0xFF3B82F6),
+        ),
+      Mt5IndicatorType.bulls => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 13,
+          color: const Color(0xFF10B981),
+        ),
+      Mt5IndicatorType.bears => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 13,
+          color: const Color(0xFFEF4444),
+        ),
+      Mt5IndicatorType.trix => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 14,
+          color: const Color(0xFFEC4899),
+        ),
+      Mt5IndicatorType.volumes => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          color: const Color(0xFF10B981),
+        ),
+      Mt5IndicatorType.obv => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          color: const Color(0xFF2563EB),
+        ),
+      Mt5IndicatorType.mfi => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          period: 14,
+          color: const Color(0xFF8B5CF6),
+        ),
+      Mt5IndicatorType.ad => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          color: const Color(0xFF0EA5E9),
+        ),
+      Mt5IndicatorType.alligator => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          fastPeriod: 13, // Jaw
+          slowPeriod: 8, // Teeth
+          signalPeriod: 5, // Lips
+          color: const Color(0xFF2563EB),
+        ),
+      Mt5IndicatorType.fractals => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          color: const Color(0xFF6366F1),
+        ),
+      Mt5IndicatorType.ao => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          color: const Color(0xFF10B981),
+        ),
+      Mt5IndicatorType.ac => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          color: const Color(0xFF10B981),
+        ),
+      Mt5IndicatorType.gator => Mt5IndicatorConfig(
+          id: resolvedId,
+          type: type,
+          fastPeriod: 13,
+          slowPeriod: 8,
+          signalPeriod: 5,
+          color: const Color(0xFF10B981),
         ),
     };
   }
@@ -236,14 +472,36 @@ class Mt5IndicatorConfig {
 
   String get shortLabel => switch (type) {
         Mt5IndicatorType.ma => '${maMethod.shortLabel}($period)',
-        Mt5IndicatorType.bollinger => 'Bands($period, ${deviation.toStringAsFixed(deviation == deviation.roundToDouble() ? 0 : 1)})',
+        Mt5IndicatorType.bollinger =>
+          'Bands($period, ${deviation.toStringAsFixed(deviation == deviation.roundToDouble() ? 0 : 1)})',
+        Mt5IndicatorType.envelopes => 'Env($period, ${deviation.toStringAsFixed(2)}%)',
+        Mt5IndicatorType.ichimoku => 'Ichimoku($fastPeriod,$slowPeriod,$signalPeriod)',
         Mt5IndicatorType.sar => 'SAR(${sarStep.toStringAsFixed(2)}, ${sarMax.toStringAsFixed(1)})',
+        Mt5IndicatorType.stddev => 'StdDev($period)',
+        Mt5IndicatorType.adx => 'ADX($period)',
         Mt5IndicatorType.rsi => 'RSI($period)',
         Mt5IndicatorType.macd => 'MACD($fastPeriod,$slowPeriod,$signalPeriod)',
+        Mt5IndicatorType.osma => 'OsMA($fastPeriod,$slowPeriod,$signalPeriod)',
         Mt5IndicatorType.stochastic => 'Stoch($kPeriod,$dPeriod,$slowing)',
         Mt5IndicatorType.atr => 'ATR($period)',
         Mt5IndicatorType.cci => 'CCI($period)',
-        Mt5IndicatorType.adx => 'ADX($period)',
+        Mt5IndicatorType.wpr => '%R($period)',
+        Mt5IndicatorType.momentum => 'Mom($period)',
+        Mt5IndicatorType.rvi => 'RVI($period)',
+        Mt5IndicatorType.demarker => 'DeM($period)',
+        Mt5IndicatorType.force => 'Force($period)',
+        Mt5IndicatorType.bulls => 'Bulls($period)',
+        Mt5IndicatorType.bears => 'Bears($period)',
+        Mt5IndicatorType.trix => 'TRIX($period)',
+        Mt5IndicatorType.volumes => 'Volumes',
+        Mt5IndicatorType.obv => 'OBV',
+        Mt5IndicatorType.mfi => 'MFI($period)',
+        Mt5IndicatorType.ad => 'A/D',
+        Mt5IndicatorType.alligator => 'Alligator($fastPeriod,$slowPeriod,$signalPeriod)',
+        Mt5IndicatorType.fractals => 'Fractals',
+        Mt5IndicatorType.ao => 'AO',
+        Mt5IndicatorType.ac => 'AC',
+        Mt5IndicatorType.gator => 'Gator($fastPeriod,$slowPeriod,$signalPeriod)',
       };
 
   String get signature =>
@@ -256,19 +514,16 @@ class Mt5IndicatorSeries {
     this.primary = const [],
     this.secondary = const [],
     this.tertiary = const [],
+    this.quaternary = const [],
+    this.quinary = const [],
   });
 
   final Mt5IndicatorConfig config;
-  // MA: primary
-  // BB: primary=upper, secondary=middle, tertiary=lower
-  // SAR: primary
-  // RSI / ATR / CCI: primary
-  // MACD: primary=main/histogram, secondary=signal
-  // Stochastic: primary=%K, secondary=%D
-  // ADX: primary=ADX, secondary=+DI, tertiary=-DI
   final List<double?> primary;
   final List<double?> secondary;
   final List<double?> tertiary;
+  final List<double?> quaternary;
+  final List<double?> quinary;
 }
 
 class Mt5IndicatorEngine {
@@ -348,6 +603,40 @@ class Mt5IndicatorEngine {
     }
   }
 
+  static List<double?> _computeMaNullable(
+    List<double?> values,
+    int period,
+    Mt5MaMethod method,
+  ) {
+    final valid = <double>[];
+    final idx = <int>[];
+    for (var i = 0; i < values.length; i++) {
+      final v = values[i];
+      if (v != null) {
+        valid.add(v);
+        idx.add(i);
+      }
+    }
+    final ma = computeMa(valid, period, method);
+    final out = List<double?>.filled(values.length, null);
+    for (var k = 0; k < idx.length; k++) {
+      out[idx[k]] = ma[k];
+    }
+    return out;
+  }
+
+  static List<double?> _shiftForward(List<double?> values, int shift) {
+    final len = values.length;
+    final out = List<double?>.filled(len, null);
+    for (var i = 0; i < len; i++) {
+      final target = i + shift;
+      if (target >= 0 && target < len) {
+        out[target] = values[i];
+      }
+    }
+    return out;
+  }
+
   static List<double?> _wilderSmooth(List<double> values, int period) {
     final len = values.length;
     final out = List<double?>.filled(len, null);
@@ -371,6 +660,7 @@ class Mt5IndicatorEngine {
     required List<double> highs,
     required List<double> lows,
     required List<double> closes,
+    required List<double> volumes,
   }) {
     final len = closes.length;
     if (len == 0) return Mt5IndicatorSeries(config: config);
@@ -408,11 +698,54 @@ class Mt5IndicatorEngine {
           upper[i] = mean + dev;
           lower[i] = mean - dev;
         }
+        return Mt5IndicatorSeries(config: config, primary: upper, secondary: middle, tertiary: lower);
+
+      case Mt5IndicatorType.envelopes:
+        final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
+        final ma = computeMa(prices, config.period.clamp(1, 500), config.maMethod);
+        final upper = List<double?>.filled(len, null);
+        final lower = List<double?>.filled(len, null);
+        final factor = config.deviation / 100.0;
+        for (var i = 0; i < len; i++) {
+          final m = ma[i];
+          if (m == null) continue;
+          upper[i] = m * (1.0 + factor);
+          lower[i] = m * (1.0 - factor);
+        }
+        return Mt5IndicatorSeries(config: config, primary: upper, secondary: lower);
+
+      case Mt5IndicatorType.ichimoku:
+        final tenkanP = config.fastPeriod.clamp(1, 200);
+        final kijunP = config.slowPeriod.clamp(1, 200);
+        final spanBP = config.signalPeriod.clamp(1, 300);
+        double? midExtremum(int endIdx, int p) {
+          if (endIdx < p - 1) return null;
+          var hh = highs[endIdx];
+          var ll = lows[endIdx];
+          for (var j = 1; j < p; j++) {
+            hh = math.max(hh, highs[endIdx - j]);
+            ll = math.min(ll, lows[endIdx - j]);
+          }
+          return (hh + ll) / 2.0;
+        }
+        final tenkan = List<double?>.generate(len, (i) => midExtremum(i, tenkanP), growable: false);
+        final kijun = List<double?>.generate(len, (i) => midExtremum(i, kijunP), growable: false);
+        final spanARaw = List<double?>.generate(
+          len,
+          (i) => (tenkan[i] != null && kijun[i] != null) ? (tenkan[i]! + kijun[i]!) / 2.0 : null,
+          growable: false,
+        );
+        final spanBRaw = List<double?>.generate(len, (i) => midExtremum(i, spanBP), growable: false);
+        final spanA = _shiftForward(spanARaw, kijunP);
+        final spanB = _shiftForward(spanBRaw, kijunP);
+        final chikou = _shiftForward(closes.map<double?>((e) => e).toList(growable: false), -kijunP);
         return Mt5IndicatorSeries(
           config: config,
-          primary: upper,
-          secondary: middle,
-          tertiary: lower,
+          primary: tenkan,
+          secondary: kijun,
+          tertiary: spanA,
+          quaternary: spanB,
+          quinary: chikou,
         );
 
       case Mt5IndicatorType.sar:
@@ -462,6 +795,23 @@ class Mt5IndicatorEngine {
         }
         return Mt5IndicatorSeries(config: config, primary: out);
 
+      case Mt5IndicatorType.stddev:
+        final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
+        final period = config.period.clamp(2, 500);
+        final ma = computeMa(prices, period, config.maMethod);
+        final out = List<double?>.filled(len, null);
+        for (var i = period - 1; i < len; i++) {
+          final mean = ma[i];
+          if (mean == null) continue;
+          var sumSq = 0.0;
+          for (var j = 0; j < period; j++) {
+            final d = prices[i - j] - mean;
+            sumSq += d * d;
+          }
+          out[i] = math.sqrt(sumSq / period);
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
       case Mt5IndicatorType.rsi:
         final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
         final period = config.period.clamp(2, 200);
@@ -497,6 +847,7 @@ class Mt5IndicatorEngine {
         return Mt5IndicatorSeries(config: config, primary: out);
 
       case Mt5IndicatorType.macd:
+      case Mt5IndicatorType.osma:
         final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
         final fastP = math.max(1, math.min(config.fastPeriod, config.slowPeriod));
         final slowP = math.max(fastP + 1, math.max(config.fastPeriod, config.slowPeriod));
@@ -505,6 +856,7 @@ class Mt5IndicatorEngine {
         final slowEma = computeMa(prices, slowP, Mt5MaMethod.ema);
         final main = List<double?>.filled(len, null);
         final signal = List<double?>.filled(len, null);
+        final osma = List<double?>.filled(len, null);
         final validMain = <double>[];
         final validIndices = <int>[];
         for (var i = 0; i < len; i++) {
@@ -517,10 +869,16 @@ class Mt5IndicatorEngine {
             validIndices.add(i);
           }
         }
-        // MT5 MACD uses SMA of the main line for the Signal line.
         final sigSeries = computeMa(validMain, sigP, Mt5MaMethod.sma);
         for (var k = 0; k < validIndices.length; k++) {
-          signal[validIndices[k]] = sigSeries[k];
+          final idx = validIndices[k];
+          signal[idx] = sigSeries[k];
+          if (sigSeries[k] != null && main[idx] != null) {
+            osma[idx] = main[idx]! - sigSeries[k]!;
+          }
+        }
+        if (config.type == Mt5IndicatorType.osma) {
+          return Mt5IndicatorSeries(config: config, primary: osma);
         }
         return Mt5IndicatorSeries(config: config, primary: main, secondary: signal);
 
@@ -640,12 +998,258 @@ class Mt5IndicatorEngine {
         for (var k = 0; k < dxIndices.length; k++) {
           adxOut[dxIndices[k]] = smAdx[k];
         }
+        return Mt5IndicatorSeries(config: config, primary: adxOut, secondary: plusDiOut, tertiary: minusDiOut);
+
+      case Mt5IndicatorType.wpr:
+        final period = config.period.clamp(1, 200);
+        final out = List<double?>.filled(len, null);
+        for (var i = period - 1; i < len; i++) {
+          var hh = highs[i];
+          var ll = lows[i];
+          for (var j = 1; j < period; j++) {
+            hh = math.max(hh, highs[i - j]);
+            ll = math.min(ll, lows[i - j]);
+          }
+          final den = hh - ll;
+          out[i] = den == 0 ? -50.0 : -100.0 * (hh - closes[i]) / den;
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.momentum:
+        final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
+        final period = config.period.clamp(1, 200);
+        final out = List<double?>.filled(len, null);
+        for (var i = period; i < len; i++) {
+          final prev = prices[i - period];
+          out[i] = prev == 0 ? 100.0 : (prices[i] / prev) * 100.0;
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.rvi:
+        final period = config.period.clamp(1, 200);
+        final rvi = List<double?>.filled(len, null);
+        final signal = List<double?>.filled(len, null);
+        if (len < period + 3) return Mt5IndicatorSeries(config: config, primary: rvi, secondary: signal);
+        final numArr = List<double?>.filled(len, null);
+        final denArr = List<double?>.filled(len, null);
+        for (var i = 3; i < len; i++) {
+          numArr[i] = ((closes[i] - opens[i]) +
+                  2 * (closes[i - 1] - opens[i - 1]) +
+                  2 * (closes[i - 2] - opens[i - 2]) +
+                  (closes[i - 3] - opens[i - 3])) /
+              6.0;
+          denArr[i] = ((highs[i] - lows[i]) +
+                  2 * (highs[i - 1] - lows[i - 1]) +
+                  2 * (highs[i - 2] - lows[i - 2]) +
+                  (highs[i - 3] - lows[i - 3])) /
+              6.0;
+        }
+        final smaNum = _computeMaNullable(numArr, period, Mt5MaMethod.sma);
+        final smaDen = _computeMaNullable(denArr, period, Mt5MaMethod.sma);
+        for (var i = 0; i < len; i++) {
+          final n = smaNum[i];
+          final d = smaDen[i];
+          if (n != null && d != null && d != 0) {
+            rvi[i] = n / d;
+          }
+        }
+        for (var i = 3; i < len; i++) {
+          final r0 = rvi[i];
+          final r1 = rvi[i - 1];
+          final r2 = rvi[i - 2];
+          final r3 = rvi[i - 3];
+          if (r0 != null && r1 != null && r2 != null && r3 != null) {
+            signal[i] = (r0 + 2 * r1 + 2 * r2 + r3) / 6.0;
+          }
+        }
+        return Mt5IndicatorSeries(config: config, primary: rvi, secondary: signal);
+
+      case Mt5IndicatorType.demarker:
+        final period = config.period.clamp(1, 200);
+        final out = List<double?>.filled(len, null);
+        if (len <= period) return Mt5IndicatorSeries(config: config, primary: out);
+        final deMax = List<double>.filled(len, 0.0);
+        final deMin = List<double>.filled(len, 0.0);
+        for (var i = 1; i < len; i++) {
+          deMax[i] = math.max(0.0, highs[i] - highs[i - 1]);
+          deMin[i] = math.max(0.0, lows[i - 1] - lows[i]);
+        }
+        final smaMax = computeMa(deMax, period, Mt5MaMethod.sma);
+        final smaMin = computeMa(deMin, period, Mt5MaMethod.sma);
+        for (var i = period; i < len; i++) {
+          final mx = smaMax[i];
+          final mn = smaMin[i];
+          if (mx != null && mn != null) {
+            final sum = mx + mn;
+            out[i] = sum == 0 ? 0.5 : mx / sum;
+          }
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.force:
+        final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
+        final period = config.period.clamp(1, 200);
+        final raw = List<double>.filled(len, 0.0);
+        for (var i = 1; i < len; i++) {
+          final vol = volumes[i] > 0 ? volumes[i] : 1.0;
+          raw[i] = vol * (prices[i] - prices[i - 1]);
+        }
+        return Mt5IndicatorSeries(config: config, primary: computeMa(raw, period, config.maMethod));
+
+      case Mt5IndicatorType.bulls:
+        final period = config.period.clamp(1, 200);
+        final ema = computeMa(closes, period, Mt5MaMethod.ema);
+        final out = List<double?>.filled(len, null);
+        for (var i = 0; i < len; i++) {
+          if (ema[i] != null) out[i] = highs[i] - ema[i]!;
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.bears:
+        final period = config.period.clamp(1, 200);
+        final ema = computeMa(closes, period, Mt5MaMethod.ema);
+        final out = List<double?>.filled(len, null);
+        for (var i = 0; i < len; i++) {
+          if (ema[i] != null) out[i] = lows[i] - ema[i]!;
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.trix:
+        final prices = _extractPrices(config.applyTo, opens, highs, lows, closes);
+        final period = config.period.clamp(1, 200);
+        final e1 = computeMa(prices, period, Mt5MaMethod.ema);
+        final e2 = _computeMaNullable(e1, period, Mt5MaMethod.ema);
+        final e3 = _computeMaNullable(e2, period, Mt5MaMethod.ema);
+        final out = List<double?>.filled(len, null);
+        for (var i = 1; i < len; i++) {
+          final curr = e3[i];
+          final prev = e3[i - 1];
+          if (curr != null && prev != null && prev != 0) {
+            out[i] = (curr - prev) / prev * 100.0;
+          }
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.volumes:
         return Mt5IndicatorSeries(
           config: config,
-          primary: adxOut,
-          secondary: plusDiOut,
-          tertiary: minusDiOut,
+          primary: volumes.map<double?>((v) => v).toList(growable: false),
         );
+
+      case Mt5IndicatorType.obv:
+        final out = List<double?>.filled(len, null);
+        var obv = 0.0;
+        out[0] = obv;
+        for (var i = 1; i < len; i++) {
+          final vol = volumes[i] > 0 ? volumes[i] : 1.0;
+          if (closes[i] > closes[i - 1]) {
+            obv += vol;
+          } else if (closes[i] < closes[i - 1]) {
+            obv -= vol;
+          }
+          out[i] = obv;
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.mfi:
+        final period = config.period.clamp(2, 200);
+        final out = List<double?>.filled(len, null);
+        if (len <= period) return Mt5IndicatorSeries(config: config, primary: out);
+        final tp = List<double>.generate(len, (i) => (highs[i] + lows[i] + closes[i]) / 3.0, growable: false);
+        for (var i = period; i < len; i++) {
+          var pos = 0.0;
+          var neg = 0.0;
+          for (var j = 0; j < period; j++) {
+            final idx = i - j;
+            final vol = volumes[idx] > 0 ? volumes[idx] : 1.0;
+            final mf = tp[idx] * vol;
+            if (tp[idx] > tp[idx - 1]) {
+              pos += mf;
+            } else if (tp[idx] < tp[idx - 1]) {
+              neg += mf;
+            }
+          }
+          out[i] = neg == 0 ? (pos == 0 ? 50.0 : 100.0) : 100.0 - 100.0 / (1.0 + pos / neg);
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.ad:
+        final out = List<double?>.filled(len, null);
+        var acc = 0.0;
+        for (var i = 0; i < len; i++) {
+          final range = highs[i] - lows[i];
+          final vol = volumes[i] > 0 ? volumes[i] : 1.0;
+          final clv = range == 0 ? 0.0 : ((closes[i] - lows[i]) - (highs[i] - closes[i])) / range;
+          acc += clv * vol;
+          out[i] = acc;
+        }
+        return Mt5IndicatorSeries(config: config, primary: out);
+
+      case Mt5IndicatorType.alligator:
+        final median = _extractPrices(Mt5ApplyPrice.median, opens, highs, lows, closes);
+        final jaw = _shiftForward(computeMa(median, config.fastPeriod.clamp(2, 200), Mt5MaMethod.smma), 8);
+        final teeth = _shiftForward(computeMa(median, config.slowPeriod.clamp(2, 200), Mt5MaMethod.smma), 5);
+        final lips = _shiftForward(computeMa(median, config.signalPeriod.clamp(2, 200), Mt5MaMethod.smma), 3);
+        return Mt5IndicatorSeries(config: config, primary: jaw, secondary: teeth, tertiary: lips);
+
+      case Mt5IndicatorType.fractals:
+        final upFractals = List<double?>.filled(len, null);
+        final downFractals = List<double?>.filled(len, null);
+        for (var i = 2; i < len - 2; i++) {
+          if (highs[i] > highs[i - 1] &&
+              highs[i] > highs[i - 2] &&
+              highs[i] >= highs[i + 1] &&
+              highs[i] > highs[i + 2]) {
+            upFractals[i] = highs[i];
+          }
+          if (lows[i] < lows[i - 1] &&
+              lows[i] < lows[i - 2] &&
+              lows[i] <= lows[i + 1] &&
+              lows[i] < lows[i + 2]) {
+            downFractals[i] = lows[i];
+          }
+        }
+        return Mt5IndicatorSeries(config: config, primary: upFractals, secondary: downFractals);
+
+      case Mt5IndicatorType.ao:
+      case Mt5IndicatorType.ac:
+        final median = _extractPrices(Mt5ApplyPrice.median, opens, highs, lows, closes);
+        final sma5 = computeMa(median, 5, Mt5MaMethod.sma);
+        final sma34 = computeMa(median, 34, Mt5MaMethod.sma);
+        final ao = List<double?>.filled(len, null);
+        for (var i = 0; i < len; i++) {
+          if (sma5[i] != null && sma34[i] != null) {
+            ao[i] = sma5[i]! - sma34[i]!;
+          }
+        }
+        if (config.type == Mt5IndicatorType.ao) {
+          return Mt5IndicatorSeries(config: config, primary: ao);
+        }
+        final aoSma5 = _computeMaNullable(ao, 5, Mt5MaMethod.sma);
+        final ac = List<double?>.filled(len, null);
+        for (var i = 0; i < len; i++) {
+          if (ao[i] != null && aoSma5[i] != null) {
+            ac[i] = ao[i]! - aoSma5[i]!;
+          }
+        }
+        return Mt5IndicatorSeries(config: config, primary: ac);
+
+      case Mt5IndicatorType.gator:
+        final median = _extractPrices(Mt5ApplyPrice.median, opens, highs, lows, closes);
+        final jaw = _shiftForward(computeMa(median, config.fastPeriod.clamp(2, 200), Mt5MaMethod.smma), 8);
+        final teeth = _shiftForward(computeMa(median, config.slowPeriod.clamp(2, 200), Mt5MaMethod.smma), 5);
+        final lips = _shiftForward(computeMa(median, config.signalPeriod.clamp(2, 200), Mt5MaMethod.smma), 3);
+        final upper = List<double?>.filled(len, null);
+        final lower = List<double?>.filled(len, null);
+        for (var i = 0; i < len; i++) {
+          if (jaw[i] != null && teeth[i] != null) {
+            upper[i] = (jaw[i]! - teeth[i]!).abs();
+          }
+          if (teeth[i] != null && lips[i] != null) {
+            lower[i] = -(teeth[i]! - lips[i]!).abs();
+          }
+        }
+        return Mt5IndicatorSeries(config: config, primary: upper, secondary: lower);
     }
   }
 }
@@ -698,25 +1302,11 @@ Future<List<Mt5IndicatorConfig>?> showMt5IndicatorsSheet(
           });
         }
 
-        final trendTypes = [
-          Mt5IndicatorType.ma,
-          Mt5IndicatorType.bollinger,
-          Mt5IndicatorType.sar,
-        ];
-        final oscillatorTypes = [
-          Mt5IndicatorType.rsi,
-          Mt5IndicatorType.macd,
-          Mt5IndicatorType.stochastic,
-          Mt5IndicatorType.atr,
-          Mt5IndicatorType.cci,
-          Mt5IndicatorType.adx,
-        ];
-
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.78,
+          initialChildSize: 0.82,
           minChildSize: 0.45,
-          maxChildSize: 0.92,
+          maxChildSize: 0.94,
           builder: (context, scrollController) => Column(
             children: [
               const SizedBox(height: 10),
@@ -820,43 +1410,27 @@ Future<List<Mt5IndicatorConfig>?> showMt5IndicatorsSheet(
                         ),
                       const SizedBox(height: 12),
                     ],
-                    Text(
-                      'TREND (MAIN CHART)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.7,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final type in trendTypes)
-                      _IndicatorCatalogTile(
-                        type: type,
-                        onTap: () => openConfig(
-                          initial: Mt5IndicatorConfig.defaults(type),
-                          isNew: true,
+                    for (final category in Mt5IndicatorCategory.values) ...[
+                      Text(
+                        category.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'OSCILLATORS (INDICATOR WINDOW)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.7,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final type in oscillatorTypes)
-                      _IndicatorCatalogTile(
-                        type: type,
-                        onTap: () => openConfig(
-                          initial: Mt5IndicatorConfig.defaults(type),
-                          isNew: true,
+                      const SizedBox(height: 8),
+                      for (final type in Mt5IndicatorType.values.where((t) => t.category == category))
+                        _IndicatorCatalogTile(
+                          type: type,
+                          onTap: () => openConfig(
+                            initial: Mt5IndicatorConfig.defaults(type),
+                            isNew: true,
+                          ),
                         ),
-                      ),
+                      const SizedBox(height: 12),
+                    ],
                   ],
                 ),
               ),
@@ -915,6 +1489,46 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
   final slowingCtrl = TextEditingController(text: '${initial.slowing}');
   String? errorText;
 
+  final hasPeriod = initial.type == Mt5IndicatorType.ma ||
+      initial.type == Mt5IndicatorType.bollinger ||
+      initial.type == Mt5IndicatorType.envelopes ||
+      initial.type == Mt5IndicatorType.stddev ||
+      initial.type == Mt5IndicatorType.adx ||
+      initial.type == Mt5IndicatorType.rsi ||
+      initial.type == Mt5IndicatorType.atr ||
+      initial.type == Mt5IndicatorType.cci ||
+      initial.type == Mt5IndicatorType.wpr ||
+      initial.type == Mt5IndicatorType.momentum ||
+      initial.type == Mt5IndicatorType.rvi ||
+      initial.type == Mt5IndicatorType.demarker ||
+      initial.type == Mt5IndicatorType.force ||
+      initial.type == Mt5IndicatorType.bulls ||
+      initial.type == Mt5IndicatorType.bears ||
+      initial.type == Mt5IndicatorType.trix ||
+      initial.type == Mt5IndicatorType.mfi;
+
+  final hasMethod = initial.type == Mt5IndicatorType.ma ||
+      initial.type == Mt5IndicatorType.envelopes ||
+      initial.type == Mt5IndicatorType.stddev ||
+      initial.type == Mt5IndicatorType.force;
+
+  final hasApplyTo = initial.type == Mt5IndicatorType.ma ||
+      initial.type == Mt5IndicatorType.bollinger ||
+      initial.type == Mt5IndicatorType.envelopes ||
+      initial.type == Mt5IndicatorType.stddev ||
+      initial.type == Mt5IndicatorType.rsi ||
+      initial.type == Mt5IndicatorType.macd ||
+      initial.type == Mt5IndicatorType.osma ||
+      initial.type == Mt5IndicatorType.momentum ||
+      initial.type == Mt5IndicatorType.force ||
+      initial.type == Mt5IndicatorType.trix;
+
+  final hasTriplePeriod = initial.type == Mt5IndicatorType.macd ||
+      initial.type == Mt5IndicatorType.osma ||
+      initial.type == Mt5IndicatorType.ichimoku ||
+      initial.type == Mt5IndicatorType.alligator ||
+      initial.type == Mt5IndicatorType.gator;
+
   try {
     return await showModalBottomSheet<Mt5IndicatorConfig>(
       context: context,
@@ -960,12 +1574,7 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                     style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 16),
-                  if (initial.type == Mt5IndicatorType.ma ||
-                      initial.type == Mt5IndicatorType.bollinger ||
-                      initial.type == Mt5IndicatorType.rsi ||
-                      initial.type == Mt5IndicatorType.atr ||
-                      initial.type == Mt5IndicatorType.cci ||
-                      initial.type == Mt5IndicatorType.adx) ...[
+                  if (hasPeriod) ...[
                     TextField(
                       controller: periodCtrl,
                       keyboardType: TextInputType.number,
@@ -973,7 +1582,7 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (initial.type == Mt5IndicatorType.ma) ...[
+                  if (hasMethod) ...[
                     DropdownButtonFormField<Mt5MaMethod>(
                       initialValue: draft.maMethod,
                       decoration: const InputDecoration(labelText: 'MA Method'),
@@ -986,18 +1595,17 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (initial.type == Mt5IndicatorType.bollinger) ...[
+                  if (initial.type == Mt5IndicatorType.bollinger || initial.type == Mt5IndicatorType.envelopes) ...[
                     TextField(
                       controller: deviationCtrl,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Deviations'),
+                      decoration: InputDecoration(
+                        labelText: initial.type == Mt5IndicatorType.envelopes ? 'Deviation (%)' : 'Deviations',
+                      ),
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (initial.type == Mt5IndicatorType.ma ||
-                      initial.type == Mt5IndicatorType.bollinger ||
-                      initial.type == Mt5IndicatorType.rsi ||
-                      initial.type == Mt5IndicatorType.macd) ...[
+                  if (hasApplyTo) ...[
                     DropdownButtonFormField<Mt5ApplyPrice>(
                       initialValue: draft.applyTo,
                       decoration: const InputDecoration(labelText: 'Apply to'),
@@ -1030,13 +1638,19 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                     ]),
                     const SizedBox(height: 10),
                   ],
-                  if (initial.type == Mt5IndicatorType.macd) ...[
+                  if (hasTriplePeriod) ...[
                     Row(children: [
                       Expanded(
                         child: TextField(
                           controller: fastCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Fast EMA'),
+                          decoration: InputDecoration(
+                            labelText: initial.type == Mt5IndicatorType.ichimoku
+                                ? 'Tenkan'
+                                : (initial.type == Mt5IndicatorType.alligator || initial.type == Mt5IndicatorType.gator)
+                                    ? 'Jaw'
+                                    : 'Fast EMA',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -1044,7 +1658,13 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                         child: TextField(
                           controller: slowCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Slow EMA'),
+                          decoration: InputDecoration(
+                            labelText: initial.type == Mt5IndicatorType.ichimoku
+                                ? 'Kijun'
+                                : (initial.type == Mt5IndicatorType.alligator || initial.type == Mt5IndicatorType.gator)
+                                    ? 'Teeth'
+                                    : 'Slow EMA',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -1052,7 +1672,13 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                         child: TextField(
                           controller: sigCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'MACD SMA'),
+                          decoration: InputDecoration(
+                            labelText: initial.type == Mt5IndicatorType.ichimoku
+                                ? 'Senkou B'
+                                : (initial.type == Mt5IndicatorType.alligator || initial.type == Mt5IndicatorType.gator)
+                                    ? 'Lips'
+                                    : 'MACD SMA',
+                          ),
                         ),
                       ),
                     ]),
@@ -1131,12 +1757,13 @@ Future<Mt5IndicatorConfig?> _showMt5IndicatorConfigSheet(
                       final dp = int.tryParse(dCtrl.text.trim());
                       final slw = int.tryParse(slowingCtrl.text.trim());
 
+                      final isMacd = initial.type == Mt5IndicatorType.macd || initial.type == Mt5IndicatorType.osma;
                       if (p == null || p < 1 || p > 500 ||
                           dev == null || dev <= 0 ||
                           st == null || st <= 0 ||
                           mx == null || mx < st ||
                           fp == null || fp < 1 ||
-                          sp == null || sp <= fp ||
+                          sp == null || sp < 1 || (isMacd && sp <= fp) ||
                           sg == null || sg < 1 ||
                           kp == null || kp < 1 ||
                           dp == null || dp < 1 ||

@@ -3736,6 +3736,7 @@ class _CandleChartState extends State<_CandleChart> {
     final highs = List<double>.generate(len, (i) => widget.candles[i].high, growable: false);
     final lows = List<double>.generate(len, (i) => widget.candles[i].low, growable: false);
     final closes = List<double>.generate(len, (i) => widget.candles[i].close, growable: false);
+    final volumes = List<double>.generate(len, (i) => widget.candles[i].volume.toDouble(), growable: false);
     final series = widget.indicators
         .map(
           (config) => Mt5IndicatorEngine.calculateOne(
@@ -3744,6 +3745,7 @@ class _CandleChartState extends State<_CandleChart> {
             highs: highs,
             lows: lows,
             closes: closes,
+            volumes: volumes,
           ),
         )
         .toList(growable: false);
@@ -4845,86 +4847,6 @@ class _CandlePainter extends CustomPainter {
 
     }
 
-    for (final series in overlaySeries) {
-      final color = series.config.color;
-      switch (series.config.type) {
-        case Mt5IndicatorType.ma:
-          final path = Path();
-          var started = false;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final val = series.primary[srcIdx];
-            if (val == null) continue;
-            final pt = Offset(plot.left + step * (i + 0.5), priceY(val));
-            if (!started) {
-              path.moveTo(pt.dx, pt.dy);
-              started = true;
-            } else {
-              path.lineTo(pt.dx, pt.dy);
-            }
-          }
-          canvas.drawPath(
-            path,
-            Paint()
-              ..color = color
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.5,
-          );
-        case Mt5IndicatorType.bollinger:
-          final upper = Path();
-          final middle = Path();
-          final lower = Path();
-          var started = false;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final u = series.primary[srcIdx];
-            final m = series.secondary[srcIdx];
-            final l = series.tertiary[srcIdx];
-            if (u == null || m == null || l == null) continue;
-            final x = plot.left + step * (i + 0.5);
-            if (!started) {
-              upper.moveTo(x, priceY(u));
-              middle.moveTo(x, priceY(m));
-              lower.moveTo(x, priceY(l));
-              started = true;
-            } else {
-              upper.lineTo(x, priceY(u));
-              middle.lineTo(x, priceY(m));
-              lower.lineTo(x, priceY(l));
-            }
-          }
-          final bandPaint = Paint()
-            ..color = color.withValues(alpha: 0.8)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.1;
-          canvas.drawPath(upper, bandPaint);
-          canvas.drawPath(lower, bandPaint);
-          canvas.drawPath(
-            middle,
-            Paint()
-              ..color = color.withValues(alpha: 0.45)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 0.9,
-          );
-        case Mt5IndicatorType.sar:
-          final dotPaint = Paint()..color = color;
-          final radius = math.max(1.6, math.min(3.0, step * 0.22)).toDouble();
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final val = series.primary[srcIdx];
-            if (val == null) continue;
-            canvas.drawCircle(Offset(plot.left + step * (i + 0.5), priceY(val)), radius, dotPaint);
-          }
-        default:
-          break;
-      }
-    }
-
-    canvas.restore();
-
     void drawLineSeries(
       List<double?> values,
       Rect pane,
@@ -4957,6 +4879,100 @@ class _CandlePainter extends CustomPainter {
       );
     }
 
+    for (final series in overlaySeries) {
+      final color = series.config.color;
+      switch (series.config.type) {
+        case Mt5IndicatorType.ma:
+          drawLineSeries(series.primary, plot, priceY, color, strokeWidth: 1.5);
+        case Mt5IndicatorType.bollinger:
+          drawLineSeries(series.primary, plot, priceY, color.withValues(alpha: 0.8), strokeWidth: 1.1);
+          drawLineSeries(series.secondary, plot, priceY, color.withValues(alpha: 0.45), strokeWidth: 0.9);
+          drawLineSeries(series.tertiary, plot, priceY, color.withValues(alpha: 0.8), strokeWidth: 1.1);
+        case Mt5IndicatorType.envelopes:
+          drawLineSeries(series.primary, plot, priceY, color.withValues(alpha: 0.85), strokeWidth: 1.1);
+          drawLineSeries(series.secondary, plot, priceY, const Color(0xFFEF4444).withValues(alpha: 0.85), strokeWidth: 1.1);
+        case Mt5IndicatorType.ichimoku:
+          // Senkou Span A & B cloud fill + lines
+          final spanA = series.tertiary;
+          final spanB = series.quaternary;
+          for (var i = 1; i < candles.length; i++) {
+            final idx0 = indicatorStartIndex + i - 1;
+            final idx1 = indicatorStartIndex + i;
+            if (idx0 < 0 || idx1 >= spanA.length || idx1 >= spanB.length) continue;
+            final a0 = spanA[idx0];
+            final b0 = spanB[idx0];
+            final a1 = spanA[idx1];
+            final b1 = spanB[idx1];
+            if (a0 == null || b0 == null || a1 == null || b1 == null) continue;
+            final x0 = plot.left + step * (i - 0.5);
+            final x1 = plot.left + step * (i + 0.5);
+            final cloud = Path()
+              ..moveTo(x0, priceY(a0))
+              ..lineTo(x1, priceY(a1))
+              ..lineTo(x1, priceY(b1))
+              ..lineTo(x0, priceY(b0))
+              ..close();
+            final bullish = (a0 + a1) >= (b0 + b1);
+            canvas.drawPath(
+              cloud,
+              Paint()..color = (bullish ? up : down).withValues(alpha: 0.14),
+            );
+          }
+          drawLineSeries(series.primary, plot, priceY, const Color(0xFFEF4444), strokeWidth: 1.15);
+          drawLineSeries(series.secondary, plot, priceY, color, strokeWidth: 1.15);
+          drawLineSeries(series.tertiary, plot, priceY, up.withValues(alpha: 0.75), strokeWidth: 0.9);
+          drawLineSeries(series.quaternary, plot, priceY, down.withValues(alpha: 0.75), strokeWidth: 0.9);
+          drawLineSeries(series.quinary, plot, priceY, const Color(0xFF10B981).withValues(alpha: 0.7), strokeWidth: 1.0);
+        case Mt5IndicatorType.sar:
+          final dotPaint = Paint()..color = color;
+          final radius = math.max(1.6, math.min(3.0, step * 0.22)).toDouble();
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final val = series.primary[srcIdx];
+            if (val == null) continue;
+            canvas.drawCircle(Offset(plot.left + step * (i + 0.5), priceY(val)), radius, dotPaint);
+          }
+        case Mt5IndicatorType.alligator:
+          drawLineSeries(series.primary, plot, priceY, const Color(0xFF2563EB), strokeWidth: 1.2);
+          drawLineSeries(series.secondary, plot, priceY, const Color(0xFFEF4444), strokeWidth: 1.2);
+          drawLineSeries(series.tertiary, plot, priceY, const Color(0xFF10B981), strokeWidth: 1.2);
+        case Mt5IndicatorType.fractals:
+          final upPaint = Paint()..color = up;
+          final downPaint = Paint()..color = down;
+          final triSize = math.max(3.0, math.min(5.0, step * 0.35)).toDouble();
+          for (var i = 0; i < candles.length; i++) {
+            final srcIdx = indicatorStartIndex + i;
+            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+            final x = plot.left + step * (i + 0.5);
+            final highFrac = series.primary[srcIdx];
+            if (highFrac != null) {
+              final y = priceY(highFrac) - 4;
+              final tri = Path()
+                ..moveTo(x, y - triSize)
+                ..lineTo(x - triSize * 0.8, y)
+                ..lineTo(x + triSize * 0.8, y)
+                ..close();
+              canvas.drawPath(tri, upPaint);
+            }
+            final lowFrac = series.secondary[srcIdx];
+            if (lowFrac != null) {
+              final y = priceY(lowFrac) + 4;
+              final tri = Path()
+                ..moveTo(x, y + triSize)
+                ..lineTo(x - triSize * 0.8, y)
+                ..lineTo(x + triSize * 0.8, y)
+                ..close();
+              canvas.drawPath(tri, downPaint);
+            }
+          }
+        default:
+          break;
+      }
+    }
+
+    canvas.restore();
+
     void drawOscAxisLevels(Rect pane, List<(double y, String label)> levels) {
       final levelGrid = Paint()
         ..color = axisColor.withValues(alpha: 0.24)
@@ -4968,6 +4984,61 @@ class _CandlePainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout(maxWidth: right - 5);
         tp.paint(canvas, Offset(pane.right + 5, (y - tp.height / 2).clamp(pane.top - 2, pane.bottom - tp.height).toDouble()));
+      }
+    }
+
+    (double minV, double maxV) visibleMinMax(List<List<double?>> lists) {
+      var minV = double.infinity;
+      var maxV = double.negativeInfinity;
+      for (final list in lists) {
+        for (var i = 0; i < candles.length; i++) {
+          final srcIdx = indicatorStartIndex + i;
+          if (srcIdx < 0 || srcIdx >= list.length) continue;
+          final v = list[srcIdx];
+          if (v == null) continue;
+          minV = math.min(minV, v);
+          maxV = math.max(maxV, v);
+        }
+      }
+      return (minV, maxV);
+    }
+
+    double visibleAbsExtent(List<List<double?>> lists, {double floor = 0.0}) {
+      var extent = floor;
+      for (final list in lists) {
+        for (var i = 0; i < candles.length; i++) {
+          final srcIdx = indicatorStartIndex + i;
+          if (srcIdx < 0 || srcIdx >= list.length) continue;
+          final v = list[srcIdx];
+          if (v != null) extent = math.max(extent, v.abs()).toDouble();
+        }
+      }
+      return extent == 0 ? 1e-8 : extent * 1.15;
+    }
+
+    void drawZeroHistogram(
+      List<double?> values,
+      Rect pane,
+      double Function(double) toY, {
+      Color? fixedColor,
+      bool directionalColors = false,
+    }) {
+      final zero = toY(0);
+      for (var i = 0; i < candles.length; i++) {
+        final srcIdx = indicatorStartIndex + i;
+        if (srcIdx < 0 || srcIdx >= values.length) continue;
+        final v = values[srcIdx];
+        if (v == null) continue;
+        final prev = srcIdx > 0 ? values[srcIdx - 1] : null;
+        final barColor = directionalColors
+            ? ((prev == null || v >= prev) ? up.withValues(alpha: 0.72) : down.withValues(alpha: 0.72))
+            : (fixedColor ?? const Color(0xFF2563EB)).withValues(alpha: 0.62);
+        final x = pane.left + step * (i + 0.5);
+        final barY = toY(v);
+        canvas.drawRect(
+          Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)),
+          Paint()..color = barColor,
+        );
       }
     }
 
@@ -4999,75 +5070,88 @@ class _CandlePainter extends CustomPainter {
 
       switch (series.config.type) {
         case Mt5IndicatorType.rsi:
-          double rsiY(double v) => panePlot.bottom - v.clamp(0.0, 100.0) / 100.0 * panePlot.height;
-          drawLineSeries(series.primary, panePlot, rsiY, series.config.color, strokeWidth: 1.25);
+        case Mt5IndicatorType.mfi:
+          double toY(double v) => panePlot.bottom - v.clamp(0.0, 100.0) / 100.0 * panePlot.height;
+          drawLineSeries(series.primary, panePlot, toY, series.config.color, strokeWidth: 1.25);
         case Mt5IndicatorType.stochastic:
           double stochY(double v) => panePlot.bottom - v.clamp(0.0, 100.0) / 100.0 * panePlot.height;
           drawLineSeries(series.primary, panePlot, stochY, series.config.color, strokeWidth: 1.25);
           drawLineSeries(series.secondary, panePlot, stochY, const Color(0xFFEF4444), strokeWidth: 1.0);
+        case Mt5IndicatorType.wpr:
+          double wprY(double v) => panePlot.bottom - (v.clamp(-100.0, 0.0) + 100.0) / 100.0 * panePlot.height;
+          drawLineSeries(series.primary, panePlot, wprY, series.config.color, strokeWidth: 1.25);
+        case Mt5IndicatorType.demarker:
+          double demY(double v) => panePlot.bottom - v.clamp(0.0, 1.0) * panePlot.height;
+          drawLineSeries(series.primary, panePlot, demY, series.config.color, strokeWidth: 1.25);
         case Mt5IndicatorType.macd:
-          var extent = 0.0;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final m = series.primary[srcIdx];
-            final s = series.secondary[srcIdx];
-            if (m != null) extent = math.max(extent, m.abs()).toDouble();
-            if (s != null) extent = math.max(extent, s.abs()).toDouble();
-          }
-          extent = extent == 0 ? 1e-8 : extent * 1.15;
+          final extent = visibleAbsExtent([series.primary, series.secondary]);
           double macdY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
-          final zero = macdY(0);
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final m = series.primary[srcIdx];
-            if (m == null) continue;
-            final x = panePlot.left + step * (i + 0.5);
-            final barY = macdY(m);
-            canvas.drawRect(
-              Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)),
-              Paint()..color = series.config.color.withValues(alpha: 0.6),
-            );
-          }
+          drawZeroHistogram(series.primary, panePlot, macdY, fixedColor: series.config.color);
           drawLineSeries(series.secondary, panePlot, macdY, const Color(0xFFEF4444), strokeWidth: 1.2);
+        case Mt5IndicatorType.osma:
+        case Mt5IndicatorType.bulls:
+        case Mt5IndicatorType.bears:
+          final extent = visibleAbsExtent([series.primary]);
+          double barY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawZeroHistogram(series.primary, panePlot, barY, fixedColor: series.config.color);
+        case Mt5IndicatorType.ao:
+        case Mt5IndicatorType.ac:
+          final extent = visibleAbsExtent([series.primary]);
+          double aoY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawZeroHistogram(series.primary, panePlot, aoY, directionalColors: true);
+        case Mt5IndicatorType.gator:
+          final extent = visibleAbsExtent([series.primary, series.secondary]);
+          double gatorY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawZeroHistogram(series.primary, panePlot, gatorY, directionalColors: true);
+          drawZeroHistogram(series.secondary, panePlot, gatorY, directionalColors: true);
+        case Mt5IndicatorType.rvi:
+          final extent = visibleAbsExtent([series.primary, series.secondary]);
+          double rviY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawLineSeries(series.primary, panePlot, rviY, series.config.color, strokeWidth: 1.2);
+          drawLineSeries(series.secondary, panePlot, rviY, const Color(0xFFEF4444), strokeWidth: 1.0);
+        case Mt5IndicatorType.force:
+        case Mt5IndicatorType.trix:
+          final extent = visibleAbsExtent([series.primary]);
+          double zeroY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawLineSeries(series.primary, panePlot, zeroY, series.config.color, strokeWidth: 1.25);
+        case Mt5IndicatorType.cci:
+          final extent = visibleAbsExtent([series.primary], floor: 110.0);
+          double cciY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
+          drawLineSeries(series.primary, panePlot, cciY, series.config.color, strokeWidth: 1.25);
         case Mt5IndicatorType.atr:
-          var minV = double.infinity;
-          var maxV = double.negativeInfinity;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final v = series.primary[srcIdx];
-            if (v == null) continue;
-            minV = math.min(minV, v);
-            maxV = math.max(maxV, v);
-          }
+        case Mt5IndicatorType.stddev:
+        case Mt5IndicatorType.momentum:
+        case Mt5IndicatorType.obv:
+        case Mt5IndicatorType.ad:
+          final (minV, maxV) = visibleMinMax([series.primary]);
           if (minV.isFinite && maxV.isFinite) {
             final span = (maxV - minV).abs();
             final lo = minV - (span == 0 ? 1e-6 : span * 0.1);
             final hi = maxV + (span == 0 ? 1e-6 : span * 0.1);
-            double atrY(double v) => panePlot.bottom - (v - lo) / (hi - lo) * panePlot.height;
-            drawLineSeries(series.primary, panePlot, atrY, series.config.color, strokeWidth: 1.25);
+            double lineY(double v) => panePlot.bottom - (v - lo) / (hi - lo) * panePlot.height;
+            drawLineSeries(series.primary, panePlot, lineY, series.config.color, strokeWidth: 1.25);
           }
-        case Mt5IndicatorType.cci:
-          var extent = 120.0;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final v = series.primary[srcIdx];
-            if (v != null) extent = math.max(extent, v.abs() * 1.1).toDouble();
-          }
-          double cciY(double v) => panePlot.center.dy - v / extent * panePlot.height / 2;
-          drawLineSeries(series.primary, panePlot, cciY, series.config.color, strokeWidth: 1.25);
-        case Mt5IndicatorType.adx:
-          var maxV = 40.0;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            for (final v in [series.primary[srcIdx], series.secondary[srcIdx], series.tertiary[srcIdx]]) {
-              if (v != null) maxV = math.max(maxV, v * 1.08).toDouble();
+        case Mt5IndicatorType.volumes:
+          final (_, maxV) = visibleMinMax([series.primary]);
+          if (maxV.isFinite && maxV > 0) {
+            for (var i = 0; i < candles.length; i++) {
+              final srcIdx = indicatorStartIndex + i;
+              if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
+              final v = series.primary[srcIdx];
+              if (v == null) continue;
+              final prev = srcIdx > 0 ? series.primary[srcIdx - 1] : null;
+              final isUpBar = prev == null || v >= prev;
+              final x = panePlot.left + step * (i + 0.5);
+              final barTop = panePlot.bottom - (v / (maxV * 1.08)) * panePlot.height;
+              canvas.drawRect(
+                Rect.fromLTRB(x - bodyWidth / 2, barTop, x + bodyWidth / 2, panePlot.bottom),
+                Paint()..color = (isUpBar ? up : down).withValues(alpha: 0.7),
+              );
             }
           }
+        case Mt5IndicatorType.adx:
+          final (_, rawMax) = visibleMinMax([series.primary, series.secondary, series.tertiary]);
+          final maxV = rawMax.isFinite ? math.max(40.0, rawMax * 1.08) : 40.0;
           double adxY(double v) => panePlot.bottom - v.clamp(0.0, maxV) / maxV * panePlot.height;
           drawLineSeries(series.secondary, panePlot, adxY, const Color(0xFF10B981), strokeWidth: 1.0);
           drawLineSeries(series.tertiary, panePlot, adxY, const Color(0xFFEF4444), strokeWidth: 1.0);
@@ -5084,38 +5168,44 @@ class _CandlePainter extends CustomPainter {
             (panePlot.bottom - 0.30 * panePlot.height, '30'),
           ]);
         case Mt5IndicatorType.stochastic:
+        case Mt5IndicatorType.mfi:
           drawOscAxisLevels(panePlot, [
             (panePlot.bottom - 0.80 * panePlot.height, '80'),
             (panePlot.bottom - 0.20 * panePlot.height, '20'),
           ]);
+        case Mt5IndicatorType.wpr:
+          drawOscAxisLevels(panePlot, [
+            (panePlot.bottom - 0.80 * panePlot.height, '-20'),
+            (panePlot.bottom - 0.20 * panePlot.height, '-80'),
+          ]);
+        case Mt5IndicatorType.demarker:
+          drawOscAxisLevels(panePlot, [
+            (panePlot.bottom - 0.70 * panePlot.height, '0.7'),
+            (panePlot.bottom - 0.30 * panePlot.height, '0.3'),
+          ]);
         case Mt5IndicatorType.macd:
+        case Mt5IndicatorType.osma:
+        case Mt5IndicatorType.rvi:
+        case Mt5IndicatorType.force:
+        case Mt5IndicatorType.bulls:
+        case Mt5IndicatorType.bears:
+        case Mt5IndicatorType.trix:
+        case Mt5IndicatorType.ao:
+        case Mt5IndicatorType.ac:
+        case Mt5IndicatorType.gator:
           drawOscAxisLevels(panePlot, [(panePlot.center.dy, '0')]);
         case Mt5IndicatorType.cci:
-          var extent = 120.0;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            final v = series.primary[srcIdx];
-            if (v != null) extent = math.max(extent, v.abs() * 1.1).toDouble();
-          }
+          final extent = visibleAbsExtent([series.primary], floor: 110.0);
           drawOscAxisLevels(panePlot, [
             (panePlot.center.dy - 100.0 / extent * panePlot.height / 2, '100'),
             (panePlot.center.dy + 100.0 / extent * panePlot.height / 2, '-100'),
           ]);
         case Mt5IndicatorType.adx:
-          var maxV = 40.0;
-          for (var i = 0; i < candles.length; i++) {
-            final srcIdx = indicatorStartIndex + i;
-            if (srcIdx < 0 || srcIdx >= series.primary.length) continue;
-            for (final v in [series.primary[srcIdx], series.secondary[srcIdx], series.tertiary[srcIdx]]) {
-              if (v != null) maxV = math.max(maxV, v * 1.08).toDouble();
-            }
-          }
+          final (_, rawMax) = visibleMinMax([series.primary, series.secondary, series.tertiary]);
+          final maxV = rawMax.isFinite ? math.max(40.0, rawMax * 1.08) : 40.0;
           drawOscAxisLevels(panePlot, [
             (panePlot.bottom - 25.0 / maxV * panePlot.height, '25'),
           ]);
-        case Mt5IndicatorType.atr:
-          break;
         default:
           break;
       }

@@ -4219,9 +4219,10 @@ class _CandlePainter extends CustomPainter {
 
     // Distribute visible candles evenly across the full plot width.
     final step = plot.width / candles.length;
-    // Scale candle bodies with the available slot width. Avoid the old
-    // 9 px ceiling, which left huge gaps when users zoomed in to a few bars.
-    final bodyWidth = math.max(1.0, step * 0.82).toDouble();
+    // Keep candle bodies nearly edge-to-edge like a trading terminal.
+    // A narrow 4% slot gutter preserves separation without making adjacent
+    // candles look disconnected when one bar closes near the next bar's open.
+    final bodyWidth = math.max(1.0, step * 0.96).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);
 

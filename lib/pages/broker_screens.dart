@@ -10360,21 +10360,30 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
     var succeeded = 0;
     final failures = <String>[];
     try {
-      for (final position in validPositions) {
+      const batchSize = 6;
+      for (var i = 0; i < validPositions.length; i += batchSize) {
         if (!mounted || _selectedLogin.trim() != accountId) break;
-        try {
-          final result = await AuthApi.instance.closePosition(
-            accountId: accountId,
-            ticket: position.id.trim(),
-          );
-          if (result['success'] == false) {
-            failures.add(position.id);
-          } else {
-            succeeded++;
-          }
-        } catch (_) {
-          failures.add(position.id);
-        }
+        final batch = validPositions.sublist(
+          i,
+          (i + batchSize).clamp(0, validPositions.length),
+        );
+        await Future.wait(
+          batch.map((position) async {
+            try {
+              final result = await AuthApi.instance.closePosition(
+                accountId: accountId,
+                ticket: position.id.trim(),
+              );
+              if (result['success'] == false) {
+                failures.add(position.id);
+              } else {
+                succeeded++;
+              }
+            } catch (_) {
+              failures.add(position.id);
+            }
+          }),
+        );
       }
       if (!mounted) return;
       if (_selectedLogin.trim() == accountId) {

@@ -2012,6 +2012,7 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
 
   List<AppNotificationItem> get _notifications => AppNotificationCenter.instance.notifications;
   int get _unreadCount => AppNotificationCenter.instance.unreadCount;
+  bool _clearingAll = false;
 
   Future<void> _markAllAsRead() async {
     try {
@@ -2023,11 +2024,15 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
   }
 
   Future<void> _clearAll() async {
+    if (_clearingAll) return;
+    setState(() => _clearingAll = true);
     try {
       await AppNotificationCenter.instance.clearAll();
       if (mounted) showAppMessage('Notifications cleared.');
     } catch (error) {
       if (mounted) showAppMessage('Could not clear all notifications. Please retry.');
+    } finally {
+      if (mounted) setState(() => _clearingAll = false);
     }
   }
 
@@ -2487,14 +2492,16 @@ class _NotificationCenterBottomSheetState extends State<NotificationCenterBottom
                           child: SizedBox(
                             width: double.infinity,
                             child: TextButton.icon(
-                              onPressed: _clearAll,
+                              onPressed: _clearingAll ? null : _clearAll,
                               style: TextButton.styleFrom(
                                 foregroundColor: muted,
                               ),
                               icon: const Icon(LucideIcons.trash2, size: 14),
-                              label: const Text(
-                                'Clear all notifications',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                              label: Text(
+                                _clearingAll
+                                    ? 'Clearing notifications…'
+                                    : 'Clear all notifications',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                               ),
                             ),
                           ),

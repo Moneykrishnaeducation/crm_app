@@ -1514,31 +1514,46 @@ class AppNotificationCenter {
         : (unreadCountNotifier.value > 0 ? unreadCountNotifier.value - 1 : 0);
   }
 
+  bool _clearingAll = false;
+
   Future<void> clearAll() async {
+    if (_clearingAll) return;
     final ids = notificationsNotifier.value
         .map((item) => item.id)
         .where((id) => id.isNotEmpty)
         .toList(growable: false);
+    if (ids.isEmpty) return;
+    _clearingAll = true;
     final deletedIds = <String>{};
     Object? firstError;
-    for (final id in ids) {
-      try {
-        await AuthApi.instance.deleteNotification(id);
-        deletedIds.add(id);
-      } catch (error) {
-        firstError ??= error;
+    try {
+      const batchSize = 8;
+      for (var i = 0; i < ids.length; i += batchSize) {
+        final batch = ids.sublist(i, (i + batchSize).clamp(0, ids.length));
+        await Future.wait(
+          batch.map((id) async {
+            try {
+              await AuthApi.instance.deleteNotification(id);
+              deletedIds.add(id);
+            } catch (error) {
+              firstError ??= error;
+            }
+          }),
+        );
       }
-    }
-    if (deletedIds.isNotEmpty) {
-      final remaining = notificationsNotifier.value
-          .where((item) => !deletedIds.contains(item.id))
-          .toList(growable: false);
-      notificationsNotifier.value = remaining;
-      unreadCountNotifier.value =
-          remaining.where((item) => item.isUnread).length;
-    }
-    if (firstError != null) {
-      throw firstError;
+      if (deletedIds.isNotEmpty) {
+        final remaining = notificationsNotifier.value
+            .where((item) => !deletedIds.contains(item.id))
+            .toList(growable: false);
+        notificationsNotifier.value = remaining;
+        unreadCountNotifier.value =
+            remaining.where((item) => item.isUnread).length;
+      }
+      if (firstError != null) {
+        throw firstError!;
+      }
+    } finally {
+      _clearingAll = false;
     }
   }
 

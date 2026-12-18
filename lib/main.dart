@@ -2003,8 +2003,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (page == 'Market Chart') {
       final accountLogin = _selectedAccount?.login ??
           (_accounts.isNotEmpty ? _accounts.first.login : '');
+      final lastSymbol =
+          _chartSymbolPickerController.symbolNotifier.value.trim().isNotEmpty
+          ? _chartSymbolPickerController.symbolNotifier.value.trim()
+          : _chartInitialSymbol.trim();
+      final resolvedSymbol = lastSymbol.isNotEmpty
+          ? lastSymbol
+          : _resolveDefaultChartSymbol(accountLogin);
       _openMarketChart(
-        symbol: _chartInitialSymbol,
+        symbol: resolvedSymbol,
         accountLogin: accountLogin,
       );
       return;
@@ -2180,6 +2187,31 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         accountLabel: accountLabel,
       ),
     );
+  }
+
+  String _resolveDefaultChartSymbol(String accountLogin) {
+    final cached = FlutterAppWebSocketService.instance.cachedSymbolsList(
+      accountId: accountLogin,
+    );
+    final rawSymbols = cached?['symbols'];
+    if (rawSymbols is List) {
+      String? prefixMatch;
+      for (final item in rawSymbols) {
+        final name = (item is Map
+                ? (item['symbol'] ?? item['name'] ?? '')
+                : item)
+            .toString()
+            .trim();
+        if (name.isEmpty) continue;
+        final upper = name.toUpperCase();
+        if (upper == 'EURUSD') return name;
+        if (prefixMatch == null && upper.startsWith('EURUSD')) {
+          prefixMatch = name;
+        }
+      }
+      if (prefixMatch != null) return prefixMatch;
+    }
+    return 'EURUSD';
   }
 
   void _openMarketChart({required String symbol, required String accountLogin}) {

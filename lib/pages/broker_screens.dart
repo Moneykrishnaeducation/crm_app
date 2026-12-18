@@ -6939,37 +6939,71 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
                 ),
               ),
               const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: Column(
-                  children: [
-                    _activityConfirmRow(
-                      'Volume',
-                      '${position.lots.toStringAsFixed(2)} Lots',
-                      scheme,
+              ValueListenableBuilder<List<Map<String, dynamic>>>(
+                valueListenable:
+                    AppNotificationCenter.instance.portfolioPositionsNotifier,
+                builder: (context, allRows, _) {
+                  Map<String, dynamic>? liveRow;
+                  for (final row in allRows) {
+                    final rowAccount = (row['_accountId'] ?? '').toString().trim();
+                    final rowTicket =
+                        '${row['ticket'] ?? row['position_ticket'] ?? row['position_id'] ?? row['id'] ?? ''}'
+                            .trim();
+                    if (rowAccount == accountId && rowTicket == ticket) {
+                      liveRow = row;
+                      break;
+                    }
+                  }
+                  final livePrice = liveRow == null
+                      ? position.currentPrice
+                      : (parseFinancialNumber(
+                            liveRow['currentPrice'] ??
+                                liveRow['price_current'] ??
+                                liveRow['PriceCurrent'],
+                          ) ??
+                          position.currentPrice);
+                  final liveProfit = liveRow == null
+                      ? position.profit
+                      : (parseFinancialNumber(
+                            liveRow['profit'] ??
+                                liveRow['Profit'] ??
+                                liveRow['floating_profit'] ??
+                                liveRow['pnl'],
+                          ) ??
+                          position.profit);
+                  return Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: scheme.outlineVariant),
                     ),
-                    const SizedBox(height: 10),
-                    _activityConfirmRow(
-                      'Market Price',
-                      '${position.currentPrice}',
-                      scheme,
+                    child: Column(
+                      children: [
+                        _activityConfirmRow(
+                          'Volume',
+                          '${position.lots.toStringAsFixed(2)} Lots',
+                          scheme,
+                        ),
+                        const SizedBox(height: 10),
+                        _activityConfirmRow(
+                          'Market Price',
+                          '$livePrice',
+                          scheme,
+                        ),
+                        const SizedBox(height: 10),
+                        _activityConfirmRow(
+                          'Floating P&L',
+                          '${liveProfit >= 0 ? '+' : '-'}\$ ${liveProfit.abs().toStringAsFixed(2)} USD',
+                          scheme,
+                          valueColor: liveProfit >= 0
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFFEF4444),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    _activityConfirmRow(
-                      'Floating P&L',
-                      '${position.profit >= 0 ? '+' : '-'}\$ ${position.profit.abs().toStringAsFixed(2)} USD',
-                      scheme,
-                      valueColor: position.profit >= 0
-                          ? const Color(0xFF16A34A)
-                          : const Color(0xFFEF4444),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
               const SizedBox(height: 18),
               Row(

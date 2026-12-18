@@ -110,7 +110,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   final ValueNotifier<double?> _chartLiveBid = ValueNotifier<double?>(null);
   final ValueNotifier<double?> _chartLiveAsk = ValueNotifier<double?>(null);
   List<ChartCandle> _candles = const [];
-  String _timeframe = 'H1';
+  String _timeframe = 'M15';
   String? _error;
   bool _loading = true;
   bool _loadingOlder = false;
@@ -124,7 +124,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   double? _previousBid;
   int _uptickCount = 0;
   int _downtickCount = 0;
-  final Set<String> _selectedChartIndicators = <String>{'MA', 'VOL'};
+  final Set<String> _selectedChartIndicators = <String>{'MA'};
   int _requestSequence = 0;
   String? _activeRequestId;
   bool _fullscreen = false;
@@ -2967,7 +2967,7 @@ class _CandleChartState extends State<_CandleChart> {
     });
     // Refresh the live-candle countdown independently of quote frequency.
     _candleCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (mounted && _showCandleCountdown) setState(() {});
     });
   }
 
@@ -3015,6 +3015,17 @@ class _CandleChartState extends State<_CandleChart> {
   Offset? _gestureStartFocalPoint;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
+  bool _showCandleCountdown = true;
+
+  bool _hitTestLivePriceTag(Offset point, double width, double height) {
+    final visible = _visibleCandles;
+    if (visible.isEmpty || point.dx < width - 48) return false;
+    final current = widget.liveBidListenable.value ?? visible.last.close;
+    final currentY = _priceToScreenY(current, width, height);
+    if (currentY == null) return false;
+    final halfHitHeight = _showCandleCountdown ? 20.0 : 14.0;
+    return (point.dy - currentY).abs() <= halfHitHeight;
+  }
   ({Map<String, dynamic> position, bool isStopLoss})? _draggingPositionLevel;
   double _positionDragYOffset = 0;
 
@@ -3183,7 +3194,7 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   double? _priceAt(Offset point, double width, double height) {
-    if (_visibleCandles.isEmpty || point.dx < 8 || point.dx > width - 74) return null;
+    if (_visibleCandles.isEmpty || point.dx < 8 || point.dx > width - 56) return null;
     final values = <double>[..._visibleCandles.expand((c) => <double>[c.low, c.high])];
     final liveBid = widget.liveBidListenable.value;
     if (liveBid != null && liveBid > 0) values.add(liveBid);
@@ -3204,13 +3215,12 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final volumeTop = height - 18;
+    final plotBottomBase = height - 18;
     final paneHeight = (height * 0.12).clamp(34.0, 76.0).toDouble();
-    final volumePlotTop = volumeTop - paneHeight;
-    final rsiTop = volumePlotTop - (widget.showRsi ? paneHeight + 16 : 0);
+    final rsiTop = plotBottomBase - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
     final plotTop = 12.0;
-    final plotBottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : volumePlotTop) - 10;
+    final plotBottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : plotBottomBase) - 10;
     if (point.dy < plotTop || point.dy > plotBottom) return null;
     final fraction = (plotBottom - point.dy) / (plotBottom - plotTop);
     return center - half + fraction * half * 2;
@@ -3238,12 +3248,11 @@ class _CandleChartState extends State<_CandleChart> {
     final baseRange = range + 2 * pad;
     final center = (maxPrice + minPrice) / 2 + _priceScaleOffset * baseRange;
     final half = baseRange / (2 * _priceScaleFactor.clamp(0.35, 5.0));
-    final volumeTop = height - 18;
+    final plotBottomBase = height - 18;
     final paneHeight = (height * 0.12).clamp(34.0, 76.0).toDouble();
-    final volumePlotTop = volumeTop - paneHeight;
-    final rsiTop = volumePlotTop - (widget.showRsi ? paneHeight + 16 : 0);
+    final rsiTop = plotBottomBase - (widget.showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (widget.showMacd ? paneHeight + 16 : 0);
-    final top = 12.0, bottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : volumePlotTop) - 10;
+    final top = 12.0, bottom = (widget.showMacd ? macdTop : widget.showRsi ? rsiTop : plotBottomBase) - 10;
     final fraction = (price - (center - half)) / (half * 2);
     return bottom - fraction * (bottom - top);
   }
@@ -3309,7 +3318,7 @@ class _CandleChartState extends State<_CandleChart> {
 
    double _drawingAnchorX(int? t,double x,double w) {
     final v=_visibleCandles;
-    final plotWidth = w - 74;
+    final plotWidth = w - 56;
     if (v.isEmpty || plotWidth <= 0) return 8 + plotWidth * x;
     if(t==null)return 8 + plotWidth * x;
     if(v.length==1)return 8 + plotWidth * 0.5;
@@ -3319,7 +3328,7 @@ class _CandleChartState extends State<_CandleChart> {
     return 8 + plotWidth * ((i+f+0.5)/v.length);
   }
   int? _timeAtChartX(Offset p,double w) {
-    final v=_visibleCandles,pw=w-74;if(v.isEmpty||pw<=0)return null;
+    final v=_visibleCandles,pw=w-56;if(v.isEmpty||pw<=0)return null;
     final i=((p.dx-8)/pw*v.length-0.5).clamp(0.0,v.length-1.0).toDouble();
     final a=i.floor(),b=math.min(a+1,v.length-1).toInt();
     return (v[a].time+(v[b].time-v[a].time)*(i-a)).round();
@@ -3344,10 +3353,10 @@ class _CandleChartState extends State<_CandleChart> {
     final priceTolerance =
         (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.16;
     final normalizedX =
-        ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0).toDouble();
-    final ax1=(_drawingAnchorX(drawing.time1,drawing.x1,width)-8)/(width-74);
-    final ax2=(_drawingAnchorX(drawing.time2,drawing.x2,width)-8)/(width-74);
-    final xTolerance = 18 / (width - 74);
+        ((point.dx - 8) / (width - 56)).clamp(0.0, 1.0).toDouble();
+    final ax1=(_drawingAnchorX(drawing.time1,drawing.x1,width)-8)/(width-56);
+    final ax2=(_drawingAnchorX(drawing.time2,drawing.x2,width)-8)/(width-56);
+    final xTolerance = 18 / (width - 56);
     final firstDistance = math.sqrt(
       math.pow((normalizedX - ax1) / xTolerance, 2) +
           math.pow((currentPrice - drawing.price1) / priceTolerance, 2),
@@ -3361,7 +3370,7 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   int? _hitTestDrawing(Offset point, double width, double height) {
-    if (widget.drawings.isEmpty || point.dx < 8 || point.dx > width - 74) return null;
+    if (widget.drawings.isEmpty || point.dx < 8 || point.dx > width - 56) return null;
     final price = _priceAt(point, width, height);
     if (price == null) return null;
     final visible = _visibleCandles;
@@ -3369,11 +3378,11 @@ class _CandleChartState extends State<_CandleChart> {
     final maxPrice = visible.map((c) => c.high).reduce(math.max);
     final range = (maxPrice - minPrice).abs();
     final tolerance = (range == 0 ? maxPrice.abs() * 0.001 + 0.01 : range * 0.08) * 0.08;
-    final x = ((point.dx - 8) / (width - 74)).clamp(0.0, 1.0);
+    final x = ((point.dx - 8) / (width - 56)).clamp(0.0, 1.0);
     for (var i = widget.drawings.length - 1; i >= 0; i--) {
       final d = widget.drawings[i];
-      final dx1=(_drawingAnchorX(d.time1,d.x1,width)-8)/(width-74);
-      final dx2=(_drawingAnchorX(d.time2,d.x2,width)-8)/(width-74);
+      final dx1=(_drawingAnchorX(d.time1,d.x1,width)-8)/(width-56);
+      final dx2=(_drawingAnchorX(d.time2,d.x2,width)-8)/(width-56);
       if (d.type == _DrawingTool.horizontal && (price - d.price1).abs() <= tolerance) return i;
       if (d.type == _DrawingTool.trendline) {
         final span = dx2 - dx1;
@@ -3392,7 +3401,7 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   void _selectAt(double localX, double width, {double? localY, double? height}) {
-    final plotWidth = width - 74;
+    final plotWidth = width - 56;
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
     // Candles use the full plot width; horizontal dragging controls history.
@@ -3534,6 +3543,14 @@ class _CandleChartState extends State<_CandleChart> {
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) {
+                if (_hitTestLivePriceTag(
+                  details.localPosition,
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                )) {
+                  setState(() => _showCandleCountdown = !_showCandleCountdown);
+                  return;
+                }
                 // Recognize SL/TP touches on both the dashed line and its
                 // price-axis label. This also makes the level visibly selectable.
                 if (widget.drawingTool == _DrawingTool.none) {
@@ -3664,7 +3681,7 @@ class _CandleChartState extends State<_CandleChart> {
                   final currentPrice = _priceAt(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (selected != null && currentPrice != null) {
                     final deltaPrice = currentPrice - _moveStartPrice!;
-                    final deltaX = (details.localFocalPoint.dx - _moveStartPoint!.dx) / (constraints.maxWidth - 74);
+                    final deltaX = (details.localFocalPoint.dx - _moveStartPoint!.dx) / (constraints.maxWidth - 56);
                     final original = _moveOriginal!;
                     if (_movingDrawingEndpoint == 1) {
                       widget.onDrawingUpdated(
@@ -3672,7 +3689,7 @@ class _CandleChartState extends State<_CandleChart> {
                         original.copyWith(
                           price1: currentPrice,
                           x1: ((details.localFocalPoint.dx - 8) /
-                                  (constraints.maxWidth - 74)).clamp(0.0, 1.0).toDouble(),
+                                  (constraints.maxWidth - 56)).clamp(0.0, 1.0).toDouble(),
                           time1: _timeAtChartX(details.localFocalPoint,constraints.maxWidth),
                         ),
                       );
@@ -3682,7 +3699,7 @@ class _CandleChartState extends State<_CandleChart> {
                         original.copyWith(
                           price2: currentPrice,
                           x2: ((details.localFocalPoint.dx - 8) /
-                                  (constraints.maxWidth - 74)).clamp(0.0, 1.0).toDouble(),
+                                  (constraints.maxWidth - 56)).clamp(0.0, 1.0).toDouble(),
                           time2: _timeAtChartX(details.localFocalPoint,constraints.maxWidth),
                         ),
                       );
@@ -3706,7 +3723,7 @@ class _CandleChartState extends State<_CandleChart> {
                   // pinch on the price axis zooms price. Vertical panning is disabled.
                   final startPoint = _gestureStartFocalPoint ?? details.focalPoint;
                   final delta = details.focalPoint - startPoint;
-                  if (startPoint.dx >= constraints.maxWidth - 74) {
+                  if (startPoint.dx >= constraints.maxWidth - 56) {
                     final nextScale = (_gestureStartScaleFactor * details.scale)
                         .clamp(0.35, 5.0)
                         .toDouble();
@@ -3721,7 +3738,7 @@ class _CandleChartState extends State<_CandleChart> {
                         .clamp(5, 500)
                         .toInt();
                     final candleWidth =
-                        (constraints.maxWidth - 74) / _gestureStartCount;
+                        (constraints.maxWidth - 56) / _gestureStartCount;
                     // Match direct-manipulation chart panning:
                     // dragging right moves candles right and reveals older bars.
                     final horizontalShift = candleWidth <= 0
@@ -3737,10 +3754,10 @@ class _CandleChartState extends State<_CandleChart> {
                     _maybePrefetchOlderHistory();
                   }
                 } else if (_gestureStartX != null &&
-                    _gestureStartX! < constraints.maxWidth - 74 &&
+                    _gestureStartX! < constraints.maxWidth - 56 &&
                     details.focalPoint.dx != _gestureStartX) {
                   final delta = (details.focalPoint.dx - _gestureStartX!).round();
-                  final candleWidth = (constraints.maxWidth - 74) / _visibleCount;
+                  final candleWidth = (constraints.maxWidth - 56) / _visibleCount;
                   // Direct-manipulation behavior: the chart follows
                   // the finger. Drag right to move candles right and browse older bars.
                   final shift = (delta / candleWidth).round();
@@ -3772,7 +3789,7 @@ class _CandleChartState extends State<_CandleChart> {
                   if (rawA != null && rawB != null) {
                     final a = _snapPriceToCandleExtremum(rawA);
                     final b = _snapPriceToCandleExtremum(rawB);
-                    final plotWidth = constraints.maxWidth - 74;
+                    final plotWidth = constraints.maxWidth - 56;
                     final x1 = ((_drawStart!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
                     final x2 = ((_drawCurrent!.dx - 8) / plotWidth).clamp(0.0, 1.0).toDouble();
                     widget.onDrawingCreated(_ChartDrawing(type:widget.drawingTool,price1:a,price2:b,x1:x1,x2:x2,
@@ -3815,6 +3832,7 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
+                  showCountdown: _showCandleCountdown,
                   // Use the full plot width without reserved future slots.
                   rightPaddingSlots: 0,
                 ),
@@ -4157,6 +4175,7 @@ class _CandlePainter extends CustomPainter {
     this.priceScaleFactor = 1.0,
     this.priceScaleOffset = 0.0,
     this.rightPaddingSlots = 0,
+    this.showCountdown = true,
   });
   final List<ChartCandle> candles;
   final _ChartIndicatorData indicatorData;
@@ -4187,20 +4206,20 @@ class _CandlePainter extends CustomPainter {
   // Nullable for compatibility with existing CustomPainter instances
   // retained during Flutter hot reload after this field was introduced.
   final int? rightPaddingSlots;
+  final bool showCountdown;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (candles.isEmpty || size.isEmpty) return;
-    const left = 8.0, right = 66.0, top = 12.0, bottom = 18.0;
-    final volumeTop = size.height - bottom;
+    const left = 8.0, right = 48.0, top = 12.0, bottom = 18.0;
+    final plotBottomBase = size.height - bottom;
     final paneHeight = (size.height * 0.12).clamp(34.0, 76.0).toDouble();
-    final volumePlot = Rect.fromLTRB(left, volumeTop - paneHeight, size.width - right, volumeTop);
-    final rsiTop = volumePlot.top - (showRsi ? paneHeight + 16 : 0);
+    final rsiTop = plotBottomBase - (showRsi ? paneHeight + 16 : 0);
     final macdTop = rsiTop - (showMacd ? paneHeight + 16 : 0);
-    final pricePaneBottom = (showMacd ? macdTop : showRsi ? rsiTop : volumePlot.top) - 10;
+    final pricePaneBottom = (showMacd ? macdTop : showRsi ? rsiTop : plotBottomBase) - 10;
     final plot = Rect.fromLTRB(left, top, size.width - right, pricePaneBottom);
-    final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, volumePlot.top - 4);
-    final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : volumePlot.top - 4));
+    final rsiPlot = Rect.fromLTRB(left, rsiTop + 12, size.width - right, plotBottomBase - 4);
+    final macdPlot = Rect.fromLTRB(left, macdTop + 12, size.width - right, (showRsi ? rsiTop - 4 : plotBottomBase - 4));
     if (plot.width <= 0 || plot.height <= 0) return;
 
     double? positionValue(Map<String, dynamic> row, List<String> keys) {
@@ -4246,12 +4265,12 @@ class _CandlePainter extends CustomPainter {
     final axisBackground = Paint()
       ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.025);
     canvas.drawRect(
-      Rect.fromLTRB(plot.right, plot.top, size.width, volumePlot.bottom),
+      Rect.fromLTRB(plot.right, plot.top, size.width, plotBottomBase),
       axisBackground,
     );
     canvas.drawLine(
       Offset(plot.right, plot.top),
-      Offset(plot.right, volumePlot.bottom),
+      Offset(plot.right, plotBottomBase),
       Paint()
         ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12)
         ..strokeWidth = 0.8,
@@ -4430,38 +4449,6 @@ class _CandlePainter extends CustomPainter {
     }
 
     canvas.restore();
-
-    // Tick-volume histogram has an independent scale and shares candle x positions.
-    final maxVolume = candles.fold<int>(0, (maximum, candle) =>
-        candle.volume > maximum ? candle.volume : maximum);
-    if (maxVolume > 0 && volumePlot.height > 8) {
-      canvas.drawLine(
-        Offset(volumePlot.left, volumePlot.top),
-        Offset(volumePlot.right, volumePlot.top),
-        Paint()..color = axisColor.withValues(alpha: 0.18)..strokeWidth = 0.6,
-      );
-      final volumeLabel = TextPainter(
-        text: TextSpan(text: 'VOL', style: axisStyle.copyWith(fontSize: 8, fontWeight: FontWeight.w700)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      volumeLabel.paint(canvas, Offset(volumePlot.left, volumePlot.top + 1));
-      canvas.save();
-      canvas.clipRect(volumePlot);
-      for (var i = 0; i < candles.length; i++) {
-        final candle = candles[i];
-        if (candle.volume <= 0) continue;
-        final barHeight = (candle.volume / maxVolume * (volumePlot.height - 13))
-            .clamp(1.0, volumePlot.height - 13).toDouble();
-        final x = plot.left + step * (i + 0.5);
-        final color = candle.close >= candle.open ? up : down;
-        canvas.drawRect(
-          Rect.fromLTRB(x - bodyWidth / 2, volumePlot.bottom - barHeight,
-              x + bodyWidth / 2, volumePlot.bottom),
-          Paint()..color = color.withValues(alpha: 0.48),
-        );
-      }
-      canvas.restore();
-    }
 
     // Crosshair follows the selected candle and aligns with its closing price.
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
@@ -4733,11 +4720,19 @@ class _CandlePainter extends CustomPainter {
           ? '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}'
           : '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
 
-      final priceTag = Rect.fromLTWH(plot.right + 2, currentY - 17, right - 3, 34);
+      final priceText = current.toStringAsFixed(priceDigits);
+      final tagText = showCountdown ? '$priceText\n$countdown' : priceText;
+      final tagHeight = showCountdown ? 34.0 : 18.0;
+      final priceTag = Rect.fromLTWH(
+        plot.right + 2,
+        currentY - tagHeight / 2,
+        right - 3,
+        tagHeight,
+      );
       canvas.drawRRect(RRect.fromRectAndRadius(priceTag, const Radius.circular(3)), Paint()..color = const Color(0xFF26A69A));
       final currentLabel = TextPainter(
         text: TextSpan(
-          text: '${current.toStringAsFixed(priceDigits)}\n$countdown',
+          text: tagText,
           style: const TextStyle(color: Colors.white, fontSize: 8, height: 1.2, fontWeight: FontWeight.w700),
         ),
         textDirection: TextDirection.ltr,
@@ -4790,5 +4785,6 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.previewStart != previewStart ||
     oldDelegate.previewEnd != previewEnd ||
     oldDelegate.priceScaleFactor != priceScaleFactor ||
-    oldDelegate.priceScaleOffset != priceScaleOffset;
+    oldDelegate.priceScaleOffset != priceScaleOffset ||
+    oldDelegate.showCountdown != showCountdown;
 }

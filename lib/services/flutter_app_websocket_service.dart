@@ -76,6 +76,7 @@ class FlutterAppWebSocketService {
       <String, Map<String, dynamic>>{};
   String _lastSymbolsRequestAccountId = '';
   String _lastSubscribedQuotesAccountId = '';
+  Map<String, dynamic>? _activeSymbolSubscription;
   final Map<String, List<CachedQuoteEntry>> _quotesPageEntriesByAccount =
       <String, List<CachedQuoteEntry>>{};
   String _latestQuotesPageAccountLogin = '';
@@ -166,14 +167,8 @@ class FlutterAppWebSocketService {
     if (upper.isEmpty) return null;
     final trimmedAccount = accountId?.trim() ?? '';
     if (trimmedAccount.isNotEmpty) {
-      final accountMatch =
-          _latestQuoteByAccountSymbol['$trimmedAccount:$upper'];
-      if (accountMatch != null) return accountMatch;
-      if (_lastSubscribedQuotesAccountId.isNotEmpty &&
-          _lastSubscribedQuotesAccountId != trimmedAccount &&
-          !_accountListContainsSymbol(trimmedAccount, upper)) {
-        return null;
-      }
+      // Never fall back to a global cache for account-scoped quote reads.
+      return _latestQuoteByAccountSymbol['$trimmedAccount:$upper'];
     }
     return _latestQuoteBySymbol[upper];
   }
@@ -205,13 +200,14 @@ class FlutterAppWebSocketService {
     if (type == 'symbol_quote') {
       final symbol = (message['symbol'] ?? '').toString().trim().toUpperCase();
       if (symbol.isEmpty) return;
-      _latestQuoteBySymbol[symbol] = message;
       final quoteAccount = (message['account_id'] ?? '').toString().trim();
       final effectiveAccount = quoteAccount.isNotEmpty
           ? quoteAccount
           : _lastSubscribedQuotesAccountId;
       if (effectiveAccount.isNotEmpty) {
         _latestQuoteByAccountSymbol['$effectiveAccount:$symbol'] = message;
+      } else {
+        _latestQuoteBySymbol[symbol] = message;
       }
     }
   }
@@ -232,6 +228,22 @@ class FlutterAppWebSocketService {
   }
 
   /// Sends a correlated JSON request over `/ws/flutter/` and awaits its response frame.
+  /// Requests historical OHLC bars for a symbol from the authenticated MT5 socket.
+  Future<Map<String, dynamic>> requestChartHistory({
+    required String accountId,
+    required String symbol,
+    required String timeframe,
+    int limit = 500,
+    int? beforeTime,
+  }) => request(<String, dynamic>{
+    'type': 'chart_history_request',
+    'account_id': accountId,
+    'symbol': symbol,
+    'timeframe': timeframe,
+    'limit': limit,
+    if (beforeTime != null) 'before_time': beforeTime,
+  }, responseType: 'chart_history', timeout: const Duration(seconds: 30));
+
   Future<Map<String, dynamic>> request(
     Map<String, dynamic> payload, {
     required String responseType,
@@ -288,10 +300,19 @@ class FlutterAppWebSocketService {
       _lastSymbolsRequestAccountId =
           (payload['account_id'] ?? '').toString().trim();
     } else if (type == 'symbols_subscribe') {
-      _lastSubscribedQuotesAccountId =
-          (payload['account_id'] ?? '').toString().trim();
+      final nextAccountId = (payload['account_id'] ?? '').toString().trim();
+      if (_lastSubscribedQuotesAccountId.isNotEmpty &&
+          _lastSubscribedQuotesAccountId != nextAccountId) {
+        // Do not let a quote from the previously selected trading account
+        // seed the next account's chart.
+        _latestQuoteByAccountSymbol.clear();
+        _latestQuoteBySymbol.clear();
+      }
+      _lastSubscribedQuotesAccountId = nextAccountId;
+      _activeSymbolSubscription = Map<String, dynamic>.from(payload);
     } else if (type == 'symbols_unsubscribe') {
       _lastSubscribedQuotesAccountId = '';
+      _activeSymbolSubscription = null;
     }
     final channel = _channel;
     if (!_connected || channel == null) return false;
@@ -385,6 +406,11 @@ class FlutterAppWebSocketService {
         cancelOnError: true,
       );
       _startPing();
+      final activeSubscription = _activeSymbolSubscription;
+      if (activeSubscription != null) {
+        // Restore chart quote delivery after an unexpected socket reconnect.
+        sendJson(Map<String, dynamic>.from(activeSubscription));
+      }
       return true;
     } catch (error) {
       debugPrint('[FlutterWS] Connection failed: $error');
@@ -425,7 +451,7 @@ class FlutterAppWebSocketService {
         );
         _socketReadyAt = null;
       } else if (type == 'error') {
-        debugPrint('[FlutterWS] Server rejected a frame: ${message['message']}');
+        debugPrint('[FlutterWS] Server rejected event ${message['event_type'] ?? 'unknown'}: ${message['message']}');
       }
     } catch (error) {
       debugPrint('[FlutterWS] Ignoring invalid server frame: $error');
@@ -452,6 +478,7 @@ class FlutterAppWebSocketService {
     _pingTimer = null;
     _subscription = null;
     _channel = null;
+    _clearQuoteCaches();
     _setConnected(false);
     _scheduleReconnect();
   }

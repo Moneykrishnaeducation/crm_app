@@ -25,7 +25,9 @@ int parseInt(dynamic value, [int fallback = 0]) {
   if (value is String) {
     final cleaned = value.replaceAll(',', '').trim();
     if (cleaned.isEmpty) return fallback;
-    return int.tryParse(cleaned) ?? double.tryParse(cleaned)?.toInt() ?? fallback;
+    return int.tryParse(cleaned) ??
+        double.tryParse(cleaned)?.toInt() ??
+        fallback;
   }
   return fallback;
 }
@@ -123,7 +125,7 @@ String get partnershipBaseOrigin {
   if (uri.hasScheme && uri.host.isNotEmpty) {
     return uri.origin;
   }
-  return 'https://client.vtindex.com';
+  return 'https://client.hi5trader.com';
 }
 
 /// Builds a fallback referral URL using [partnershipBaseOrigin].
@@ -276,8 +278,11 @@ class IbDashboardData {
         clientList.add(item.cast<String, dynamic>());
       }
     }
-    clientList.sort((a, b) =>
-        parseDouble(b['total_commission']).compareTo(parseDouble(a['total_commission'])));
+    clientList.sort(
+      (a, b) =>
+          parseDouble(b['total_commission'])
+              .compareTo(parseDouble(a['total_commission'])),
+    );
 
     // Normalize monthly trajectory for all 12 months JAN..DEC
     final monthlyMap = <String, double>{};
@@ -340,36 +345,69 @@ class IbDashboardData {
       commissionBalance == 0.0;
 
   static IbDashboardData demo() => IbDashboardData(
-        totalClients: 42,
-        directClients: 28,
-        totalEarnings: 8420.50,
-        totalWithdrawals: 5200.00,
-        commissionBalance: 3220.50,
-        currentMonthEarnings: 1840.25,
-        currentMonthVolume: 320.5,
-        totalVolume: 1420.8,
-        referralLink: buildPartnershipReferralUrl('VT-DEMO'),
-        earningsPerClient: [
-          {'name': 'Alexander Wright', 'total_commission': 1850.0, 'total_volume': 142.0, 'level': 1},
-          {'name': 'Sophia Chen', 'total_commission': 1420.0, 'total_volume': 110.5, 'level': 1},
-          {'name': 'Marcus Vance', 'total_commission': 980.5, 'total_volume': 78.0, 'level': 2},
-          {'name': 'Elena Rostova', 'total_commission': 740.0, 'total_volume': 55.0, 'level': 2},
-          {'name': 'David Kim', 'total_commission': 520.0, 'total_volume': 42.0, 'level': 3},
-        ],
-        earningsPerMonth: [
-          {'month': 'Jan', 'total': 450.0},
-          {'month': 'Feb', 'total': 680.0},
-          {'month': 'Mar', 'total': 920.0},
-          {'month': 'Apr', 'total': 1150.0},
-          {'month': 'May', 'total': 1420.0},
-          {'month': 'Jun', 'total': 1840.0},
-        ],
-        earningsPerLink: [
-          {'profile_name': 'VIP Scalpers', 'clients_count': 18, 'earnings': 4200.0},
-          {'profile_name': 'Standard Rebate', 'clients_count': 14, 'earnings': 2800.0},
-          {'profile_name': 'Crypto Influx', 'clients_count': 10, 'earnings': 1420.5},
-        ],
-      );
+    totalClients: 42,
+    directClients: 28,
+    totalEarnings: 8420.50,
+    totalWithdrawals: 5200.00,
+    commissionBalance: 3220.50,
+    currentMonthEarnings: 1840.25,
+    currentMonthVolume: 320.5,
+    totalVolume: 1420.8,
+    referralLink: buildPartnershipReferralUrl('VT-DEMO'),
+    earningsPerClient: [
+      {
+        'name': 'Alexander Wright',
+        'total_commission': 1850.0,
+        'total_volume': 142.0,
+        'level': 1,
+      },
+      {
+        'name': 'Sophia Chen',
+        'total_commission': 1420.0,
+        'total_volume': 110.5,
+        'level': 1,
+      },
+      {
+        'name': 'Marcus Vance',
+        'total_commission': 980.5,
+        'total_volume': 78.0,
+        'level': 2,
+      },
+      {
+        'name': 'Elena Rostova',
+        'total_commission': 740.0,
+        'total_volume': 55.0,
+        'level': 2,
+      },
+      {
+        'name': 'David Kim',
+        'total_commission': 520.0,
+        'total_volume': 42.0,
+        'level': 3,
+      },
+    ],
+    earningsPerMonth: [
+      {'month': 'Jan', 'total': 450.0},
+      {'month': 'Feb', 'total': 680.0},
+      {'month': 'Mar', 'total': 920.0},
+      {'month': 'Apr', 'total': 1150.0},
+      {'month': 'May', 'total': 1420.0},
+      {'month': 'Jun', 'total': 1840.0},
+    ],
+    earningsPerLink: [
+      {'profile_name': 'VIP Scalpers', 'clients_count': 18, 'earnings': 4200.0},
+      {
+        'profile_name': 'Standard Rebate',
+        'clients_count': 14,
+        'earnings': 2800.0,
+      },
+      {
+        'profile_name': 'Crypto Influx',
+        'clients_count': 10,
+        'earnings': 1420.5,
+      },
+    ],
+  );
 }
 
 class IbReferralLink {
@@ -405,40 +443,45 @@ class IbReferralLink {
   ];
 
   static List<IbReferralLink> demoList() => [
-        IbReferralLink(
-          profileName: 'Standard Rebate (Direct)',
-          referralLink: buildPartnershipReferralUrl('VT-DIRECT'),
-          referralCode: 'VT-DIRECT',
-          isPrimary: true,
-          clientsCount: 28,
-          color: const Color(0xFF3B82F6),
-        ),
-        IbReferralLink(
-          profileName: 'VIP Scalpers Profile',
-          referralLink: buildPartnershipReferralUrl('VT-SCALP'),
-          referralCode: 'VT-SCALP',
-          clientsCount: 14,
-          color: const Color(0xFFF59E0B),
-        ),
-      ];
+    IbReferralLink(
+      profileName: 'Standard Rebate (Direct)',
+      referralLink: buildPartnershipReferralUrl('VT-DIRECT'),
+      referralCode: 'VT-DIRECT',
+      isPrimary: true,
+      clientsCount: 28,
+      color: const Color(0xFF3B82F6),
+    ),
+    IbReferralLink(
+      profileName: 'VIP Scalpers Profile',
+      referralLink: buildPartnershipReferralUrl('VT-SCALP'),
+      referralCode: 'VT-SCALP',
+      clientsCount: 14,
+      color: const Color(0xFFF59E0B),
+    ),
+  ];
 
   factory IbReferralLink.fromJson(Map<String, dynamic> json, {int index = 0}) {
     final profileRaw = json['profile'];
     final profileFromMap = profileRaw is Map
-        ? (profileRaw['profile_name'] ?? profileRaw['name'] ?? profileRaw['title'])
+        ? (profileRaw['profile_name'] ??
+              profileRaw['name'] ??
+              profileRaw['title'])
         : (profileRaw is String ? profileRaw : null);
-    final rawName = json['profile_name'] ??
+    final rawName =
+        json['profile_name'] ??
         json['commission_profile_name'] ??
         json['profile_title'] ??
         json['name'] ??
         json['title'] ??
         json['label'] ??
         profileFromMap;
-    final profileName = (rawName != null && rawName.toString().trim().isNotEmpty)
+    final profileName =
+        (rawName != null && rawName.toString().trim().isNotEmpty)
         ? rawName.toString().trim()
         : (index == 0 ? 'Default Profile' : 'Profile ${index + 1}');
 
-    final rawLink = json['referral_link'] ??
+    final rawLink =
+        json['referral_link'] ??
         json['link'] ??
         json['url'] ??
         json['share_url'] ??
@@ -446,7 +489,8 @@ class IbReferralLink {
         json['invite_link'];
     final referralLink = rawLink is String ? rawLink.trim() : '';
 
-    final rawCode = json['referral_code'] ??
+    final rawCode =
+        json['referral_code'] ??
         json['code'] ??
         json['ref_code'] ??
         json['referralCode'];
@@ -454,7 +498,8 @@ class IbReferralLink {
     if (referralCode.isEmpty && referralLink.isNotEmpty) {
       final parsedUri = Uri.tryParse(referralLink);
       final queryCode =
-          parsedUri?.queryParameters['ref'] ?? parsedUri?.queryParameters['code'];
+          parsedUri?.queryParameters['ref'] ??
+          parsedUri?.queryParameters['code'];
       if (queryCode != null && queryCode.trim().isNotEmpty) {
         referralCode = queryCode.trim();
       }
@@ -530,14 +575,16 @@ class IbReferralLink {
               final entry = rawList[i];
               if (entry is Map) {
                 addCandidate(
-                  IbReferralLink.fromJson(entry.cast<String, dynamic>(), index: parsed.length),
+                  IbReferralLink.fromJson(
+                    entry.cast<String, dynamic>(),
+                    index: parsed.length,
+                  ),
                 );
               } else if (entry is String && entry.trim().isNotEmpty) {
                 addCandidate(
-                  IbReferralLink.fromJson(
-                    <String, dynamic>{'referral_link': entry.trim()},
-                    index: parsed.length,
-                  ),
+                  IbReferralLink.fromJson(<String, dynamic>{
+                    'referral_link': entry.trim(),
+                  }, index: parsed.length),
                 );
               }
             }
@@ -559,18 +606,21 @@ class IbReferralLink {
             container.containsKey('referralLink') ||
             container.containsKey('referral_code') ||
             container.containsKey('code')) {
-          final rawLink = container['referral_link'] ??
+          final rawLink =
+              container['referral_link'] ??
               container['referralLink'] ??
               container['link'] ??
               container['url'];
           final linkStr = rawLink is String ? rawLink.trim() : '';
-          final codeStr = (container['referral_code'] ?? container['code'] ?? '')
-              .toString()
-              .trim();
+          final codeStr =
+              (container['referral_code'] ?? container['code'] ?? '')
+                  .toString()
+                  .trim();
           if (linkStr.isNotEmpty || codeStr.isNotEmpty) {
             addCandidate(
               IbReferralLink.fromJson(<String, dynamic>{
-                'profile_name': container['profile_name'] ??
+                'profile_name':
+                    container['profile_name'] ??
                     container['commission_profile_name'] ??
                     'Default Profile',
                 'referral_link': linkStr,
@@ -590,7 +640,10 @@ class IbReferralLink {
       if (rawStatsLinks is List) {
         for (final entry in rawStatsLinks.whereType<Map>()) {
           addCandidate(
-            IbReferralLink.fromJson(entry.cast<String, dynamic>(), index: parsed.length),
+            IbReferralLink.fromJson(
+              entry.cast<String, dynamic>(),
+              index: parsed.length,
+            ),
           );
         }
       }
@@ -636,7 +689,10 @@ class IbTradingAccount {
     return IbTradingAccount(
       accountId: _cleanString(json['account_id'] ?? json['id']),
       accountType: _cleanString(json['account_type'], 'MT5 Account'),
-      groupAlias: _cleanString(json['group_alias'] ?? json['group_name'], 'Standard'),
+      groupAlias: _cleanString(
+        json['group_alias'] ?? json['group_name'],
+        'Standard',
+      ),
       groupName: _cleanString(json['group_name']),
       totalLots: parseDouble(json['total_lots']),
       totalDeposits: parseDouble(json['total_deposits']),
@@ -676,20 +732,27 @@ class IbClient {
   final List<IbClient> clients;
 
   String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return 'CL';
-    if (parts.length == 1) return parts[0].substring(0, math.min(2, parts[0].length)).toUpperCase();
+    if (parts.length == 1)
+      return parts[0].substring(0, math.min(2, parts[0].length)).toUpperCase();
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
-  double get totalLots =>
-      accounts.fold(0.0, (sum, a) => sum + a.totalLots);
+  double get totalLots => accounts.fold(0.0, (sum, a) => sum + a.totalLots);
   double get totalCommission =>
       accounts.fold(0.0, (sum, a) => sum + a.totalCommission);
   double get totalDeposits =>
       accounts.fold(0.0, (sum, a) => sum + a.totalDeposits);
 
-  factory IbClient.fromJson(Map<String, dynamic> json, {int inheritedLevel = 1}) {
+  factory IbClient.fromJson(
+    Map<String, dynamic> json, {
+    int inheritedLevel = 1,
+  }) {
     final parsedLvl = parseInt(json['level'], inheritedLevel);
     final lvl = parsedLvl > 0 ? parsedLvl : inheritedLevel;
 
@@ -705,11 +768,15 @@ class IbClient {
     final childList = <IbClient>[];
     if (rawChildren is List) {
       for (final c in rawChildren.whereType<Map>()) {
-        childList.add(IbClient.fromJson(c.cast<String, dynamic>(), inheritedLevel: lvl + 1));
+        childList.add(
+          IbClient.fromJson(c.cast<String, dynamic>(), inheritedLevel: lvl + 1),
+        );
       }
     }
 
-    final refLinkMap = json['referral_link'] is Map ? json['referral_link'] as Map : null;
+    final refLinkMap = json['referral_link'] is Map
+        ? json['referral_link'] as Map
+        : null;
     final refCode = _cleanString(json['referral_code'] ?? refLinkMap?['code']);
     final profName = _cleanString(
       json['commission_profile_name'] ??
@@ -726,10 +793,11 @@ class IbClient {
           json['joined_at'],
     );
 
-    final normalizedRole =
-        (json['role'] ?? '').toString().trim().toLowerCase();
-    final normalizedStatus =
-        (json['status'] ?? '').toString().trim().toLowerCase();
+    final normalizedRole = (json['role'] ?? '').toString().trim().toLowerCase();
+    final normalizedStatus = (json['status'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
 
     return IbClient(
       id: _cleanString(json['id'] ?? json['client_id']),
@@ -740,7 +808,8 @@ class IbClient {
       referralCode: refCode,
       commissionProfileName: profName,
       level: lvl,
-      isIb: json['is_ib'] == true ||
+      isIb:
+          json['is_ib'] == true ||
           normalizedRole == 'ib' ||
           json['is_partner'] == true,
       ibRequestStatus: _cleanString(
@@ -753,55 +822,55 @@ class IbClient {
   }
 
   static List<IbClient> demoTree() => [
+    IbClient(
+      id: 'CL-101',
+      name: 'Alexander Wright',
+      email: 'alex.wright@example.com',
+      level: 1,
+      isIb: true,
+      accounts: [
+        IbTradingAccount(
+          accountId: '883921',
+          accountType: 'MT5 Pro ECN',
+          groupAlias: 'Raw Zero',
+          totalLots: 142.0,
+          totalDeposits: 25000.0,
+          totalWithdrawals: 8000.0,
+          totalCommission: 1850.0,
+        ),
+      ],
+      clients: [
         IbClient(
-          id: 'CL-101',
-          name: 'Alexander Wright',
-          email: 'alex.wright@example.com',
-          level: 1,
-          isIb: true,
+          id: 'CL-201',
+          name: 'Marcus Vance',
+          email: 'marcus.v@example.com',
+          level: 2,
           accounts: [
             IbTradingAccount(
-              accountId: '883921',
-              accountType: 'MT5 Pro ECN',
-              groupAlias: 'Raw Zero',
-              totalLots: 142.0,
-              totalDeposits: 25000.0,
-              totalWithdrawals: 8000.0,
-              totalCommission: 1850.0,
-            ),
-          ],
-          clients: [
-            IbClient(
-              id: 'CL-201',
-              name: 'Marcus Vance',
-              email: 'marcus.v@example.com',
-              level: 2,
-              accounts: [
-                IbTradingAccount(
-                  accountId: '884102',
-                  totalLots: 78.0,
-                  totalDeposits: 12000.0,
-                  totalCommission: 980.5,
-                ),
-              ],
+              accountId: '884102',
+              totalLots: 78.0,
+              totalDeposits: 12000.0,
+              totalCommission: 980.5,
             ),
           ],
         ),
-        IbClient(
-          id: 'CL-102',
-          name: 'Sophia Chen',
-          email: 'sophia.c@example.com',
-          level: 1,
-          accounts: [
-            IbTradingAccount(
-              accountId: '883995',
-              totalLots: 110.5,
-              totalDeposits: 18000.0,
-              totalCommission: 1420.0,
-            ),
-          ],
+      ],
+    ),
+    IbClient(
+      id: 'CL-102',
+      name: 'Sophia Chen',
+      email: 'sophia.c@example.com',
+      level: 1,
+      accounts: [
+        IbTradingAccount(
+          accountId: '883995',
+          totalLots: 110.5,
+          totalDeposits: 18000.0,
+          totalCommission: 1420.0,
         ),
-      ];
+      ],
+    ),
+  ];
 }
 
 class IbCommissionTxn {
@@ -839,9 +908,15 @@ class IbCommissionTxn {
     );
     return IbCommissionTxn(
       id: _cleanString(json['id'] ?? json['deal_ticket']),
-      clientUser: _cleanString(json['client_user'] ?? json['client_name'], 'Client'),
+      clientUser: _cleanString(
+        json['client_user'] ?? json['client_name'],
+        'Client',
+      ),
       clientTradingAccount: _cleanString(json['client_trading_account']),
-      positionSymbol: _cleanString(json['position_symbol'] ?? json['symbol'], '—'),
+      positionSymbol: _cleanString(
+        json['position_symbol'] ?? json['symbol'],
+        '—',
+      ),
       dealTicket: _cleanString(json['deal_ticket']),
       orderTicket: _cleanString(json['order_ticket']),
       volumeLots: parseDouble(json['volume_lots'] ?? json['lots']),

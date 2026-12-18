@@ -11,6 +11,7 @@ void main() {
           onToggleBalance: () {},
           onSelectPage: (_) {},
           onOpenReport: () {},
+          onOpenMarketChart: ({required String symbol, required String accountLogin}) {},
           accounts: const [],
           onRefreshAccounts: () async {},
         ),

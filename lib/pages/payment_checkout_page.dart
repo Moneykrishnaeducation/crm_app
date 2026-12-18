@@ -119,7 +119,7 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
     final host = uri.host.toLowerCase();
     final apiHost = AuthApi.instance.baseUri.host.toLowerCase();
     final isCrmHost =
-        host == 'client.vtindex.com' ||
+        host == 'client.hi5trader.com' ||
         host.endsWith('.vtindex.com') ||
         host == 'client.hi5trader.com' ||
         host.endsWith('.hi5trader.com') ||

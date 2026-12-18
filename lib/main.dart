@@ -34,6 +34,7 @@ import 'pages/partnership_page.dart';
 import 'pages/privacy_policy_page.dart';
 import 'pages/profile_page.dart';
 import 'pages/quotes_page.dart';
+import 'pages/market_chart_page.dart';
 import 'pages/security_center_page.dart';
 import 'pages/trade_pattern_analysis_page.dart';
 import 'services/display_refresh_rate_service.dart';
@@ -1351,9 +1352,13 @@ BrokerAccount _mapBrokerAccountFromApi(Map<String, dynamic> item) {
 }
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  final MarketChartSymbolPickerController _chartSymbolPickerController = MarketChartSymbolPickerController();
   ThemeMode? _currentThemeMode;
   ThemeMode get _effectiveThemeMode => _currentThemeMode ?? widget.themeMode;
   String _selectedPage = 'Dashboard';
+  String _chartInitialSymbol = '';
+  String _chartHeaderSymbol = '';
+  String _chartInitialAccountLogin = '';
   int _activityRefreshToken = 0;
   final Set<int> _visitedPrimaryTabs = <int>{0};
   StreamSubscription<int>? _unauthorizedSubscription;
@@ -2164,6 +2169,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
+  void _openMarketChart({required String symbol, required String accountLogin}) {
+    _navigationHistory.add(_selectedPage);
+    _secondaryPageNavId++;
+    setState(() {
+      _chartInitialSymbol = symbol;
+      _chartHeaderSymbol = symbol;
+      _chartSymbolPickerController.symbolChanged(symbol);
+      _chartInitialAccountLogin = accountLogin;
+      _selectedPage = 'Market Chart';
+    });
+  }
+
   void _openQuotesForLogin(String login, {String? category}) {
     _navigationHistory.add(_selectedPage);
     _secondaryPageNavId++;
@@ -2407,6 +2424,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             onBack: _handleBack,
             onSelectPage: _selectPage,
           ),
+          'Market Chart' => MarketChartPage(
+            symbol: _chartInitialSymbol,
+            accountLogin: _chartInitialAccountLogin,
+            isInvestorAccount: _accounts.any((account) =>
+                account.login == _chartInitialAccountLogin &&
+                (_brokerAccountCategory(account) == 'MAM Investor' ||
+                    _brokerAccountCategory(account) == 'PAMM Investor')),
+            onBack: _handleBack,
+            symbolPickerController: _chartSymbolPickerController,
+          ),
           'Quotes' => QuotesPage(
             initialAccounts: [
               ..._accounts.map(
@@ -2422,6 +2449,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             initialSelectedLogin: _quotesInitialLogin,
             initialSelectedCategory: _quotesInitialCategory,
             onRefreshAccounts: () => _loadTradingAccounts(refresh: true),
+            onOpenChart: _openMarketChart,
             onOpenTrade:
                 ({
                   required String symbol,
@@ -2517,9 +2545,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       },
       child: Scaffold(
         appBar: _AppHeader(
+          titleListenable: _selectedPage == 'Market Chart'
+              ? _chartSymbolPickerController.symbolNotifier
+              : null,
           title: _selectedPage == 'Platform'
               ? 'Download Center'
-              : _selectedPage,
+              : _selectedPage == 'Market Chart'
+                  ? (_chartHeaderSymbol.isNotEmpty
+                      ? _chartHeaderSymbol
+                      : _chartInitialSymbol)
+                  : _selectedPage,
           onBack: switch (_selectedPage) {
             'Dashboard' ||
             'Transactions' ||
@@ -2529,6 +2564,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             _ => _handleBack,
           },
           onSelectPage: _selectPage,
+          onChartSymbolTap: _selectedPage == 'Market Chart' ? _chartSymbolPickerController.open : null,
           accounts: List<BrokerAccount>.unmodifiable(_accounts),
           selectedAccountLogin: _selectedAccount?.login,
           onRefreshAccounts: () =>
@@ -2574,6 +2610,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         ),
                                         onSelectPage: _selectPage,
                                         onOpenReport: _openDashboardTradeReport,
+                                        onOpenMarketChart: _openMarketChart,
                                         scrollController:
                                             _dashboardScrollController,
                                       ),
@@ -2664,6 +2701,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       'Theme Mode',
                       'Privacy Policy',
                       'Version Management',
+                      'Market Chart',
                     }.contains(_selectedPage))
                   Positioned(
                     left: 0,

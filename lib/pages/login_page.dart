@@ -751,7 +751,9 @@ class _LoginPageState extends State<LoginPage> {
     } catch (_) {
       if (!mounted) return;
       if (!signupAccepted) {
-        showAppMessage('Account creation failed. Please check your details and try again.');
+        showAppMessage(
+          'Account creation failed. Please check your details and try again.',
+        );
         return;
       }
       setState(() {
@@ -4275,127 +4277,130 @@ class _SlideToSubmitButtonState extends State<_SlideToSubmitButton> {
           button: true,
           enabled: enabled,
           label: widget.label,
-          hint: 'Slide right to submit. You can also use the Login button below.',
+          hint:
+              'Slide right to submit. You can also use the Login button below.',
           onTap: enabled ? () => widget.onSubmit?.call() : null,
           child: GestureDetector(
-          onHorizontalDragStart: enabled
-              ? (_) {
-                  if (_submitted) {
-                    setState(() {
-                      _progress = 0;
-                      _submitted = false;
-                    });
+            onHorizontalDragStart: enabled
+                ? (_) {
+                    if (_submitted) {
+                      setState(() {
+                        _progress = 0;
+                        _submitted = false;
+                      });
+                    }
                   }
-                }
-              : null,
-          onHorizontalDragUpdate: enabled
-              ? (details) => _updateDrag(details.delta.dx, width)
-              : null,
-          onHorizontalDragEnd: (_) => _reset(),
-          onHorizontalDragCancel: _reset,
-          child: Container(
-            height: 58,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(30),
-              gradient: widget.isDark
-                  ? const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF353740), Color(0xFF24252C)],
-                    )
-                  : const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF267DFF), Color(0xFF0B52C7)],
-                    ),
-              border: Border.all(
-                color: widget.isDark ? const Color(0x44FFFFFF) : _loginGoldRim,
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
+                : null,
+            onHorizontalDragUpdate: enabled
+                ? (details) => _updateDrag(details.delta.dx, width)
+                : null,
+            onHorizontalDragEnd: (_) => _reset(),
+            onHorizontalDragCancel: _reset,
+            child: Container(
+              height: 58,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(30),
+                gradient: widget.isDark
+                    ? const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF353740), Color(0xFF24252C)],
+                      )
+                    : const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF267DFF), Color(0xFF0B52C7)],
+                      ),
+                border: Border.all(
                   color: widget.isDark
-                      ? const Color(0x40000000)
-                      : const Color(0x261E70E8),
-                  offset: const Offset(0, 4),
-                  blurRadius: 9,
+                      ? const Color(0x44FFFFFF)
+                      : _loginGoldRim,
+                  width: 1.5,
                 ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: _progress,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD4AF37)
-                                .withValues(alpha: 0.32),
-                            borderRadius: BorderRadius.circular(28),
-                          ),
-                        ),
-                      ),
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: widget.isDark
+                        ? const Color(0x40000000)
+                        : const Color(0x261E70E8),
+                    offset: const Offset(0, 4),
+                    blurRadius: 9,
                   ),
-                ),
-                Center(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: _progress > 0.12 ? 0.55 : 1,
-                    child: Text(
-                      widget.busy ? 'Signing in…' : widget.label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: left,
-                  child: Container(
-                    width: thumbSize,
-                    height: thumbSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white,
-                      border: Border.all(
-                        color: const Color(0xFFE6C65A),
-                        width: 2,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x33D4AF37),
-                          blurRadius: 6,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: widget.busy
-                        ? const Padding(
-                            padding: EdgeInsets.all(11),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF1E70E8),
+                ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: _progress,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD4AF37)
+                                  .withValues(alpha: 0.32),
+                              borderRadius: BorderRadius.circular(28),
                             ),
-                          )
-                        : Icon(
-                            Icons.arrow_forward_rounded,
-                            color: Color(0xFF1E70E8),
-                            size: 22,
                           ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  Center(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 120),
+                      opacity: _progress > 0.12 ? 0.55 : 1,
+                      child: Text(
+                        widget.busy ? 'Signing in…' : widget.label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: left,
+                    child: Container(
+                      width: thumbSize,
+                      height: thumbSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                        border: Border.all(
+                          color: const Color(0xFFE6C65A),
+                          width: 2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x33D4AF37),
+                            blurRadius: 6,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: widget.busy
+                          ? const Padding(
+                              padding: EdgeInsets.all(11),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFF1E70E8),
+                              ),
+                            )
+                          : Icon(
+                              Icons.arrow_forward_rounded,
+                              color: Color(0xFF1E70E8),
+                              size: 22,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           ),
         );
       },
@@ -4563,7 +4568,7 @@ body{min-height:180px;display:flex;align-items:center;justify-content:center;ove
       await _controller.loadHtmlString(
         html,
         // Use the actual production API origin, not a placeholder host.
-        baseUrl: 'https://client.vtindex.com/',
+        baseUrl: 'https://client.hi5trader.com/',
       );
     } catch (_) {
       _setError('Unable to open verification. Please reload.');

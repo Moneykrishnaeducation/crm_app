@@ -8,6 +8,8 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.accounts = const <BrokerAccount>[],
     this.selectedAccountLogin,
     this.onRefreshAccounts,
+    this.onChartSymbolTap,
+    this.titleListenable,
   });
 
   final String title;
@@ -16,6 +18,8 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final List<BrokerAccount> accounts;
   final String? selectedAccountLogin;
   final VoidCallback? onRefreshAccounts;
+  final VoidCallback? onChartSymbolTap;
+  final ValueListenable<String>? titleListenable;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -97,8 +101,8 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _buildDetailTitle(BuildContext context) {
-    return Text(
-      title,
+    Widget titleFor(String value) => Text(
+      value,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
@@ -107,6 +111,26 @@ class _AppHeader extends StatelessWidget implements PreferredSizeWidget {
         fontWeight: FontWeight.w700,
       ),
     );
+
+    final liveTitle = titleListenable == null
+        ? titleFor(title)
+        : ValueListenableBuilder<String>(
+            valueListenable: titleListenable!,
+            builder: (context, value, _) =>
+                titleFor(value.isNotEmpty ? value : title),
+          );
+    if (onChartSymbolTap == null) return liveTitle;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: liveTitle),
+      IconButton(
+        tooltip: 'Change symbol',
+        onPressed: onChartSymbolTap,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.only(left: 2),
+        constraints: const BoxConstraints(minWidth: 30, minHeight: 36),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 23),
+      ),
+    ]);
   }
 
   Widget _headerAction({

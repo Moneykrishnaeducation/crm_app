@@ -154,7 +154,7 @@ class AuthApi {
   }
 
   static const _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
-  static const _productionBaseUrl = 'https://client.vtindex.com';
+  static const _productionBaseUrl = 'https://client.hi5trader.com';
   static const _apiPrefix = String.fromEnvironment(
     'API_PREFIX',
     defaultValue: '/client/api/',
@@ -163,7 +163,7 @@ class AuthApi {
   bool get isUsingLocalhost => false;
 
   void setUseLocalhost(bool useLocal) {
-    // No-op: Localhost API is removed; app routes exclusively to client.vtindex.com
+    // No-op: Localhost API is removed; app routes exclusively to client.hi5trader.com
   }
 
   Uri get baseUri => _baseUri;
@@ -1046,6 +1046,18 @@ class AuthApi {
     return _request('GET', 'account-details/$id/');
   }
 
+  Future<Map<String, dynamic>> getSymbolMarketDetails(
+    String symbol, {
+    required String accountId,
+  }) {
+    final encoded = Uri.encodeQueryComponent(symbol);
+    final account = Uri.encodeQueryComponent(accountId);
+    return _request(
+      'GET',
+      'symbol-timing/?symbol=$encoded&type=trade&account_id=$account',
+    );
+  }
+
   Future<Map<String, dynamic>> _multipartRequest(
     String method,
     String path, {
@@ -1145,16 +1157,10 @@ class AuthApi {
   );
 
   Future<List<Map<String, dynamic>>> getOpenPositions(String accountId) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'open_positions_request',
-        'account_id': accountId,
-      },
-      responseType: 'open_positions_response',
-    );
+    // Position snapshots use REST; the Flutter WebSocket handles live updates.
+    final response = await getTradingPositions(accountId);
     return _parseOpenPositionsResponse(response);
   }
-
   /// Loads positions for an MT5 login through the authenticated REST endpoint.
   Future<List<Map<String, dynamic>>> getOpenPositionsByLogin(
     String accountId,
@@ -1225,15 +1231,16 @@ class AuthApi {
     String? fromDate,
     String? toDate,
   }) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'closed_positions_request',
-        'account_id': accountId,
-        if (fromDate == null || toDate == null) 'days_back': daysBack,
-        if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
-        if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
-      },
-      responseType: 'closed_positions_response',
+    final id = Uri.encodeComponent(accountId);
+    final query = <String, String>{
+      if (fromDate == null || toDate == null) 'days_back': '$daysBack',
+      if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
+      if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
+    };
+    final queryString = Uri(queryParameters: query).query;
+    final response = await _request(
+      'GET',
+      'get-closed-positions/$id/${queryString.isEmpty ? '' : '?$queryString'}',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1306,6 +1313,9 @@ class AuthApi {
         'take_profit': takeProfit,
       },
       responseType: 'place_market_order_result',
+      // MT5 Manager dealer execution can take longer than ordinary socket
+      // requests. Do not time out at 20s while the server may still execute.
+      timeout: const Duration(seconds: 60),
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1314,7 +1324,6 @@ class AuthApi {
     }
     return response;
   }
-
   Future<Map<String, dynamic>> placePendingOrder({
     required String accountId,
     required String symbol,
@@ -1340,6 +1349,9 @@ class AuthApi {
     );
   }
 
+  /// Shared position operations used by Activity and Chart over the
+  /// authenticated Flutter WebSocket. Both screens therefore use the same
+  /// server-side ownership checks and MT5 execution path.
   Future<Map<String, dynamic>> closePosition({
     required String accountId,
     required String ticket,
@@ -1349,11 +1361,11 @@ class AuthApi {
         'type': 'close_position',
         'account_id': accountId,
         'ticket': ticket,
-        'comment': 'Closed from VTIndex client',
       },
       responseType: 'close_position_result',
+      timeout: const Duration(seconds: 60),
     );
-    if (response['success'] == false) {
+    if (response['success'] != true) {
       throw AuthApiException(
         response['message']?.toString() ?? 'Failed to close position.',
       );
@@ -1366,19 +1378,29 @@ class AuthApi {
     required String ticket,
     double? stopLoss,
     double? takeProfit,
-  }) {
+  }) async {
     if (stopLoss == null && takeProfit == null) {
       throw ArgumentError('Provide a new S/L or T/P value.');
     }
-    final id = Uri.encodeComponent(accountId);
-    final body = <String, dynamic>{
+    final payload = <String, dynamic>{
+      'type': 'modify_position',
       'account_id': accountId,
       'ticket': ticket,
+      if (stopLoss != null) 'stop_loss': stopLoss,
+      if (takeProfit != null) 'take_profit': takeProfit,
     };
-    // Omit the unchanged level. Pass 0.0 explicitly to remove a level.
-    if (stopLoss != null) body['stop_loss'] = stopLoss;
-    if (takeProfit != null) body['take_profit'] = takeProfit;
-    return _request('POST', 'modify-position/$id/', body: body);
+    final response = await FlutterAppWebSocketService.instance.request(
+      payload,
+      responseType: 'modify_position_result',
+      timeout: const Duration(seconds: 60),
+    );
+    if (response['success'] != true) {
+      throw AuthApiException(
+        response['message']?.toString() ??
+            'Failed to modify position protection.',
+      );
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> modifyPendingOrder({
@@ -1943,15 +1965,15 @@ class AuthApi {
     String? fromDate,
     String? toDate,
   }) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'closed_positions_request',
-        'account_id': accountId,
-        'days_back': daysBack,
-        if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
-        if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
-      },
-      responseType: 'closed_positions_response',
+    final id = Uri.encodeComponent(accountId);
+    final query = <String, String>{
+      'days_back': '$daysBack',
+      if (fromDate != null && fromDate.isNotEmpty) 'from_date': fromDate,
+      if (toDate != null && toDate.isNotEmpty) 'to_date': toDate,
+    };
+    final response = await _request(
+      'GET',
+      'get-closed-positions/$id/?${Uri(queryParameters: query).query}',
     );
     if (response['success'] == false) {
       throw AuthApiException(
@@ -1962,12 +1984,9 @@ class AuthApi {
   }
 
   Future<Map<String, dynamic>> getPendingOrders(String accountId) async {
-    final response = await FlutterAppWebSocketService.instance.request(
-      <String, dynamic>{
-        'type': 'pending_orders_request',
-        'account_id': accountId,
-      },
-      responseType: 'pending_orders_response',
+    final response = await _request(
+      'GET',
+      'get-pending-orders/${Uri.encodeComponent(accountId)}/',
     );
     if (response['success'] == false) {
       throw AuthApiException(

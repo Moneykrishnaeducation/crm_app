@@ -13,6 +13,7 @@ class BrokerDashboardPage extends StatefulWidget {
     required this.onOpenReport,
     required this.accounts,
     required this.onRefreshAccounts,
+    required this.onOpenMarketChart,
     this.scrollController,
   });
   final bool balanceVisible;
@@ -21,6 +22,7 @@ class BrokerDashboardPage extends StatefulWidget {
   final VoidCallback onOpenReport;
   final List<BrokerAccount> accounts;
   final Future<void> Function() onRefreshAccounts;
+  final void Function({required String symbol, required String accountLogin}) onOpenMarketChart;
   final ScrollController? scrollController;
 
   @override
@@ -708,7 +710,7 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
+          constraints: const BoxConstraints(maxWidth: 1080),
           child: RefreshIndicator(
             onRefresh: _refreshDashboard,
             child: SingleChildScrollView(
@@ -716,78 +718,88 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+              padding: EdgeInsets.fromLTRB(
+                MediaQuery.sizeOf(context).width >= 700 ? 24 : 16,
+                12,
+                MediaQuery.sizeOf(context).width >= 700 ? 24 : 16,
+                104 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _DashboardVerificationNotice(
                     onComplete: () => widget.onSelectPage('Profile Personal'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   if (accounts.isEmpty)
                     _DashboardNoAccountsState(
                       onRetry: widget.onRefreshAccounts,
                       onOpenAccounts: () =>
                           widget.onSelectPage('Trading Accounts'),
                     )
-                  else if (isMixedCurrency) ...[
-                    _MixedCurrencyPortfolioNotice(
-                      accounts: accounts,
-                      visible: widget.balanceVisible,
-                    ),
+                  else ...[
+                    if (isMixedCurrency)
+                      _MixedCurrencyPortfolioNotice(
+                        accounts: accounts,
+                        visible: widget.balanceVisible,
+                      )
+                    else
+                      _PortfolioSummaryCard(
+                        balance: balance,
+                        equity: equity,
+                        pnl: pnl,
+                        currency: currency,
+                        accountCount: accounts.length,
+                        visible: widget.balanceVisible,
+                        onToggle: widget.onToggleBalance,
+                      ),
                     const SizedBox(height: 14),
-                    _DashboardPerformanceCard(
-                      values: const [],
-                      dates: const [],
-                      loading: false,
-                      currency: currency,
-                      error: 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.',
-                    ),
-                    const SizedBox(height: 14),
-                    _DashboardPositionSummary(
-                      count: _openPositionCount,
-                      pnl: _openPositionPnl,
-                      loading: _loadingDetails,
-                      currency: currency,
-                      mixedCurrency: true,
-                      error: _positionsError,
-                      onRetry: _loadDashboardDetails,
-                    ),
-                  ] else ...[
-                    _PortfolioSummaryCard(
-                      balance: balance,
-                      equity: equity,
-                      pnl: pnl,
-                      currency: currency,
-                      accountCount: accounts.length,
-                      visible: widget.balanceVisible,
-                      onToggle: widget.onToggleBalance,
-                    ),
-                    const SizedBox(height: 14),
-                    _DashboardPerformanceCard(
-                      values: isMixedCurrency ? const [] : _realizedPerformance,
-                      dates: isMixedCurrency
-                          ? const []
-                          : _realizedPerformanceDates,
-                      loading: _loadingPerformance && !isMixedCurrency,
-                      currency: currency,
-                      error: isMixedCurrency
-                          ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'
-                          : _performanceError,
-                      onRetry: _loadDashboardDetails,
-                    ),
-                    const SizedBox(height: 14),
-                    _DashboardPositionSummary(
-                      count: _openPositionCount,
-                      pnl: _openPositionPnl,
-                      loading: _loadingDetails,
-                      currency: currency,
-                      mixedCurrency: isMixedCurrency,
-                      error: _positionsError,
-                      onRetry: _loadDashboardDetails,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final performanceCard = _DashboardPerformanceCard(
+                          values: isMixedCurrency
+                              ? const []
+                              : _realizedPerformance,
+                          dates: isMixedCurrency
+                              ? const []
+                              : _realizedPerformanceDates,
+                          loading: _loadingPerformance && !isMixedCurrency,
+                          currency: currency,
+                          error: isMixedCurrency
+                              ? 'Performance is kept separate by account currency. A combined chart is unavailable without reliable FX conversion.'
+                              : _performanceError,
+                          onRetry: _loadDashboardDetails,
+                        );
+                        final positionsCard = _DashboardPositionSummary(
+                          count: _openPositionCount,
+                          pnl: _openPositionPnl,
+                          loading: _loadingDetails,
+                          currency: currency,
+                          mixedCurrency: isMixedCurrency,
+                          error: _positionsError,
+                          onRetry: _loadDashboardDetails,
+                        );
+                        if (constraints.maxWidth >= 760) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: performanceCard),
+                              const SizedBox(width: 14),
+                              Expanded(child: positionsCard),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            performanceCard,
+                            const SizedBox(height: 14),
+                            positionsCard,
+                          ],
+                        );
+                      },
                     ),
                   ],
-                  const SizedBox(height: 22),
                   _DashboardSectionHeading(
                     title: 'Quick actions',
                     subtitle: 'Manage your trading funds',
@@ -821,7 +833,9 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
                         setState(() => _selectedMarketTabIndex = index),
                     favoriteSymbols: _favoriteMarketSymbols,
                     onToggleFavorite: _toggleFavoriteMarketSymbol,
+                    onOpenMarketChart: widget.onOpenMarketChart,
                   ),
+
                 ],
               ),
             ),
@@ -964,7 +978,26 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
             final accountCurrency = account.currency.trim().isEmpty
                 ? 'Currency not set'
                 : account.currency.trim().toUpperCase();
+            final liveCenter = AppNotificationCenter.instance;
+            final liveAccountPnl = liveCenter.hasPortfolioSnapshot
+                ? liveCenter.portfolioPositionsNotifier.value
+                      .where(
+                        (row) =>
+                            (row['_accountId'] ?? '').toString() ==
+                            account.login,
+                      )
+                      .fold<double>(
+                        0,
+                        (sum, row) =>
+                            sum +
+                            (parseFinancialNumber(
+                                  row['profit'] ?? row['pnl'] ?? row['floating_pnl'],
+                                ) ??
+                                0),
+                      )
+                : null;
             final pnl =
+                liveAccountPnl ??
                 account.floatingPnl ??
                 ((parseFinancialNumber(account.equity) ?? 0) -
                     (parseFinancialNumber(account.balance) ?? 0));
@@ -3131,7 +3164,7 @@ class _QuickActionsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
@@ -3146,40 +3179,49 @@ class _QuickActionsRow extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.arrowDownToLine,
-              label: 'Deposit',
-              onTap: () => onSelectPage('Deposit'),
-            ),
-          ),
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.arrowUpRight,
-              label: 'Withdraw',
-              onTap: () => onSelectPage('Withdraw'),
-            ),
-          ),
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.arrowLeftRight,
-              label: 'Transfer',
-              onTap: () => onSelectPage('Internal Transfer'),
-            ),
-          ),
-          Expanded(
-            child: _QuickActionItem(
-              icon: LucideIcons.fileText,
-              label: 'Report Center',
-              onTap: () {
-                onOpenReport();
-              },
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 6.0;
+          final itemWidth = (constraints.maxWidth - gap * 3) / 4;
+          return Wrap(
+            spacing: gap,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.arrowDownToLine,
+                  label: 'Deposit',
+                  onTap: () => onSelectPage('Deposit'),
+                ),
+              ),
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.arrowUpRight,
+                  label: 'Withdraw',
+                  onTap: () => onSelectPage('Withdraw'),
+                ),
+              ),
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.arrowLeftRight,
+                  label: 'Transfer',
+                  onTap: () => onSelectPage('Internal Transfer'),
+                ),
+              ),
+              SizedBox(
+                width: itemWidth,
+                child: _QuickActionItem(
+                  icon: LucideIcons.fileText,
+                  label: 'Reports',
+                  onTap: onOpenReport,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -3526,6 +3568,7 @@ class _MarketsSection extends StatefulWidget {
     this.onTabSelected,
     required this.favoriteSymbols,
     required this.onToggleFavorite,
+    required this.onOpenMarketChart,
   });
   final List<_DashboardMarketItem> items;
   final bool loading;
@@ -3537,6 +3580,7 @@ class _MarketsSection extends StatefulWidget {
   final ValueChanged<int>? onTabSelected;
   final Set<String> favoriteSymbols;
   final ValueChanged<String> onToggleFavorite;
+  final void Function({required String symbol, required String accountLogin}) onOpenMarketChart;
 
   static const List<String> _tabs = [
     'Favorites',
@@ -3600,6 +3644,11 @@ class _MarketsSectionState extends State<_MarketsSection> {
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tap a symbol to open its chart · Hold for actions',
+                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
                 ],
               ),
             ),
@@ -3642,7 +3691,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                 },
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 40),
+                  constraints: const BoxConstraints(minHeight: 44),
                   padding: EdgeInsets.symmetric(
                     horizontal: compactLayout ? 11 : 14,
                     vertical: 8,
@@ -3749,20 +3798,15 @@ class _MarketsSectionState extends State<_MarketsSection> {
                     buy: item.buy,
                     sellColor: item.sellColor,
                     buyColor: item.buyColor,
-                    onTap: item.sellPrice > 0 && item.buyPrice > 0
-                        ? () => _showQuickTradeDialog(
-                            context,
-                            symbol: item.symbol,
-                            sellPrice: item.sellPrice,
-                            buyPrice: item.buyPrice,
-                            sellDisplay: item.sell,
-                            buyDisplay: item.buy,
-                            digits: item.digits,
-                            accountLogin: item.accountLogin.isNotEmpty
-                                ? item.accountLogin
-                                : widget.accountLogin,
-                          )
-                        : null,
+                    onTap: () {
+                      AppHaptics.selectionClick();
+                      widget.onOpenMarketChart(
+                        symbol: item.symbol,
+                        accountLogin: item.accountLogin.isNotEmpty
+                            ? item.accountLogin
+                            : widget.accountLogin,
+                      );
+                    },
                     onLongPress: () => _showMarketSymbolActions(
                       context,
                       item: item,
@@ -3773,6 +3817,7 @@ class _MarketsSectionState extends State<_MarketsSection> {
                         item.symbol.toUpperCase(),
                       ),
                       onToggleFavorite: widget.onToggleFavorite,
+                      onOpenChart: widget.onOpenMarketChart,
                     ),
                   );
                 })
@@ -3885,6 +3930,7 @@ void _showMarketSymbolActions(
   required String accountLogin,
   required bool isFavorite,
   required ValueChanged<String> onToggleFavorite,
+  required void Function({required String symbol, required String accountLogin}) onOpenChart,
 }) {
   final colors = Theme.of(context).colorScheme;
   showModalBottomSheet<void>(
@@ -3941,6 +3987,16 @@ void _showMarketSymbolActions(
               ],
             ),
             const SizedBox(height: 8),
+            _MarketSymbolActionTile(
+              icon: LucideIcons.chartCandlestick,
+              title: 'Open chart',
+              subtitle: 'View live MT5 candles, indicators and timeframes',
+              highlighted: true,
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onOpenChart(symbol: item.symbol, accountLogin: accountLogin);
+              },
+            ),
             _MarketSymbolActionTile(
               icon: isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
               title: isFavorite ? 'Remove from favorites' : 'Add to favorites',
@@ -4003,17 +4059,19 @@ class _MarketSymbolActionTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.highlighted = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ListTile(
+    final tile = ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       leading: Container(
         width: 42,
@@ -4037,6 +4095,47 @@ class _MarketSymbolActionTile extends StatelessWidget {
         style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant),
       ),
       onTap: onTap,
+    );
+    if (!highlighted) return tile;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.58),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.22)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          leading: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: colors.primary),
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: colors.onSurface,
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant),
+          ),
+          trailing: Icon(Icons.chevron_right_rounded, color: colors.primary),
+          onTap: onTap,
+        ),
+      ),
     );
   }
 }
@@ -4080,6 +4179,7 @@ class _MarketQuoteRow extends StatelessWidget {
         return Semantics(
           button: true,
           label: '$symbol, sell $sell, buy $buy',
+          hint: 'Tap to open chart. Long press for quick trade and symbol actions.',
           child: InkWell(
             onTap: onTap,
             onLongPress: onLongPress,
@@ -5314,6 +5414,33 @@ class ActivityFundTransaction {
   final double? receivedAmount;
   final double? requestedAmount;
   final bool isPartial;
+}
+
+String _brokerAccountCategory(BrokerAccount account) {
+  final metadata =
+      '${account.accountType} ${account.groupName} ${account.name}'
+          .toLowerCase()
+          .replaceAll('_', ' ')
+          .replaceAll('-', ' ');
+  if (account.type.toLowerCase().contains('demo') ||
+      metadata.contains('demo')) {
+    return 'Demo';
+  }
+  final isMam = metadata.contains('mam');
+  final isPamm = metadata.contains('pamm');
+  final isManager =
+      metadata.contains('manager') || metadata.contains('master');
+  final isInvestor =
+      metadata.contains('investor') ||
+      metadata.contains('investment') ||
+      metadata.contains('participant');
+  if (isMam && isManager) return 'MAM Manager';
+  if (isMam && isInvestor) return 'MAM Investor';
+  if (isPamm && isManager) return 'PAMM Manager';
+  if (isPamm && isInvestor) return 'PAMM Investor';
+  if (isMam) return 'MAM Manager';
+  if (isPamm) return 'PAMM Manager';
+  return 'Real Account';
 }
 
 class BrokerTransactionsPage extends StatefulWidget {
@@ -8027,32 +8154,8 @@ class _BrokerTransactionsPageState extends State<BrokerTransactionsPage> {
 
   // ─── End skeleton helpers ──────────────────────────────────────────────────
 
-  String _accountCategory(BrokerAccount account) {
-    final metadata =
-        '${account.accountType} ${account.groupName} ${account.name}'
-            .toLowerCase()
-            .replaceAll('_', ' ')
-            .replaceAll('-', ' ');
-    if (account.type.toLowerCase().contains('demo') ||
-        metadata.contains('demo')) {
-      return 'Demo';
-    }
-    final isMam = metadata.contains('mam');
-    final isPamm = metadata.contains('pamm');
-    final isManager =
-        metadata.contains('manager') || metadata.contains('master');
-    final isInvestor =
-        metadata.contains('investor') ||
-        metadata.contains('investment') ||
-        metadata.contains('participant');
-    if (isMam && isManager) return 'MAM Manager';
-    if (isMam && isInvestor) return 'MAM Investor';
-    if (isPamm && isManager) return 'PAMM Manager';
-    if (isPamm && isInvestor) return 'PAMM Investor';
-    if (isMam) return 'MAM Manager';
-    if (isPamm) return 'PAMM Manager';
-    return 'Real Account';
-  }
+  String _accountCategory(BrokerAccount account) =>
+      _brokerAccountCategory(account);
 
   bool get _isSelectedInvestorAccount {
     final login = _selectedLogin.trim();

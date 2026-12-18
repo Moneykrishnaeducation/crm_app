@@ -1,6 +1,9 @@
 part of '../main.dart';
 
-Future<bool> _hasExpectedDownloadSignature(io.File file, String fileName) async {
+Future<bool> _hasExpectedDownloadSignature(
+  io.File file,
+  String fileName,
+) async {
   final name = fileName.toLowerCase();
   final isWindowsInstaller = name.endsWith('.exe');
   final isZipArchive = name.endsWith('.zip') || name.endsWith('.apk');
@@ -34,15 +37,18 @@ final Set<String> _reservedDownloadFileNames = <String>{};
 Future<String> _reserveUniqueDownloadFileName(String requestedName) {
   final result = Completer<String>();
   final operation = _downloadNameQueue.then<void>((_) {
-    final existingNames = FileDownloader().transfers.notifier.value
-        .map((transfer) => transfer.task.filename)
-        .toSet()
-      ..addAll(_reservedDownloadFileNames);
+    final existingNames =
+        FileDownloader().transfers.notifier.value
+            .map((transfer) => transfer.task.filename)
+            .toSet()
+          ..addAll(_reservedDownloadFileNames);
     var candidate = requestedName;
     if (existingNames.contains(candidate)) {
       final dot = requestedName.lastIndexOf('.');
       final hasExtension = dot > 0;
-      final stem = hasExtension ? requestedName.substring(0, dot) : requestedName;
+      final stem = hasExtension
+          ? requestedName.substring(0, dot)
+          : requestedName;
       final extension = hasExtension ? requestedName.substring(dot) : '';
       var suffix = 2;
       while (existingNames.contains('$stem ($suffix)$extension')) {
@@ -55,7 +61,10 @@ Future<String> _reserveUniqueDownloadFileName(String requestedName) {
   });
   // Keep the queue usable after a failed reservation, while returning the
   // original error to the caller that requested it.
-  _downloadNameQueue = operation.catchError((Object error, StackTrace stackTrace) {
+  _downloadNameQueue = operation.catchError((
+    Object error,
+    StackTrace stackTrace,
+  ) {
     if (!result.isCompleted) result.completeError(error, stackTrace);
   });
   return result.future;
@@ -73,7 +82,7 @@ const _mt5AndroidApkUrl =
     'https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/metatrader5.apk?utm_source=www.metatrader5.com&utm_campaign=install.metaquotes';
 const _mt5IphoneUrl =
     'https://apps.apple.com/us/app/metatrader-5/id413251709?utm_campaign=install.metaquotes&utm_source=www.metatrader5.com';
-const _vtindexPlatformUrl = 'https://client.vtindex.com/platform';
+const _vtindexPlatformUrl = 'https://client.hi5trader.com/platform';
 
 int _nextDownloadLiveUpdateId = 7788;
 final Set<int> _activeDownloadLiveUpdateIds = <int>{};
@@ -81,7 +90,8 @@ final Set<int> _activeDownloadLiveUpdateIds = <int>{};
 int _allocateDownloadLiveUpdateId() {
   while (_activeDownloadLiveUpdateIds.contains(_nextDownloadLiveUpdateId)) {
     _nextDownloadLiveUpdateId++;
-    if (_nextDownloadLiveUpdateId > 0x7fffffff) _nextDownloadLiveUpdateId = 7788;
+    if (_nextDownloadLiveUpdateId > 0x7fffffff)
+      _nextDownloadLiveUpdateId = 7788;
   }
   final id = _nextDownloadLiveUpdateId;
   _activeDownloadLiveUpdateIds.add(id);
@@ -98,7 +108,7 @@ final Map<String, _DownloadLifecycleObserver> _downloadLifecycleObservers = {};
 
 class _DownloadLifecycleObserver {
   _DownloadLifecycleObserver(this.transfer, this.fileName)
-      : liveUpdateId = _allocateDownloadLiveUpdateId();
+    : liveUpdateId = _allocateDownloadLiveUpdateId();
 
   final Transfer transfer;
   final String fileName;
@@ -121,9 +131,11 @@ class _DownloadLifecycleObserver {
     transfer.progressNotifier.addListener(_onProgress);
     final progress = transfer.progressNotifier.value;
     _queueLiveUpdate(percent: progress == null ? 0 : (progress * 100).round());
-    unawaited(transfer.result.then(_onResult).catchError((Object _) async {
-      await _finish();
-    }));
+    unawaited(
+      transfer.result.then(_onResult).catchError((Object _) async {
+        await _finish();
+      }),
+    );
   }
 
   void _onProgress() {
@@ -162,7 +174,8 @@ class _DownloadLifecycleObserver {
         final downloadedFile = await transfer.file;
         final fileExists = await downloadedFile.exists();
         final fileSize = fileExists ? await downloadedFile.length() : 0;
-        final signatureValid = fileExists &&
+        final signatureValid =
+            fileExists &&
             fileSize > 0 &&
             await _hasExpectedDownloadSignature(downloadedFile, fileName);
         await AppNotificationCenter.instance.sendNotification(
@@ -213,7 +226,6 @@ class _DownloadLifecycleObserver {
   }
 }
 
-
 class BrokerDownloadCenterPage extends StatelessWidget {
   const BrokerDownloadCenterPage({super.key});
 
@@ -227,7 +239,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         (uri.hasPort && uri.port != 443) ||
         uri.hasFragment ||
         !const {
-          'client.vtindex.com',
+          'client.hi5trader.com',
           'apps.apple.com',
           'download.terminal.free',
         }.contains(uri.host.toLowerCase())) {
@@ -237,10 +249,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       return;
     }
     try {
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && context.mounted) {
         showAppMessage('Unable to open this link. Please try again.');
       } else if (opened) {
@@ -248,7 +257,9 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       }
     } catch (_) {
       if (context.mounted) {
-        showAppMessage('Unable to open this link. Check your connection and try again.');
+        showAppMessage(
+          'Unable to open this link. Check your connection and try again.',
+        );
       }
     }
   }
@@ -268,7 +279,8 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
-      builder: (_) => _DownloadConfirmSheet(platform: platform, fileName: fileName),
+      builder: (_) =>
+          _DownloadConfirmSheet(platform: platform, fileName: fileName),
     );
     if (proceed != true || !context.mounted) return;
     final uri = Uri.tryParse(url);
@@ -279,7 +291,9 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         uri.userInfo.isNotEmpty ||
         (uri.hasPort && uri.port != 443) ||
         uri.hasFragment) {
-      showAppMessage('This download link is not valid or is not from an approved download host.');
+      showAppMessage(
+        'This download link is not valid or is not from an approved download host.',
+      );
       return;
     }
 
@@ -294,10 +308,7 @@ class BrokerDownloadCenterPage extends StatelessWidget {
         directory: 'downloads',
         updates: Updates.statusAndProgress,
         allowPause: true,
-        transferHints: {
-          TransferHint.userInitiated,
-          TransferHint.largeFile,
-        },
+        transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
       );
       final transfer = await FileDownloader().transfers.start(task);
       // The transfer manager now owns this filename, so the temporary
@@ -334,7 +345,6 @@ class BrokerDownloadCenterPage extends StatelessWidget {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -348,7 +358,9 @@ class BrokerDownloadCenterPage extends StatelessWidget {
       top: false,
       bottom: false,
       child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 116),
         child: Center(
           child: ConstrainedBox(
@@ -362,29 +374,50 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('VTINDEX • RESOURCES', style: TextStyle(
-                            color: muted, fontSize: 9, letterSpacing: 1.35,
-                            fontWeight: FontWeight.w800,
-                          )),
+                          Text(
+                            'VTINDEX • RESOURCES',
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: 9,
+                              letterSpacing: 1.35,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                           const SizedBox(height: 6),
-                          Text('Download Center', style: TextStyle(
-                            color: scheme.onSurface, fontSize: 25,
-                            height: 1.12, fontWeight: FontWeight.w800,
-                            letterSpacing: -.55,
-                          )),
+                          Text(
+                            'Download Center',
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 25,
+                              height: 1.12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -.55,
+                            ),
+                          ),
                           const SizedBox(height: 5),
-                          Text('Your trading platform, one tap away.',
-                            style: TextStyle(color: muted, fontSize: 11, height: 1.45)),
+                          Text(
+                            'Your trading platform, one tap away.',
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: 11,
+                              height: 1.45,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     Container(
-                      width: 44, height: 44,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
                         color: gold.withValues(alpha: dark ? .14 : .18),
                         borderRadius: BorderRadius.circular(15),
                       ),
-                      child: const Icon(LucideIcons.download, color: Color(0xFFD49A00), size: 21),
+                      child: const Icon(
+                        LucideIcons.download,
+                        color: Color(0xFFD49A00),
+                        size: 21,
+                      ),
                     ),
                   ],
                 ),
@@ -400,23 +433,33 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                           ? const [Color(0xFF101F35), Color(0xFF0A1426)]
                           : const [Color(0xFFFFFFFF), Color(0xFFF2F6FC)],
                     ),
-                    border: Border.all(color: dark ? const Color(0xFF29466A) : const Color(0xFFDCE5F1)),
+                    border: Border.all(
+                      color: dark
+                          ? const Color(0xFF29466A)
+                          : const Color(0xFFDCE5F1),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: dark ? .18 : .05),
-                        blurRadius: 22, offset: const Offset(0, 9),
+                        blurRadius: 22,
+                        offset: const Offset(0, 9),
                       ),
                     ],
                   ),
                   child: Stack(
                     children: [
                       Positioned(
-                        right: -34, top: -45,
+                        right: -34,
+                        top: -45,
                         child: Container(
-                          width: 150, height: 150,
+                          width: 150,
+                          height: 150,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(color: gold.withValues(alpha: .12), width: 22),
+                            border: Border.all(
+                              color: gold.withValues(alpha: .12),
+                              width: 22,
+                            ),
                           ),
                         ),
                       ),
@@ -428,63 +471,102 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                             Row(
                               children: [
                                 Container(
-                                  width: 48, height: 48,
+                                  width: 48,
+                                  height: 48,
                                   decoration: BoxDecoration(
                                     color: gold.withValues(alpha: .16),
                                     borderRadius: BorderRadius.circular(15),
                                   ),
-                                  child: const Icon(LucideIcons.chartNoAxesCombined,
-                                    color: Color(0xFFFFC52E), size: 25),
+                                  child: const Icon(
+                                    LucideIcons.chartNoAxesCombined,
+                                    color: Color(0xFFFFC52E),
+                                    size: 25,
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text('VTIndex Platform', style: TextStyle(
-                                        color: scheme.onSurface, fontSize: 17,
-                                        fontWeight: FontWeight.w800, letterSpacing: -.25,
-                                      )),
+                                      Text(
+                                        'VTIndex Platform',
+                                        style: TextStyle(
+                                          color: scheme.onSurface,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -.25,
+                                        ),
+                                      ),
                                       const SizedBox(height: 3),
-                                      Text('Client portal & trading access',
-                                        style: TextStyle(color: muted, fontSize: 10)),
+                                      Text(
+                                        'Client portal & trading access',
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 10,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: gold.withValues(alpha: dark ? .16 : .20),
+                                    color: gold.withValues(
+                                      alpha: dark ? .16 : .20,
+                                    ),
                                     borderRadius: BorderRadius.circular(20),
                                   ),
-                                  child: const Text('RECOMMENDED', style: TextStyle(
-                                    color: Color(0xFF0A9B68), fontSize: 7,
-                                    fontWeight: FontWeight.w900, letterSpacing: .45,
-                                  )),
+                                  child: const Text(
+                                    'RECOMMENDED',
+                                    style: TextStyle(
+                                      color: Color(0xFF0A9B68),
+                                      fontSize: 7,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: .45,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 18),
-                            Text('Manage your trading journey', style: TextStyle(
-                              color: scheme.onSurface, fontSize: 19,
-                              fontWeight: FontWeight.w800, height: 1.2,
-                            )),
+                            Text(
+                              'Manage your trading journey',
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                height: 1.2,
+                              ),
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               'Open the VTIndex client platform to access your account and available platform resources.',
-                              style: TextStyle(color: muted, fontSize: 10, height: 1.55),
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 10,
+                                height: 1.55,
+                              ),
                             ),
                             const SizedBox(height: 16),
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton(
-                                onPressed: () => _openLink(context, _vtindexPlatformUrl),
+                                onPressed: () =>
+                                    _openLink(context, _vtindexPlatformUrl),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: gold,
                                   foregroundColor: const Color(0xFF17243A),
                                   elevation: 0,
-                                  padding: const EdgeInsets.symmetric(vertical: 15),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 15,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
                                 ),
                                 child: const Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -509,17 +591,28 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                         ),
                       ),
                     ],
-                  ),                ),
+                  ),
+                ),
 
                 const SizedBox(height: 22),
-                Text('METATRADER 5', style: TextStyle(
-                  color: muted, fontSize: 9, letterSpacing: 1.1,
-                  fontWeight: FontWeight.w800,
-                )),
+                Text(
+                  'METATRADER 5',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 9,
+                    letterSpacing: 1.1,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 5),
-                Text('Choose your device', style: TextStyle(
-                  color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w800,
-                )),
+                Text(
+                  'Choose your device',
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 5),
                 Text(
                   'Download MetaTrader 5 for your operating system using the links below.',
@@ -605,17 +698,29 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                   children: [
                     Icon(LucideIcons.info, size: 14, color: muted),
                     const SizedBox(width: 7),
-                    Expanded(child: Text(
-                      'Downloads use native background transfer while VTIndex is suspended, subject to Android and iOS system scheduling. Progress notifications require notification permission. Force-quitting the app may stop an active transfer; reopen VTIndex to restore saved transfer status. Completed files can be saved or shared from the completed transfer panel. iPhone installation is handled through the App Store.',
-                      style: TextStyle(color: muted, fontSize: 9, height: 1.45),
-                    )),
+                    Expanded(
+                      child: Text(
+                        'Downloads use native background transfer while VTIndex is suspended, subject to Android and iOS system scheduling. Progress notifications require notification permission. Force-quitting the app may stop an active transfer; reopen VTIndex to restore saved transfer status. Completed files can be saved or shared from the completed transfer panel. iPhone installation is handled through the App Store.',
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 9,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
 
                 const SizedBox(height: 22),
-                Text('CONNECT YOUR VTINDEX ACCOUNT', style: TextStyle(
-                  color: muted, fontSize: 9, letterSpacing: 1.1, fontWeight: FontWeight.w800,
-                )),
+                Text(
+                  'CONNECT YOUR VTINDEX ACCOUNT',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 9,
+                    letterSpacing: 1.1,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
@@ -626,12 +731,21 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                   ),
                   child: const Column(
                     children: [
-                      _DownloadCenterStep(number: '01', title: 'Open VTIndex Platform',
-                        detail: 'Sign in to the client portal using your registered credentials.'),
-                      _DownloadCenterStep(number: '02', title: 'Choose your platform',
-                        detail: 'Review the platform and device options available in the portal.'),
-                      _DownloadCenterStep(number: '03', title: 'Connect your MT5 account',
-                        detail: 'Use the MT5 login and password shown in your account details. Select VTindex-MT5 for live and demo accounts.'),
+                      _DownloadCenterStep(
+                        number: '01',
+                        title: 'Open VTIndex Platform',
+                        detail: 'Sign in to the client portal using your registered credentials.',
+                      ),
+                      _DownloadCenterStep(
+                        number: '02',
+                        title: 'Choose your platform',
+                        detail: 'Review the platform and device options available in the portal.',
+                      ),
+                      _DownloadCenterStep(
+                        number: '03',
+                        title: 'Connect your MT5 account',
+                        detail: 'Use the MT5 login and password shown in your account details. Select VTindex-MT5 for live and demo accounts.',
+                      ),
                     ],
                   ),
                 ),
@@ -641,7 +755,9 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: scheme.primary.withValues(alpha: dark ? .14 : .06),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: scheme.primary.withValues(alpha: .20)),
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: .20),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -652,25 +768,40 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                           color: scheme.primary.withValues(alpha: .10),
                           borderRadius: BorderRadius.circular(11),
                         ),
-                        child: Icon(LucideIcons.server, color: scheme.primary, size: 19),
+                        child: Icon(
+                          LucideIcons.server,
+                          color: scheme.primary,
+                          size: 19,
+                        ),
                       ),
                       const SizedBox(width: 11),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('VTIndex MT5 server', style: TextStyle(
-                              color: muted, fontSize: 9, fontWeight: FontWeight.w700,
-                            )),
+                            Text(
+                              'VTIndex MT5 server',
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                             const SizedBox(height: 3),
-                            Text('VTindex-MT5', style: TextStyle(
-                              color: scheme.onSurface, fontSize: 14,
-                              fontWeight: FontWeight.w800, letterSpacing: .2,
-                            )),
+                            Text(
+                              'VTindex-MT5',
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .2,
+                              ),
+                            ),
                             const SizedBox(height: 2),
-                            Text('Used for live and demo accounts', style: TextStyle(
-                              color: muted, fontSize: 9,
-                            )),
+                            Text(
+                              'Used for live and demo accounts',
+                              style: TextStyle(color: muted, fontSize: 9),
+                            ),
                           ],
                         ),
                       ),
@@ -687,7 +818,10 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                         label: const Text('Copy'),
                         style: OutlinedButton.styleFrom(
                           visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
                         ),
                       ),
                     ],
@@ -704,12 +838,22 @@ class BrokerDownloadCenterPage extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(LucideIcons.shieldCheck, color: Color(0xFFD49A00), size: 18),
+                      const Icon(
+                        LucideIcons.shieldCheck,
+                        color: Color(0xFFD49A00),
+                        size: 18,
+                      ),
                       const SizedBox(width: 10),
-                      Expanded(child: Text(
-                        'Security reminder: download software only from trusted sources. VTIndex will never ask you to disclose your account password or one-time security codes.',
-                        style: TextStyle(color: scheme.onSurface, fontSize: 9, height: 1.5),
-                      )),
+                      Expanded(
+                        child: Text(
+                          'Security reminder: download software only from trusted sources. VTIndex will never ask you to disclose your account password or one-time security codes.',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 9,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -778,7 +922,9 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       if (!await file.exists() ||
           await file.length() <= 0 ||
           !await _hasExpectedDownloadSignature(file, widget.fileName)) {
-        throw StateError('Downloaded file is missing or has an unexpected format');
+        throw StateError(
+          'Downloaded file is missing or has an unexpected format',
+        );
       }
       final bytes = await file.readAsBytes();
       final savedUri = await FilePicker.saveFile(
@@ -789,7 +935,9 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       if (mounted && savedUri != null) {
         showAppMessage('File saved to the selected device location.');
       } else if (mounted) {
-        showAppMessage('Save cancelled. The downloaded file remains in VTIndex.');
+        showAppMessage(
+          'Save cancelled. The downloaded file remains in VTIndex.',
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -815,7 +963,9 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       if (!await file.exists() ||
           await file.length() <= 0 ||
           !await _hasExpectedDownloadSignature(file, widget.fileName)) {
-        throw StateError('Downloaded file is missing, empty, or has an unexpected format');
+        throw StateError(
+          'Downloaded file is missing, empty, or has an unexpected format',
+        );
       }
       await SharePlus.instance.share(
         ShareParams(
@@ -827,8 +977,10 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
       );
     } catch (_) {
       if (mounted) {
-        showAppMessage('Unable to share this file. Please try again.',
-            type: AppFeedbackType.error);
+        showAppMessage(
+          'Unable to share this file. Please try again.',
+          type: AppFeedbackType.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _sharing = false);
@@ -856,8 +1008,10 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
 
     final media = MediaQuery.of(context);
     final keyboardInset = media.viewInsets.bottom;
-    final availableHeight = (media.size.height - keyboardInset - media.padding.top - 24)
-        .clamp(240.0, media.size.height * .9).toDouble();
+    final availableHeight =
+        (media.size.height - keyboardInset - media.padding.top - 24)
+            .clamp(240.0, media.size.height * .9)
+            .toDouble();
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: availableHeight),
@@ -867,290 +1021,345 @@ class _DownloadTransferSheetState extends State<_DownloadTransferSheet> {
         child: ValueListenableBuilder<TaskStatus>(
           valueListenable: transfer.statusNotifier,
           builder: (context, status, _) {
-          final isComplete = status == TaskStatus.complete;
-          final isFailed = status == TaskStatus.failed ||
-              status == TaskStatus.notFound ||
-              status == TaskStatus.canceled;
-          final isPaused = status == TaskStatus.paused;
-          final canRetry = status == TaskStatus.failed || status == TaskStatus.notFound;
+            final isComplete = status == TaskStatus.complete;
+            final isFailed =
+                status == TaskStatus.failed ||
+                status == TaskStatus.notFound ||
+                status == TaskStatus.canceled;
+            final isPaused = status == TaskStatus.paused;
+            final canRetry =
+                status == TaskStatus.failed || status == TaskStatus.notFound;
 
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: (isComplete
-                              ? const Color(0xFF16A36A)
-                              : isFailed
-                                  ? scheme.error
-                                  : const Color(0xFFD8A82E))
-                          .withValues(alpha: .13),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Icon(
-                      isComplete
-                          ? LucideIcons.check
-                          : isFailed
-                              ? LucideIcons.alertCircle
-                              : LucideIcons.download,
-                      color: isComplete
-                          ? const Color(0xFF16A36A)
-                          : isFailed
-                              ? scheme.error
-                              : const Color(0xFFD8A82E),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isComplete
-                              ? 'Download ready'
-                              : isFailed
-                                  ? 'Download status'
-                                  : 'Downloading file',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          widget.fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: Text(
-                      _statusLabel(status),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color:
+                            (isComplete
+                                    ? const Color(0xFF16A36A)
+                                    : isFailed
+                                    ? scheme.error
+                                    : const Color(0xFFD8A82E))
+                                .withValues(alpha: .13),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Icon(
+                        isComplete
+                            ? LucideIcons.check
+                            : isFailed
+                            ? LucideIcons.alertCircle
+                            : LucideIcons.download,
+                        color: isComplete
+                            ? const Color(0xFF16A36A)
+                            : isFailed
+                            ? scheme.error
+                            : const Color(0xFFD8A82E),
+                        size: 22,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 25),
-              ValueListenableBuilder<double?>(
-                valueListenable: transfer.progressNotifier,
-                builder: (context, progress, _) {
-                  final percent = progress == null
-                      ? null
-                      : (progress * 100).clamp(0, 100).round();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             isComplete
-                                ? 'File saved in VTIndex'
+                                ? 'Download ready'
                                 : isFailed
-                                    ? 'Transfer did not finish'
-                                    : isPaused
-                                        ? 'Download paused'
-                                        : 'Transfer progress',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
+                                ? 'Download status'
+                                : 'Downloading file',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
+                          const SizedBox(height: 3),
                           Text(
-                            isComplete ? '100%' : percent == null ? '—' : '$percent%',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                            widget.fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: LinearProgressIndicator(
-                          value: isComplete ? 1 : isFailed ? 0 : progress,
-                          minHeight: 9,
-                          backgroundColor: scheme.surfaceContainerHighest,
-                          color: isComplete
-                              ? const Color(0xFF16A36A)
-                              : const Color(0xFFD8A82E),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 15),
-              Text(
-                isComplete
-                    ? 'Your file is stored in VTIndex app storage. Save a copy to a device location or open it with a compatible app.'
-                    : isFailed
-                        ? 'The download was interrupted or the server returned an error. You can close this panel and try again.'
-                        : 'You can leave this screen. VTIndex will continue tracking the transfer and show its status in system notifications.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.5,
-                ),
-              ),
-              if (isFailed) ...[
-                const SizedBox(height: 16),
-                Row(children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(49),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: const Text('Close'),
                     ),
-                  ),
-                  if (canRetry) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _retrying ? null : _retryDownload,
-                        icon: _retrying
-                            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(LucideIcons.refreshCw, size: 17),
-                        label: Text(_retrying ? 'Retrying...' : 'Retry download'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFD8A82E),
-                          foregroundColor: const Color(0xFF14233A),
-                          minimumSize: const Size.fromHeight(49),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Text(
+                        _statusLabel(status),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
-                ]),
-              ],
-              if (isComplete) ...[
-                const SizedBox(height: 14),
-                _DownloadInstructionList(platform: widget.platform),
-                const SizedBox(height: 14),
-                Row(children: [
-                  Expanded(child: OutlinedButton.icon(
-                    onPressed: (_saving || _sharing) ? null : _saveFileToDevice,
-                    icon: _saving
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(LucideIcons.folderDown, size: 17),
-                    label: Text(_saving ? 'Saving...' : 'Save to Device'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(49),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                  )),
-                  const SizedBox(width: 10),
-                  Expanded(child: FilledButton.icon(
-                    onPressed: (_sharing || _saving) ? null : _shareFile,
-                    icon: _sharing
-                        ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(LucideIcons.externalLink, size: 18),
-                    label: Text(_sharing ? 'Preparing...' : 'Open / Share'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFD8A82E),
-                      foregroundColor: const Color(0xFF14233A),
-                      minimumSize: const Size.fromHeight(49),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                  )),
-                ]),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Done'),
                 ),
-              ] else if (!isFailed) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          try {
-                            if (isPaused) {
-                              await transfer.resume();
-                            } else {
-                              await transfer.pause();
-                            }
-                          } catch (_) {
-                            if (context.mounted) {
-                              showAppMessage(
-                                isPaused
-                                    ? 'Unable to resume this download. Please try again.'
-                                    : 'Unable to pause this download. Please try again.',
-                                type: AppFeedbackType.error,
-                              );
-                            }
-                          }
-                        },
-                        icon: Icon(
-                          isPaused ? LucideIcons.play : LucideIcons.pause,
-                          size: 16,
+                const SizedBox(height: 25),
+                ValueListenableBuilder<double?>(
+                  valueListenable: transfer.progressNotifier,
+                  builder: (context, progress, _) {
+                    final percent = progress == null
+                        ? null
+                        : (progress * 100).clamp(0, 100).round();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              isComplete
+                                  ? 'File saved in VTIndex'
+                                  : isFailed
+                                  ? 'Transfer did not finish'
+                                  : isPaused
+                                  ? 'Download paused'
+                                  : 'Transfer progress',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              isComplete
+                                  ? '100%'
+                                  : percent == null
+                                  ? '—'
+                                  : '$percent%',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        label: Text(isPaused ? 'Resume' : 'Pause'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(47),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: LinearProgressIndicator(
+                            value: isComplete
+                                ? 1
+                                : isFailed
+                                ? 0
+                                : progress,
+                            minHeight: 9,
+                            backgroundColor: scheme.surfaceContainerHighest,
+                            color: isComplete
+                                ? const Color(0xFF16A36A)
+                                : const Color(0xFFD8A82E),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  isComplete
+                      ? 'Your file is stored in VTIndex app storage. Save a copy to a device location or open it with a compatible app.'
+                      : isFailed
+                      ? 'The download was interrupted or the server returned an error. You can close this panel and try again.'
+                      : 'You can leave this screen. VTIndex will continue tracking the transfer and show its status in system notifications.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+                if (isFailed) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(49),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text('Close'),
+                        ),
+                      ),
+                      if (canRetry) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _retrying ? null : _retryDownload,
+                            icon: _retrying
+                                ? const SizedBox(
+                                    width: 17,
+                                    height: 17,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(LucideIcons.refreshCw, size: 17),
+                            label: Text(
+                              _retrying ? 'Retrying...' : 'Retry download',
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFD8A82E),
+                              foregroundColor: const Color(0xFF14233A),
+                              minimumSize: const Size.fromHeight(49),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+                if (isComplete) ...[
+                  const SizedBox(height: 14),
+                  _DownloadInstructionList(platform: widget.platform),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: (_saving || _sharing)
+                              ? null
+                              : _saveFileToDevice,
+                          icon: _saving
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(LucideIcons.folderDown, size: 17),
+                          label: Text(_saving ? 'Saving...' : 'Save to Device'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(49),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: () async {
-                          try {
-                            await transfer.cancel();
-                            if (context.mounted) Navigator.of(context).pop();
-                          } catch (_) {
-                            if (context.mounted) {
-                              showAppMessage(
-                                'Unable to cancel this download. Please try again.',
-                                type: AppFeedbackType.error,
-                              );
-                            }
-                          }
-                        },
-                        icon: const Icon(LucideIcons.x, size: 16),
-                        label: const Text('Cancel download'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: scheme.error,
-                          minimumSize: const Size.fromHeight(47),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: (_sharing || _saving) ? null : _shareFile,
+                          icon: _sharing
+                              ? const SizedBox(
+                                  width: 17,
+                                  height: 17,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(LucideIcons.externalLink, size: 18),
+                          label: Text(
+                            _sharing ? 'Preparing...' : 'Open / Share',
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD8A82E),
+                            foregroundColor: const Color(0xFF14233A),
+                            minimumSize: const Size.fromHeight(49),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Continue in background'),
-                ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Done'),
+                  ),
+                ] else if (!isFailed) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            try {
+                              if (isPaused) {
+                                await transfer.resume();
+                              } else {
+                                await transfer.pause();
+                              }
+                            } catch (_) {
+                              if (context.mounted) {
+                                showAppMessage(
+                                  isPaused
+                                      ? 'Unable to resume this download. Please try again.'
+                                      : 'Unable to pause this download. Please try again.',
+                                  type: AppFeedbackType.error,
+                                );
+                              }
+                            }
+                          },
+                          icon: Icon(
+                            isPaused ? LucideIcons.play : LucideIcons.pause,
+                            size: 16,
+                          ),
+                          label: Text(isPaused ? 'Resume' : 'Pause'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(47),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: () async {
+                            try {
+                              await transfer.cancel();
+                              if (context.mounted) Navigator.of(context).pop();
+                            } catch (_) {
+                              if (context.mounted) {
+                                showAppMessage(
+                                  'Unable to cancel this download. Please try again.',
+                                  type: AppFeedbackType.error,
+                                );
+                              }
+                            }
+                          },
+                          icon: const Icon(LucideIcons.x, size: 16),
+                          label: const Text('Cancel download'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.error,
+                            minimumSize: const Size.fromHeight(47),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Continue in background'),
+                  ),
+                ],
               ],
-            ],
-          );
+            );
           },
         ),
       ),
@@ -1217,16 +1426,19 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
             child: Icon(widget.icon, color: widget.accent, size: 20),
           ),
           const SizedBox(height: 10),
-          Text(widget.title, style: TextStyle(
-            color: scheme.onSurface,
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-          )),
+          Text(
+            widget.title,
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
           const SizedBox(height: 3),
-          Text(widget.subtitle, style: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: 9,
-          )),
+          Text(
+            widget.subtitle,
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9),
+          ),
           const SizedBox(height: 11),
           SizedBox(
             width: double.infinity,
@@ -1239,7 +1451,10 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
                 backgroundColor: widget.accent.withValues(
                   alpha: dark ? .18 : .09,
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 10,
+                ),
                 textStyle: const TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
@@ -1249,7 +1464,8 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
                 ),
               ),
               child: _isOpening
-                  ? const SizedBox(                      width: 14,
+                  ? const SizedBox(
+                      width: 14,
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
@@ -1266,7 +1482,6 @@ class _DownloadPlatformCardState extends State<_DownloadPlatformCard> {
   }
 }
 
-
 class _DownloadConfirmSheet extends StatelessWidget {
   const _DownloadConfirmSheet({required this.platform, required this.fileName});
   final String platform;
@@ -1277,67 +1492,188 @@ class _DownloadConfirmSheet extends StatelessWidget {
     final scheme = theme.colorScheme;
     final media = MediaQuery.of(context);
     final keyboardInset = media.viewInsets.bottom;
-    final availableHeight = (media.size.height - keyboardInset - media.padding.top - 24)
-        .clamp(180.0, media.size.height * .9).toDouble();
+    final availableHeight =
+        (media.size.height - keyboardInset - media.padding.top - 24)
+            .clamp(180.0, media.size.height * .9)
+            .toDouble();
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: availableHeight),
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + keyboardInset),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFD8A82E).withValues(alpha: .14), borderRadius: BorderRadius.circular(14)), child: const Icon(LucideIcons.download, color: Color(0xFFD8A82E))),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Confirm download', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 3),
-            Text('$platform · $fileName', maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-          ])),
-        ]),
-        const SizedBox(height: 12),
-        Text('The file will download in VTIndex. You can monitor progress, pause it, or continue in the background.', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.45)),
-        const SizedBox(height: 18),
-        Row(children: [
-          Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(false), style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Text('Cancel'))),
-          const SizedBox(width: 10),
-          Expanded(child: FilledButton.icon(onPressed: () => Navigator.of(context).pop(true), icon: const Icon(LucideIcons.download, size: 17), label: const Text('Download'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD8A82E), foregroundColor: const Color(0xFF14233A), minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))))),
-        ]),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD8A82E).withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    LucideIcons.download,
+                    color: Color(0xFFD8A82E),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Confirm download',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '$platform · $fileName',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'The file will download in VTIndex. You can monitor progress, pause it, or continue in the background.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    icon: const Icon(LucideIcons.download, size: 17),
+                    label: const Text('Download'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFD8A82E),
+                      foregroundColor: const Color(0xFF14233A),
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
+
 class _DownloadInstructionList extends StatelessWidget {
   const _DownloadInstructionList({required this.platform});
   final String platform;
 
   List<(String, String)> get _steps => switch (platform) {
     'Windows' => [
-      ('Locate the installer', 'After the download completes, open the downloaded VTIndex installer file from your Downloads folder.'),
-      ('Review the security prompt', 'Continue only when the file source and publisher are trusted. Approve the Windows prompt.'),
-      ('Complete setup', 'Follow the installer prompts, then launch MetaTrader 5 from the Start menu.'),
-      ('Sign in', 'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.'),
+      (
+        'Locate the installer',
+        'After the download completes, open the downloaded VTIndex installer file from your Downloads folder.',
+      ),
+      (
+        'Review the security prompt',
+        'Continue only when the file source and publisher are trusted. Approve the Windows prompt.',
+      ),
+      (
+        'Complete setup',
+        'Follow the installer prompts, then launch MetaTrader 5 from the Start menu.',
+      ),
+      (
+        'Sign in',
+        'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.',
+      ),
     ],
     'macOS' => [
-      ('Extract the package', 'Open the downloaded ZIP file to extract the MetaTrader 5 installer package.'),
-      ('Run the installer', 'Open the .pkg file and follow the macOS installation prompts.'),
-      ('Open MetaTrader 5', 'Launch the app from Applications. If macOS displays a security warning, verify the source before allowing it.'),
-      ('Sign in', 'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.'),
+      (
+        'Extract the package',
+        'Open the downloaded ZIP file to extract the MetaTrader 5 installer package.',
+      ),
+      (
+        'Run the installer',
+        'Open the .pkg file and follow the macOS installation prompts.',
+      ),
+      (
+        'Open MetaTrader 5',
+        'Launch the app from Applications. If macOS displays a security warning, verify the source before allowing it.',
+      ),
+      (
+        'Sign in',
+        'Use the MT5 credentials shown in your VTIndex account details and select the VTindex-MT5 server.',
+      ),
     ],
     'Android' => [
-      ('Open the APK', 'After the download, tap Share / Save and choose a file manager or open action to locate the downloaded APK file.'),
-      ('Allow installation', 'If Android blocks the APK, allow your file manager or browser to install unknown apps only if you trust this source.'),
-      ('Install the app', 'Open the APK and follow the Android installation prompts. Disable the unknown-app permission afterwards.'),
-      ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),
+      (
+        'Open the APK',
+        'After the download, tap Share / Save and choose a file manager or open action to locate the downloaded APK file.',
+      ),
+      (
+        'Allow installation',
+        'If Android blocks the APK, allow your file manager or browser to install unknown apps only if you trust this source.',
+      ),
+      (
+        'Install the app',
+        'Open the APK and follow the Android installation prompts. Disable the unknown-app permission afterwards.',
+      ),
+      (
+        'Sign in',
+        'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.',
+      ),
     ],
     'iOS' => [
-      ('Open the App Store', 'Continue to the official MetaTrader 5 App Store listing.'),
-      ('Install the app', 'Tap Get and authenticate with your Apple Account, Face ID or Touch ID.'),
-      ('Sign in', 'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.'),
+      (
+        'Open the App Store',
+        'Continue to the official MetaTrader 5 App Store listing.',
+      ),
+      (
+        'Install the app',
+        'Tap Get and authenticate with your Apple Account, Face ID or Touch ID.',
+      ),
+      (
+        'Sign in',
+        'Open MetaTrader 5 and use the MT5 credentials shown in your VTIndex account details.',
+      ),
     ],
     _ => [
-      ('Check your device', 'This file type is not recognized as a supported installer for this device.'),
-      ('Verify the source', 'Use the official VTIndex platform or contact support before opening the file.'),
+      (
+        'Check your device',
+        'This file type is not recognized as a supported installer for this device.',
+      ),
+      (
+        'Verify the source',
+        'Use the official VTIndex platform or contact support before opening the file.',
+      ),
     ],
   };
 
@@ -1385,27 +1721,43 @@ class _DownloadCenterStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 31, height: 31,
+            width: 31,
+            height: 31,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: const Color(0xFFFFC52E).withValues(alpha: .17),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Text(number, style: const TextStyle(
-              color: Color(0xFFB88716), fontSize: 9, fontWeight: FontWeight.w900,
-            )),
+            child: Text(
+              number,
+              style: const TextStyle(
+                color: Color(0xFFB88716),
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
           const SizedBox(width: 11),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: TextStyle(
-                color: scheme.onSurface, fontSize: 10, fontWeight: FontWeight.w800,
-              )),
-              const SizedBox(height: 3),
-              Text(detail, style: TextStyle(color: muted, fontSize: 9, height: 1.45)),
-            ],
-          )),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  style: TextStyle(color: muted, fontSize: 9, height: 1.45),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

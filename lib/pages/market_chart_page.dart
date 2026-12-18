@@ -4237,9 +4237,10 @@ class _CandlePainter extends CustomPainter {
 
     // Distribute visible candles evenly across the full plot width.
     final step = plot.width / candles.length;
-    // Fill each candle slot completely. This removes artificial horizontal
-    // gutters between consecutive candles; genuine OHLC price gaps remain.
-    final bodyWidth = math.max(1.0, step).toDouble();
+    // Keep candle bodies nearly edge-to-edge like a trading terminal.
+    // A narrow 4% slot gutter preserves separation without making adjacent
+    // candles look disconnected when one bar closes near the next bar's open.
+    final bodyWidth = math.max(1.0, step * 0.96).toDouble();
     const up = Color(0xFF16A36A);
     const down = Color(0xFFE34D59);
 
@@ -4258,9 +4259,12 @@ class _CandlePainter extends CustomPainter {
       );
       final bodyTop = math.min(priceY(candle.open), priceY(candle.close)).toDouble();
       final bodyHeight = math.max(1.3, (priceY(candle.open) - priceY(candle.close)).abs()).toDouble();
-      canvas.drawRect(
-        Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),
-        Paint()..color = color..isAntiAlias = false,
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight),
+          const Radius.circular(0.7),
+        ),
+        Paint()..color = color,
       );
 
     }

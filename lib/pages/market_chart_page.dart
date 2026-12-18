@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -2585,7 +2586,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     final requestId = ++_olderHistoryRequestId;
     final timeframe = _timeframe;
     final beforeTime = _candles.first.time;
-    setState(() => _loadingOlder = true);
+    _loadingOlder = true;
     try {
       final response = await _ws.requestChartHistory(
         accountId: widget.accountLogin,
@@ -2650,7 +2651,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       }
     } finally {
       if (mounted && requestId == _olderHistoryRequestId) {
-        setState(() => _loadingOlder = false);
+        _loadingOlder = false;
       }
     }
   }
@@ -3604,8 +3605,9 @@ class _CandleChart extends StatefulWidget {
   State<_CandleChart> createState() => _CandleChartState();
 }
 
-class _CandleChartState extends State<_CandleChart> {
+class _CandleChartState extends State<_CandleChart> with SingleTickerProviderStateMixin {
   Timer? _candleCountdownTimer;
+  AnimationController? _flingController;
 
   @override
   void initState() {
@@ -3613,6 +3615,8 @@ class _CandleChartState extends State<_CandleChart> {
     _knownCandleCount = widget.candles.length;
     _knownLastCandleTime =
         widget.candles.isEmpty ? null : widget.candles.last.time;
+    _flingController = AnimationController.unbounded(vsync: this)
+      ..addListener(_onFlingTick);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _maybePrefetchOlderHistory();
     });
@@ -3624,6 +3628,7 @@ class _CandleChartState extends State<_CandleChart> {
 
   @override
   void dispose() {
+    _flingController?.dispose();
     _candleCountdownTimer?.cancel();
     super.dispose();
   }
@@ -3661,6 +3666,12 @@ class _CandleChartState extends State<_CandleChart> {
   int _gestureStartCount = 40;
   int _gestureStartEndOffset = 0;
   Offset? _gestureStartFocalPoint;
+  double _subPixelPanX = 0.0;
+  double _gestureStartPanOffsetPx = 0.0;
+  double _flingBasePanPx = 0.0;
+  int _flingBaseEndOffset = 0;
+  double _lastChartWidth = 0.0;
+  bool _hadPinchInGesture = false;
   double _priceScaleFactor = 1.0;
   double _priceScaleOffset = 0.0;
   bool _showCandleCountdown = true;
@@ -3692,10 +3703,14 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   int get _maxEndOffset => math.max(0, widget.candles.length - _visibleCount);
+  int get _minEndOffset => -math.max(0, _visibleCount - 2);
+  int get _futurePaddingSlots => math.max(0, -_endOffset);
 
   List<ChartCandle> get _visibleCandles {
-    final end = (widget.candles.length - _endOffset).clamp(0, widget.candles.length).toInt();
-    final start = math.max(0, end - _visibleCount).toInt();
+    final futureSlots = _futurePaddingSlots;
+    final end = (widget.candles.length - math.max(0, _endOffset)).clamp(0, widget.candles.length).toInt();
+    final activeSlots = math.max(1, _visibleCount - futureSlots);
+    final start = math.max(0, end - activeSlots).toInt();
     final cached = _cachedVisibleCandles;
     if (cached != null &&
         identical(_cachedVisibleSource, widget.candles) &&
@@ -3774,9 +3789,10 @@ class _CandleChartState extends State<_CandleChart> {
         _endOffset > 0) {
       final appendedCount =
           math.max(1, widget.candles.length - _knownCandleCount).toInt();
-      _endOffset = (_endOffset + appendedCount)
-          .clamp(0, math.max(0, widget.candles.length - _visibleCount))
-          .toInt();
+      final maxOffset = math.max(0, widget.candles.length - _visibleCount);
+      _endOffset = (_endOffset + appendedCount).clamp(0, maxOffset).toInt();
+      _gestureStartEndOffset = (_gestureStartEndOffset + appendedCount).clamp(0, maxOffset).toInt();
+      _flingBaseEndOffset = (_flingBaseEndOffset + appendedCount).clamp(0, maxOffset).toInt();
     }
     _knownCandleCount = widget.candles.length;
     _knownLastCandleTime = latestCandleTime;
@@ -3788,13 +3804,15 @@ class _CandleChartState extends State<_CandleChart> {
         widget.candles.first.time < oldWidget.candles.first.time &&
         widget.candles.last.time == oldWidget.candles.last.time;
     if (historyWasPrepended) {
-      // Keep the same candle anchored under the viewport after older bars arrive.
-      _endOffset = (_endOffset + prependedCount)
-          .clamp(0, math.max(0, widget.candles.length - _visibleCount))
-          .toInt();
+      // Keep the same candle anchored under the viewport after older bars arrive,
+      // including active drag/fling anchors so mid-scroll fetches never snap back.
+      final maxOffset = math.max(0, widget.candles.length - _visibleCount);
+      _endOffset = (_endOffset + prependedCount).clamp(0, maxOffset).toInt();
+      _gestureStartEndOffset = (_gestureStartEndOffset + prependedCount).clamp(0, maxOffset).toInt();
+      _flingBaseEndOffset = (_flingBaseEndOffset + prependedCount).clamp(0, maxOffset).toInt();
       _selectedIndex = null;
     } else {
-      _endOffset = _endOffset.clamp(0, _maxEndOffset).toInt();
+      _endOffset = _endOffset.clamp(_minEndOffset, _maxEndOffset).toInt();
     }
     final historyChanged = oldWidget.candles.length != widget.candles.length ||
         (oldWidget.loadingOlder && !widget.loadingOlder);
@@ -3815,7 +3833,54 @@ class _CandleChartState extends State<_CandleChart> {
     // This gives the history request time to complete while the user is still
     // browsing the current batch, avoiding a hard stop at the history edge.
     final firstVisibleIndex = widget.candles.length - _endOffset - _visibleCount;
-    if (firstVisibleIndex <= 80) widget.onLoadOlderHistory!();
+    if (firstVisibleIndex <= 150) widget.onLoadOlderHistory!();
+  }
+
+  void _onFlingTick() {
+    if (!mounted || _flingController == null || _lastChartWidth <= 0) return;
+    _applyPanPixelDelta(
+      _flingController!.value,
+      _flingBaseEndOffset,
+      _flingBasePanPx,
+      _lastChartWidth,
+    );
+  }
+
+  void _applyPanPixelDelta(
+    double totalDx,
+    int baseEndOffset,
+    double basePanPx,
+    double width,
+  ) {
+    final plotWidth = math.max(1.0, width - 56.0);
+    final candleWidth = plotWidth / _visibleCount;
+    if (candleWidth <= 0) return;
+    final combinedPx = totalDx + basePanPx;
+    final exactShift = combinedPx / candleWidth;
+    final candleShift = exactShift.truncate();
+    var nextEndOffset = baseEndOffset + candleShift;
+    var nextPanPx = (exactShift - candleShift) * candleWidth;
+    if (nextEndOffset <= _minEndOffset) {
+      nextEndOffset = _minEndOffset;
+      if (combinedPx <= 0) {
+        nextPanPx = 0.0;
+        _flingController?.stop();
+      }
+    } else if (nextEndOffset >= _maxEndOffset) {
+      nextEndOffset = _maxEndOffset;
+      if (combinedPx >= 0) {
+        nextPanPx = 0.0;
+        _flingController?.stop();
+      }
+    }
+    if (nextEndOffset != _endOffset || (nextPanPx - _subPixelPanX).abs() > 0.1) {
+      setState(() {
+        _endOffset = nextEndOffset;
+        _subPixelPanX = nextPanPx;
+        _selectedIndex = null;
+      });
+      _maybePrefetchOlderHistory();
+    }
   }
 
   void _shiftViewport(int candleCount) {
@@ -3830,9 +3895,11 @@ class _CandleChartState extends State<_CandleChart> {
   }
 
   void _jumpToLatest() {
-    if (_endOffset == 0) return;
+    _flingController?.stop();
+    if (_endOffset == 0 && _subPixelPanX == 0.0) return;
     setState(() {
       _endOffset = 0;
+      _subPixelPanX = 0.0;
       _selectedIndex = null;
     });
   }
@@ -4056,7 +4123,8 @@ class _CandleChartState extends State<_CandleChart> {
     final visible = _visibleCandles;
     if (plotWidth <= 0 || visible.isEmpty) return;
     // Candles use the full plot width; horizontal dragging controls history.
-    final index = ((localX - 8) / plotWidth * visible.length)
+    final totalSlots = math.max(1, visible.length + _futurePaddingSlots);
+    final index = ((localX - 8) / plotWidth * totalSlots)
         .floor()
         .clamp(0, visible.length - 1).toInt();
     final pointerPrice = localY != null && height != null
@@ -4253,6 +4321,9 @@ class _CandleChartState extends State<_CandleChart> {
               onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight),
               onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight),
               onScaleStart: (details) {
+                _flingController?.stop();
+                _hadPinchInGesture = details.pointerCount >= 2;
+                _lastChartWidth = constraints.maxWidth;
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
                 _draggingPositionLevel = null;
@@ -4307,6 +4378,7 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartFocalPoint = details.focalPoint;
                 _gestureStartCount = _visibleCount;
                 _gestureStartEndOffset = _endOffset;
+                _gestureStartPanOffsetPx = _subPixelPanX;
                 _gestureStartScaleFactor = _priceScaleFactor;
                 _gestureStartScaleOffset = _priceScaleOffset;
                },
@@ -4370,6 +4442,7 @@ class _CandleChartState extends State<_CandleChart> {
                 } else if ((widget.drawingTool == _DrawingTool.trendline || widget.drawingTool == _DrawingTool.fibonacci) && details.pointerCount == 1 && _drawStart != null) {
                   setState(() => _drawCurrent = details.localFocalPoint);
                 } else if (details.pointerCount >= 2) {
+                  _hadPinchInGesture = true;
                   // Multi-touch chart navigation: pinch on the plot zooms time;
                   // pinch on the price axis zooms price. Vertical panning is disabled.
                   final startPoint = _gestureStartFocalPoint ?? details.focalPoint;
@@ -4396,38 +4469,32 @@ class _CandleChartState extends State<_CandleChart> {
                         ? 0
                         : (delta.dx / candleWidth).round();
                     setState(() {
-                       _visibleCount = nextCount;
+                      _visibleCount = nextCount;
                       _endOffset = (_gestureStartEndOffset + horizontalShift)
-                          .clamp(0, math.max(0, widget.candles.length - nextCount))
+                          .clamp(-math.max(0, nextCount - 2), math.max(0, widget.candles.length - nextCount))
                           .toInt();
-                       _selectedIndex = null;
+                      _selectedIndex = null;
                     });
                     _maybePrefetchOlderHistory();
                   }
                 } else if (_gestureStartX != null &&
                     _gestureStartX! < constraints.maxWidth - 56 &&
-                    details.focalPoint.dx != _gestureStartX) {
-                  final delta = (details.focalPoint.dx - _gestureStartX!).round();
-                  final candleWidth = (constraints.maxWidth - 56) / _visibleCount;
-                  // Direct-manipulation behavior: the chart follows
-                  // the finger. Drag right to move candles right and browse older bars.
-                  final shift = (delta / candleWidth).round();
-                  if (delta != 0) {
-                    // Avoid rebuilding/repainting the chart for every pointer
-                    // event. Only publish a new viewport when a whole candle
-                    // slot has actually moved.
-                    if (shift != 0) {
-                      setState(() {
-                        _endOffset = (_endOffset + shift).clamp(0, _maxEndOffset).toInt();
-                        _selectedIndex = null;
-                      });
-                      _maybePrefetchOlderHistory();
-                    }
-                    _gestureStartX = details.focalPoint.dx;
-                  }
+                    !_hadPinchInGesture) {
+                  _applyPanPixelDelta(
+                    details.focalPoint.dx - _gestureStartX!,
+                    _gestureStartEndOffset,
+                    _gestureStartPanOffsetPx,
+                    constraints.maxWidth,
+                  );
                 }
               },
-              onScaleEnd: (_) async {
+              onScaleEnd: (details) async {
+                final canFling = !_movingDrawing &&
+                    _draggingPositionLevel == null &&
+                    !_hadPinchInGesture &&
+                    widget.drawingTool == _DrawingTool.none &&
+                    _gestureStartX != null &&
+                    _gestureStartX! < constraints.maxWidth - 56;
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
                 _draggingPositionLevel = null;
@@ -4452,6 +4519,16 @@ class _CandleChartState extends State<_CandleChart> {
                 _gestureStartX = null;
                 _gestureStartY = null;
                 _gestureStartFocalPoint = null;
+                _hadPinchInGesture = false;
+                final vx = details.velocity.pixelsPerSecond.dx;
+                if (canFling && vx.abs() > 60 && _flingController != null) {
+                  _flingBaseEndOffset = _endOffset;
+                  _flingBasePanPx = _subPixelPanX;
+                  _lastChartWidth = constraints.maxWidth;
+                  _flingController!.animateWith(
+                    FrictionSimulation(0.018, 0.0, vx),
+                  );
+                }
               },
               child: RepaintBoundary(
                 child: CustomPaint(
@@ -4480,9 +4557,9 @@ class _CandleChartState extends State<_CandleChart> {
                   previewEnd: _drawCurrent,
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
+                  panOffsetPx: _subPixelPanX,
                   showCountdown: _showCandleCountdown,
-                  // Use the full plot width without reserved future slots.
-                  rightPaddingSlots: 0,
+                  rightPaddingSlots: _futurePaddingSlots,
                 ),
                 ),
               ),
@@ -4695,6 +4772,7 @@ class _CandlePainter extends CustomPainter {
     this.previewEnd,
     this.priceScaleFactor = 1.0,
     this.priceScaleOffset = 0.0,
+    this.panOffsetPx = 0.0,
     this.rightPaddingSlots = 0,
     this.showCountdown = true,
   });
@@ -4721,6 +4799,7 @@ class _CandlePainter extends CustomPainter {
   final Offset? previewEnd;
   final double priceScaleFactor;
   final double priceScaleOffset;
+  final double panOffsetPx;
   // Nullable for compatibility with existing CustomPainter instances
   // retained during Flutter hot reload after this field was introduced.
   final int? rightPaddingSlots;
@@ -4791,9 +4870,6 @@ class _CandlePainter extends CustomPainter {
         ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12)
         ..strokeWidth = 0.8,
     );
-    final grid = Paint()
-      ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.09)
-      ..strokeWidth = 0.7;
     final axisStyle = TextStyle(color: axisColor, fontSize: 9);
     // Match dense trading-terminal price scales: keep labels roughly
     // 32–36 px apart and adapt the number of price levels to chart height.
@@ -4801,7 +4877,6 @@ class _CandlePainter extends CustomPainter {
     for (var i = 0; i <= priceDivisions; i++) {
       final fraction = i / priceDivisions;
       final y = plot.top + plot.height * fraction;
-      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
       final value = high - priceRange * fraction;
       final label = TextPainter(
         text: TextSpan(text: value.toStringAsFixed(priceDigits), style: axisStyle),
@@ -4813,8 +4888,9 @@ class _CandlePainter extends CustomPainter {
       label.paint(canvas, Offset(plot.right + 5, labelY));
     }
 
-    // Distribute visible candles evenly across the full plot width.
-    final step = plot.width / candles.length;
+    // Distribute visible candles + any MT5-style right-side future slots across the plot width.
+    final totalSlots = math.max(1, candles.length + (rightPaddingSlots ?? 0));
+    final step = plot.width / totalSlots;
     // Leave a subtle, consistent gutter between adjacent candle bodies.
     // 92% width gives each candle a visible 8% slot gap while keeping the
     // chart dense and avoiding the disconnected look of wider spacing.
@@ -4828,7 +4904,7 @@ class _CandlePainter extends CustomPainter {
 
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
-      final x = plot.left + step * (i + 0.5);
+      final x = plot.left + step * (i + 0.5) + panOffsetPx;
       final color = candle.close >= candle.open ? up : down;
       canvas.drawLine(
         Offset(x, priceY(candle.high)),
@@ -4861,7 +4937,7 @@ class _CandlePainter extends CustomPainter {
         if (srcIdx < 0 || srcIdx >= values.length) continue;
         final val = values[srcIdx];
         if (val == null) continue;
-        final x = pane.left + step * (i + 0.5);
+        final x = pane.left + step * (i + 0.5) + panOffsetPx;
         final y = toY(val);
         if (!started) {
           path.moveTo(x, y);
@@ -5033,7 +5109,7 @@ class _CandlePainter extends CustomPainter {
         final barColor = directionalColors
             ? ((prev == null || v >= prev) ? up.withValues(alpha: 0.72) : down.withValues(alpha: 0.72))
             : (fixedColor ?? const Color(0xFF2563EB)).withValues(alpha: 0.62);
-        final x = pane.left + step * (i + 0.5);
+        final x = pane.left + step * (i + 0.5) + panOffsetPx;
         final barY = toY(v);
         canvas.drawRect(
           Rect.fromLTRB(x - bodyWidth / 2, math.min(zero, barY), x + bodyWidth / 2, math.max(zero, barY)),
@@ -5215,7 +5291,7 @@ class _CandlePainter extends CustomPainter {
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final index = selectedIndex!;
       final candle = candles[index];
-      final crossX = plot.left + step * (index + 0.5);
+      final crossX = plot.left + step * (index + 0.5) + panOffsetPx;
       final crossY = priceY(crosshairPrice ?? candle.close);
       final crossPaint = Paint()
         ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.58)
@@ -5237,7 +5313,7 @@ class _CandlePainter extends CustomPainter {
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final index = selectedIndex!;
       final candle = candles[index];
-      final crossX = plot.left + step * (index + 0.5);
+      final crossX = plot.left + step * (index + 0.5) + panOffsetPx;
       final selectedValue = crosshairPrice ?? candle.close;
       final crossY = priceY(selectedValue);
       final labelColor = isDark ? const Color(0xFF263238) : const Color(0xFF263238);
@@ -5515,7 +5591,7 @@ class _CandlePainter extends CustomPainter {
       final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true);
       final text = candles[index].time == 0 ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
       final tp = TextPainter(text: TextSpan(text: text, style: axisStyle.copyWith(fontSize: 8)), textDirection: TextDirection.ltr)..layout();
-      final x = (plot.left + step * (index + 0.5) - tp.width / 2).clamp(plot.left, plot.right - tp.width).toDouble();
+      final x = (plot.left + step * (index + 0.5) + panOffsetPx - tp.width / 2).clamp(plot.left, plot.right - tp.width).toDouble();
       tp.paint(canvas, Offset(x, size.height - bottom + 3));
     }
   }
@@ -5545,5 +5621,7 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.previewEnd != previewEnd ||
     oldDelegate.priceScaleFactor != priceScaleFactor ||
     oldDelegate.priceScaleOffset != priceScaleOffset ||
+    oldDelegate.panOffsetPx != panOffsetPx ||
+    oldDelegate.rightPaddingSlots != rightPaddingSlots ||
     oldDelegate.showCountdown != showCountdown;
 }

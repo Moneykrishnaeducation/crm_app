@@ -1401,13 +1401,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     unawaited(PushMessagingService.instance.initializeAndRegister());
     unawaited(_loadTradingAccounts());
-    unawaited(_checkMandatoryAppUpdateOnLogin());
+    if (!kDebugMode) {
+      unawaited(_checkMandatoryAppUpdateOnLogin());
+    }
     // Portfolio monitoring is required by the active Dashboard. Notifications
     // are fetched lazily when the notification center is opened.
   }
 
   Future<void> _checkMandatoryAppUpdateOnLogin() async {
-    if (!io.Platform.isAndroid || _mandatoryUpdatePromptOpen) return;
+    if (kDebugMode || !io.Platform.isAndroid || _mandatoryUpdatePromptOpen) {
+      return;
+    }
     try {
       final installedInfo = await PackageInfo.fromPlatform();
       final installedBuild = int.tryParse(installedInfo.buildNumber) ?? -1;

@@ -2214,12 +2214,13 @@ class _MarketChartPageState extends State<MarketChartPage> {
         volume: last.volume,
       );
     } else {
-      // The first received tick establishes the new candle's actual open.
+      // Anchor each newly opened live candle to the previous candle's close.
+      final openPrice = last.close;
       _candles.add(ChartCandle(
         time: bucket,
-        open: price,
-        high: price,
-        low: price,
+        open: openPrice,
+        high: math.max(openPrice, price),
+        low: math.min(openPrice, price),
         close: price,
       ));
       if (_candles.length > 500) _candles.removeAt(0);

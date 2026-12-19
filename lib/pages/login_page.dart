@@ -244,6 +244,7 @@ class _LoginPageState extends State<LoginPage> {
         signMessage: _biometricService.signMessage,
       );
       await AuthApi.instance.getProfile();
+      unawaited(AppUsageTelemetry.instance.onAuthenticated());
       if (!mounted) return;
       AppHaptics.selectionClick();
       widget.onLogin?.call();
@@ -514,6 +515,7 @@ class _LoginPageState extends State<LoginPage> {
       // Store only the identifier, and only after successful authentication.
       if (!mounted) return;
       await _saveRememberedLogin();
+      unawaited(AppUsageTelemetry.instance.onAuthenticated());
       if (!mounted) return;
       AppHaptics.selectionClick();
       widget.onLogin?.call();

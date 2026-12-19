@@ -170,6 +170,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   bool _placingChartOrder = false;
   String? _placingChartSide;
   bool _showQuickTradeBar = true;
+  bool _crosshairToolActive = false;
   final TextEditingController _quickLotController = TextEditingController(text: '0.01');
   String? _positionsError;
   List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
@@ -265,6 +266,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _positionPanelResultTitle = '';
     _positionPanelResultMessage = '';
     _placingChartOrder = false;
+    _crosshairToolActive = false;
     _orderSheetVisible = false;
     _orderSheetStage = 0;
     _orderProtectionMode = 'price';
@@ -2525,6 +2527,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       if (mounted && generation == _contextGeneration) {
         setState(() {
           _placingChartOrder = false;
+    _crosshairToolActive = false;
     _orderSheetVisible = false;
     _orderSheetStage = 0;
     _orderProtectionMode = 'price';
@@ -4303,6 +4306,22 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                 ),
                 const Spacer(),
                 SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: IconButton(
+                    tooltip: 'Crosshair measure',
+                    padding: EdgeInsets.zero,
+                    icon: _Mt5CrosshairIcon(
+                      active: _crosshairToolActive,
+                      color: _crosshairToolActive
+                          ? theme.colorScheme.primary
+                          : foreground.withValues(alpha: 0.85),
+                    ),
+                    onPressed: () => setState(() => _crosshairToolActive = !_crosshairToolActive),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                SizedBox(
                   width: 40,
                   height: 40,
                   child: IconButton(
@@ -4600,6 +4619,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                         onPendingPreviewLevelChanged: _setPendingPreviewLevel,
                         isOrderSheetOpen: _orderSheetVisible,
                         onOrderSheetDismissed: _closeOrderEntrySheet,
+                        crosshairToolActive: _crosshairToolActive,
                         allowPositionLevelDrag: !_isChartInvestorAccount,
                         onPositionSelected: _selectChartPosition,
                         onPositionDismissed: _dismissChartPositionPanel,
@@ -5262,6 +5282,7 @@ class _CandleChart extends StatefulWidget {
     this.onPendingPreviewLevelChanged,
     this.isOrderSheetOpen = false,
     this.onOrderSheetDismissed,
+    this.crosshairToolActive = false,
     required this.onPositionSelected,
     required this.onPositionDismissed,
     this.selectedPosition,
@@ -5298,6 +5319,7 @@ class _CandleChart extends StatefulWidget {
   final void Function(String field, double price)? onPendingPreviewLevelChanged;
   final bool isOrderSheetOpen;
   final VoidCallback? onOrderSheetDismissed;
+  final bool crosshairToolActive;
   final bool allowPositionLevelDrag;
   final ValueChanged<Map<String, dynamic>> onPositionSelected;
   final VoidCallback onPositionDismissed;
@@ -5378,6 +5400,11 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
   int? _movingDrawingEndpoint;
   String? _draggingPendingField;
   double _pendingDragYOffset = 0.0;
+  int? _measureAnchorGlobalIndex;
+  double? _measureAnchorPrice;
+  int? _measureTargetGlobalIndex;
+  double? _measureTargetPrice;
+  bool _draggingMeasureAnchor = false;
   Offset? _moveStartPoint;
   double? _moveStartPrice;
   _ChartDrawing? _moveOriginal;
@@ -5496,6 +5523,26 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
   @override
   void didUpdateWidget(covariant _CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.crosshairToolActive != oldWidget.crosshairToolActive) {
+      if (widget.crosshairToolActive) {
+        final visible = _visibleCandles;
+        _measureAnchorGlobalIndex = null;
+        _measureAnchorPrice = null;
+        _measureTargetGlobalIndex = null;
+        _measureTargetPrice = null;
+        if (visible.isNotEmpty) {
+          _selectedIndex = (visible.length ~/ 2).clamp(0, visible.length - 1).toInt();
+          _crosshairPrice = visible[_selectedIndex!].close;
+        }
+      } else {
+        _selectedIndex = null;
+        _crosshairPrice = null;
+        _measureAnchorGlobalIndex = null;
+        _measureAnchorPrice = null;
+        _measureTargetGlobalIndex = null;
+        _measureTargetPrice = null;
+      }
+    }
     // When the user is browsing history, keep the same historical time range
     // in place as new live candles arrive. At the live edge (_endOffset == 0),
     // the newest candle continues updating at the right edge.
@@ -5888,107 +5935,9 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
       valueListenable: widget.quoteRevision,
       builder: (context, quoteRevision, child) {
         final visible = _visibleCandles;
-        final selected = _selectedIndex != null && _selectedIndex! < visible.length
-            ? visible[_selectedIndex!]
-            : null;
-        final last = widget.candles.isEmpty ? null : widget.candles.last;
         final muted = Theme.of(context).colorScheme.onSurfaceVariant;
         return Column(
       children: [
-        if (selected != null)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHighest
-                  .withValues(alpha: 0.62),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: Theme.of(context).dividerColor.withValues(alpha: 0.35),
-              ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        Text(
-                          DateTime.fromMillisecondsSinceEpoch(selected.time * 1000, isUtc: true)
-                              .toString().substring(0, 16),
-                          style: TextStyle(fontSize: 10, color: muted, fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(width: 12),
-                        _OhlcValue(
-                          label: 'O',
-                          value: selected.open,
-                          digits: widget.priceDigits,
-                          color: muted,
-                        ),
-                        const SizedBox(width: 12),
-                        _OhlcValue(
-                          label: 'H',
-                          value: selected.high,
-                          digits: widget.priceDigits,
-                          color: const Color(0xFF16A36A),
-                        ),
-                        const SizedBox(width: 12),
-                        _OhlcValue(
-                          label: 'L',
-                          value: selected.low,
-                          digits: widget.priceDigits,
-                          color: const Color(0xFFE34D59),
-                        ),
-                        const SizedBox(width: 12),
-                        _OhlcValue(
-                          label: 'C',
-                          value: selected.close,
-                          digits: widget.priceDigits,
-                          color: muted,
-                        ),
-                        const SizedBox(width: 12),
-                        _OhlcValue(
-                          label: 'VOL',
-                          value: selected.volume.toDouble(),
-                          digits: 0,
-                          color: muted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (selected.close >= selected.open
-                            ? const Color(0xFF16A36A)
-                            : const Color(0xFFE34D59))
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '${selected.close >= selected.open ? '+' : ''}'
-                    '${(selected.close - selected.open).toStringAsFixed(widget.priceDigits)}',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: selected.close >= selected.open
-                          ? const Color(0xFF16A36A)
-                          : const Color(0xFFE34D59),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         Expanded(
           child: visible.isEmpty
               ? Center(
@@ -6005,6 +5954,9 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
             builder: (context, constraints) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) {
+                if (widget.crosshairToolActive && widget.drawingTool == _DrawingTool.none) {
+                  return;
+                }
                 if (_hitTestLivePriceTag(
                   details.localPosition,
                   constraints.maxWidth,
@@ -6064,12 +6016,39 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                 } else if (widget.drawingTool == _DrawingTool.none) {
                   final hit = _hitTestDrawing(details.localPosition, constraints.maxWidth, constraints.maxHeight);
                   widget.onDrawingSelected(hit);
-                  if (hit == null) _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight);
-                } else {
-                  _selectAt(details.localPosition.dx, constraints.maxWidth);
+                  if (hit == null && _selectedIndex != null) {
+                    setState(() {
+                      _selectedIndex = null;
+                      _crosshairPrice = null;
+                    });
+                  }
                 }
               },
               onTapUp: (details) {
+                if (widget.crosshairToolActive && widget.drawingTool == _DrawingTool.none) {
+                  final visible = _visibleCandles;
+                  if (visible.isEmpty) return;
+                  final visibleStart = _cachedVisibleStart < 0 ? 0 : _cachedVisibleStart;
+                  if (_measureAnchorGlobalIndex == null) {
+                    final anchorLocal = (_selectedIndex ?? (visible.length ~/ 2)).clamp(0, visible.length - 1).toInt();
+                    final anchorPrice = _crosshairPrice ?? visible[anchorLocal].close;
+                    _measureAnchorGlobalIndex = visibleStart + anchorLocal;
+                    _measureAnchorPrice = anchorPrice;
+                  }
+                  _selectAt(
+                    details.localPosition.dx,
+                    constraints.maxWidth,
+                    localY: details.localPosition.dy,
+                    height: constraints.maxHeight,
+                  );
+                  if (_selectedIndex != null) {
+                    setState(() {
+                      _measureTargetGlobalIndex = visibleStart + _selectedIndex!;
+                      _measureTargetPrice = _crosshairPrice ?? visible[_selectedIndex!].close;
+                    });
+                  }
+                  return;
+                }
                 if (!widget.isOrderSheetOpen ||
                     widget.onOrderSheetDismissed == null ||
                     widget.drawingTool != _DrawingTool.none) {
@@ -6116,6 +6095,22 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                 _pendingDragYOffset = 0.0;
                 _draggingPositionLevel = null;
                 _positionDragYOffset = 0;
+                _draggingMeasureAnchor = false;
+                if (widget.crosshairToolActive &&
+                    _measureAnchorGlobalIndex != null &&
+                    _measureAnchorPrice != null &&
+                    details.pointerCount == 1) {
+                  final visible = _visibleCandles;
+                  final visibleStart = _cachedVisibleStart < 0 ? 0 : _cachedVisibleStart;
+                  final localAnchorIdx = _measureAnchorGlobalIndex! - visibleStart;
+                  final totalSlots = math.max(1, visible.length + _futurePaddingSlots);
+                  final step = (constraints.maxWidth - 56) / totalSlots;
+                  final x1 = 8.0 + step * (localAnchorIdx + 0.5) + _subPixelPanX;
+                  final y1 = _priceToScreenY(_measureAnchorPrice!, constraints.maxWidth, constraints.maxHeight);
+                  if (y1 != null && (details.localFocalPoint - Offset(x1, y1)).distance <= 32.0) {
+                    _draggingMeasureAnchor = true;
+                  }
+                }
                 if (widget.pendingPreview != null &&
                     widget.onPendingPreviewLevelChanged != null &&
                     widget.drawingTool == _DrawingTool.none &&
@@ -6294,6 +6289,25 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                     });
                     _maybePrefetchOlderHistory();
                   }
+                } else if (widget.crosshairToolActive && details.pointerCount == 1) {
+                  _selectAt(
+                    details.localFocalPoint.dx,
+                    constraints.maxWidth,
+                    localY: details.localFocalPoint.dy,
+                    height: constraints.maxHeight,
+                  );
+                  if (_measureAnchorGlobalIndex != null && _selectedIndex != null) {
+                    final visibleStart = _cachedVisibleStart < 0 ? 0 : _cachedVisibleStart;
+                    setState(() {
+                      if (_draggingMeasureAnchor) {
+                        _measureAnchorGlobalIndex = visibleStart + _selectedIndex!;
+                        _measureAnchorPrice = _crosshairPrice;
+                      } else {
+                        _measureTargetGlobalIndex = visibleStart + _selectedIndex!;
+                        _measureTargetPrice = _crosshairPrice;
+                      }
+                    });
+                  }
                 } else if (_gestureStartX != null &&
                     _gestureStartX! < constraints.maxWidth - 56 &&
                     !_hadPinchInGesture) {
@@ -6307,6 +6321,7 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
               },
               onScaleEnd: (details) async {
                 final canFling = !_movingDrawing &&
+                    !widget.crosshairToolActive &&
                     _draggingPendingField == null &&
                     _draggingPositionLevel == null &&
                     !_hadPinchInGesture &&
@@ -6315,6 +6330,7 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                     _gestureStartX! < constraints.maxWidth - 56;
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
+                _draggingMeasureAnchor = false;
                 _draggingPendingField = null;
                 _pendingDragYOffset = 0.0;
                 _draggingPositionLevel = null;
@@ -6362,6 +6378,11 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                   isDark: widget.isDark,
                   selectedIndex: _selectedIndex,
                   crosshairPrice: _crosshairPrice,
+                  allCandles: widget.candles,
+                  measureAnchorGlobalIndex: _measureAnchorGlobalIndex,
+                  measureAnchorPrice: _measureAnchorPrice,
+                  measureTargetGlobalIndex: _measureTargetGlobalIndex,
+                  measureTargetPrice: _measureTargetPrice,
                   priceDigits: widget.priceDigits,
                   pointSize: widget.pointSize,
                   tickSize: widget.tickSize,
@@ -6385,22 +6406,6 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                 ),
               ),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-          child: Row(
-            children: [
-              Text(
-                visible.isEmpty ? 'No candles' : DateTime.fromMillisecondsSinceEpoch(visible.first.time * 1000, isUtc: true).toString().substring(0, 16),
-                style: TextStyle(fontSize: 9, color: muted),
-              ),
-              const Spacer(),
-              Text(
-                last == null ? '' : 'LATEST  ${DateTime.fromMillisecondsSinceEpoch(last.time * 1000, isUtc: true).toString().substring(11, 16)}',
-                style: TextStyle(fontSize: 9, color: muted, fontWeight: FontWeight.w600),
-              ),
-            ],
           ),
         ),
         ],
@@ -6578,6 +6583,11 @@ class _CandlePainter extends CustomPainter {
     required this.isDark,
     this.selectedIndex,
     this.crosshairPrice,
+    this.allCandles = const [],
+    this.measureAnchorGlobalIndex,
+    this.measureAnchorPrice,
+    this.measureTargetGlobalIndex,
+    this.measureTargetPrice,
     this.priceDigits = 2,
     this.pointSize = 0.01,
     this.tickSize = 0.01,
@@ -6606,6 +6616,11 @@ class _CandlePainter extends CustomPainter {
   final bool isDark;
   final int? selectedIndex;
   final double? crosshairPrice;
+  final List<ChartCandle> allCandles;
+  final int? measureAnchorGlobalIndex;
+  final double? measureAnchorPrice;
+  final int? measureTargetGlobalIndex;
+  final double? measureTargetPrice;
   final int priceDigits;
   final double pointSize;
   final double tickSize;
@@ -7173,7 +7188,128 @@ class _CandlePainter extends CustomPainter {
     }
 
     // Crosshair follows the selected candle and aligns with its closing price.
-    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
+    final hasMeasureBox = measureAnchorGlobalIndex != null &&
+        measureAnchorPrice != null &&
+        measureTargetGlobalIndex != null &&
+        measureTargetPrice != null &&
+        allCandles.isNotEmpty;
+    if (hasMeasureBox) {
+      final localAnchorIdx = measureAnchorGlobalIndex! - indicatorStartIndex;
+      final localTargetIdx = measureTargetGlobalIndex! - indicatorStartIndex;
+      final x1 = plot.left + step * (localAnchorIdx + 0.5) + panOffsetPx;
+      final y1 = priceY(measureAnchorPrice!);
+      final x2 = plot.left + step * (localTargetIdx + 0.5) + panOffsetPx;
+      final y2 = priceY(measureTargetPrice!);
+
+      final boxRect = Rect.fromPoints(Offset(x1, y1), Offset(x2, y2));
+      canvas.drawRect(
+        boxRect,
+        Paint()..color = const Color(0xFF3B82F6).withValues(alpha: isDark ? 0.20 : 0.14),
+      );
+
+      final crossPaint = Paint()
+        ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.65)
+        ..strokeWidth = 0.85;
+      const dash = 4.0;
+      const gap = 3.0;
+      for (final cx in [x1, x2]) {
+        if (cx < plot.left || cx > plot.right) continue;
+        for (var y = plot.top; y < plot.bottom; y += dash + gap) {
+          canvas.drawLine(Offset(cx, y), Offset(cx, math.min(y + dash, plot.bottom)), crossPaint);
+        }
+      }
+      for (final cy in [y1, y2]) {
+        if (cy < plot.top || cy > plot.bottom) continue;
+        for (var x = plot.left; x < plot.right; x += dash + gap) {
+          canvas.drawLine(Offset(x, cy), Offset(math.min(x + dash, plot.right), cy), crossPaint);
+        }
+      }
+
+      // Anchor circle marker (Point 1) and blue crosshair marker (Point 2).
+      canvas.drawCircle(Offset(x1, y1), 3.6, Paint()..color = isDark ? const Color(0xFF0F172A) : Colors.white);
+      canvas.drawCircle(
+        Offset(x1, y1),
+        3.6,
+        Paint()
+          ..color = isDark ? Colors.white : Colors.black87
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+      final targetMarkerPaint = Paint()
+        ..color = const Color(0xFF3B82F6)
+        ..strokeWidth = 1.8;
+      canvas.drawLine(Offset(x2 - 5, y2), Offset(x2 + 5, y2), targetMarkerPaint);
+      canvas.drawLine(Offset(x2, y2 - 5), Offset(x2, y2 + 5), targetMarkerPaint);
+
+      // Compute points, %, price diff, bars, and duration.
+      final aIdx = measureAnchorGlobalIndex!.clamp(0, allCandles.length - 1).toInt();
+      final tIdx = measureTargetGlobalIndex!.clamp(0, allCandles.length - 1).toInt();
+      final bars = (tIdx - aIdx).abs();
+      final priceDiff = measureTargetPrice! - measureAnchorPrice!;
+      final inc = pointSize > 0 ? pointSize : math.pow(10, -priceDigits).toDouble();
+      final points = (priceDiff.abs() / inc).round();
+      final pct = measureAnchorPrice! > 0 ? (priceDiff / measureAnchorPrice!) * 100.0 : 0.0;
+      final durationSec = (allCandles[tIdx].time - allCandles[aIdx].time).abs();
+      final totalMins = (durationSec / 60).round();
+      final days = totalMins ~/ (24 * 60);
+      final hours = (totalMins % (24 * 60)) ~/ 60;
+      final mins = totalMins % 60;
+      final durationLabel = days > 0
+          ? '${days}d ${hours}h'
+          : (hours > 0 ? '${hours}h ${mins}m' : '${mins}m');
+      final signPct = pct >= 0 ? '+' : '';
+      final signDiff = priceDiff >= 0 ? '+' : '';
+      final line1 = '$points points ($signPct${pct.toStringAsFixed(2)}%, $signDiff${priceDiff.toStringAsFixed(priceDigits)})';
+      final line2 = '$bars bars, $durationLabel';
+
+      final tp1 = TextPainter(
+        text: TextSpan(
+          text: line1,
+          style: TextStyle(
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final tp2 = TextPainter(
+        text: TextSpan(
+          text: line2,
+          style: TextStyle(
+            color: isDark ? Colors.white.withValues(alpha: 0.85) : const Color(0xFF334155),
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final boxW = math.max(tp1.width, tp2.width) + 16;
+      final boxH = tp1.height + tp2.height + 14;
+      final tipX = (x2 - boxW - 8) >= plot.left
+          ? (x2 - boxW - 8)
+          : (x2 + 8).clamp(plot.left + 4, plot.right - boxW - 4).toDouble();
+      final tipY = (y2 - boxH - 8) >= plot.top
+          ? (y2 - boxH - 8)
+          : (y2 + 8).clamp(plot.top + 4, plot.bottom - boxH - 4).toDouble();
+      final tipRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(tipX, tipY, boxW, boxH),
+        const Radius.circular(6),
+      );
+      canvas.drawRRect(
+        tipRect,
+        Paint()..color = isDark ? const Color(0xFF1E293B).withValues(alpha: 0.94) : Colors.white.withValues(alpha: 0.95),
+      );
+      canvas.drawRRect(
+        tipRect,
+        Paint()
+          ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.16)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      tp1.paint(canvas, Offset(tipRect.left + 8, tipRect.top + 6));
+      tp2.paint(canvas, Offset(tipRect.left + 8, tipRect.top + 8 + tp1.height));
+    } else if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final index = selectedIndex!;
       final candle = candles[index];
       final crossX = plot.left + step * (index + 0.5) + panOffsetPx;
@@ -7195,7 +7331,50 @@ class _CandlePainter extends CustomPainter {
 
     // Axis labels remain outside the plot clip so the selected value and time
     // are readable without covering candles or indicator panes.
-    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
+    if (hasMeasureBox) {
+      const labelColor = Color(0xFF263238);
+      final aIdx = measureAnchorGlobalIndex!.clamp(0, allCandles.length - 1).toInt();
+      final tIdx = measureTargetGlobalIndex!.clamp(0, allCandles.length - 1).toInt();
+      final points = [
+        (idx: aIdx, localIdx: measureAnchorGlobalIndex! - indicatorStartIndex, price: measureAnchorPrice!),
+        (idx: tIdx, localIdx: measureTargetGlobalIndex! - indicatorStartIndex, price: measureTargetPrice!),
+      ];
+      for (final pt in points) {
+        final cy = priceY(pt.price);
+        final vp = TextPainter(
+          text: TextSpan(
+            text: pt.price.toStringAsFixed(priceDigits),
+            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: right - 6);
+        final vr = Rect.fromLTWH(
+          plot.right + 3,
+          (cy - 9).clamp(plot.top, plot.bottom - 18).toDouble(),
+          right - 6,
+          18,
+        );
+        canvas.drawRRect(RRect.fromRectAndRadius(vr, const Radius.circular(3)), Paint()..color = labelColor);
+        vp.paint(canvas, Offset(vr.left + 3, vr.top + 4));
+
+        final cx = plot.left + step * (pt.localIdx + 0.5) + panOffsetPx;
+        final dt = DateTime.fromMillisecondsSinceEpoch(allCandles[pt.idx].time * 1000, isUtc: true);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        final timeStr = '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+        final tp = TextPainter(
+          text: TextSpan(
+            text: timeStr,
+            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final tw = tp.width + 10;
+        final tl = (cx - tw / 2).clamp(plot.left, plot.right - tw).toDouble();
+        final tr = Rect.fromLTWH(tl, plot.bottom + 2, tw, 17);
+        canvas.drawRRect(RRect.fromRectAndRadius(tr, const Radius.circular(3)), Paint()..color = labelColor);
+        tp.paint(canvas, Offset(tr.left + 5, tr.top + 3));
+      }
+    } else if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < candles.length) {
       final index = selectedIndex!;
       final candle = candles[index];
       final crossX = plot.left + step * (index + 0.5) + panOffsetPx;
@@ -7574,6 +7753,10 @@ class _CandlePainter extends CustomPainter {
     !mapEquals(oldDelegate.symbolMarketDetails, symbolMarketDetails) ||
     oldDelegate.selectedIndex != selectedIndex ||
     oldDelegate.crosshairPrice != crosshairPrice ||
+    oldDelegate.measureAnchorGlobalIndex != measureAnchorGlobalIndex ||
+    oldDelegate.measureAnchorPrice != measureAnchorPrice ||
+    oldDelegate.measureTargetGlobalIndex != measureTargetGlobalIndex ||
+    oldDelegate.measureTargetPrice != measureTargetPrice ||
     oldDelegate.priceDigits != priceDigits ||
     oldDelegate.pointSize != pointSize ||
     oldDelegate.tickSize != tickSize ||
@@ -7877,4 +8060,52 @@ class _OrderLevelLadderPainter extends CustomPainter {
       oldDelegate.bid != bid ||
       oldDelegate.ask != ask ||
       oldDelegate.preview != preview;
+}
+
+class _Mt5CrosshairIcon extends StatelessWidget {
+  const _Mt5CrosshairIcon({required this.active, required this.color});
+  final bool active;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: active
+          ? BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(7),
+            )
+          : null,
+      child: CustomPaint(
+        painter: _Mt5CrosshairIconPainter(color: color),
+      ),
+    );
+  }
+}
+
+class _Mt5CrosshairIconPainter extends CustomPainter {
+  const _Mt5CrosshairIconPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width * 0.5, size.height * 0.5);
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    const inner = 3.6;
+    const outer = 7.8;
+    canvas.drawLine(Offset(c.dx, c.dy - outer), Offset(c.dx, c.dy - inner), paint);
+    canvas.drawLine(Offset(c.dx, c.dy + inner), Offset(c.dx, c.dy + outer), paint);
+    canvas.drawLine(Offset(c.dx - outer, c.dy), Offset(c.dx - inner, c.dy), paint);
+    canvas.drawLine(Offset(c.dx + inner, c.dy), Offset(c.dx + outer, c.dy), paint);
+    canvas.drawCircle(c, 1.5, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _Mt5CrosshairIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

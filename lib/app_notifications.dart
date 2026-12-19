@@ -947,32 +947,44 @@ class AppNotificationCenter {
       final sign = value >= 0 ? '+' : '-';
       return sign + String.fromCharCode(36) + value.abs().toStringAsFixed(2);
     }
-    String detail(Map<String, dynamic> row) {
+    String plural(int count, String word) => '$count $word${count == 1 ? '' : 's'}';
+    String detailHtml(Map<String, dynamic> row, {bool showAccountTag = false}) {
       final ticket = (row['ticket'] ?? row['position_ticket'] ?? row['position_id'] ?? row['id'] ?? '').toString();
       final symbol = (row['symbol'] ?? 'Trade').toString();
-      final side = (row['type'] ?? row['side'] ?? '').toString().toUpperCase();
+      final sideRaw = (row['type'] ?? row['side'] ?? '').toString().toUpperCase();
+      final side = sideRaw.contains('SELL') ? 'SELL' : 'BUY';
       final volume = _number(row['volume'] ?? row['lots']).toStringAsFixed(2);
-      return '#$ticket · $symbol $side $volume · ${money(_number(row['profit']))} · #${row['_accountId']}';
+      final pnl = _number(row['profit']);
+      final pnlColor = pnl >= 0 ? '#10B981' : '#EF4444';
+      final acct = showAccountTag ? ' · #${row['_accountId']}' : '';
+      return '<b>$symbol</b> $side $volume  <font color="$pnlColor"><b>${money(pnl)}</b></font>  · #$ticket$acct';
     }
-    final body = <String>[
+    final multiAccount = _portfolioAccounts.length > 1;
+    final lines = <String>[
       if (demo.isNotEmpty) ...[
-        'DEMO · $demoAccountCount accounts · ${demo.length} positions · P/L ${money(demoPnl)}',
-        ...demo.map(detail),
+        '<b>DEMO</b> · ${plural(demoAccountCount, 'account')} · ${plural(demo.length, 'position')} · <b>${money(demoPnl)}</b>',
+        ...demo.take(4).map((row) => detailHtml(row, showAccountTag: multiAccount)),
+        if (demo.length > 4) '+${demo.length - 4} more demo positions',
       ],
       if (live.isNotEmpty) ...[
-        'LIVE · $liveAccountCount accounts · ${live.length} positions · P/L ${money(livePnl)}',
-        ...live.map(detail),
+        '<b>LIVE</b> · ${plural(liveAccountCount, 'account')} · ${plural(live.length, 'position')} · <b>${money(livePnl)}</b>',
+        ...live.take(4).map((row) => detailHtml(row, showAccountTag: multiAccount)),
+        if (live.length > 4) '+${live.length - 4} more live positions',
       ],
-    ].join('\n');
-    final demoSign = demoPnl >= 0 ? '+' : '-';
-    final liveSign = livePnl >= 0 ? '+' : '-';
-    final short = 'D$demoSign${demoPnl.abs().toStringAsFixed(0)} L$liveSign${livePnl.abs().toStringAsFixed(0)}';
+    ];
+    final body = lines.join('<br/>');
+    final shortParts = <String>[
+      if (demo.isNotEmpty) 'D+${demo.length}',
+      if (live.isNotEmpty) 'L+${live.length}',
+    ];
+    final short = shortParts.join(' ');
+    final totalPositions = demo.length + live.length;
 
     await updateLiveUpdate(
       id: 7777,
-      title: 'VT Index · Portfolio Live',
+      title: 'Portfolio Live · ${money(totalPnl)}',
       body: body,
-      subText: 'OPEN POSITIONS',
+      subText: plural(totalPositions, 'OPEN POSITION').toUpperCase(),
       shortText: short,
       colorHex: totalPnl >= 0 ? '#10B981' : '#EF4444',
       iconType: 'trade',

@@ -238,6 +238,7 @@ class TradeLiveUpdateService : Service() {
             if (account.optBoolean("isDemo", false)) demoIds.add(id) else liveIds.add(id)
         }
 
+        val multiAccount = accountRows.length() > 1
         var demoPnl = 0.0
         var livePnl = 0.0
         var demoCount = 0
@@ -252,15 +253,17 @@ class TradeLiveUpdateService : Service() {
             val symbol = firstString(row, "symbol").ifBlank { "Trade" }
             val side = if (firstString(row, "type", "side", "position_type").uppercase(Locale.US).contains("SELL")) "SELL" else "BUY"
             val volume = DecimalFormat("0.00").format(number(row, "volume", "lots"))
-            val line = "#$ticket · $symbol $side $volume · ${money(pnl)} · ${accountNames[accountId] ?: accountId}"
+            val pnlColor = if (pnl >= 0) "#10B981" else "#EF4444"
+            val acctTag = if (multiAccount) " · #$accountId" else ""
+            val line = "<b>$symbol</b> $side $volume  <font color=\"$pnlColor\"><b>${money(pnl)}</b></font>  · #$ticket$acctTag"
             if (accountId in demoIds) {
                 demoPnl += pnl
                 demoCount++
-                demoLines.add(line)
+                if (demoLines.size < 4) demoLines.add(line)
             } else if (accountId in liveIds) {
                 livePnl += pnl
                 liveCount++
-                liveLines.add(line)
+                if (liveLines.size < 4) liveLines.add(line)
             }
         }
 
@@ -275,20 +278,29 @@ class TradeLiveUpdateService : Service() {
             return
         }
 
+        fun plural(count: Int, word: String) = "$count $word${if (count == 1) "" else "s"}"
         val body = buildString {
             if (demoCount > 0) {
-                append("DEMO · ${demoIds.size} accounts · $demoCount positions · P/L ${money(demoPnl)}")
-                demoLines.forEach { append("\n").append(it) }
+                append("<b>DEMO</b> · ${plural(demoIds.size, "account")} · ${plural(demoCount, "position")} · <b>${money(demoPnl)}</b>")
+                demoLines.forEach { append("<br/>").append(it) }
+                if (demoCount > 4) append("<br/>+${demoCount - 4} more demo positions")
             }
             if (liveCount > 0) {
-                if (isNotEmpty()) append("\n\n")
-                append("LIVE · ${liveIds.size} accounts · $liveCount positions · P/L ${money(livePnl)}")
-                liveLines.forEach { append("\n").append(it) }
+                if (isNotEmpty()) append("<br/>")
+                append("<b>LIVE</b> · ${plural(liveIds.size, "account")} · ${plural(liveCount, "position")} · <b>${money(livePnl)}</b>")
+                liveLines.forEach { append("<br/>").append(it) }
+                if (liveCount > 4) append("<br/>+${liveCount - 4} more live positions")
             }
         }
         val total = demoPnl + livePnl
-        val short = "D${if (demoPnl >= 0) "+" else "-"}${abs(demoPnl).toInt()} L${if (livePnl >= 0) "+" else "-"}${abs(livePnl).toInt()}"
-        updateNotification(body, short, if (total >= 0) 0xFF10B981.toInt() else 0xFFEF4444.toInt())
+        val totalCount = demoCount + liveCount
+        val title = "Portfolio Live · ${money(total)}"
+        val summary = "${plural(totalCount, "open position")} · ${plural(accountRows.length(), "account")}"
+        val shortParts = mutableListOf<String>()
+        if (demoCount > 0) shortParts.add("D+$demoCount")
+        if (liveCount > 0) shortParts.add("L+$liveCount")
+        val short = shortParts.joinToString(" ")
+        updateNotification(body, short, if (total >= 0) 0xFF10B981.toInt() else 0xFFEF4444.toInt(), title, summary, plural(totalCount, "OPEN POSITION").uppercase(Locale.US))
     }
 
     private fun firstString(row: JSONObject, vararg keys: String): String {
@@ -397,7 +409,18 @@ class TradeLiveUpdateService : Service() {
         current?.close(1000, "Service stopping")
     }
 
-    private fun updateNotification(body: String, short: String, color: Int) {
+    private var pendingNotificationTitle: String = "VT Index · Portfolio Live"
+    private var pendingNotificationSummary: String? = null
+    private var pendingNotificationSubText: String = "OPEN POSITIONS"
+
+    private fun updateNotification(
+        body: String,
+        short: String,
+        color: Int,
+        title: String = "VT Index · Portfolio Live",
+        summary: String? = null,
+        subText: String = "OPEN POSITIONS",
+    ) {
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastNotificationUpdateAt
         if (lastNotificationUpdateAt == 0L || elapsed >= notificationUpdateIntervalMs) {
@@ -406,7 +429,7 @@ class TradeLiveUpdateService : Service() {
             pendingNotificationBody = null
             pendingNotificationShort = null
             lastNotificationUpdateAt = now
-            postNotificationNow(body, short, color)
+            postNotificationNow(body, short, color, title, summary, subText)
             return
         }
 
@@ -415,6 +438,9 @@ class TradeLiveUpdateService : Service() {
         pendingNotificationBody = body
         pendingNotificationShort = short
         pendingNotificationColor = color
+        pendingNotificationTitle = title
+        pendingNotificationSummary = summary
+        pendingNotificationSubText = subText
         if (pendingNotificationRunnable == null) {
             val delay = (notificationUpdateIntervalMs - elapsed).coerceAtLeast(1L)
             pendingNotificationRunnable = Runnable {
@@ -425,19 +451,40 @@ class TradeLiveUpdateService : Service() {
                 pendingNotificationShort = null
                 if (latestBody != null && latestShort != null && !manuallyStopped) {
                     lastNotificationUpdateAt = SystemClock.elapsedRealtime()
-                    postNotificationNow(latestBody, latestShort, pendingNotificationColor)
+                    postNotificationNow(
+                        latestBody,
+                        latestShort,
+                        pendingNotificationColor,
+                        pendingNotificationTitle,
+                        pendingNotificationSummary,
+                        pendingNotificationSubText,
+                    )
                 }
             }
             handler.postDelayed(pendingNotificationRunnable!!, delay)
         }
     }
 
-    private fun postNotificationNow(body: String, short: String, color: Int) {
-        val notification = buildNotification(body, short, color)
+    private fun postNotificationNow(
+        body: String,
+        short: String,
+        color: Int,
+        title: String = "VT Index · Portfolio Live",
+        summary: String? = null,
+        subText: String = "OPEN POSITIONS",
+    ) {
+        val notification = buildNotification(body, short, color, title, summary, subText)
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
     }
 
-    private fun buildNotification(body: String, short: String, color: Int): Notification {
+    private fun buildNotification(
+        body: String,
+        short: String,
+        color: Int,
+        title: String = "VT Index · Portfolio Live",
+        summary: String? = null,
+        subText: String = "OPEN POSITIONS",
+    ): Notification {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -445,13 +492,19 @@ class TradeLiveUpdateService : Service() {
             this, NOTIFICATION_ID, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val displayBody = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            android.text.Html.fromHtml(body, android.text.Html.FROM_HTML_MODE_LEGACY)
+        } else {
+            @Suppress("DEPRECATION")
+            android.text.Html.fromHtml(body)
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_live)
             .setContentIntent(pendingIntent)
-            .setContentTitle("VT Index · Portfolio Live")
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setSubText("OPEN POSITIONS")
+            .setContentTitle(title)
+            .setContentText(summary ?: displayBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
+            .setSubText(subText)
             .setColor(color)
             .setOngoing(true)
             .setAutoCancel(false)

@@ -152,7 +152,7 @@ class TradeLiveUpdateService : Service() {
             Request.Builder()
                 .url(endpoint)
                 .header("Authorization", "Bearer $token")
-                .header("User-Agent", "VTIndex-Flutter/android-bg")
+                .header("User-Agent", "VTIndex-Mobile/bg (Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}; $APP_ID; Background)")
                 .header("X-VT-App-Id", APP_ID)
                 .header("X-VT-App-Timestamp", timestamp)
                 .header("X-VT-App-Signature", signature)
@@ -296,10 +296,28 @@ class TradeLiveUpdateService : Service() {
         val totalCount = demoCount + liveCount
         val title = "Portfolio Live · ${money(total)}"
         val summary = "${plural(totalCount, "open position")} · ${plural(accountRows.length(), "account")}"
-        val shortParts = mutableListOf<String>()
-        if (demoCount > 0) shortParts.add("D+$demoCount")
-        if (liveCount > 0) shortParts.add("L+$liveCount")
-        val short = shortParts.joinToString(" ")
+        fun compactPnl(value: Double, withDollar: Boolean, maxLen: Int): String {
+            val sign = if (value >= 0) "+" else "-"
+            val absVal = abs(value)
+            val prefix = if (withDollar) "$sign$" else sign
+            if (absVal >= 1000.0) {
+                val k = String.format(Locale.US, "%s%.1fk", prefix, absVal / 1000.0)
+                if (k.length <= maxLen) return k
+                return "$prefix${(absVal / 1000.0).toInt()}k"
+            }
+            if (absVal < 10.0) {
+                val oneDec = String.format(Locale.US, "%s%.1f", prefix, absVal)
+                if (oneDec.length <= maxLen) return oneDec
+            }
+            return "$prefix${kotlin.math.round(absVal).toInt()}"
+        }
+        val tag = buildString {
+            if (demoCount > 0) append("D$demoCount")
+            if (liveCount > 0) append("L$liveCount")
+        }
+        val pnlBudget = (7 - tag.length).coerceAtLeast(2)
+        val withDollar = pnlBudget >= if (abs(total) >= 100.0) 5 else 4
+        val short = "$tag${compactPnl(total, withDollar, pnlBudget)}"
         updateNotification(body, short, if (total >= 0) 0xFF10B981.toInt() else 0xFFEF4444.toInt(), title, summary, plural(totalCount, "OPEN POSITION").uppercase(Locale.US))
     }
 

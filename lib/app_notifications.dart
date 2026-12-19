@@ -973,11 +973,28 @@ class AppNotificationCenter {
       ],
     ];
     final body = lines.join('<br/>');
-    final shortParts = <String>[
-      if (demo.isNotEmpty) 'D+${demo.length}',
-      if (live.isNotEmpty) 'L+${live.length}',
-    ];
-    final short = shortParts.join(' ');
+    String compactPnl(double val, {required bool withDollar, required int maxLen}) {
+      final sign = val >= 0 ? '+' : '-';
+      final absVal = val.abs();
+      final prefix = withDollar ? '$sign\$' : sign;
+      if (absVal >= 1000) {
+        final k = '$prefix${(absVal / 1000).toStringAsFixed(1)}k';
+        if (k.length <= maxLen) return k;
+        return '$prefix${(absVal / 1000).round()}k';
+      }
+      if (absVal < 10) {
+        final oneDec = '$prefix${absVal.toStringAsFixed(1)}';
+        if (oneDec.length <= maxLen) return oneDec;
+      }
+      return '$prefix${absVal.round()}';
+    }
+    final tag = [
+      if (demo.isNotEmpty) 'D${demo.length}',
+      if (live.isNotEmpty) 'L${live.length}',
+    ].join();
+    final pnlBudget = (7 - tag.length).clamp(2, 7);
+    final withDollar = pnlBudget >= (totalPnl.abs() >= 100 ? 5 : 4);
+    final short = '$tag${compactPnl(totalPnl, withDollar: withDollar, maxLen: pnlBudget)}';
     final totalPositions = demo.length + live.length;
 
     await updateLiveUpdate(

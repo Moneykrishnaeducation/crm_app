@@ -97,7 +97,6 @@ class AppUsageTelemetry with WidgetsBindingObserver {
     if (!_enabled || _sessionId == null) return;
     _record('session_end', screen: _currentScreen);
     _record('app_background', screen: _currentScreen);
-    final endedSessionId = _sessionId;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     // Keep the ending session ID on its queued events; a new session may start

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,6 +37,7 @@ class AppUsageTelemetry with WidgetsBindingObserver {
   bool _initialized = false;
   bool _enabled = false;
   bool _flushing = false;
+  bool _disposed = false;
 
   String _uuidV4() {
     final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
@@ -95,9 +97,12 @@ class AppUsageTelemetry with WidgetsBindingObserver {
     if (!_enabled || _sessionId == null) return;
     _record('session_end', screen: _currentScreen);
     _record('app_background', screen: _currentScreen);
-    _sessionId = null;
+    final endedSessionId = _sessionId;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    // Keep the ending session ID on its queued events; a new session may start
+    // immediately after resume without changing those queued event records.
+    _sessionId = null;
     unawaited(flush());
   }
 
@@ -191,11 +196,13 @@ class AppUsageTelemetry with WidgetsBindingObserver {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
     endSession();
     await flush();
     WidgetsBinding.instance.removeObserver(this);
     _flushTimer?.cancel();
     _heartbeatTimer?.cancel();
+    _disposed = true;
     _initialized = false;
     _enabled = false;
   }

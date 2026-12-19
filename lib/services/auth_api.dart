@@ -986,6 +986,11 @@ class AuthApi {
         'accepted': 0,
       });
     }
+    if (!hasToken) {
+      throw const AuthApiException(
+        'Sign in is required to submit app usage analytics.',
+      );
+    }
     return _request(
       'POST',
       'app-usage/events/',

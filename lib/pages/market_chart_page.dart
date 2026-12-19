@@ -5060,9 +5060,23 @@ class _CandlePainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(plot);
 
+    int? visibleHighIdx;
+    int? visibleLowIdx;
+    var visibleHighPrice = double.negativeInfinity;
+    var visibleLowPrice = double.infinity;
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
       final x = plot.left + step * (i + 0.5) + panOffsetPx;
+      if (x >= plot.left && x <= plot.right) {
+        if (candle.high > visibleHighPrice) {
+          visibleHighPrice = candle.high;
+          visibleHighIdx = i;
+        }
+        if (candle.low < visibleLowPrice) {
+          visibleLowPrice = candle.low;
+          visibleLowIdx = i;
+        }
+      }
       final color = candle.close >= candle.open ? up : down;
       canvas.drawLine(
         Offset(x, priceY(candle.high)),
@@ -5078,7 +5092,47 @@ class _CandlePainter extends CustomPainter {
         ),
         Paint()..color = color,
       );
+    }
 
+    void drawScreenExtremum(int idx, double price, bool isHigh) {
+      final x = plot.left + step * (idx + 0.5) + panOffsetPx;
+      final tipY = priceY(price).clamp(plot.top + 10.0, plot.bottom - 10.0).toDouble();
+      final labelColor = isDark ? Colors.white70 : const Color(0xFF475569);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: price.toStringAsFixed(priceDigits),
+          style: TextStyle(color: labelColor, fontSize: 10, fontWeight: FontWeight.w500),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final linePaint = Paint()
+        ..color = labelColor.withValues(alpha: 0.85)
+        ..strokeWidth = 1.0
+        ..strokeCap = StrokeCap.round;
+
+      final dirY = isHigh ? -1.0 : 1.0;
+      final arrowTipY = tipY + dirY * 2.0;
+      final elbowY = (tipY + dirY * 8.0).clamp(plot.top + 6.0, plot.bottom - 6.0).toDouble();
+      final placeRight = x + 14 + tp.width <= plot.right - 4;
+      final endX = placeRight ? x + 8.0 : x - 8.0;
+
+      // Vertical stem + elbow
+      canvas.drawLine(Offset(x, arrowTipY), Offset(x, elbowY), linePaint);
+      canvas.drawLine(Offset(x, elbowY), Offset(endX, elbowY), linePaint);
+      // Small arrowhead pointing to the candle wick
+      canvas.drawLine(Offset(x, arrowTipY), Offset(x - 2.2, arrowTipY + dirY * 2.5), linePaint);
+      canvas.drawLine(Offset(x, arrowTipY), Offset(x + 2.2, arrowTipY + dirY * 2.5), linePaint);
+
+      final textX = placeRight ? endX + 4.0 : endX - 4.0 - tp.width;
+      final textY = (elbowY - tp.height / 2).clamp(plot.top + 1.0, plot.bottom - tp.height - 1.0).toDouble();
+      tp.paint(canvas, Offset(textX, textY));
+    }
+
+    if (visibleHighIdx != null) {
+      drawScreenExtremum(visibleHighIdx, visibleHighPrice, true);
+    }
+    if (visibleLowIdx != null && (visibleLowIdx != visibleHighIdx || visibleLowPrice != visibleHighPrice)) {
+      drawScreenExtremum(visibleLowIdx, visibleLowPrice, false);
     }
 
     void drawLineSeries(

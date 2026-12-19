@@ -93,6 +93,14 @@ class AppUsageTelemetry with WidgetsBindingObserver {
     await flush();
   }
 
+  /// Called immediately after a successful interactive or auto login.
+  Future<void> onAuthenticated() async {
+    if (!_enabled) return;
+    await startSession();
+    trackScreen(_currentScreen);
+    await flush();
+  }
+
   void endSession() {
     if (!_enabled || _sessionId == null) return;
     _record('session_end', screen: _currentScreen);

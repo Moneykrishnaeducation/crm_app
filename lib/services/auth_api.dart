@@ -1330,6 +1330,7 @@ class AuthApi {
     required String orderType,
     required double volume,
     required double price,
+    double? triggerPrice,
     double stopLoss = 0,
     double takeProfit = 0,
   }) {
@@ -1343,6 +1344,7 @@ class AuthApi {
         'order_type': orderType.toLowerCase(),
         'volume': volume,
         'price': price,
+        if (triggerPrice != null && triggerPrice > 0) 'trigger_price': triggerPrice,
         'stop_loss': stopLoss,
         'take_profit': takeProfit,
       },

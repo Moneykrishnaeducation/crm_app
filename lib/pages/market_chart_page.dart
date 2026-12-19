@@ -43,6 +43,44 @@ class ChartCandle {
   );
 }
 
+class _ChartPendingOrderPreview {
+  const _ChartPendingOrderPreview({
+    required this.orderType,
+    required this.label,
+    required this.volume,
+    required this.price,
+    this.triggerPrice,
+    this.sl,
+    this.tp,
+    required this.isBuy,
+  });
+
+  final String orderType;
+  final String label;
+  final double volume;
+  final double price;
+  final double? triggerPrice;
+  final double? sl;
+  final double? tp;
+  final bool isBuy;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _ChartPendingOrderPreview &&
+          other.orderType == orderType &&
+          other.label == label &&
+          other.volume == volume &&
+          other.price == price &&
+          other.triggerPrice == triggerPrice &&
+          other.sl == sl &&
+          other.tp == tp &&
+          other.isBuy == isBuy;
+
+  @override
+  int get hashCode => Object.hash(orderType, label, volume, price, triggerPrice, sl, tp, isBuy);
+}
+
 class MarketChartSymbolPickerController {
   VoidCallback? _open;
   final ValueNotifier<String> symbolNotifier = ValueNotifier<String>('');
@@ -130,6 +168,9 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   int _activeMarketTab = 0;
   bool _positionsLoading = false;
   bool _placingChartOrder = false;
+  String? _placingChartSide;
+  bool _showQuickTradeBar = true;
+  final TextEditingController _quickLotController = TextEditingController(text: '0.01');
   String? _positionsError;
   List<Map<String, dynamic>> _openPositions = <Map<String, dynamic>>[];
   int _activePositionTab = 0;
@@ -144,6 +185,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   _DrawingTool _drawingTool = _DrawingTool.none;
   int? _selectedDrawingIndex;
   Map<String, dynamic>? _selectedChartPosition;
+  _ChartPendingOrderPreview? _pendingOrderPreview;
   double? _draftStopLoss;
   double? _draftTakeProfit;
   bool _savingPositionChanges = false;
@@ -155,6 +197,23 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   String _positionPanelResultTitle = '';
   String _positionPanelResultMessage = '';
   final Set<String> _expandedChartPositionTickets = <String>{};
+  bool _orderSheetVisible = false;
+  int _orderSheetStage = 0; // 0: collapsed, 1: expanded, 2: full expanded with ladder chart
+  String _orderProtectionMode = 'price'; // 'price' | 'pips' | 'usd'
+  String _orderSheetType = 'market';
+  bool _orderSheetSubmitting = false;
+  String? _orderSheetSubmittingSide;
+  bool? _orderSheetResultSuccess;
+  String _orderSheetResultTitle = '';
+  String _orderSheetResultMessage = '';
+  String? _orderSheetValidationError;
+  double _orderSheetDragDy = 0.0;
+  bool _orderSheetDragHandled = false;
+  final TextEditingController _orderVolumeController = TextEditingController();
+  final TextEditingController _orderPriceController = TextEditingController();
+  final TextEditingController _orderTriggerController = TextEditingController();
+  final TextEditingController _orderSlController = TextEditingController();
+  final TextEditingController _orderTpController = TextEditingController();
 
   @override
   void initState() {
@@ -206,6 +265,14 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _positionPanelResultTitle = '';
     _positionPanelResultMessage = '';
     _placingChartOrder = false;
+    _orderSheetVisible = false;
+    _orderSheetStage = 0;
+    _orderProtectionMode = 'price';
+    _orderSheetSubmitting = false;
+    _orderSheetSubmittingSide = null;
+    _orderSheetResultSuccess = null;
+    _orderSheetValidationError = null;
+    _pendingOrderPreview = null;
     _chartLiveBid.value = null;
     _chartLiveAsk.value = null;
     _chartQuoteRevision.value++;
@@ -555,6 +622,8 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
 
   void _selectChartPosition(Map<String, dynamic> position) {
     setState(() {
+      _orderSheetVisible = false;
+      _pendingOrderPreview = null;
       _selectedChartPosition = position;
       _draftStopLoss = _positionNumber(position, ['stop_loss', 'sl', 'StopLoss', 'stopLoss']);
       _draftTakeProfit = _positionNumber(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
@@ -2348,7 +2417,1236 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _ws.sendJson(<String, dynamic>{'type': 'symbols_unsubscribe'});
     super.dispose();
     _symbolSearchController.dispose();
+    _quickLotController.dispose();
+    _orderVolumeController.dispose();
+    _orderPriceController.dispose();
+    _orderTriggerController.dispose();
+    _orderSlController.dispose();
+    _orderTpController.dispose();
     if (widget.symbolPickerController?._open == _showSymbolPicker) widget.symbolPickerController?._open = null;
+  }
+
+  ({double min, double? max, double step}) _chartVolumeSpecs() {
+    final spec = _symbolMarketDetails['specification'] is Map
+        ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    double? specLots(String key) {
+      final raw = spec[key];
+      final units = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
+      return units == null ? null : units / 10000;
+    }
+    final minVolume = specLots('minimum_volume') ?? 0.01;
+    final maxVolume = specLots('maximum_volume');
+    final step = specLots('volume_step') ?? 0.01;
+    return (min: minVolume, max: maxVolume, step: step > 0 ? step : 0.01);
+  }
+
+  void _stepQuickLot(int direction) {
+    final specs = _chartVolumeSpecs();
+    final current = double.tryParse(_quickLotController.text.trim()) ?? specs.min;
+    var next = current + direction * specs.step;
+    next = (next / specs.step).round() * specs.step;
+    next = next.clamp(specs.min, specs.max ?? 1000.0).toDouble();
+    final stepText = specs.step.toString();
+    final decimals = stepText.contains('.') ? stepText.split('.')[1].length.clamp(2, 4) : 2;
+    _quickLotController.text = next.toStringAsFixed(decimals);
+    FocusScope.of(context).unfocus();
+  }
+
+  Future<void> _placeDirectChartOrder(String side) async {
+    if (_placingChartOrder) return;
+    if (_isChartInvestorAccount) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Investor accounts are view-only and cannot place trades.')),
+      );
+      return;
+    }
+    if (_bid == null || _ask == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Waiting for live market price before placing an order.')),
+      );
+      return;
+    }
+    final specs = _chartVolumeSpecs();
+    final lotSize = double.tryParse(_quickLotController.text.trim());
+    if (lotSize == null || !lotSize.isFinite || lotSize <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid lot size.')),
+      );
+      return;
+    }
+    if (lotSize < specs.min) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Minimum lot size is ${specs.min.toStringAsFixed(2)}.')),
+      );
+      return;
+    }
+    if (specs.max != null && lotSize > specs.max!) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Maximum lot size is ${specs.max!.toStringAsFixed(2)}.')),
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
+    final symbol = _activeSymbol;
+    setState(() {
+      _placingChartOrder = true;
+      _placingChartSide = side;
+    });
+    bool? resultSuccess;
+    var resultTitle = '';
+    var resultMessage = '';
+    try {
+      final result = await AuthApi.instance.placeMarketOrder(
+        accountId: accountLogin,
+        symbol: symbol,
+        side: side,
+        volume: lotSize,
+        stopLoss: 0,
+        takeProfit: 0,
+      );
+      if (result['success'] == false) {
+        throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
+      }
+      if (!mounted || generation != _contextGeneration) return;
+      await _loadChartPositions();
+      resultSuccess = true;
+      resultTitle = 'Order Successful!';
+      resultMessage =
+          '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots of $symbol\n${result['message']?.toString() ?? 'Order request accepted by MT5.'}';
+    } catch (error) {
+      if (!mounted || generation != _contextGeneration) return;
+      resultSuccess = false;
+      resultTitle = 'Order Rejected';
+      resultMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+    } finally {
+      if (mounted && generation == _contextGeneration) {
+        setState(() {
+          _placingChartOrder = false;
+    _orderSheetVisible = false;
+    _orderSheetStage = 0;
+    _orderProtectionMode = 'price';
+    _orderSheetSubmitting = false;
+    _orderSheetSubmittingSide = null;
+    _orderSheetResultSuccess = null;
+    _orderSheetValidationError = null;
+    _pendingOrderPreview = null;
+          _placingChartSide = null;
+        });
+      }
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.of(sheetContext).padding.bottom + 24,
+        ),
+        child: _buildTradeResultContent(
+          sheetContext: sheetContext,
+          success: resultSuccess!,
+          title: resultTitle,
+          message: resultMessage,
+        ),
+      ),
+    );
+  }
+
+  static const List<({String key, String label})> _orderSheetTypes = <({String key, String label})>[
+    (key: 'market', label: 'Market Execution'),
+    (key: 'buy_limit', label: 'Buy Limit'),
+    (key: 'sell_limit', label: 'Sell Limit'),
+    (key: 'buy_stop', label: 'Buy Stop'),
+    (key: 'sell_stop', label: 'Sell Stop'),
+    (key: 'buy_stop_limit', label: 'Buy Stop Limit'),
+    (key: 'sell_stop_limit', label: 'Sell Stop Limit'),
+  ];
+
+  void _syncOrderSheetChartPreview(String typeKey) {
+    if (!mounted) return;
+    final specs = _chartVolumeSpecs();
+    final parsedSl = double.tryParse(_orderSlController.text.trim());
+    final parsedTp = double.tryParse(_orderTpController.text.trim());
+    final hasSl = parsedSl != null && parsedSl.isFinite && parsedSl > 0;
+    final hasTp = parsedTp != null && parsedTp.isFinite && parsedTp > 0;
+    if (typeKey == 'market') {
+      if (!hasSl && !hasTp) {
+        if (_pendingOrderPreview != null) {
+          setState(() => _pendingOrderPreview = null);
+        }
+        return;
+      }
+      final parsedLot = double.tryParse(_orderVolumeController.text.trim()) ?? specs.min;
+      final next = _ChartPendingOrderPreview(
+        orderType: typeKey,
+        label: 'Market',
+        volume: parsedLot,
+        price: 0,
+        sl: hasSl ? parsedSl : null,
+        tp: hasTp ? parsedTp : null,
+        isBuy: true,
+      );
+      if (_pendingOrderPreview != next) {
+        setState(() => _pendingOrderPreview = next);
+      }
+      return;
+    }
+    final parsedPrice = double.tryParse(_orderPriceController.text.trim());
+    if (parsedPrice == null || !parsedPrice.isFinite || parsedPrice <= 0) return;
+    final parsedLot = double.tryParse(_orderVolumeController.text.trim()) ?? specs.min;
+    final parsedTrigger = (typeKey == 'buy_stop_limit' || typeKey == 'sell_stop_limit')
+        ? double.tryParse(_orderTriggerController.text.trim())
+        : null;
+    final label = _orderSheetTypes.firstWhere((e) => e.key == typeKey).label;
+    final next = _ChartPendingOrderPreview(
+      orderType: typeKey,
+      label: label,
+      volume: parsedLot,
+      price: parsedPrice,
+      triggerPrice: parsedTrigger != null && parsedTrigger > 0 ? parsedTrigger : null,
+      sl: hasSl ? parsedSl : null,
+      tp: hasTp ? parsedTp : null,
+      isBuy: typeKey.startsWith('buy'),
+    );
+    if (_pendingOrderPreview != next) {
+      setState(() => _pendingOrderPreview = next);
+    }
+  }
+
+  void _setPendingPreviewLevel(String field, double price) {
+    if (!mounted || !_orderSheetVisible || _orderSheetSubmitting) return;
+    final formatted = price.toStringAsFixed(_priceDigits);
+    switch (field) {
+      case 'sl':
+        _orderSlController.text = formatted;
+      case 'tp':
+        _orderTpController.text = formatted;
+      case 'price':
+        _orderPriceController.text = formatted;
+      case 'triggerPrice':
+        _orderTriggerController.text = formatted;
+    }
+    _syncOrderSheetChartPreview(_orderSheetType);
+  }
+
+  void _closeOrderEntrySheet() {
+    if (!mounted || _orderSheetSubmitting) return;
+    setState(() {
+      _orderSheetVisible = false;
+      _orderSheetStage = 0;
+      _orderProtectionMode = 'price';
+      _orderSheetValidationError = null;
+      _orderSheetResultSuccess = null;
+      _pendingOrderPreview = null;
+    });
+  }
+
+  void _openOrderEntrySheet() {
+    if (_placingChartOrder) return;
+    if (_orderSheetVisible) {
+      _closeOrderEntrySheet();
+      return;
+    }
+    if (_isChartInvestorAccount) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Investor accounts are view-only and cannot place trades.')),
+      );
+      return;
+    }
+    final specs = _chartVolumeSpecs();
+    _orderVolumeController.text = _quickLotController.text.trim().isNotEmpty
+        ? _quickLotController.text.trim()
+        : specs.min.toStringAsFixed(2);
+    _orderPriceController.clear();
+    _orderTriggerController.clear();
+    _orderSlController.clear();
+    _orderTpController.clear();
+    setState(() {
+      _selectedChartPosition = null;
+      _orderSheetVisible = true;
+      _orderSheetStage = 0;
+      _orderProtectionMode = 'price';
+      _orderSheetType = 'market';
+      _orderSheetSubmitting = false;
+      _orderSheetSubmittingSide = null;
+      _orderSheetValidationError = null;
+      _orderSheetResultSuccess = null;
+      _orderSheetResultTitle = '';
+      _orderSheetResultMessage = '';
+      _orderSheetDragDy = 0.0;
+      _orderSheetDragHandled = false;
+      _pendingOrderPreview = null;
+    });
+  }
+
+  Widget _buildInlineOrderEntrySheet(BuildContext sheetContext, {double? availableHeight}) {
+    final generation = _contextGeneration;
+    final accountLogin = widget.accountLogin;
+    final symbol = _activeSymbol;
+    final specs = _chartVolumeSpecs();
+    final volumeController = _orderVolumeController;
+    final priceController = _orderPriceController;
+    final triggerController = _orderTriggerController;
+    final slController = _orderSlController;
+    final tpController = _orderTpController;
+    const orderTypes = _orderSheetTypes;
+    final selectedType = _orderSheetType;
+    final stage = _orderSheetStage;
+    final isCollapsed = stage == 0;
+    final isFullExpanded = stage == 2;
+    final submitting = _orderSheetSubmitting;
+    final submittingSide = _orderSheetSubmittingSide;
+    final validationError = _orderSheetValidationError;
+    final resultSuccess = _orderSheetResultSuccess;
+    final resultTitle = _orderSheetResultTitle;
+    final resultMessage = _orderSheetResultMessage;
+
+    void syncChartPreview(String typeKey) => _syncOrderSheetChartPreview(typeKey);
+
+    void toggleProtectionLine({required bool isSl}) {
+      final ctrl = isSl ? slController : tpController;
+      if (ctrl.text.trim().isNotEmpty) {
+        setState(() => ctrl.clear());
+        syncChartPreview(selectedType);
+        return;
+      }
+      final bid = _bid ?? (_candles.isNotEmpty ? _candles.last.close : 0.0);
+      final ask = _ask ?? bid;
+      final base = double.tryParse(priceController.text.trim()) ?? (selectedType.startsWith('sell') ? bid : ask);
+      if (base <= 0) return;
+      final spread = (ask - bid).abs();
+      final pointStep = math.pow(10, -_priceDigits).toDouble();
+      final offset = math.max(pointStep * 80, spread * 4);
+      final isBuySide = selectedType == 'market' || selectedType.startsWith('buy');
+      final levelPrice = isSl
+          ? (isBuySide ? base - offset : base + offset)
+          : (isBuySide ? base + offset : base - offset);
+      setState(() => ctrl.text = levelPrice.toStringAsFixed(_priceDigits));
+      syncChartPreview(selectedType);
+    }
+
+    void prefillPendingPrice(String typeKey) {
+      final bid = _bid ?? (_candles.isNotEmpty ? _candles.last.close : 0.0);
+      final ask = _ask ?? bid;
+      if (bid <= 0) return;
+      final spread = (ask - bid).abs();
+      final pointStep = math.pow(10, -_priceDigits).toDouble();
+      final offset = math.max(pointStep * 50, spread * 3);
+      final suggested = switch (typeKey) {
+        'buy_limit' || 'sell_stop' => bid - offset,
+        'sell_limit' || 'buy_stop' => ask + offset,
+        'buy_stop_limit' => ask + offset,
+        'sell_stop_limit' => bid - offset,
+        _ => ask,
+      };
+      priceController.text = suggested.toStringAsFixed(_priceDigits);
+      if (typeKey == 'buy_stop_limit') {
+        triggerController.text = (bid - offset * 0.5).toStringAsFixed(_priceDigits);
+      } else if (typeKey == 'sell_stop_limit') {
+        triggerController.text = (ask + offset * 0.5).toStringAsFixed(_priceDigits);
+      }
+    }
+
+    final theme = Theme.of(sheetContext);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final isMarket = selectedType == 'market';
+    final isStopLimit = selectedType == 'buy_stop_limit' || selectedType == 'sell_stop_limit';
+    final activeLabel = orderTypes.firstWhere((e) => e.key == selectedType).label;
+    final description = (_symbolMarketDetails['description'] ?? '').toString();
+    final maxSliderLot = math.min(specs.max ?? 10.0, math.max(specs.min * 20, 5.0));
+    final currentLot = (double.tryParse(volumeController.text.trim()) ?? specs.min)
+        .clamp(specs.min, maxSliderLot)
+        .toDouble();
+
+    void expandSheet() {
+      if (_orderSheetStage == 0) {
+        setState(() => _orderSheetStage = 1);
+      }
+    }
+
+    Future<void> submitOrder({String? marketSide}) async {
+      final lot = double.tryParse(volumeController.text.trim());
+      if (lot == null || !lot.isFinite || lot <= 0) {
+        setState(() {
+          _orderSheetValidationError = 'Enter a valid lot size.';
+          if (_orderSheetStage == 0) _orderSheetStage = 1;
+        });
+        return;
+      }
+      if (lot < specs.min) {
+        setState(() {
+          _orderSheetValidationError = 'Minimum lot size is ${specs.min.toStringAsFixed(2)}.';
+          if (_orderSheetStage == 0) _orderSheetStage = 1;
+        });
+        return;
+      }
+      if (specs.max != null && lot > specs.max!) {
+        setState(() {
+          _orderSheetValidationError = 'Maximum lot size is ${specs.max!.toStringAsFixed(2)}.';
+          if (_orderSheetStage == 0) _orderSheetStage = 1;
+        });
+        return;
+      }
+      final sl = slController.text.trim().isEmpty ? 0.0 : double.tryParse(slController.text.trim());
+      final tp = tpController.text.trim().isEmpty ? 0.0 : double.tryParse(tpController.text.trim());
+      if (sl == null || tp == null || !sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
+        setState(() {
+          _orderSheetValidationError = 'Stop Loss and Take Profit must be non-negative.';
+          if (_orderSheetStage == 0) _orderSheetStage = 1;
+        });
+        return;
+      }
+      double? pendingPrice;
+      double? stopLimitPrice;
+      if (!isMarket) {
+        pendingPrice = double.tryParse(priceController.text.trim());
+        if (pendingPrice == null || !pendingPrice.isFinite || pendingPrice <= 0) {
+          setState(() {
+            _orderSheetValidationError = 'Enter a valid pending order price.';
+            if (_orderSheetStage == 0) _orderSheetStage = 1;
+          });
+          return;
+        }
+        if (isStopLimit) {
+          stopLimitPrice = double.tryParse(triggerController.text.trim());
+          if (stopLimitPrice == null || !stopLimitPrice.isFinite || stopLimitPrice <= 0) {
+            setState(() {
+              _orderSheetValidationError = 'Enter a valid Stop Limit price.';
+              if (_orderSheetStage == 0) _orderSheetStage = 1;
+            });
+            return;
+          }
+        }
+      }
+      setState(() {
+        _orderSheetValidationError = null;
+        _orderSheetSubmitting = true;
+        _orderSheetSubmittingSide = marketSide ?? selectedType;
+        if (_orderSheetStage == 0) _orderSheetStage = 1;
+        if (generation == _contextGeneration) {
+          _placingChartOrder = true;
+        }
+      });
+      try {
+        Map<String, dynamic> result;
+        if (isMarket) {
+          result = await AuthApi.instance.placeMarketOrder(
+            accountId: accountLogin,
+            symbol: symbol,
+            side: marketSide!,
+            volume: lot,
+            stopLoss: sl,
+            takeProfit: tp,
+          );
+          if (result['success'] == false) {
+            throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
+          }
+          await _loadChartPositions();
+        } else {
+          result = await AuthApi.instance.placePendingOrder(
+            accountId: accountLogin,
+            symbol: symbol,
+            orderType: selectedType,
+            volume: lot,
+            price: pendingPrice!,
+            triggerPrice: stopLimitPrice,
+            stopLoss: sl,
+            takeProfit: tp,
+          );
+          if (result['success'] == false) {
+            throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the pending order.');
+          }
+          await _loadOtherPositionTabs();
+        }
+        if (!mounted || generation != _contextGeneration) return;
+        setState(() {
+          _orderSheetSubmitting = false;
+          _orderSheetSubmittingSide = null;
+          _orderSheetResultSuccess = true;
+          _orderSheetResultTitle = 'Order Successful!';
+          _orderSheetResultMessage = isMarket
+              ? '${marketSide!.toUpperCase()} ${lot.toStringAsFixed(2)} lots of $symbol\n${result['message']?.toString() ?? 'Order accepted by MT5.'}'
+              : '$activeLabel ${lot.toStringAsFixed(2)} lots of $symbol @ ${pendingPrice!.toStringAsFixed(_priceDigits)}\n${result['message']?.toString() ?? 'Pending order accepted by MT5.'}';
+        });
+      } catch (error) {
+        if (!mounted || generation != _contextGeneration) return;
+        setState(() {
+          _orderSheetSubmitting = false;
+          _orderSheetSubmittingSide = null;
+          _orderSheetResultSuccess = false;
+          _orderSheetResultTitle = 'Order Rejected';
+          _orderSheetResultMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+        });
+      } finally {
+        if (mounted && generation == _contextGeneration) {
+          setState(() => _placingChartOrder = false);
+        }
+      }
+    }
+
+    final pointStep = math.pow(10, -_priceDigits).toDouble();
+
+    void stepField(TextEditingController ctrl, int dir, double stepSize, {int? digits, double minVal = 0}) {
+      final base = double.tryParse(ctrl.text.trim()) ??
+          (_bid ?? (_candles.isNotEmpty ? _candles.last.close : 0.0));
+      final next = math.max(minVal, base + dir * stepSize);
+      setState(() => ctrl.text = next.toStringAsFixed(digits ?? _priceDigits));
+      syncChartPreview(selectedType);
+    }
+
+    Widget buildStepperArrows(VoidCallback onUp, VoidCallback onDown) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: submitting ? null : onUp,
+            child: Icon(Icons.keyboard_arrow_up_rounded, size: 15, color: scheme.onSurfaceVariant),
+          ),
+          InkWell(
+            onTap: submitting ? null : onDown,
+            child: Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      );
+    }
+
+    Widget buildPriceRowCard({
+      required String label,
+      required TextEditingController controller,
+      required double stepSize,
+      int? digits,
+      double minVal = 0,
+    }) {
+      return Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                enabled: !submitting,
+                textAlign: TextAlign.right,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                decoration: const InputDecoration(
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: (_) => syncChartPreview(selectedType),
+              ),
+            ),
+            const SizedBox(width: 6),
+            buildStepperArrows(
+              () => stepField(controller, 1, stepSize, digits: digits, minVal: minVal),
+              () => stepField(controller, -1, stepSize, digits: digits, minVal: minVal),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Material(
+      color: scheme.surface,
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) {
+          _orderSheetDragDy = 0;
+          _orderSheetDragHandled = false;
+        },
+        onVerticalDragUpdate: (details) {
+          _orderSheetDragDy += details.delta.dy;
+          if (!_orderSheetDragHandled && _orderSheetDragDy < -18 && stage < 2 && resultSuccess == null) {
+            _orderSheetDragHandled = true;
+            setState(() => _orderSheetStage = math.min(2, _orderSheetStage + 1));
+          } else if (!_orderSheetDragHandled && _orderSheetDragDy > 18 && stage > 0 && !submitting && resultSuccess == null) {
+            _orderSheetDragHandled = true;
+            setState(() => _orderSheetStage = math.max(0, _orderSheetStage - 1));
+          } else if (!_orderSheetDragHandled && _orderSheetDragDy > 26 && stage == 0 && !submitting) {
+            _orderSheetDragHandled = true;
+            _closeOrderEntrySheet();
+          }
+        },
+        onVerticalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (!_orderSheetDragHandled) {
+            if ((_orderSheetDragDy < -24 || velocity < -250) && stage < 2 && resultSuccess == null) {
+              setState(() => _orderSheetStage = math.min(2, _orderSheetStage + 1));
+            } else if (_orderSheetDragDy > 20 || velocity > 200) {
+              if (!submitting) {
+                if (stage > 0 && resultSuccess == null) {
+                  setState(() => _orderSheetStage = math.max(0, _orderSheetStage - 1));
+                } else {
+                  _closeOrderEntrySheet();
+                }
+              }
+            }
+          }
+          _orderSheetDragDy = 0;
+          _orderSheetDragHandled = false;
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: isFullExpanded && resultSuccess == null
+                ? BorderRadius.zero
+                : const BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.35))),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: (isFullExpanded && resultSuccess == null && availableHeight != null)
+                  ? availableHeight
+                  : MediaQuery.of(sheetContext).size.height * 0.78,
+            ),
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeInOutCubic,
+                alignment: Alignment.topCenter,
+                child: resultSuccess != null
+                    ? Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          14,
+                          20,
+                          MediaQuery.of(sheetContext).padding.bottom + 16,
+                        ),
+                        child: _buildTradeResultContent(
+                          sheetContext: sheetContext,
+                          success: resultSuccess,
+                          title: resultTitle,
+                          message: resultMessage,
+                          onDone: _closeOrderEntrySheet,
+                          onRetry: () => setState(() {
+                            _orderSheetResultSuccess = null;
+                            _orderSheetSubmitting = false;
+                          }),
+                        ),
+                      )
+                    : Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          8,
+                          16,
+                          MediaQuery.of(sheetContext).padding.bottom + (isCollapsed ? 6 : 12),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                          Center(
+                            child: Container(
+                              width: 38,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: isDark ? const Color(0xFF334B6E) : const Color(0xFFE2E8F0),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      symbol,
+                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                                    ),
+                                    if (!isCollapsed && description.isNotEmpty)
+                                      Text(
+                                        description,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (!isCollapsed) ...[
+                                ValueListenableBuilder<int>(
+                                  valueListenable: _chartQuoteRevision,
+                                  builder: (context, _, _) => Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _bid?.toStringAsFixed(_priceDigits) ?? '—',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF3B82F6),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _ask?.toStringAsFixed(_priceDigits) ?? '—',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFFE34D59),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ] else ...[
+                              GestureDetector(
+                                onTap: submitting ? null : () => toggleProtectionLine(isSl: true),
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: slController.text.trim().isNotEmpty
+                                        ? const Color(0xFFF59E0B).withValues(alpha: 0.18)
+                                        : null,
+                                    border: Border.all(
+                                      color: slController.text.trim().isNotEmpty
+                                          ? const Color(0xFFF59E0B)
+                                          : const Color(0xFFF59E0B).withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'SL',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFFF59E0B),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: submitting ? null : () => toggleProtectionLine(isSl: false),
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: tpController.text.trim().isNotEmpty
+                                        ? const Color(0xFF16A36A).withValues(alpha: 0.18)
+                                        : null,
+                                    border: Border.all(
+                                      color: tpController.text.trim().isNotEmpty
+                                          ? const Color(0xFF16A36A)
+                                          : const Color(0xFF16A36A).withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'TP',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF16A36A),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                icon: Icon(Icons.arrow_forward_rounded, size: 20, color: scheme.primary),
+                                onPressed: submitting ? null : expandSheet,
+                              ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            height: 30,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: orderTypes.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: 16),
+                              itemBuilder: (context, index) {
+                                final item = orderTypes[index];
+                                final selected = item.key == selectedType;
+                                return GestureDetector(
+                                  onTap: submitting
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            _orderSheetType = item.key;
+                                            _orderSheetValidationError = null;
+                                            if (item.key != 'market') {
+                                              prefillPendingPrice(item.key);
+                                            }
+                                          });
+                                          syncChartPreview(item.key);
+                                        },
+                                  child: Center(
+                                    child: Text(
+                                      item.label,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                                        color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          if (!isCollapsed) const SizedBox(height: 10),
+                          if (!isCollapsed) ...[
+                          Container(
+                            height: 44,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+                            ),
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Volume',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const Spacer(),
+                                SizedBox(
+                                  width: 68,
+                                  child: TextField(
+                                    controller: volumeController,
+                                    enabled: !submitting,
+                                    textAlign: TextAlign.right,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                                    decoration: const InputDecoration(
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                    onChanged: (_) {
+                                      setState(() {});
+                                      syncChartPreview(selectedType);
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                buildStepperArrows(
+                                  () {
+                                    final cur = double.tryParse(volumeController.text.trim()) ?? specs.min;
+                                    final next = ((cur + specs.step).clamp(specs.min, specs.max ?? 1000.0)).toDouble();
+                                    setState(() => volumeController.text = next.toStringAsFixed(2));
+                                    syncChartPreview(selectedType);
+                                  },
+                                  () {
+                                    final cur = double.tryParse(volumeController.text.trim()) ?? specs.min;
+                                    final next = ((cur - specs.step).clamp(specs.min, specs.max ?? 1000.0)).toDouble();
+                                    setState(() => volumeController.text = next.toStringAsFixed(2));
+                                    syncChartPreview(selectedType);
+                                  },
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 24,
+                                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                                ),
+                                Text(
+                                  'Lots',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SliderTheme(
+                            data: SliderTheme.of(sheetContext).copyWith(
+                              trackHeight: 2.5,
+                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                            ),
+                            child: Slider(
+                              value: currentLot,
+                              min: specs.min,
+                              max: maxSliderLot,
+                              onChanged: submitting
+                                  ? null
+                                  : (v) {
+                                      final snapped = ((v / specs.step).round() * specs.step)
+                                          .clamp(specs.min, maxSliderLot)
+                                          .toDouble();
+                                      setState(() => volumeController.text = snapped.toStringAsFixed(2));
+                                      syncChartPreview(selectedType);
+                                    },
+                            ),
+                          ),
+                          if (!isMarket) ...[
+                            buildPriceRowCard(
+                              label: isStopLimit ? 'Stop Price' : 'Price',
+                              controller: priceController,
+                              stepSize: pointStep * 10,
+                            ),
+                            if (isStopLimit) ...[
+                              const SizedBox(height: 8),
+                              buildPriceRowCard(
+                                label: 'Stop Limit Price',
+                                controller: triggerController,
+                                stepSize: pointStep * 10,
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                          ],
+                          if (isFullExpanded) ...[
+                            Container(
+                              height: 34,
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                              ),
+                              child: Row(
+                                children: [
+                                  for (final mode in const <({String key, String label})>[
+                                    (key: 'price', label: 'Price'),
+                                    (key: 'pips', label: 'Pips'),
+                                    (key: 'usd', label: 'USD'),
+                                  ])
+                                    Expanded(
+                                      child: GestureDetector(
+                                        onTap: submitting ? null : () => setState(() => _orderProtectionMode = mode.key),
+                                        child: Container(
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: _orderProtectionMode == mode.key
+                                                ? scheme.primary.withValues(alpha: isDark ? 0.25 : 0.12)
+                                                : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: _orderProtectionMode == mode.key
+                                                ? Border.all(color: scheme.primary.withValues(alpha: 0.6))
+                                                : null,
+                                          ),
+                                          child: Text(
+                                            mode.label,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: _orderProtectionMode == mode.key ? FontWeight.w800 : FontWeight.w500,
+                                              color: _orderProtectionMode == mode.key ? scheme.primary : scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          Container(
+                            height: 44,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(5),
+                                          border: Border.all(color: const Color(0xFFE34D59).withValues(alpha: 0.75)),
+                                        ),
+                                        child: const Text(
+                                          'SL',
+                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFE34D59)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: slController,
+                                          enabled: !submitting,
+                                          textAlign: TextAlign.right,
+                                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                          decoration: InputDecoration(
+                                            hintText: '0',
+                                            hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.7)),
+                                            filled: false,
+                                            border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
+                                            isDense: true,
+                                            contentPadding: EdgeInsets.zero,
+                                          ),
+                                          onChanged: (_) => syncChartPreview(selectedType),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      buildStepperArrows(
+                                        () => stepField(slController, 1, pointStep * 10),
+                                        () => stepField(slController, -1, pointStep * 10),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 24,
+                                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                                ),
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(5),
+                                          border: Border.all(color: const Color(0xFF16A36A).withValues(alpha: 0.75)),
+                                        ),
+                                        child: const Text(
+                                          'TP',
+                                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF16A36A)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: tpController,
+                                          enabled: !submitting,
+                                          textAlign: TextAlign.right,
+                                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                          decoration: InputDecoration(
+                                            hintText: '0',
+                                            hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.7)),
+                                            filled: false,
+                                            border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
+                                            isDense: true,
+                                            contentPadding: EdgeInsets.zero,
+                                          ),
+                                          onChanged: (_) => syncChartPreview(selectedType),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      buildStepperArrows(
+                                        () => stepField(tpController, 1, pointStep * 10),
+                                        () => stepField(tpController, -1, pointStep * 10),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (isFullExpanded)
+                            Builder(builder: (context) {
+                              final entryRef = isMarket
+                                  ? (_bid ?? _ask ?? (_candles.isNotEmpty ? _candles.last.close : 0.0))
+                                  : (double.tryParse(priceController.text.trim()) ??
+                                      _bid ??
+                                      (_candles.isNotEmpty ? _candles.last.close : 0.0));
+                              final slVal = double.tryParse(slController.text.trim()) ?? 0.0;
+                              final tpVal = double.tryParse(tpController.text.trim()) ?? 0.0;
+                              String formatProtectionMeta(double levelPrice, {required bool isSl}) {
+                                if (levelPrice <= 0 || entryRef <= 0) return '';
+                                if (_orderProtectionMode == 'pips') {
+                                  final pips = ((levelPrice - entryRef).abs() / (pointStep * 10));
+                                  return '${pips.toStringAsFixed(1)} pips';
+                                }
+                                final tick = _symbolTickSize > 0 ? _symbolTickSize : pointStep;
+                                final tickVal = _symbolTickValue;
+                                double amount;
+                                if (tickVal > 0) {
+                                  amount = ((levelPrice - entryRef).abs() / tick) * tickVal * currentLot;
+                                } else {
+                                  final spec = _symbolMarketDetails['specification'] is Map
+                                      ? (_symbolMarketDetails['specification'] as Map)
+                                      : const {};
+                                  final contract = double.tryParse(
+                                        (_symbolMarketDetails['contract_size'] ?? spec['contract_size'] ?? '1').toString(),
+                                      ) ??
+                                      1.0;
+                                  amount = (levelPrice - entryRef).abs() * contract * currentLot;
+                                }
+                                final curr = _symbolProfitCurrency.isNotEmpty ? _symbolProfitCurrency : 'USD';
+                                final sign = isSl ? '-' : '+';
+                                return '$sign${amount.toStringAsFixed(2)} $curr';
+                              }
+                              final slMeta = formatProtectionMeta(slVal, isSl: true);
+                              final tpMeta = formatProtectionMeta(tpVal, isSl: false);
+                              if (slMeta.isEmpty && tpMeta.isEmpty) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 4, left: 2, right: 2),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      slMeta,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFE34D59)),
+                                    ),
+                                    Text(
+                                      tpMeta,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF16A36A)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          if (validationError != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              validationError,
+                              style: const TextStyle(
+                                color: Color(0xFFDC2626),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          if (isMarket)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 46,
+                                    child: FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(0xFFE34D59),
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      onPressed: submitting ? null : () => submitOrder(marketSide: 'sell'),
+                                      child: submitting && submittingSide == 'sell'
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                            )
+                                          : const Text('Sell', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 46,
+                                    child: FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(0xFF2563EB),
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      onPressed: submitting ? null : () => submitOrder(marketSide: 'buy'),
+                                      child: submitting && submittingSide == 'buy'
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                            )
+                                          : const Text('Buy', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            SizedBox(
+                              height: 46,
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF2563EB),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: submitting ? null : () => submitOrder(),
+                                child: submitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : Text(
+                                        'Place $activeLabel',
+                                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                                      ),
+                              ),
+                            ),
+                          if (isFullExpanded) ...[
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: math.max(195.0, (availableHeight ?? 620.0) - (isStopLimit ? 470.0 : (isMarket ? 370.0 : 420.0))),
+                              child: _OrderLevelLadderChart(
+                                isDark: isDark,
+                                priceDigits: _priceDigits,
+                                pointSize: pointStep,
+                                tickSize: _symbolTickSize,
+                                fallbackPrice: _candles.isNotEmpty ? _candles.last.close : 0.0,
+                                liveBidListenable: _chartLiveBid,
+                                liveAskListenable: _chartLiveAsk,
+                                quoteRevision: _chartQuoteRevision,
+                                pendingPreview: _pendingOrderPreview,
+                                onLevelChanged: submitting ? null : _setPendingPreviewLevel,
+                              ),
+                            ),
+                          ],
+                          ],
+                                ],
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
   }
 
   Future<void> _placeChartOrder(String side) async {
@@ -2982,158 +4280,222 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                     ? _buildPositionsTab(foreground, muted)
                     : Column(
                         children: [
-          // Fixed control rail: tools on the left, scrollable timeframes
-          // in the center, and a dedicated return-to-live action on the right.
-          SizedBox(
-            height: 52,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: IconButton(
-                      tooltip: 'Indicators',
-                      padding: EdgeInsets.zero,
-                      icon: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Icon(
-                            Icons.show_chart_rounded,
-                            size: 21,
-                            color: _mt5Indicators.isNotEmpty ? theme.colorScheme.primary : null,
-                          ),
-                          if (_mt5Indicators.isNotEmpty)
-                            Positioned(
-                              right: -5,
-                              top: -4,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  '${_mt5Indicators.length}',
-                                  style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Colors.white),
+          // Compact MT5-style chart header bar: symbol context on the left,
+          // Indicator, Drawing, Timeframe, and Live controls on the right.
+          Container(
+            height: 44,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.35)),
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Text(
+                  '$_activeSymbol · $_timeframe',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                const Spacer(),
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: IconButton(
+                    tooltip: 'Indicators',
+                    padding: EdgeInsets.zero,
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(
+                          Icons.functions_rounded,
+                          size: 21,
+                          color: _mt5Indicators.isNotEmpty
+                              ? theme.colorScheme.primary
+                              : foreground.withValues(alpha: 0.85),
+                        ),
+                        if (_mt5Indicators.isNotEmpty)
+                          Positioned(
+                            right: -5,
+                            top: -4,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${_mt5Indicators.length}',
+                                style: const TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                      onPressed: _openMt5IndicatorsSheet,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: PopupMenuButton<String>(
-                      tooltip: 'Drawing tools',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 210),
-                      icon: Icon(Icons.edit_outlined, size: 20,
-                        color: _drawingTool != _DrawingTool.none
-                            ? theme.colorScheme.primary : null),
-                      onSelected: (value) {
-                        if (value == 'undo') { _removeLastDrawing(); return; }
-                        if (value == 'manager') { _showDrawingManager(); return; }
-                        if (value == 'properties') { _showDrawingProperties(); return; }
-                        if (value == 'delete') { _deleteSelectedDrawing(); return; }
-                        setState(() => _drawingTool = _DrawingTool.values.firstWhere((tool) => tool.name == value));
-                      },
-                      itemBuilder: (context) => [
-                        _drawingModeMenuItem(
-                          'none',
-                          'Cursor',
-                          _drawingTool == _DrawingTool.none,
-                        ),
-                        _drawingModeMenuItem(
-                          'horizontal',
-                          'Horizontal line',
-                          _drawingTool == _DrawingTool.horizontal,
-                        ),
-                        _drawingModeMenuItem(
-                          'trendline',
-                          'Trendline',
-                          _drawingTool == _DrawingTool.trendline,
-                        ),
-                        _drawingModeMenuItem(
-                          'fibonacci',
-                          'Fibonacci',
-                          _drawingTool == _DrawingTool.fibonacci,
-                        ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(value: 'undo', enabled: _drawings.isNotEmpty, child: const Text('Undo last drawing')),
-                        const PopupMenuItem(value: 'manager', child: Text('Drawing objects')),
-                        PopupMenuItem(value: 'properties', enabled: _selectedDrawingIndex != null, child: const Text('Drawing properties')),
-                        PopupMenuItem(value: 'delete', enabled: _selectedDrawingIndex != null, child: const Text('Delete selected')),
+                          ),
                       ],
                     ),
+                    onPressed: _openMt5IndicatorsSheet,
                   ),
-                  Container(
-                    width: 1,
-                    height: 22,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    color: theme.dividerColor,
-                  ),
-                  Expanded(
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      itemCount: _timeframes.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 4),
-                      itemBuilder: (context, index) {
-                        final tf = _timeframes[index];
-                        return Center(
-                          child: SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: ChoiceChip(
-                              label: Center(
-                                child: Text(tf, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                              ),
-                              selected: tf == _timeframe,
-                              onSelected: (_) {
-                                if (_timeframe == tf) return;
-                                setState(() {
-                                  _timeframe = tf;
-                                  _drawings.clear();
-                                  _selectedDrawingIndex = null;
-                                });
-                                _loadDrawings();
-                                _loadHistory();
-                              },
-                              visualDensity: VisualDensity.standard,
-                              materialTapTargetSize: MaterialTapTargetSize.padded,
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                            ),
-                          ),
-                        );
-                      },
+                ),
+                const SizedBox(width: 4),
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: PopupMenuButton<String>(
+                    tooltip: 'Drawing tools',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 210),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 19,
+                      color: _drawingTool != _DrawingTool.none
+                          ? theme.colorScheme.primary
+                          : foreground.withValues(alpha: 0.85),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    height: 42,
-                    child: TextButton.icon(
-                      onPressed: () => _candleChartKey.currentState?._jumpToLatest(),
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF16A36A),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        minimumSize: const Size(48, 42),
-                        tapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: (value) {
+                      if (value == 'undo') { _removeLastDrawing(); return; }
+                      if (value == 'manager') { _showDrawingManager(); return; }
+                      if (value == 'properties') { _showDrawingProperties(); return; }
+                      if (value == 'delete') { _deleteSelectedDrawing(); return; }
+                      setState(() => _drawingTool = _DrawingTool.values.firstWhere((tool) => tool.name == value));
+                    },
+                    itemBuilder: (context) => [
+                      _drawingModeMenuItem(
+                        'none',
+                        'Cursor',
+                        _drawingTool == _DrawingTool.none,
                       ),
-                      icon: const Icon(Icons.my_location_rounded, size: 16),
-                      label: const Text('Live', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      _drawingModeMenuItem(
+                        'horizontal',
+                        'Horizontal line',
+                        _drawingTool == _DrawingTool.horizontal,
+                      ),
+                      _drawingModeMenuItem(
+                        'trendline',
+                        'Trendline',
+                        _drawingTool == _DrawingTool.trendline,
+                      ),
+                      _drawingModeMenuItem(
+                        'fibonacci',
+                        'Fibonacci',
+                        _drawingTool == _DrawingTool.fibonacci,
+                      ),
+                      const PopupMenuDivider(),
+                      PopupMenuItem(value: 'undo', enabled: _drawings.isNotEmpty, child: const Text('Undo last drawing')),
+                      const PopupMenuItem(value: 'manager', child: Text('Drawing objects')),
+                      PopupMenuItem(value: 'properties', enabled: _selectedDrawingIndex != null, child: const Text('Drawing properties')),
+                      PopupMenuItem(value: 'delete', enabled: _selectedDrawingIndex != null, child: const Text('Delete selected')),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                PopupMenuButton<String>(
+                  tooltip: 'Timeframe',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 110),
+                  onSelected: (tf) {
+                    if (_timeframe == tf) return;
+                    setState(() {
+                      _timeframe = tf;
+                      _drawings.clear();
+                      _selectedDrawingIndex = null;
+                    });
+                    _loadDrawings();
+                    _loadHistory();
+                  },
+                  itemBuilder: (context) => [
+                    for (final tf in _timeframes)
+                      PopupMenuItem<String>(
+                        value: tf,
+                        height: 40,
+                        child: Row(
+                          children: [
+                            Text(
+                              tf,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: tf == _timeframe ? FontWeight.w800 : FontWeight.w500,
+                                color: tf == _timeframe ? theme.colorScheme.primary : null,
+                              ),
+                            ),
+                            if (tf == _timeframe) ...[
+                              const Spacer(),
+                              Icon(Icons.check_rounded, size: 16, color: theme.colorScheme.primary),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _timeframe,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: foreground,
+                      ),
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 4),
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: IconButton(
+                    tooltip: 'Order ticket',
+                    padding: EdgeInsets.zero,
+                    icon: const _Mt5OrderClockIcon(),
+                    onPressed: _openOrderEntrySheet,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: IconButton(
+                    tooltip: _showQuickTradeBar ? 'Hide quick trade bar' : 'Show quick trade bar',
+                    padding: EdgeInsets.zero,
+                    icon: _Mt5QuickTradeToggleIcon(active: _showQuickTradeBar),
+                    onPressed: () => setState(() => _showQuickTradeBar = !_showQuickTradeBar),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: IconButton(
+                    tooltip: 'Jump to live',
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.my_location_rounded,
+                      size: 19,
+                      color: Color(0xFF16A36A),
+                    ),
+                    onPressed: () => _candleChartKey.currentState?._jumpToLatest(),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
-            child: _loading
+            child: LayoutBuilder(
+              builder: (context, chartConstraints) => Stack(
+                children: [
+                  Positioned.fill(
+                    child: _loading
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -3220,6 +4582,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                             setState(() => _selectedDrawingIndex = index),
                         onDrawingUpdated: _updateDrawing,
                         selectedPosition: _selectedChartPosition,
+                        pendingPreview: _pendingOrderPreview,
                         draftStopLoss: _draftStopLoss,
                         draftTakeProfit: _draftTakeProfit,
                         pointSize: _symbolPointSize,
@@ -3234,11 +4597,25 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                         hasMoreHistory: _hasMoreHistory,
                         onLoadOlderHistory: _loadOlderHistory,
                         onPositionLevelChanged: _setChartDraftLevel,
+                        onPendingPreviewLevelChanged: _setPendingPreviewLevel,
+                        isOrderSheetOpen: _orderSheetVisible,
+                        onOrderSheetDismissed: _closeOrderEntrySheet,
                         allowPositionLevelDrag: !_isChartInvestorAccount,
                         onPositionSelected: _selectChartPosition,
                         onPositionDismissed: _dismissChartPositionPanel,
                       ),
                     ),
+                ),
+                if (_orderSheetVisible)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _buildInlineOrderEntrySheet(context, availableHeight: chartConstraints.maxHeight),
+                  ),
+              ],
+            ),
+            ),
           ),
           if (_selectedChartPosition != null)
             Builder(builder: (context) {
@@ -3391,14 +4768,17 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
             }),
           // Live directional tick pressure. This is an uptick/downtick proxy,
           // not exchange-reported executed buy/sell volume.
-          if (_selectedChartPosition == null)
+          if (_selectedChartPosition == null && !_orderSheetVisible)
             Builder(builder: (context) {
               final totalTicks = _uptickCount + _downtickCount;
               final sellRatio = totalTicks == 0 ? 0.5 : _downtickCount / totalTicks;
               final sellPercent = (sellRatio * 100).round();
               final buyPercent = 100 - sellPercent;
+              final bottomInset = (!_showQuickTradeBar || _fullscreen)
+                  ? MediaQuery.of(context).padding.bottom + 14.0
+                  : 8.0;
               return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -3434,119 +4814,193 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                 ),
               );
             }),
-          if (_selectedChartPosition == null && !_fullscreen)
+          if (_showQuickTradeBar && _selectedChartPosition == null && !_orderSheetVisible && !_fullscreen)
             SafeArea(
               top: false,
               child: ValueListenableBuilder<int>(
                 valueListenable: _chartQuoteRevision,
                 builder: (context, revision, child) => Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
                   child: Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 46,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFE34D59),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: SizedBox(
+                          height: 46,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFE34D59),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                             ),
-                          ),
-                          onPressed: !_isQuoteFresh || _placingChartOrder
-                              ? null
-                              : () => _placeChartOrder('sell'),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _bid?.toStringAsFixed(_priceDigits) ?? '—',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                            onPressed: _bid == null || _placingChartOrder
+                                ? null
+                                : () => _placeDirectChartOrder('sell'),
+                            child: _placingChartOrder && _placingChartSide == 'sell'
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              _bid?.toStringAsFixed(_priceDigits) ?? '—',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(Icons.trending_down_rounded, size: 15),
+                                          ],
+                                        ),
+                                        const Text(
+                                          'SELL',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 5),
-                                    const Icon(Icons.trending_down_rounded, size: 15),
-                                  ],
-                                ),
-                                const SizedBox(height: 1),
-                                const Text(
-                                  'SELL',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.3,
                                   ),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SizedBox(
-                        height: 46,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF16A36A),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: 5,
+                        child: Container(
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF0F1B2E) : theme.colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: theme.dividerColor.withValues(alpha: 0.55),
                             ),
                           ),
-                          onPressed: !_isQuoteFresh || _placingChartOrder
-                              ? null
-                              : () => _placeChartOrder('buy'),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _ask?.toStringAsFixed(_priceDigits) ?? '—',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 5),
-                                    const Icon(Icons.trending_up_rounded, size: 15),
-                                  ],
-                                ),
-                                const SizedBox(height: 1),
-                                const Text(
-                                  'BUY',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.3,
+                          child: Row(
+                            children: [
+                              InkWell(
+                                borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
+                                onTap: _placingChartOrder ? null : () => _stepQuickLot(-1),
+                                child: SizedBox(
+                                  width: 30,
+                                  height: 46,
+                                  child: Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 19,
+                                    color: foreground.withValues(alpha: 0.8),
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              Expanded(
+                                child: TextField(
+                                  controller: _quickLotController,
+                                  enabled: !_placingChartOrder,
+                                  textAlign: TextAlign.center,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: foreground,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(vertical: 8),
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
+                                onTap: _placingChartOrder ? null : () => _stepQuickLot(1),
+                                child: SizedBox(
+                                  width: 30,
+                                  height: 46,
+                                  child: Icon(
+                                    Icons.keyboard_arrow_up_rounded,
+                                    size: 19,
+                                    color: foreground.withValues(alpha: 0.8),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: 5,
+                        child: SizedBox(
+                          height: 46,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF16A36A),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: _ask == null || _placingChartOrder
+                                ? null
+                                : () => _placeDirectChartOrder('buy'),
+                            child: _placingChartOrder && _placingChartSide == 'buy'
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              _ask?.toStringAsFixed(_priceDigits) ?? '—',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(Icons.trending_up_rounded, size: 15),
+                                          ],
+                                        ),
+                                        const Text(
+                                          'BUY',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -3558,6 +5012,111 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       ),
     );
   }
+}
+
+class _Mt5OrderClockIcon extends StatelessWidget {
+  const _Mt5OrderClockIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: const Size(20, 20),
+      painter: _Mt5OrderClockPainter(),
+    );
+  }
+}
+
+class _Mt5OrderClockPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final rect = Rect.fromCircle(center: center, radius: size.width * 0.40);
+    final leftArc = Paint()
+      ..color = const Color(0xFFE34D59)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    final rightArc = Paint()
+      ..color = const Color(0xFF3B82F6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, math.pi * 0.58, math.pi * 0.84, false, leftArc);
+    canvas.drawArc(rect, -math.pi * 0.42, math.pi * 0.84, false, rightArc);
+    final handPaint = Paint()
+      ..color = const Color(0xFF94A3B8)
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(center, center + const Offset(0, -4.2), handPaint);
+    canvas.drawLine(center, center + const Offset(3.0, 2.2), handPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _Mt5QuickTradeToggleIcon extends StatelessWidget {
+  const _Mt5QuickTradeToggleIcon({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: active ? 1.0 : 0.45,
+      child: CustomPaint(
+        size: const Size(22, 16),
+        painter: _Mt5QuickTradeTogglePainter(),
+      ),
+    );
+  }
+}
+
+class _Mt5QuickTradeTogglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(3.5),
+    );
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width / 2, size.height),
+      Paint()..color = const Color(0xFFE34D59),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(size.width / 2, 0, size.width / 2, size.height),
+      Paint()..color = const Color(0xFF3B82F6),
+    );
+    canvas.restore();
+    canvas.drawLine(
+      Offset(size.width / 2, 0),
+      Offset(size.width / 2, size.height),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..strokeWidth = 1.0,
+    );
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(size.width / 2, size.height / 2),
+        width: size.width * 0.46,
+        height: size.height * 0.46,
+      ),
+      const Radius.circular(3),
+    );
+    canvas.drawRRect(pill, Paint()..color = const Color(0xFFCBD5E1));
+    canvas.drawRRect(
+      pill,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _QuoteValue extends StatelessWidget {
@@ -3700,9 +5259,13 @@ class _CandleChart extends StatefulWidget {
     required this.onDrawingSelected,
     required this.onDrawingUpdated,
     required this.onPositionLevelChanged,
+    this.onPendingPreviewLevelChanged,
+    this.isOrderSheetOpen = false,
+    this.onOrderSheetDismissed,
     required this.onPositionSelected,
     required this.onPositionDismissed,
     this.selectedPosition,
+    this.pendingPreview,
     this.draftStopLoss,
     this.draftTakeProfit,
     this.allowPositionLevelDrag = true,
@@ -3732,10 +5295,14 @@ class _CandleChart extends StatefulWidget {
   final ValueChanged<int?> onDrawingSelected;
   final void Function(int index, _ChartDrawing drawing) onDrawingUpdated;
   final void Function(Map<String, dynamic> position, bool isStopLoss, double price) onPositionLevelChanged;
+  final void Function(String field, double price)? onPendingPreviewLevelChanged;
+  final bool isOrderSheetOpen;
+  final VoidCallback? onOrderSheetDismissed;
   final bool allowPositionLevelDrag;
   final ValueChanged<Map<String, dynamic>> onPositionSelected;
   final VoidCallback onPositionDismissed;
   final Map<String, dynamic>? selectedPosition;
+  final _ChartPendingOrderPreview? pendingPreview;
   final double? draftStopLoss;
   final double? draftTakeProfit;
   final double pointSize;
@@ -3809,6 +5376,8 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
   Offset? _drawCurrent;
   bool _movingDrawing = false;
   int? _movingDrawingEndpoint;
+  String? _draggingPendingField;
+  double _pendingDragYOffset = 0.0;
   Offset? _moveStartPoint;
   double? _moveStartPrice;
   _ChartDrawing? _moveOriginal;
@@ -4124,6 +5693,31 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
     return bottom - fraction * (bottom - top);
   }
 
+  ({String field, double value})? _hitTestPendingPreviewLevel(Offset point, double width, double height) {
+    final preview = widget.pendingPreview;
+    if (preview == null || point.dx < 0 || point.dx > width) return null;
+    ({String field, double value})? nearest;
+    var distance = 22.0;
+    final candidates = <({String field, double? value})>[
+      (field: 'sl', value: preview.sl),
+      (field: 'tp', value: preview.tp),
+      (field: 'triggerPrice', value: preview.triggerPrice),
+      (field: 'price', value: preview.price > 0 ? preview.price : null),
+    ];
+    for (final item in candidates) {
+      final value = item.value;
+      if (value == null || !value.isFinite || value <= 0) continue;
+      final y = _priceToScreenY(value, width, height);
+      if (y == null) continue;
+      final delta = (point.dy - y).abs();
+      if (delta < distance) {
+        distance = delta;
+        nearest = (field: item.field, value: value);
+      }
+    }
+    return nearest;
+  }
+
   ({Map<String, dynamic> position, bool isStopLoss})? _hitTestPositionLevel(Offset point, double width, double height) {
     // The level tag is painted on the right-hand price axis. Accept
     // touches across the full chart width, not only inside the candle plot.
@@ -4422,6 +6016,14 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                 // Recognize SL/TP touches on both the dashed line and its
                 // price-axis label. This also makes the level visibly selectable.
                 if (widget.drawingTool == _DrawingTool.none) {
+                  if (widget.pendingPreview != null &&
+                      _hitTestPendingPreviewLevel(
+                        details.localPosition,
+                        constraints.maxWidth,
+                        constraints.maxHeight,
+                      ) != null) {
+                    return;
+                  }
                   // Resolve SL/TP before the entry line so a nearby
                   // protection level remains directly selectable.
                   final level = _hitTestPositionLevel(
@@ -4467,6 +6069,41 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                   _selectAt(details.localPosition.dx, constraints.maxWidth);
                 }
               },
+              onTapUp: (details) {
+                if (!widget.isOrderSheetOpen ||
+                    widget.onOrderSheetDismissed == null ||
+                    widget.drawingTool != _DrawingTool.none) {
+                  return;
+                }
+                if (_hitTestLivePriceTag(
+                  details.localPosition,
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                )) {
+                  return;
+                }
+                if (widget.pendingPreview != null &&
+                    _hitTestPendingPreviewLevel(
+                      details.localPosition,
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    ) != null) {
+                  return;
+                }
+                if (_hitTestPositionLevel(
+                      details.localPosition,
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    ) != null ||
+                    _hitTestPositionEntry(
+                      details.localPosition,
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    ) != null) {
+                  return;
+                }
+                widget.onOrderSheetDismissed!();
+              },
               onLongPressStart: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight),
               onLongPressMoveUpdate: (details) => _selectAt(details.localPosition.dx, constraints.maxWidth, localY: details.localPosition.dy, height: constraints.maxHeight),
               onScaleStart: (details) {
@@ -4475,9 +6112,25 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                 _lastChartWidth = constraints.maxWidth;
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
+                _draggingPendingField = null;
+                _pendingDragYOffset = 0.0;
                 _draggingPositionLevel = null;
                 _positionDragYOffset = 0;
-                if (widget.allowPositionLevelDrag && widget.drawingTool == _DrawingTool.none && details.pointerCount == 1) {
+                if (widget.pendingPreview != null &&
+                    widget.onPendingPreviewLevelChanged != null &&
+                    widget.drawingTool == _DrawingTool.none &&
+                    details.pointerCount == 1) {
+                  final hit = _hitTestPendingPreviewLevel(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
+                  if (hit != null) {
+                    _draggingPendingField = hit.field;
+                    final lineY = _priceToScreenY(hit.value, constraints.maxWidth, constraints.maxHeight);
+                    if (lineY != null) _pendingDragYOffset = details.localFocalPoint.dy - lineY;
+                  }
+                }
+                if (_draggingPendingField == null &&
+                    widget.allowPositionLevelDrag &&
+                    widget.drawingTool == _DrawingTool.none &&
+                    details.pointerCount == 1) {
                   _draggingPositionLevel = _hitTestPositionLevel(details.localFocalPoint, constraints.maxWidth, constraints.maxHeight);
                   if (_draggingPositionLevel != null) {
                     final levelKeys = _draggingPositionLevel!.isStopLoss
@@ -4490,7 +6143,8 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                   }
                 }
                 final selected = widget.selectedDrawingIndex;
-                if (_draggingPositionLevel == null &&
+                if (_draggingPendingField == null &&
+                    _draggingPositionLevel == null &&
                     widget.drawingTool == _DrawingTool.none &&
                     selected != null &&
                     selected >= 0 &&
@@ -4532,7 +6186,21 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                 _gestureStartScaleOffset = _priceScaleOffset;
                },
               onScaleUpdate: (details) {
-                if (_draggingPositionLevel != null && details.pointerCount == 1) {
+                if (_draggingPendingField != null && details.pointerCount == 1) {
+                  final adjustedPoint = Offset(details.localFocalPoint.dx, details.localFocalPoint.dy - _pendingDragYOffset);
+                  final rawPrice = _priceAt(adjustedPoint, constraints.maxWidth, constraints.maxHeight);
+                  final increment = widget.tickSize > 0
+                      ? widget.tickSize
+                      : widget.pointSize > 0
+                          ? widget.pointSize
+                          : math.pow(10, -widget.priceDigits).toDouble();
+                  final price = rawPrice == null || !rawPrice.isFinite
+                      ? null
+                      : (rawPrice / increment).roundToDouble() * increment;
+                  if (price != null && price.isFinite && price > 0) {
+                    widget.onPendingPreviewLevelChanged?.call(_draggingPendingField!, price);
+                  }
+                } else if (_draggingPositionLevel != null && details.pointerCount == 1) {
                   // Keep the initial finger-to-line offset to prevent a jump
                   // when the user grabs the line by its touch target.
                   final adjustedPoint = Offset(details.localFocalPoint.dx, details.localFocalPoint.dy - _positionDragYOffset);
@@ -4639,6 +6307,7 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
               },
               onScaleEnd: (details) async {
                 final canFling = !_movingDrawing &&
+                    _draggingPendingField == null &&
                     _draggingPositionLevel == null &&
                     !_hadPinchInGesture &&
                     widget.drawingTool == _DrawingTool.none &&
@@ -4646,6 +6315,8 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                     _gestureStartX! < constraints.maxWidth - 56;
                 _movingDrawing = false;
                 _movingDrawingEndpoint = null;
+                _draggingPendingField = null;
+                _pendingDragYOffset = 0.0;
                 _draggingPositionLevel = null;
                 _moveStartPoint = null;
                 _moveStartPrice = null;
@@ -4707,6 +6378,7 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                   priceScaleFactor: _priceScaleFactor,
                   priceScaleOffset: _priceScaleOffset,
                   panOffsetPx: _subPixelPanX,
+                  pendingPreview: widget.pendingPreview,
                   showCountdown: _showCandleCountdown,
                   rightPaddingSlots: _futurePaddingSlots,
                 ),
@@ -4922,6 +6594,7 @@ class _CandlePainter extends CustomPainter {
     this.priceScaleFactor = 1.0,
     this.priceScaleOffset = 0.0,
     this.panOffsetPx = 0.0,
+    this.pendingPreview,
     this.rightPaddingSlots = 0,
     this.showCountdown = true,
   });
@@ -4949,6 +6622,7 @@ class _CandlePainter extends CustomPainter {
   final double priceScaleFactor;
   final double priceScaleOffset;
   final double panOffsetPx;
+  final _ChartPendingOrderPreview? pendingPreview;
   // Nullable for compatibility with existing CustomPainter instances
   // retained during Flutter hot reload after this field was introduced.
   final int? rightPaddingSlots;
@@ -4990,6 +6664,14 @@ class _CandlePainter extends CustomPainter {
         final value = positionValue(position, keys);
         if (value != null && value > 0) chartPrices.add(value);
       }
+    }
+    if (pendingPreview != null) {
+      if (pendingPreview!.price > 0) chartPrices.add(pendingPreview!.price);
+      if (pendingPreview!.triggerPrice != null && pendingPreview!.triggerPrice! > 0) {
+        chartPrices.add(pendingPreview!.triggerPrice!);
+      }
+      if (pendingPreview!.sl != null && pendingPreview!.sl! > 0) chartPrices.add(pendingPreview!.sl!);
+      if (pendingPreview!.tp != null && pendingPreview!.tp! > 0) chartPrices.add(pendingPreview!.tp!);
     }
     final minPrice = chartPrices.reduce((a, b) => a < b ? a : b);
     final maxPrice = chartPrices.reduce((a, b) => a > b ? a : b);
@@ -5640,6 +7322,87 @@ class _CandlePainter extends CustomPainter {
       }
     }
 
+    if (pendingPreview != null) {
+      final preview = pendingPreview!;
+      void drawPreviewLine(double price, String label, Color lineColor, {bool dashed = false}) {
+        if (price < low || price > high) return;
+        final y = priceY(price);
+        final paint = Paint()
+          ..color = lineColor
+          ..strokeWidth = 1.4;
+        if (dashed) {
+          for (var x = plot.left; x < plot.right; x += 10) {
+            canvas.drawLine(Offset(x, y), Offset(math.min(x + 6, plot.right), y), paint);
+          }
+        } else {
+          canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), paint);
+        }
+        final handleX = plot.left + plot.width * 0.45;
+        canvas.drawCircle(
+          Offset(handleX, y),
+          3.4,
+          Paint()..color = isDark ? const Color(0xFF0B1220) : Colors.white,
+        );
+        canvas.drawCircle(
+          Offset(handleX, y),
+          3.4,
+          Paint()
+            ..color = lineColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+        final tagText = price.toStringAsFixed(priceDigits);
+        final tagTp = TextPainter(
+          text: TextSpan(
+            text: tagText,
+            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: right - 7);
+        const tagHeight = 17.0;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(plot.right + 2, y - tagHeight / 2, right - 4, tagHeight),
+            const Radius.circular(3),
+          ),
+          Paint()..color = lineColor,
+        );
+        tagTp.paint(canvas, Offset(plot.right + 4, y - tagTp.height / 2));
+
+        final labelTp = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(color: lineColor, fontSize: 9.5, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: math.max(40, plot.width - 18));
+        final labelY = (y - labelTp.height - 3).clamp(plot.top, plot.bottom - labelTp.height).toDouble();
+        labelTp.paint(canvas, Offset(plot.left + 4, labelY));
+      }
+
+      final entryColor = preview.isBuy ? const Color(0xFF2563EB) : const Color(0xFFE34D59);
+      if (preview.price > 0) {
+        drawPreviewLine(
+          preview.price,
+          '${preview.label.toUpperCase()} ${preview.volume.toStringAsFixed(2)}',
+          entryColor,
+        );
+      }
+      if (preview.triggerPrice != null && preview.triggerPrice! > 0) {
+        drawPreviewLine(
+          preview.triggerPrice!,
+          'STOP LIMIT PRICE',
+          isDark ? Colors.white : const Color(0xFF334155),
+        );
+      }
+      if (preview.sl != null && preview.sl! > 0) {
+        drawPreviewLine(preview.sl!, 'SL', const Color(0xFFF59E0B), dashed: true);
+      }
+      if (preview.tp != null && preview.tp! > 0) {
+        drawPreviewLine(preview.tp!, 'TP', const Color(0xFF16A36A), dashed: true);
+      }
+    }
+
     double drawingY(double value) => priceY(value).clamp(plot.top, plot.bottom).toDouble();
     void drawStyledLine(Canvas target, Offset a, Offset b, Paint paint, int style) {
       if (style == 0) {
@@ -5829,6 +7592,289 @@ class _CandlePainter extends CustomPainter {
     oldDelegate.priceScaleFactor != priceScaleFactor ||
     oldDelegate.priceScaleOffset != priceScaleOffset ||
     oldDelegate.panOffsetPx != panOffsetPx ||
+    oldDelegate.pendingPreview != pendingPreview ||
     oldDelegate.rightPaddingSlots != rightPaddingSlots ||
     oldDelegate.showCountdown != showCountdown;
+}
+
+class _OrderLevelLadderChart extends StatefulWidget {
+  const _OrderLevelLadderChart({
+    required this.isDark,
+    required this.priceDigits,
+    required this.pointSize,
+    required this.tickSize,
+    required this.fallbackPrice,
+    required this.liveBidListenable,
+    required this.liveAskListenable,
+    required this.quoteRevision,
+    required this.pendingPreview,
+    this.onLevelChanged,
+  });
+
+  final bool isDark;
+  final int priceDigits;
+  final double pointSize;
+  final double tickSize;
+  final double fallbackPrice;
+  final ValueListenable<double?> liveBidListenable;
+  final ValueListenable<double?> liveAskListenable;
+  final ValueListenable<int> quoteRevision;
+  final _ChartPendingOrderPreview? pendingPreview;
+  final void Function(String field, double price)? onLevelChanged;
+
+  @override
+  State<_OrderLevelLadderChart> createState() => _OrderLevelLadderChartState();
+}
+
+class _OrderLevelLadderChartState extends State<_OrderLevelLadderChart> {
+  String? _draggingField;
+  double _dragYOffset = 0.0;
+
+  ({double min, double max}) _computeRange(double? bid, double? ask) {
+    final prices = <double>[];
+    if (bid != null && bid > 0) prices.add(bid);
+    if (ask != null && ask > 0) prices.add(ask);
+    final preview = widget.pendingPreview;
+    if (preview != null) {
+      if (preview.price > 0) prices.add(preview.price);
+      if (preview.triggerPrice != null && preview.triggerPrice! > 0) prices.add(preview.triggerPrice!);
+      if (preview.sl != null && preview.sl! > 0) prices.add(preview.sl!);
+      if (preview.tp != null && preview.tp! > 0) prices.add(preview.tp!);
+    }
+    if (prices.isEmpty && widget.fallbackPrice > 0) prices.add(widget.fallbackPrice);
+    if (prices.isEmpty) return (min: 0.0, max: 1.0);
+    var minP = prices.reduce(math.min);
+    var maxP = prices.reduce(math.max);
+    final minSpan = math.max(widget.pointSize * 120, minP * 0.0015);
+    if (maxP - minP < minSpan) {
+      final mid = (minP + maxP) * 0.5;
+      minP = mid - minSpan * 0.5;
+      maxP = mid + minSpan * 0.5;
+    }
+    final pad = (maxP - minP) * 0.18;
+    return (min: minP - pad, max: maxP + pad);
+  }
+
+  double _priceToY(double price, double minP, double maxP, double height) {
+    const topPad = 14.0;
+    const bottomPad = 14.0;
+    final plotH = math.max(20.0, height - topPad - bottomPad);
+    final norm = (price - minP) / math.max(1e-9, maxP - minP);
+    return topPad + (1.0 - norm) * plotH;
+  }
+
+  double _yToPrice(double y, double minP, double maxP, double height) {
+    const topPad = 14.0;
+    const bottomPad = 14.0;
+    final plotH = math.max(20.0, height - topPad - bottomPad);
+    final norm = (1.0 - ((y - topPad) / plotH)).clamp(0.0, 1.0);
+    return minP + norm * (maxP - minP);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.quoteRevision,
+      builder: (context, _, _) {
+        final bid = widget.liveBidListenable.value;
+        final ask = widget.liveAskListenable.value;
+        final range = _computeRange(bid, ask);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: (details) {
+                final preview = widget.pendingPreview;
+                if (preview == null || widget.onLevelChanged == null) return;
+                String? nearestField;
+                var bestDist = 24.0;
+                for (final item in <({String field, double? val})>[
+                  (field: 'sl', val: preview.sl),
+                  (field: 'tp', val: preview.tp),
+                  (field: 'triggerPrice', val: preview.triggerPrice),
+                  (field: 'price', val: preview.price > 0 ? preview.price : null),
+                ]) {
+                  if (item.val == null || item.val! <= 0) continue;
+                  final y = _priceToY(item.val!, range.min, range.max, height);
+                  final dist = (details.localPosition.dy - y).abs();
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    nearestField = item.field;
+                    _dragYOffset = details.localPosition.dy - y;
+                  }
+                }
+                _draggingField = nearestField;
+              },
+              onVerticalDragUpdate: (details) {
+                if (_draggingField == null || widget.onLevelChanged == null) return;
+                final raw = _yToPrice(details.localPosition.dy - _dragYOffset, range.min, range.max, height);
+                final inc = widget.tickSize > 0
+                    ? widget.tickSize
+                    : (widget.pointSize > 0 ? widget.pointSize : math.pow(10, -widget.priceDigits).toDouble());
+                final snapped = (raw / inc).roundToDouble() * inc;
+                if (snapped.isFinite && snapped > 0) {
+                  widget.onLevelChanged!(_draggingField!, snapped);
+                }
+              },
+              onVerticalDragEnd: (_) {
+                _draggingField = null;
+                _dragYOffset = 0.0;
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: CustomPaint(
+                  size: Size(width, height),
+                  painter: _OrderLevelLadderPainter(
+                    isDark: widget.isDark,
+                    priceDigits: widget.priceDigits,
+                    minPrice: range.min,
+                    maxPrice: range.max,
+                    bid: bid,
+                    ask: ask,
+                    preview: widget.pendingPreview,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _OrderLevelLadderPainter extends CustomPainter {
+  const _OrderLevelLadderPainter({
+    required this.isDark,
+    required this.priceDigits,
+    required this.minPrice,
+    required this.maxPrice,
+    required this.bid,
+    required this.ask,
+    required this.preview,
+  });
+
+  final bool isDark;
+  final int priceDigits;
+  final double minPrice;
+  final double maxPrice;
+  final double? bid;
+  final double? ask;
+  final _ChartPendingOrderPreview? preview;
+
+  double _toY(double price, double height) {
+    const topPad = 14.0;
+    const bottomPad = 14.0;
+    final plotH = math.max(20.0, height - topPad - bottomPad);
+    final norm = (price - minPrice) / math.max(1e-9, maxPrice - minPrice);
+    return topPad + (1.0 - norm) * plotH;
+  }
+
+  void _drawDashedLine(Canvas canvas, double x1, double x2, double y, Paint paint) {
+    const dash = 4.0;
+    const gap = 3.0;
+    var x = x1;
+    while (x < x2) {
+      final end = math.min(x + dash, x2);
+      canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+      x += dash + gap;
+    }
+  }
+
+  void _drawAxisTag(Canvas canvas, double rightX, double y, String text, Color bg) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final boxW = tp.width + 10;
+    final boxH = 17.0;
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(rightX - boxW - 2, y - boxH * 0.5, boxW, boxH),
+      const Radius.circular(4),
+    );
+    canvas.drawRRect(rect, Paint()..color = bg);
+    tp.paint(canvas, Offset(rect.left + 5, y - tp.height * 0.5));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bg = isDark ? const Color(0xFF0E1624) : const Color(0xFFF8FAFC);
+    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
+    final plotRight = size.width - 68;
+    final gridPaint = Paint()
+      ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08)
+      ..strokeWidth = 1;
+    const gridRows = 7;
+    for (var i = 0; i <= gridRows; i++) {
+      final t = i / gridRows;
+      final p = minPrice + (maxPrice - minPrice) * t;
+      final y = _toY(p, size.height);
+      _drawDashedLine(canvas, 8, plotRight, y, gridPaint);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: p.toStringAsFixed(priceDigits),
+          style: TextStyle(
+            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.55),
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(size.width - tp.width - 6, y - tp.height * 0.5));
+    }
+
+    if (ask != null && ask! > 0) {
+      final y = _toY(ask!, size.height);
+      canvas.drawLine(Offset(8, y), Offset(plotRight, y), Paint()..color = const Color(0xFFE34D59)..strokeWidth = 1.1);
+      _drawAxisTag(canvas, size.width - 2, y, ask!.toStringAsFixed(priceDigits), const Color(0xFFE34D59));
+    }
+    if (bid != null && bid! > 0) {
+      final y = _toY(bid!, size.height);
+      canvas.drawLine(Offset(8, y), Offset(plotRight, y), Paint()..color = const Color(0xFF2563EB)..strokeWidth = 1.2);
+      _drawAxisTag(canvas, size.width - 2, y, bid!.toStringAsFixed(priceDigits), const Color(0xFF2563EB));
+    }
+
+    final p = preview;
+    if (p == null) return;
+
+    void drawDraggableLevel(double price, String label, Color color) {
+      if (price <= 0) return;
+      final y = _toY(price, size.height);
+      _drawDashedLine(canvas, 8, plotRight, y, Paint()..color = color..strokeWidth = 1.3);
+      final cx = plotRight * 0.48;
+      canvas.drawCircle(Offset(cx, y), 6.5, Paint()..color = color);
+      canvas.drawCircle(Offset(cx, y), 6.5, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 1.5);
+      final lp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      lp.paint(canvas, Offset(12, y - lp.height - 2));
+      _drawAxisTag(canvas, size.width - 2, y, price.toStringAsFixed(priceDigits), color);
+    }
+
+    if (p.price > 0) drawDraggableLevel(p.price, 'Price', const Color(0xFF64748B));
+    if (p.triggerPrice != null && p.triggerPrice! > 0) {
+      drawDraggableLevel(p.triggerPrice!, 'Stop Limit', const Color(0xFFF59E0B));
+    }
+    if (p.tp != null && p.tp! > 0) drawDraggableLevel(p.tp!, 'TP', const Color(0xFF16A36A));
+    if (p.sl != null && p.sl! > 0) drawDraggableLevel(p.sl!, 'SL', const Color(0xFFF59E0B));
+  }
+
+  @override
+  bool shouldRepaint(covariant _OrderLevelLadderPainter oldDelegate) =>
+      oldDelegate.isDark != isDark ||
+      oldDelegate.minPrice != minPrice ||
+      oldDelegate.maxPrice != maxPrice ||
+      oldDelegate.bid != bid ||
+      oldDelegate.ask != ask ||
+      oldDelegate.preview != preview;
 }

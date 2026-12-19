@@ -39,6 +39,7 @@ import 'pages/security_center_page.dart';
 import 'pages/trade_pattern_analysis_page.dart';
 import 'services/display_refresh_rate_service.dart';
 import 'services/auth_api.dart';
+import 'services/app_usage_telemetry.dart';
 import 'services/flutter_app_websocket_service.dart';
 import 'services/market_favorites.dart';
 import 'utils/financial_value_parser.dart';
@@ -1396,6 +1397,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _handleUnauthorizedSession,
     );
     _currentThemeMode = widget.themeMode;
+    unawaited(AppUsageTelemetry.instance.initialize());
+    unawaited(AppUsageTelemetry.instance.startSession());
+    AppUsageTelemetry.instance.trackScreen(_selectedPage);
     AppNotificationCenter.instance.portfolioPositionsNotifier.addListener(
       _applyLivePortfolioPnl,
     );
@@ -1531,6 +1535,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _applyLivePortfolioPnl,
     );
     _unauthorizedSubscription?.cancel();
+    unawaited(AppUsageTelemetry.instance.dispose());
     unawaited(AppNotificationCenter.instance.stopPositionMonitoring());
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_handleFocusChange);
@@ -1554,12 +1559,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
+      unawaited(AppUsageTelemetry.instance.startSession());
       // Re-read the account list after returning to the app so Primary changes
       // made by Admin/Manager are reflected on the client device.
       unawaited(_loadTradingAccounts(refresh: true));
       // Notification data is fetched when the user opens the notification center.
       unawaited(AppNotificationCenter.instance.resumePositionMonitoring());
     } else if (state == AppLifecycleState.paused) {
+      AppUsageTelemetry.instance.endSession();
       // `inactive` is transient (system UI, permission prompts, notification
       // shade). Keep the WebSocket alive until the app is actually backgrounded.
       unawaited(AppNotificationCenter.instance.pausePositionMonitoring());
@@ -2100,6 +2107,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _selectedPage = page;
       if (page == 'Transactions') _activityRefreshToken++;
     });
+    AppUsageTelemetry.instance.trackScreen(page);
     if (page == 'Trading Accounts' || page == 'Demo Accounts') {
       unawaited(_loadTradingAccounts(refresh: true));
     }

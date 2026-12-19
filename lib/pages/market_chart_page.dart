@@ -87,26 +87,21 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   Timer? _quoteUiTimer;
   Timer? _quoteHealthTimer;
   DateTime? _lastQuoteReceivedAt;
-  int? _lastQuoteTickTime;
   static const Duration _quoteUiInterval = Duration(milliseconds: 50);
-  static const Duration _quoteMaxAge = Duration(seconds: 3);
-  static const int _maxQuoteTickAgeSeconds = 10;
+  static const Duration _quoteMaxAge = Duration(seconds: 30);
+  static const int _maxQuoteTickAgeSeconds = 300;
   bool get _isQuoteFresh {
     final receivedAt = _lastQuoteReceivedAt;
-    final tickTime = _lastQuoteTickTime;
-    if (receivedAt == null || tickTime == null || _bid == null || _ask == null) return false;
-    final now = DateTime.now();
-    final receivedAge = now.difference(receivedAt);
-    final tickAge = now.millisecondsSinceEpoch ~/ 1000 - tickTime;
-    return !receivedAge.isNegative && receivedAge <= _quoteMaxAge && tickAge >= -5 && tickAge <= _maxQuoteTickAgeSeconds;
+    if (receivedAt == null || _bid == null || _ask == null) return false;
+    final receivedAge = DateTime.now().difference(receivedAt);
+    return !receivedAge.isNegative && receivedAge <= _quoteMaxAge;
   }
   void _ensureQuoteHealthTimer() {
-    _quoteHealthTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+    _quoteHealthTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
       if (!mounted || !_isLive || _isQuoteFresh) return;
-      setState(() { _isLive = false; _bid = null; _ask = null; });
-      _chartLiveBid.value = null;
-      _chartLiveAsk.value = null;
-      _chartQuoteRevision.value++;
+      // Mark feed stale without erasing the last known bid/ask from the chart
+      // or Buy/Sell buttons during quiet market pauses.
+      setState(() => _isLive = false);
     });
   }
   final ValueNotifier<int> _chartQuoteRevision = ValueNotifier<int>(0);
@@ -206,7 +201,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _quoteUiTimer?.cancel();
     _quoteUiTimer = null;
     _lastQuoteReceivedAt = null;
-    _lastQuoteTickTime = null;
     _savingPositionChanges = false;
     _positionPanelResultSuccess = null;
     _positionPanelResultTitle = '';
@@ -393,7 +387,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     _contextGeneration++; _historyGeneration++; _olderHistoryRequestId++; _activeRequestId = null;
     _ws.sendJson({'type': 'symbols_unsubscribe'});
     _quoteUiTimer?.cancel(); _quoteUiTimer = null;
-    _lastQuoteReceivedAt = null; _lastQuoteTickTime = null;
+    _lastQuoteReceivedAt = null;
     _chartLiveBid.value = null; _chartLiveAsk.value = null; _chartQuoteRevision.value++;
     setState(() {
       _activeSymbol = symbol;
@@ -432,7 +426,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       final cacheIsFresh = cachedBid != null && cachedBid > 0 && cachedAsk != null && cachedAsk >= cachedBid && cachedTime != null && nowSeconds - cachedTime >= -5 && nowSeconds - cachedTime <= _maxQuoteTickAgeSeconds;
       if (cacheIsFresh) {
         _lastQuoteReceivedAt = DateTime.now();
-        _lastQuoteTickTime = cachedTime;
         setState(() { _bid = cachedBid; _ask = cachedAsk; _isLive = true; });
         _chartLiveBid.value = cachedBid;
         _chartLiveAsk.value = cachedAsk;
@@ -2754,7 +2747,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       if (mounted) {
         setState(() { _isLive = false; _bid = null; _ask = null; });
         _lastQuoteReceivedAt = null;
-        _lastQuoteTickTime = null;
         _chartLiveBid.value = null;
         _chartLiveAsk.value = null;
         _chartQuoteRevision.value++;
@@ -2771,9 +2763,8 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     final ask = (message['ask'] as num?)?.toDouble();
     final tickTime = (message['time'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    if (!mounted || bid == null || ask == null || !bid.isFinite || !ask.isFinite || bid <= 0 || ask < bid || nowSeconds - tickTime < -5 || nowSeconds - tickTime > _maxQuoteTickAgeSeconds) return;
+    if (!mounted || bid == null || ask == null || !bid.isFinite || !ask.isFinite || bid <= 0 || ask < bid || nowSeconds - tickTime < -_maxQuoteTickAgeSeconds || nowSeconds - tickTime > _maxQuoteTickAgeSeconds) return;
     _lastQuoteReceivedAt = DateTime.now();
-    _lastQuoteTickTime = tickTime;
 
     // Keep the market state current for calculations, but do not rebuild the
     // complete page for every incoming quote. The chart is visually refreshed
@@ -5799,12 +5790,16 @@ class _CandlePainter extends CustomPainter {
           .round()
           .clamp(0, candles.length - 1));
     }
+    double? lastLabelRight;
     for (final index in labels) {
       final date = DateTime.fromMillisecondsSinceEpoch(candles[index].time * 1000, isUtc: true);
       final text = candles[index].time == 0 ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+      if (text.isEmpty) continue;
       final tp = TextPainter(text: TextSpan(text: text, style: axisStyle.copyWith(fontSize: 8)), textDirection: TextDirection.ltr)..layout();
       final x = (plot.left + step * (index + 0.5) + panOffsetPx - tp.width / 2).clamp(plot.left, plot.right - tp.width).toDouble();
+      if (lastLabelRight != null && x < lastLabelRight + 8.0) continue;
       tp.paint(canvas, Offset(x, size.height - bottom + 3));
+      lastLabelRight = x + tp.width;
     }
   }
 

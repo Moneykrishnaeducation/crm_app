@@ -373,6 +373,7 @@ class FlutterAppWebSocketService {
         protocols: const <String>[],
         headers: <String, dynamic>{
           'Authorization': 'Bearer $token',
+          if (!kIsWeb) 'User-Agent': AppAttestationHeaders.userAgent,
           ...AppAttestationHeaders.build(method: 'WS', path: wsUri.path),
         },
       );

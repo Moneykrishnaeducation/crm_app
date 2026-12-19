@@ -18,6 +18,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.net.URI
 import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
@@ -49,8 +50,21 @@ class TradeLiveUpdateService : Service() {
         private const val APP_ID = "com.vtindex.crm"
         private const val APP_SIGNING_SECRET = "vti-flutter-app-gate-2026-hmac-v1"
 
-        private fun computeAppSignature(timestamp: String, method: String, path: String): String {
-            val payload = "$APP_ID:$timestamp:${method.uppercase(Locale.US)}:$path"
+        private val secureRandom = SecureRandom()
+
+        private fun generateNonce(): String {
+            val bytes = ByteArray(16)
+            secureRandom.nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        private fun computeAppSignature(
+            timestamp: String,
+            nonce: String,
+            method: String,
+            path: String,
+        ): String {
+            val payload = "$APP_ID:$timestamp:$nonce:${method.uppercase(Locale.US)}:$path"
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(APP_SIGNING_SECRET.toByteArray(Charsets.UTF_8), "HmacSHA256"))
             return mac.doFinal(payload.toByteArray(Charsets.UTF_8))
@@ -148,13 +162,15 @@ class TradeLiveUpdateService : Service() {
         val request = try {
             val wsPath = URI(endpoint).path?.takeIf { it.isNotBlank() } ?: "/ws/flutter/"
             val timestamp = (System.currentTimeMillis() / 1000L).toString()
-            val signature = computeAppSignature(timestamp, "WS", wsPath)
+            val nonce = generateNonce()
+            val signature = computeAppSignature(timestamp, nonce, "WS", wsPath)
             Request.Builder()
                 .url(endpoint)
                 .header("Authorization", "Bearer $token")
                 .header("User-Agent", "VTIndex-Mobile/bg (Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT}; $APP_ID; Background)")
                 .header("X-VT-App-Id", APP_ID)
                 .header("X-VT-App-Timestamp", timestamp)
+                .header("X-VT-App-Nonce", nonce)
                 .header("X-VT-App-Signature", signature)
                 .build()
         } catch (e: Exception) {

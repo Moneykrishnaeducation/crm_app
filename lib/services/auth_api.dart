@@ -419,7 +419,10 @@ class AuthApi {
     Uri uri, {
     bool includeSessionHeaders = true,
   }) {
-    final headers = <String, String>{'Accept': 'application/json'};
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      if (!kIsWeb) 'User-Agent': AppAttestationHeaders.userAgent,
+    };
     if (includeSessionHeaders) {
       if (_cookies.isNotEmpty) {
         headers['Cookie'] = _cookies.entries

@@ -969,6 +969,37 @@ class AuthApi {
     };
   }
 
+  /// Submit privacy-minimized app usage events through the authenticated
+  /// client API session. Uses the existing response encryption and attestation
+  /// pipeline; telemetry failures must never interrupt trading or navigation.
+  Future<Map<String, dynamic>> trackAppUsageEvents({
+    required String installationId,
+    required String sessionId,
+    required String appVersion,
+    required String androidVersion,
+    required String deviceModel,
+    required List<Map<String, dynamic>> events,
+  }) {
+    if (events.isEmpty) {
+      return Future<Map<String, dynamic>>.value(<String, dynamic>{
+        'success': true,
+        'accepted': 0,
+      });
+    }
+    return _request(
+      'POST',
+      'app-usage/events/',
+      body: <String, dynamic>{
+        'installation_id': installationId,
+        'app_version': appVersion,
+        'android_version': androidVersion,
+        'device_model': deviceModel,
+        'events': events.take(30).toList(growable: false),
+      },
+      timeout: const Duration(seconds: 12),
+    );
+  }
+
   Future<Map<String, dynamic>> registerPushDeviceToken({
     required String token,
     required String platform,

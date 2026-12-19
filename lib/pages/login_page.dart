@@ -245,6 +245,7 @@ class _LoginPageState extends State<LoginPage> {
       );
       await AuthApi.instance.getProfile();
       unawaited(AppUsageTelemetry.instance.onAuthenticated());
+      unawaited(AppUsageTelemetry.instance.onAuthenticated());
       if (!mounted) return;
       AppHaptics.selectionClick();
       widget.onLogin?.call();

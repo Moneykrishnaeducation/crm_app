@@ -731,8 +731,8 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       final result = await AuthApi.instance.modifyPosition(
         accountId: accountLogin,
         ticket: ticket,
-        stopLoss: slChanged ? newSl : null,
-        takeProfit: tpChanged ? newTp : null,
+        stopLoss: newSl,
+        takeProfit: newTp,
       );
       if (result['success'] == false) {
         throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the modification.');

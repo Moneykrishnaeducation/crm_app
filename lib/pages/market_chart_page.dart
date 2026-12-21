@@ -738,7 +738,11 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
 
   void _applyLivePortfolioPositions() {
     final center = AppNotificationCenter.instance;
-    if (!center.hasPortfolioSnapshot || !mounted) return;
+    if (!center.hasPortfolioSnapshot ||
+        !center.monitorsAccount(widget.accountLogin) ||
+        !mounted) {
+      return;
+    }
     final rows = center.portfolioPositionsNotifier.value
         .where((row) => (row['_accountId'] ?? '').toString() == widget.accountLogin)
         .map((row) => Map<String, dynamic>.from(row))

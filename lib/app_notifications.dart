@@ -229,6 +229,10 @@ class AppNotificationCenter {
   final ValueNotifier<List<Map<String, dynamic>>> portfolioPositionsNotifier =
       ValueNotifier<List<Map<String, dynamic>>>(<Map<String, dynamic>>[]);
   bool hasPortfolioSnapshot = false;
+
+  bool monitorsAccount(String accountId) => _portfolioAccounts.any(
+    (account) => (account['accountId'] ?? '').toString() == accountId,
+  );
   int _monitorFrameVersion = 0;
   int get monitorFrameVersion => _monitorFrameVersion;
   final Map<String, ({double sl, double tp})> _knownPositionProtections =

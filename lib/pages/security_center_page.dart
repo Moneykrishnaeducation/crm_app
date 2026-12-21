@@ -2552,7 +2552,7 @@ class _SecurityReferenceSubPageState extends State<_SecurityReferenceSubPage> {
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      'Both actions require your CRM password. Requests are reviewed by our support team; your account remains active until approval.',
+                      'Both actions require biometric or CRM password verification. Requests are reviewed by our support team; your account remains active until approval.',
                       style: TextStyle(
                         color: muted,
                         fontSize: 11,
@@ -2674,7 +2674,15 @@ class _SecurityReferenceSubPageState extends State<_SecurityReferenceSubPage> {
         : 'Account deletion is permanent once approved. Your account remains active while the request is pending.';
     final passwordController = TextEditingController();
     final reasonController = TextEditingController();
+    final bio = BiometricSignIn.instance;
+    final biometricReady = await bio.isEnabled() && await bio.isAvailable();
+    if (!context.mounted) {
+      passwordController.dispose();
+      reasonController.dispose();
+      return;
+    }
     var submitting = false;
+    var biometricBusy = false;
     var obscurePassword = true;
     String? errorMessage;
     final confirmed = await showModalBottomSheet<bool>(
@@ -2747,9 +2755,99 @@ class _SecurityReferenceSubPageState extends State<_SecurityReferenceSubPage> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    if (biometricReady) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: (submitting || biometricBusy)
+                              ? null
+                              : () async {
+                                  setSheetState(() {
+                                    biometricBusy = true;
+                                    errorMessage = null;
+                                  });
+                                  try {
+                                    await AuthApi.instance
+                                        .verifyBiometricSession(
+                                          bio.signMessage,
+                                        );
+                                    if (!sheetContext.mounted) return;
+                                    setSheetState(() {
+                                      biometricBusy = false;
+                                      submitting = true;
+                                    });
+                                    await AuthApi.instance
+                                        .submitAccountClosureRequest(
+                                          biometricVerified: true,
+                                          reason: reasonController.text.trim(),
+                                          requestType: deactivate
+                                              ? 'deactivate'
+                                              : 'delete',
+                                        );
+                                    if (!sheetContext.mounted) return;
+                                    Navigator.pop(sheetContext, true);
+                                  } catch (error) {
+                                    if (!sheetContext.mounted) return;
+                                    AppHaptics.heavyImpact();
+                                    setSheetState(() {
+                                      biometricBusy = false;
+                                      submitting = false;
+                                      errorMessage = error is AuthApiException
+                                          ? error.message
+                                          : 'Biometric verification failed. Enter your CRM login password instead.';
+                                    });
+                                  }
+                                },
+                          icon: biometricBusy
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(LucideIcons.fingerprint, size: 18),
+                          label: Text(
+                            biometricBusy
+                                ? 'Verifying biometrics...'
+                                : 'Verify & submit with biometrics',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Divider(
+                              color: Theme.of(
+                                sheetContext,
+                              ).colorScheme.outlineVariant,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(
+                              'or use CRM password',
+                              style: TextStyle(
+                                color: Theme.of(
+                                  sheetContext,
+                                ).colorScheme.onSurfaceVariant,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Divider(
+                              color: Theme.of(
+                                sheetContext,
+                              ).colorScheme.outlineVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
                       controller: passwordController,
-                      enabled: !submitting,
+                      enabled: !submitting && !biometricBusy,
                       obscureText: obscurePassword,
                       onChanged: (_) {
                         if (errorMessage != null) {

@@ -2081,20 +2081,34 @@ class AuthApi {
       _request('GET', 'profile/security/account-closure/');
 
   Future<Map<String, dynamic>> submitAccountClosureRequest({
-    required String password,
+    String? password,
+    bool biometricVerified = false,
     required String reason,
     String requestType = 'delete',
-  }) => _request(
-    'POST',
-    'profile/security/account-closure/',
-    body: {
-      'password': password,
-      'reason': reason,
-      'confirm_closure': true,
-      'request_type': requestType,
-    },
-    encryptProfileBody: true,
-  );
+  }) {
+    if (!biometricVerified && (password == null || password.isEmpty)) {
+      throw const AuthApiException(
+        'Verify with biometrics or enter your CRM login password.',
+      );
+    }
+    final endpoint = requestType == 'deactivate'
+        ? 'profile/security/account-deactivation/'
+        : 'profile/security/account-closure/';
+    return _request(
+      'POST',
+      endpoint,
+      body: {
+        if (biometricVerified)
+          'biometric_verified': true
+        else
+          'password': password,
+        'reason': reason,
+        'confirm_closure': true,
+        'request_type': requestType,
+      },
+      encryptProfileBody: true,
+    );
+  }
 
   Future<Map<String, dynamic>> requestProfileEncryptionKey() =>
       _request('GET', 'profile/security/request-encryption-key/');

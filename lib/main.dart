@@ -43,6 +43,7 @@ import 'services/app_usage_telemetry.dart';
 import 'services/flutter_app_websocket_service.dart';
 import 'services/market_favorites.dart';
 import 'utils/financial_value_parser.dart';
+import 'widgets/app_skeletonizer.dart';
 import 'widgets/instrument_flag_badge.dart';
 
 part 'widgets/app_header.dart';
@@ -2582,6 +2583,96 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildDashboardStartupState() {
+    final theme = Theme.of(context);
+    if (_accountsLoading) {
+      final horizontalPadding = MediaQuery.sizeOf(context).width >= 700
+          ? 24.0
+          : 16.0;
+      Widget block(double height, {double? width}) => Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(18),
+        ),
+      );
+      return Container(
+        color: theme.scaffoldBackgroundColor,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: AppSkeletonizer(
+              enabled: true,
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  12,
+                  horizontalPadding,
+                  104 + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    block(136),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(child: block(176)),
+                        const SizedBox(width: 14),
+                        Expanded(child: block(176)),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    block(18, width: 150),
+                    const SizedBox(height: 10),
+                    block(76),
+                    const SizedBox(height: 22),
+                    block(18, width: 120),
+                    const SizedBox(height: 10),
+                    block(150),
+                    const SizedBox(height: 22),
+                    block(18, width: 130),
+                    const SizedBox(height: 10),
+                    block(280),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 32,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _accountsError ?? 'Unable to load your trading accounts.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => unawaited(_loadTradingAccounts(refresh: true)),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final primaryIndex = _primaryTabIndex;
@@ -2649,24 +2740,26 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                     _buildPrimaryTabLayer(
                                       index: 0,
                                       activeIndex: primaryIndex,
-                                      builder: () => BrokerDashboardPage(
-                                        accounts:
-                                            List<BrokerAccount>.unmodifiable(
-                                              _accounts,
+                                      builder: () => _accountsLoading ||
+                                              _accountsError != null
+                                          ? _buildDashboardStartupState()
+                                          : BrokerDashboardPage(
+                                              accounts: List<BrokerAccount>.unmodifiable(
+                                                _accounts,
+                                              ),
+                                              onRefreshAccounts: () =>
+                                                  _loadTradingAccounts(refresh: true),
+                                              balanceVisible: _balanceVisible,
+                                              onToggleBalance: () => setState(
+                                                () => _balanceVisible =
+                                                    !_balanceVisible,
+                                              ),
+                                              onSelectPage: _selectPage,
+                                              onOpenReport: _openDashboardTradeReport,
+                                              onOpenMarketChart: _openMarketChart,
+                                              scrollController:
+                                                  _dashboardScrollController,
                                             ),
-                                        onRefreshAccounts: () =>
-                                            _loadTradingAccounts(refresh: true),
-                                        balanceVisible: _balanceVisible,
-                                        onToggleBalance: () => setState(
-                                          () => _balanceVisible =
-                                              !_balanceVisible,
-                                        ),
-                                        onSelectPage: _selectPage,
-                                        onOpenReport: _openDashboardTradeReport,
-                                        onOpenMarketChart: _openMarketChart,
-                                        scrollController:
-                                            _dashboardScrollController,
-                                      ),
                                     ),
                                     _buildPrimaryTabLayer(
                                       index: 1,

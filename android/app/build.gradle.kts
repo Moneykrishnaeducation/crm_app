@@ -38,6 +38,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.vtindex.crm"
@@ -51,6 +55,13 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        val appSigningSecret = (resolveSigningProp("VT_APP_SIGNING_SECRET", "vtAppSigningSecret")
+            ?: "vti-flutter-app-gate-2026-hmac-v1").replace("\"", "\\\"")
+        val releaseCertSha256 = (resolveSigningProp("VT_RELEASE_CERT_SHA256", "vtReleaseCertSha256")
+            ?: "").replace("\"", "\\\"")
+        buildConfigField("String", "VT_APP_SIGNING_SECRET", "\"$appSigningSecret\"")
+        buildConfigField("String", "EXPECTED_SIGNING_CERT_SHA256", "\"$releaseCertSha256\"")
     }
 
     signingConfigs {

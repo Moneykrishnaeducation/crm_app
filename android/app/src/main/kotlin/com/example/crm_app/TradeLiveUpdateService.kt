@@ -48,7 +48,8 @@ class TradeLiveUpdateService : Service() {
         private const val CHANNEL_ID = "vt_live_updates_channel"
         private const val PREFS = "vt_trade_live_service"
         private const val APP_ID = "com.vtindex.crm"
-        private const val APP_SIGNING_SECRET = "vti-flutter-app-gate-2026-hmac-v1"
+        private val APP_SIGNING_SECRET: String
+            get() = BuildConfig.VT_APP_SIGNING_SECRET
 
         private val secureRandom = SecureRandom()
 
@@ -100,6 +101,10 @@ class TradeLiveUpdateService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!BuildConfig.DEBUG && !AppIntegrityGuard.assess(this).ok) {
+            stopSelf()
+            return
+        }
         ensureChannel()
     }
 

@@ -9,7 +9,9 @@
 [CmdletBinding()]
 param(
     [string]$Version,
-    [string]$VersionCode
+    [string]$VersionCode,
+    [string]$SigningSecret = $env:VT_APP_SIGNING_SECRET,
+    [string]$ReleaseCertSha256 = $env:VT_RELEASE_CERT_SHA256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -125,12 +127,30 @@ while ($true) {
     $VersionCode = $null
 }
 
+$symbolsDir = Join-Path $RootDir 'build\app\outputs\symbols'
+$flutterArgs = @(
+    'build',
+    'apk',
+    '--release',
+    "--build-name=$Version",
+    "--build-number=$parsedCode",
+    '--obfuscate',
+    "--split-debug-info=$symbolsDir"
+)
+if (-not [string]::IsNullOrWhiteSpace($SigningSecret)) {
+    $env:VT_APP_SIGNING_SECRET = $SigningSecret
+    $flutterArgs += "--dart-define=VT_APP_SIGNING_SECRET=$SigningSecret"
+}
+if (-not [string]::IsNullOrWhiteSpace($ReleaseCertSha256)) {
+    $env:VT_RELEASE_CERT_SHA256 = $ReleaseCertSha256
+}
+
 Write-Host ''
 Write-Host ("Building release APK: version={0}, versionCode={1}" -f $Version, $parsedCode) -ForegroundColor Green
-Write-Host "Running: flutter build apk --release --build-name=$Version --build-number=$parsedCode" -ForegroundColor DarkGray
+Write-Host ("Running: flutter {0}" -f ($flutterArgs -join ' ')) -ForegroundColor DarkGray
 Write-Host ''
 
-& flutter build apk --release "--build-name=$Version" "--build-number=$parsedCode"
+& flutter @flutterArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host ''
     Write-Host ("Build failed with exit code {0}." -f $LASTEXITCODE) -ForegroundColor Red

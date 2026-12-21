@@ -7,6 +7,7 @@ import android.content.Intent
 import android.app.PendingIntent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.os.VibrationEffect
@@ -34,6 +35,18 @@ class MainActivity : FlutterFragmentActivity() {
     private val liveNotificationUpdateTimes = mutableMapOf<Int, Long>()
     private val liveNotificationMinIntervalMs = 1_200L
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!BuildConfig.DEBUG) {
+            val integrity = AppIntegrityGuard.assess(this)
+            if (!integrity.ok) {
+                Log.w("VTMainActivity", "Integrity check failed: ${integrity.reasons.joinToString(",")}")
+                finishAffinity()
+                return
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         // Automatically adapt to the highest refresh rate supported by device settings when app resumes
@@ -43,6 +56,20 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.vtindex.crm/security_integrity").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "assess" -> {
+                    val integrity = AppIntegrityGuard.assess(this)
+                    result.success(mapOf(
+                        "ok" to integrity.ok,
+                        "reasons" to integrity.reasons,
+                        "debugBuild" to BuildConfig.DEBUG,
+                    ))
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.vtindex.crm/biometric_keys").setMethodCallHandler { call, result ->
             val manager = BiometricKeyManager(this)

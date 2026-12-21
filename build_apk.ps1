@@ -127,6 +127,18 @@ while ($true) {
     $VersionCode = $null
 }
 
+$keyPropertiesFile = Join-Path $RootDir 'android\key.properties'
+if (Test-Path $keyPropertiesFile) {
+    foreach ($line in Get-Content -Path $keyPropertiesFile) {
+        if ($line -match '^\s*vtAppSigningSecret\s*=\s*(.+?)\s*$' -and [string]::IsNullOrWhiteSpace($SigningSecret)) {
+            $SigningSecret = $Matches[1].Trim()
+        }
+        if ($line -match '^\s*vtReleaseCertSha256\s*=\s*(.+?)\s*$' -and [string]::IsNullOrWhiteSpace($ReleaseCertSha256)) {
+            $ReleaseCertSha256 = $Matches[1].Trim()
+        }
+    }
+}
+
 $symbolsDir = Join-Path $RootDir 'build\app\outputs\symbols'
 $flutterArgs = @(
     'build',

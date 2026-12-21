@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import android.view.Display
 import android.view.WindowManager
 import androidx.core.content.FileProvider
@@ -405,7 +406,7 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w("VTMainActivity", "Operation failed: ${e.javaClass.simpleName}")
             }
         }
         return false
@@ -419,7 +420,7 @@ class MainActivity : FlutterFragmentActivity() {
                 window.attributes = layoutParams
                 return true
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w("VTMainActivity", "Operation failed: ${e.javaClass.simpleName}")
             }
         }
         return false
@@ -435,7 +436,7 @@ class MainActivity : FlutterFragmentActivity() {
                 window.attributes = layoutParams
                 return true
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w("VTMainActivity", "Operation failed: ${e.javaClass.simpleName}")
             }
         }
         return false
@@ -545,10 +546,10 @@ class MainActivity : FlutterFragmentActivity() {
             NotificationManagerCompat.from(this).notify(id, notification)
             true
         } catch (e: SecurityException) {
-            e.printStackTrace()
+            Log.w("VTMainActivity", "Operation failed: ${e.javaClass.simpleName}")
             false
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w("VTMainActivity", "Operation failed: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -557,7 +558,7 @@ class MainActivity : FlutterFragmentActivity() {
         try {
             NotificationManagerCompat.from(this).cancel(id)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w("VTMainActivity", "Operation failed: ${e.javaClass.simpleName}")
         }
     }
 

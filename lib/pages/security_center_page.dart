@@ -3130,26 +3130,26 @@ class _LoginPasswordVerificationSheetState
         }
         return;
       }
-      final authenticated = await widget.biometricSignIn.authenticate(
-        localizedReason: 'Verify your identity before changing your login password',
+      await AuthApi.instance.verifyBiometricSession(
+        widget.biometricSignIn.signMessage,
       );
       if (!mounted) return;
       setState(() {
         _checking = false;
-        _verified = authenticated;
-        _showChangeForm = authenticated;
-        _showPassword = !authenticated;
-        _error = authenticated
-            ? null
-            : 'Biometric verification was not completed. Verify with your current password.';
+        _verified = true;
+        _showChangeForm = true;
+        _showPassword = false;
+        _error = null;
       });
-      if (authenticated) unawaited(AppHaptics.mediumImpact());
-    } catch (_) {
+      unawaited(AppHaptics.mediumImpact());
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _checking = false;
         _showPassword = true;
-        _error = 'Biometric verification unavailable. Enter your current password.';
+        _error = error is AuthApiException
+            ? error.message
+            : 'Biometric verification unavailable. Enter your current password.';
       });
     }
   }
@@ -3254,6 +3254,10 @@ class _LoginPasswordVerificationSheetState
     final confirmPassword = _confirmPasswordController.text;
     if (newPassword.isEmpty || confirmPassword.isEmpty) {
       setState(() => _error = 'Enter and confirm your new password.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setState(() => _error = 'Use at least 8 characters for your new password.');
       return;
     }
     if (newPassword != confirmPassword) {

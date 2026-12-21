@@ -32,7 +32,7 @@ class BrokerDashboardPage extends StatefulWidget {
 class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
   int _selectedMarketTabIndex = 0;
   final Set<String> _favoriteMarketSymbols = <String>{};
-  bool _loadingDetails = false;
+  bool _loadingDetails = true;
   bool _loadingPerformance = false;
   String? _positionsError;
   String? _performanceError;
@@ -482,10 +482,6 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         (sum, row) =>
             sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
       );
-      _loadingDetails = false;
-      _positionsError = _portfolioCenter.hasPortfolioSnapshot
-          ? null
-          : 'Waiting for the live position feed.';
     });
   }
 
@@ -554,20 +550,29 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
     }
     if (mounted) {
       setState(() {
-        _loadingDetails = false;
+        _loadingDetails = true;
         _loadingPerformance = true;
-        _positionsError = _portfolioCenter.hasPortfolioSnapshot
-            ? null
-            : 'Waiting for the live position feed.';
+        _positionsError = null;
         _performanceError = null;
       });
     }
 
     String? performanceError;
+    String? positionsError;
 
     try {
-      // Open positions are sourced from the authenticated Flutter WebSocket.
-      // Avoid issuing one REST request per account from the dashboard.
+      final positionsFuture = Future.wait(
+        accounts.map(
+          (account) => AuthApi.instance
+              .getOpenPositions(account.login)
+              .catchError((Object error) {
+                positionsError ??= error is AuthApiException
+                    ? error.message
+                    : 'Open positions could not be refreshed.';
+                return <Map<String, dynamic>>[];
+              }),
+        ),
+      );
       final tradesFuture = Future.wait(
         accounts.map(
           (account) => AuthApi.instance
@@ -581,8 +586,22 @@ class _BrokerDashboardPageState extends State<BrokerDashboardPage> {
         ),
       );
 
-      final tradeResults = await tradesFuture;
+      final results = await Future.wait([positionsFuture, tradesFuture]);
       if (!mounted || requestId != _detailsRequestId) return;
+      final positionResults = results[0];
+      final tradeResults = results[1];
+      final openPositions = positionResults.expand((rows) => rows).toList();
+      final openPositionPnl = openPositions.fold<double>(
+        0,
+        (sum, row) =>
+            sum + _number(row['profit'] ?? row['pnl'] ?? row['floating_pnl']),
+      );
+      setState(() {
+        _openPositionCount = openPositions.length;
+        _openPositionPnl = openPositionPnl;
+        _loadingDetails = false;
+        _positionsError = positionsError;
+      });
       final closedPositions = <({DateTime closedAt, double profit})>[];
       final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 90));
       for (final trades in tradeResults) {
@@ -937,7 +956,7 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: .55),
         borderRadius: BorderRadius.circular(20),
@@ -2294,15 +2313,17 @@ class _DashboardPositionSummary extends StatelessWidget {
     final prefix = currency == 'USD' ? '\$' : '$currency ';
     final money = '$prefix${pnl.abs().toStringAsFixed(2)}';
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.cardColor,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: theme.dividerColor.withValues(alpha: .6)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: AppSkeletonizer(
+        enabled: loading,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Text(
             'Open positions',
             style: TextStyle(
@@ -2311,10 +2332,8 @@ class _DashboardPositionSummary extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 12),
-          AppSkeletonizer(
-            enabled: loading,
-            child: Row(
+          const SizedBox(height: 9),
+          Row(
               children: [
                 Expanded(
                   child: _PositionStat(
@@ -2344,7 +2363,6 @@ class _DashboardPositionSummary extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
           ),
           if (error != null)
             Padding(
@@ -2381,7 +2399,8 @@ class _DashboardPositionSummary extends StatelessWidget {
                 ],
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

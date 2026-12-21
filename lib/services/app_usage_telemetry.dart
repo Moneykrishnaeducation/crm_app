@@ -153,7 +153,7 @@ class AppUsageTelemetry with WidgetsBindingObserver {
       'screen': screen ?? _currentScreen,
       'feature': feature ?? '',
       'duration_ms': 0,
-      if (properties != null) 'properties': properties,
+      'properties': ?properties,
     });
     if (_queue.length >= 10) unawaited(flush());
   }

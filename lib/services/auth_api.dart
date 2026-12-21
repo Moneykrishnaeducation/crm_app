@@ -1427,8 +1427,8 @@ class AuthApi {
       'type': 'modify_position',
       'account_id': accountId,
       'ticket': ticket,
-      if (stopLoss != null) 'stop_loss': stopLoss,
-      if (takeProfit != null) 'take_profit': takeProfit,
+      'stop_loss': ?stopLoss,
+      'take_profit': ?takeProfit,
     };
     final response = await FlutterAppWebSocketService.instance.request(
       payload,

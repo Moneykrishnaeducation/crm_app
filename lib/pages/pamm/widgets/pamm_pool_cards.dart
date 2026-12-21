@@ -145,7 +145,8 @@ class PammPoolCard extends StatelessWidget {
                         Flexible(
                           flex: managed ? 1 : 0,
                           child: Text(
-                            'MT5 ${pool.login}',
+                            'MT5 ${pool.login}'
+                            '${pool.displayGroup.isEmpty ? '' : '  •  ${pool.displayGroup}'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: PammType.figure(
@@ -492,7 +493,9 @@ class PammInvestmentCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'MT5 ${item.login}  •  Manager: ${item.manager}',
+                      'MT5 ${item.login}'
+                      '${item.displayGroup.isEmpty ? '' : '  •  ${item.displayGroup}'}'
+                      '  •  Manager: ${item.manager}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: PammType.body(

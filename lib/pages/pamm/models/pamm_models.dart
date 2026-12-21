@@ -20,6 +20,8 @@ class PammPool {
     this.status = 'Open',
     this.manager = 'PAMM Manager',
     this.hasPoolDetails = true,
+    this.groupName = '',
+    this.groupAlias = '',
   });
 
   final String id;
@@ -33,7 +35,12 @@ class PammPool {
   final String server;
   final String manager;
   final bool hasPoolDetails;
+  final String groupName;
+  final String groupAlias;
   String status;
+
+  String get displayGroup =>
+      groupAlias.trim().isNotEmpty ? groupAlias.trim() : groupName.trim();
 
   bool get isOpen => status == 'Open';
 
@@ -78,6 +85,8 @@ class PammInvestment {
     this.managerProfitShare = 0,
     this.joinedOn = '',
     this.poolStatus = '',
+    this.groupName = '',
+    this.groupAlias = '',
   });
 
   final String login;
@@ -92,6 +101,11 @@ class PammInvestment {
   final double managerProfitShare;
   final String joinedOn;
   final String poolStatus;
+  final String groupName;
+  final String groupAlias;
+
+  String get displayGroup =>
+      groupAlias.trim().isNotEmpty ? groupAlias.trim() : groupName.trim();
 
   /// Placeholder items used by [PammSkeletonizer] while investments load.
   static List<PammInvestment> skeletonSamples() => [
@@ -405,6 +419,14 @@ PammPool pammPoolFromMap(Map<String, dynamic> row) {
       const ['manager_name', 'manager'],
       fallback: 'PAMM Manager',
     ),
+    groupName: pammStringValue(
+      row,
+      const ['group_name', 'groupName', 'mt5_group', 'group'],
+    ),
+    groupAlias: pammStringValue(
+      row,
+      const ['group_alias', 'groupAlias', 'group_display_name'],
+    ),
   );
 }
 
@@ -510,6 +532,34 @@ PammInvestment pammInvestmentFromMap(Map<String, dynamic> row) {
       const ['joined_on', 'created_at', 'date_joined'],
     ),
     poolStatus: poolStatus,
+    groupName: pammStringValue(
+      row,
+      const ['group_name', 'groupName', 'mt5_group', 'group'],
+    ).isNotEmpty
+        ? pammStringValue(
+            row,
+            const ['group_name', 'groupName', 'mt5_group', 'group'],
+          )
+        : (nestedPamm != null
+            ? pammStringValue(
+                nestedPamm,
+                const ['group_name', 'groupName', 'mt5_group', 'group'],
+              )
+            : ''),
+    groupAlias: pammStringValue(
+      row,
+      const ['group_alias', 'groupAlias', 'group_display_name'],
+    ).isNotEmpty
+        ? pammStringValue(
+            row,
+            const ['group_alias', 'groupAlias', 'group_display_name'],
+          )
+        : (nestedPamm != null
+            ? pammStringValue(
+                nestedPamm,
+                const ['group_alias', 'groupAlias', 'group_display_name'],
+              )
+            : ''),
   );
 }
 

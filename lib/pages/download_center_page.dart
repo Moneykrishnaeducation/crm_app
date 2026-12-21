@@ -90,8 +90,9 @@ final Set<int> _activeDownloadLiveUpdateIds = <int>{};
 int _allocateDownloadLiveUpdateId() {
   while (_activeDownloadLiveUpdateIds.contains(_nextDownloadLiveUpdateId)) {
     _nextDownloadLiveUpdateId++;
-    if (_nextDownloadLiveUpdateId > 0x7fffffff)
+    if (_nextDownloadLiveUpdateId > 0x7fffffff) {
       _nextDownloadLiveUpdateId = 7788;
+    }
   }
   final id = _nextDownloadLiveUpdateId;
   _activeDownloadLiveUpdateIds.add(id);

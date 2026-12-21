@@ -164,7 +164,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
   List<Mt5IndicatorConfig> _mt5Indicators = <Mt5IndicatorConfig>[];
   int _requestSequence = 0;
   String? _activeRequestId;
-  bool _fullscreen = false;
+  final bool _fullscreen = false;
   int _activeMarketTab = 0;
   bool _positionsLoading = false;
   bool _placingChartOrder = false;
@@ -380,7 +380,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: categories.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final category = categories[index];
                       final selected = category == selectedCategory;
@@ -402,7 +402,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                   ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_chartSymbolsError!, textAlign: TextAlign.center)))
                   : ListView.separated(
                       itemCount: rows.length, padding: const EdgeInsets.symmetric(horizontal: 12),
-                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, i) {
                         final item = rows[i]; final symbol = item['symbol'].toString();
                         final selected = symbol.toUpperCase() == _activeSymbol.toUpperCase();
@@ -443,11 +443,17 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       return 'metals';
     }
     if (metadata.contains('forex') || metadata.contains('currency') ||
-        metadata.contains('fx')) return 'forex';
-    if (metadata.contains('indice') || metadata.contains('index')) return 'indices';
+        metadata.contains('fx')) {
+      return 'forex';
+    }
+    if (metadata.contains('indice') || metadata.contains('index')) {
+      return 'indices';
+    }
     if (metadata.contains('crypto') || metadata.contains('cryptocurrency')) return 'crypto';
     if (metadata.contains('stock') || metadata.contains('share') ||
-        metadata.contains('equity')) return 'stocks';
+        metadata.contains('equity')) {
+      return 'stocks';
+    }
     return 'other';
   }
 
@@ -480,7 +486,9 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     final accountLogin = widget.accountLogin;
     final connected = await _ws.connect();
     if (!mounted || !connected || generation != _contextGeneration ||
-        symbol != _activeSymbol || accountLogin != widget.accountLogin) return;
+        symbol != _activeSymbol || accountLogin != widget.accountLogin) {
+      return;
+    }
     _ws.sendJson(<String, dynamic>{
       'type': 'symbols_subscribe',
       'account_id': widget.accountLogin,
@@ -537,42 +545,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       return '${value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString()}$suffix';
     }
     return '${value.toString()}$suffix';
-  }
-
-  Widget _detailSection(String title, List<Widget> children, Color foreground) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: foreground)),
-        const SizedBox(height: 10),
-        ...children,
-      ]),
-    );
-  }
-
-  Widget _detailRow(String label, dynamic value, Color muted, Color foreground) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: muted))),
-        const SizedBox(width: 12),
-        Flexible(child: Text(_detailText(value), textAlign: TextAlign.end, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: foreground))),
-      ]),
-    );
-  }
-
-  Widget _sessionRows(List<dynamic> sessions, Color muted, Color foreground) {
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    return Column(children: [
-      for (final day in days)
-        Builder(builder: (context) {
-          final entries = sessions.whereType<Map>().where((entry) => entry['day'] == day).toList();
-          final times = entries.isEmpty
-              ? 'Closed'
-              : entries.map((entry) => '${entry['open'] ?? '—'} – ${entry['close'] ?? '—'}').join(', ');
-          return _detailRow(day, times, muted, foreground);
-        }),
-    ]);
   }
 
   double? _positionNumber(Map<String, dynamic> row, List<String> keys) {
@@ -1030,22 +1002,22 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
             ('Maintenance margin', 'maintenance_margin'),
           ]), foreground, muted),
           _specificationSection('Market sessions · Trading', Icons.schedule_rounded, [
+            ('Sunday', _sessionSummary(tradeSessions, 'Sunday')),
             ('Monday', _sessionSummary(tradeSessions, 'Monday')),
             ('Tuesday', _sessionSummary(tradeSessions, 'Tuesday')),
             ('Wednesday', _sessionSummary(tradeSessions, 'Wednesday')),
             ('Thursday', _sessionSummary(tradeSessions, 'Thursday')),
             ('Friday', _sessionSummary(tradeSessions, 'Friday')),
             ('Saturday', _sessionSummary(tradeSessions, 'Saturday')),
-            ('Sunday', _sessionSummary(tradeSessions, 'Sunday')),
           ], foreground, muted),
           _specificationSection('Market sessions · Quotes', Icons.candlestick_chart_rounded, [
+            ('Sunday', _sessionSummary(quoteSessions, 'Sunday')),
             ('Monday', _sessionSummary(quoteSessions, 'Monday')),
             ('Tuesday', _sessionSummary(quoteSessions, 'Tuesday')),
             ('Wednesday', _sessionSummary(quoteSessions, 'Wednesday')),
             ('Thursday', _sessionSummary(quoteSessions, 'Thursday')),
             ('Friday', _sessionSummary(quoteSessions, 'Friday')),
             ('Saturday', _sessionSummary(quoteSessions, 'Saturday')),
-            ('Sunday', _sessionSummary(quoteSessions, 'Sunday')),
           ], foreground, muted),
           
         ],
@@ -1881,7 +1853,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                 child: ListView.separated(
                   padding: const EdgeInsets.all(12),
                   itemCount: selectedRows.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final row = selectedRows[index];
                     final side = _positionValue(row, ['type', 'Type', 'side', 'trade_type', 'order_type', 'action'], fallback: tabs[_activePositionTab]);
@@ -1890,7 +1862,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                     final price = _positionValue(row, ['price_open', 'open_price', 'openPrice', 'price', 'entry_price']);
                     final raw = row['profit'] ?? row['Profit'] ?? row['floating_profit'] ?? row['pnl'] ?? row['amount'];
                     final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
-                    final isBuy = side.toLowerCase().contains('buy') || side == '0';
                     return _buildChartPositionCard(
                       row: row,
                       tabIndex: _activePositionTab,
@@ -1917,7 +1888,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
       child: ListView.separated(
         padding: const EdgeInsets.all(12),
         itemCount: 4,
-        separatorBuilder: (_, __) => const SizedBox(height: 9),
+        separatorBuilder: (_, _) => const SizedBox(height: 9),
         itemBuilder: (context, index) => Container(
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
@@ -2218,7 +2189,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: _drawings.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (rowContext, index) {
                           final drawing = _drawings[index];
                           final selected = _selectedDrawingIndex == index;
@@ -2349,21 +2320,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     if (index < 0 || index >= _drawings.length) return;
     setState(() => _drawings[index] = drawing);
     unawaited(_saveDrawings());
-  }
-
-  Future<void> _toggleFullscreen() async {
-    final next = !_fullscreen;
-    setState(() => _fullscreen = next);
-    if (next) {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      await SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    }
   }
 
   void _handleWsConnectionChanged() {
@@ -3652,223 +3608,6 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
           );
   }
 
-  Future<void> _placeChartOrder(String side) async {
-    if (_placingChartOrder) return;
-    if (!_isQuoteFresh) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Live market price is stale. Wait for a fresh quote before placing an order.')));
-      return;
-    }
-    final generation = _contextGeneration;
-    final accountLogin = widget.accountLogin;
-    final symbol = _activeSymbol;
-    final spec = _symbolMarketDetails['specification'] is Map
-        ? (_symbolMarketDetails['specification'] as Map).cast<String, dynamic>()
-        : <String, dynamic>{};
-    // Convert Manager API volume units (1/10,000 lot) to user-facing lots.
-    double? specLots(String key) {
-      final raw = spec[key];
-      final units = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
-      return units == null ? null : units / 10000;
-    }
-    final minVolume = specLots('minimum_volume') ?? 0.01;
-    final maxVolume = specLots('maximum_volume');
-    final volumeStep = specLots('volume_step');
-    final volumeController = TextEditingController(text: minVolume.toString());
-    final slController = TextEditingController();
-    final tpController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    var submitting = false;
-    bool? resultSuccess;
-    var resultTitle = '';
-    var resultMessage = '';
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setModalState) => PopScope(
-          canPop: !submitting,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 24),
-            child: resultSuccess != null
-                ? _buildTradeResultContent(
-                    sheetContext: sheetContext,
-                    success: resultSuccess!,
-                    title: resultTitle,
-                    message: resultMessage,
-                    onRetry: () => setModalState(() => resultSuccess = null),
-                  )
-                : Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text('${side.toUpperCase()} ${_activeSymbol}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 5),
-                        ValueListenableBuilder<int>(
-                          valueListenable: _chartQuoteRevision,
-                          builder: (context, revision, child) {
-                            final fresh = _isQuoteFresh;
-                            final executionPrice = side == 'buy' ? _ask : _bid;
-                            final spread = _bid != null && _ask != null ? (_ask! - _bid!) : null;
-                            final status = fresh ? 'LIVE QUOTE' : (!_ws.isConnected ? 'OFFLINE' : (_lastQuoteReceivedAt == null ? 'WAITING FOR QUOTE' : 'STALE QUOTE'));
-                            final statusColor = fresh ? const Color(0xFF16A36A) : Theme.of(sheetContext).colorScheme.error;
-                            return Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Theme.of(sheetContext).colorScheme.surfaceContainerLow,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: statusColor.withValues(alpha: 0.45)),
-                              ),
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                Row(children: [
-                                  Icon(Icons.circle, size: 8, color: statusColor),
-                                  const SizedBox(width: 6),
-                                  Text(status, style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w900, letterSpacing: 0.4)),
-                                  const Spacer(),
-                                  Text(side == 'buy' ? 'BUY AT ASK' : 'SELL AT BID', style: TextStyle(fontSize: 10, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w800)),
-                                ]),
-                                const SizedBox(height: 10),
-                                Row(children: [
-                                  Expanded(child: _OrderQuoteValue(label: 'BID', value: fresh ? _bid?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
-                                  Expanded(child: _OrderQuoteValue(label: 'ASK', value: fresh ? _ask?.toStringAsFixed(_priceDigits) ?? '—' : '—')),
-                                  Expanded(child: _OrderQuoteValue(label: 'SPREAD', value: fresh && spread != null ? spread.toStringAsFixed(_priceDigits) : '—')),
-                                ]),
-                                const SizedBox(height: 8),
-                                Text(
-                                  fresh && executionPrice != null
-                                      ? 'Estimated execution price: ${executionPrice.toStringAsFixed(_priceDigits)}'
-                                      : 'Waiting for a fresh market quote. Order confirmation is disabled.',
-                                  style: TextStyle(fontSize: 11, color: fresh ? Theme.of(sheetContext).colorScheme.onSurfaceVariant : statusColor, fontWeight: FontWeight.w700),
-                                ),
-                              ]),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: volumeController,
-                          enabled: !submitting,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            labelText: 'Volume (lots)',
-                            helperText: 'Min ${minVolume.toString()}'
-                                '${maxVolume == null ? '' : ' · Max ${maxVolume.toString()}'}'
-                                '${volumeStep == null ? '' : ' · Step ${volumeStep.toString()}'}',
-                            border: const OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            final n = double.tryParse(value ?? '');
-                            if (n == null || !n.isFinite || n <= 0) return 'Enter a valid volume';
-                            if (n < minVolume) return 'Minimum volume is $minVolume lots';
-                            if (maxVolume != null && n > maxVolume) return 'Maximum volume is $maxVolume lots';
-                            if (volumeStep != null && volumeStep > 0) {
-                              final steps = (n - minVolume) / volumeStep;
-                              if ((steps - steps.round()).abs() > 0.000001) return 'Volume must follow $volumeStep lot steps';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 10),
-                        Row(children: [
-                          Expanded(child: TextFormField(controller: slController, enabled: !submitting, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Stop Loss (optional)', border: OutlineInputBorder()))),
-                          const SizedBox(width: 10),
-                          Expanded(child: TextFormField(controller: tpController, enabled: !submitting, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Take Profit (optional)', border: OutlineInputBorder()))),
-                        ]),
-                        const SizedBox(height: 16),
-                        ValueListenableBuilder<int>(
-                          valueListenable: _chartQuoteRevision,
-                          builder: (context, revision, child) => FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              backgroundColor: side == 'buy' ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                            ),
-                            onPressed: submitting || !_isQuoteFresh
-                                ? null
-                                : () async {
-                                    if (!(formKey.currentState?.validate() ?? false)) return;
-                                    setModalState(() => submitting = true);
-                                    if (mounted && generation == _contextGeneration) {
-                                      setState(() => _placingChartOrder = true);
-                                    }
-                                    try {
-                                      final sl = slController.text.trim().isEmpty ? 0.0 : double.parse(slController.text.trim());
-                                      final tp = tpController.text.trim().isEmpty ? 0.0 : double.parse(tpController.text.trim());
-                                      if (!sl.isFinite || !tp.isFinite || sl < 0 || tp < 0) {
-                                        throw const FormatException('Stop Loss and Take Profit must be valid non-negative prices.');
-                                      }
-                                      final lotSize = double.parse(volumeController.text.trim());
-                                      final result = await AuthApi.instance.placeMarketOrder(
-                                        accountId: accountLogin,
-                                        symbol: symbol,
-                                        side: side,
-                                        volume: lotSize,
-                                        stopLoss: sl,
-                                        takeProfit: tp,
-                                      );
-                                      if (result['success'] == false) {
-                                        throw AuthApiException(result['message']?.toString() ?? 'MT5 rejected the order.');
-                                      }
-                                      await _loadChartPositions();
-                                      if (!sheetContext.mounted) return;
-                                      setModalState(() {
-                                        submitting = false;
-                                        resultSuccess = true;
-                                        resultTitle = 'Order Successful!';
-                                        resultMessage = '${side.toUpperCase()} ${lotSize.toStringAsFixed(2)} lots of $symbol\n${result['message']?.toString() ?? 'Order request accepted by MT5.'}';
-                                      });
-                                    } catch (error) {
-                                      if (!sheetContext.mounted) return;
-                                      setModalState(() {
-                                        submitting = false;
-                                        resultSuccess = false;
-                                        resultTitle = 'Order Rejected';
-                                        resultMessage = error.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
-                                      });
-                                    } finally {
-                                      if (mounted && generation == _contextGeneration) {
-                                        setState(() => _placingChartOrder = false);
-                                      }
-                                    }
-                                  },
-                            child: submitting
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : Text(
-                                    _isQuoteFresh ? 'Confirm ${side.toUpperCase()}' : 'Waiting for live price',
-                                    style: const TextStyle(fontWeight: FontWeight.w800),
-                                  ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-    volumeController.dispose();
-    slController.dispose();
-    tpController.dispose();
-  }
-
   Future<void> _loadHistory({bool silent = false}) async {
     final generation = ++_historyGeneration;
     // Invalidate any older-history request from the previous timeframe.
@@ -3943,7 +3682,9 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
         beforeTime: beforeTime,
       );
       if (!mounted || generation != _historyGeneration ||
-          requestId != _olderHistoryRequestId || timeframe != _timeframe) return;
+          requestId != _olderHistoryRequestId || timeframe != _timeframe) {
+        return;
+      }
       if (response['success'] == false) {
         throw StateError((response['message'] ?? 'Unable to load older candles.').toString());
       }
@@ -4070,19 +3811,19 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
     // Keep the market state current for calculations, but do not rebuild the
     // complete page for every incoming quote. The chart is visually refreshed
     // at a bounded rate below.
-    if (bid != null && bid > 0 && _previousBid != null) {
+    if (bid > 0 && _previousBid != null) {
       if (bid > _previousBid!) {
         _uptickCount++;
       } else if (bid < _previousBid!) {
         _downtickCount++;
       }
     }
-    if (bid != null && bid > 0) _previousBid = bid;
+    if (bid > 0) _previousBid = bid;
     _bid = bid;
     _ask = ask;
-    _isLive = bid != null && bid > 0 && ask != null && ask > 0;
+    _isLive = bid > 0 && ask > 0;
 
-    if (bid != null && bid > 0 && !_loading) {
+    if (bid > 0 && !_loading) {
       _applyLiveBidTick(bid, tickTime);
     }
 
@@ -4571,7 +4312,7 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                               Text('No candle history yet', style: TextStyle(color: foreground, fontSize: 16, fontWeight: FontWeight.w800)),
                               const SizedBox(height: 6),
                               Text(
-                                'MT5 has not returned historical candles for ${_activeSymbol} on $_timeframe. Check market availability or retry.',
+                                'MT5 has not returned historical candles for $_activeSymbol on $_timeframe. Check market availability or retry.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: muted, fontSize: 12, height: 1.4),
                               ),
@@ -5139,24 +4880,6 @@ class _Mt5QuickTradeTogglePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _QuoteValue extends StatelessWidget {
-  const _QuoteValue({required this.label, required this.value, required this.digits, required this.color});
-  final String label;
-  final double? value;
-  final int digits;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      const SizedBox(height: 3),
-      Text(value?.toStringAsFixed(digits) ?? '—', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
-    ],
-  );
-}
-
 class _ChartPositionsEmptyIllustration extends StatelessWidget {
   const _ChartPositionsEmptyIllustration();
 
@@ -5391,9 +5114,7 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
   int? _selectedIndex;
   double? _crosshairPrice;
   double? _gestureStartX;
-  double? _gestureStartY;
   double _gestureStartScaleFactor = 1.0;
-  double _gestureStartScaleOffset = 0.0;
    Offset? _drawStart;
   Offset? _drawCurrent;
   bool _movingDrawing = false;
@@ -5418,7 +5139,7 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
   double _lastChartWidth = 0.0;
   bool _hadPinchInGesture = false;
   double _priceScaleFactor = 1.0;
-  double _priceScaleOffset = 0.0;
+  final double _priceScaleOffset = 0.0;
   bool _showCandleCountdown = true;
 
   bool _hitTestLivePriceTag(Offset point, double width, double height) {
@@ -5648,17 +5369,6 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
     }
   }
 
-  void _shiftViewport(int candleCount) {
-    if (widget.candles.isEmpty) return;
-    setState(() {
-      _endOffset = (_endOffset + candleCount)
-          .clamp(0, _maxEndOffset)
-          .toInt();
-      _selectedIndex = null;
-    });
-    _maybePrefetchOlderHistory();
-  }
-
   void _jumpToLatest() {
     _flingController?.stop();
     if (_endOffset == 0 && _subPixelPanX == 0.0) return;
@@ -5850,7 +5560,9 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
     if (drawingIndex < 0 || drawingIndex >= widget.drawings.length) return null;
     final drawing = widget.drawings[drawingIndex];
     if (drawing.type != _DrawingTool.trendline &&
-        drawing.type != _DrawingTool.fibonacci) return null;
+        drawing.type != _DrawingTool.fibonacci) {
+      return null;
+    }
     final visible = _visibleCandles;
     if (visible.isEmpty) return null;
     final currentPrice = _priceAt(point, width, height);
@@ -6172,13 +5884,11 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                   _drawCurrent = details.localFocalPoint;
                 }
                 _gestureStartX = details.focalPoint.dx;
-                _gestureStartY = details.focalPoint.dy;
                 _gestureStartFocalPoint = details.focalPoint;
                 _gestureStartCount = _visibleCount;
                 _gestureStartEndOffset = _endOffset;
                 _gestureStartPanOffsetPx = _subPixelPanX;
                 _gestureStartScaleFactor = _priceScaleFactor;
-                _gestureStartScaleOffset = _priceScaleOffset;
                },
               onScaleUpdate: (details) {
                 if (_draggingPendingField != null && details.pointerCount == 1) {
@@ -6353,7 +6063,6 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
                   setState(() { _drawStart = null; _drawCurrent = null; });
                 }
                 _gestureStartX = null;
-                _gestureStartY = null;
                 _gestureStartFocalPoint = null;
                 _hadPinchInGesture = false;
                 final vx = details.velocity.pixelsPerSecond.dx;
@@ -6413,78 +6122,6 @@ class _CandleChartState extends State<_CandleChart> with SingleTickerProviderSta
       },
     );
   }
-}
-
-class _OrderQuoteValue extends StatelessWidget {
-  const _OrderQuoteValue({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 3),
-      Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
-    ],
-  );
-}
-
-class _ChartToolButton extends StatelessWidget {
-  const _ChartToolButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints.tightFor(width: 42, height: 34),
-        padding: EdgeInsets.zero,
-        icon: Icon(icon, size: 18),
-      );
-}
-
-class _OhlcValue extends StatelessWidget {
-  const _OhlcValue({required this.label, required this.value, required this.digits, required this.color});
-  final String label;
-  final double value;
-  final int digits;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => RichText(
-    text: TextSpan(
-      children: [
-        TextSpan(text: '$label ', style: TextStyle(fontSize: 10, color: color.withValues(alpha: 0.75))),
-        TextSpan(text: value.toStringAsFixed(digits), style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
-      ],
-    ),
-  );
-}
-
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-      const SizedBox(width: 4),
-      Text(label, style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-    ],
-  );
 }
 
 enum _DrawingTool { none, horizontal, trendline, fibonacci }
@@ -7493,11 +7130,11 @@ class _CandlePainter extends CustomPainter {
       final tp = positionValue(position, ['take_profit', 'tp', 'TakeProfit', 'takeProfit']);
       if (sl != null && sl > 0) {
         final estimate = estimatedProfit(sl);
-        drawLevel(sl, 'SL', const Color(0xFFE28A2B), detail: '${estimate == null ? '' : money(estimate) + '  '}${pointsFromEntry(sl)} points');
+        drawLevel(sl, 'SL', const Color(0xFFE28A2B), detail: '${estimate == null ? '' : '${money(estimate)}  '}${pointsFromEntry(sl)} points');
       }
       if (tp != null && tp > 0) {
         final estimate = estimatedProfit(tp);
-        drawLevel(tp, 'TP', const Color(0xFF25A568), detail: '${estimate == null ? '' : money(estimate) + '  '}${pointsFromEntry(tp)} points');
+        drawLevel(tp, 'TP', const Color(0xFF25A568), detail: '${estimate == null ? '' : '${money(estimate)}  '}${pointsFromEntry(tp)} points');
       }
     }
 

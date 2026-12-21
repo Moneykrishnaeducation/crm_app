@@ -89,6 +89,12 @@ class PammManagedDetailView extends StatelessWidget {
                 value: pool.server,
                 copyValue: pool.server,
               ),
+              if (pool.displayGroup.isNotEmpty)
+                PammDetailRow(
+                  label: 'Group',
+                  value: pool.displayGroup,
+                  copyValue: pool.displayGroup,
+                ),
               PammDetailRow(label: 'Leverage', value: pool.leverage),
               PammDetailRow(
                 label: 'Status',

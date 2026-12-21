@@ -141,27 +141,6 @@ class FlutterAppWebSocketService {
     return _latestSymbolsList;
   }
 
-  bool _accountListContainsSymbol(String accountId, String upperSymbol) {
-    final symbolsList = _latestSymbolsListByAccount[accountId];
-    final rawSymbols = symbolsList?['symbols'];
-    if (rawSymbols is List) {
-      for (final raw in rawSymbols) {
-        if (raw is Map &&
-            (raw['symbol'] ?? '').toString().trim().toUpperCase() ==
-                upperSymbol) {
-          return true;
-        }
-      }
-    }
-    final snapshot = _quotesPageEntriesByAccount[accountId];
-    if (snapshot != null) {
-      for (final entry in snapshot) {
-        if (entry.symbol.trim().toUpperCase() == upperSymbol) return true;
-      }
-    }
-    return false;
-  }
-
   Map<String, dynamic>? cachedSymbolQuote(String symbol, {String? accountId}) {
     final upper = symbol.trim().toUpperCase();
     if (upper.isEmpty) return null;
@@ -241,7 +220,7 @@ class FlutterAppWebSocketService {
     'symbol': symbol,
     'timeframe': timeframe,
     'limit': limit,
-    if (beforeTime != null) 'before_time': beforeTime,
+    'before_time': ?beforeTime,
   }, responseType: 'chart_history', timeout: const Duration(seconds: 30));
 
   Future<Map<String, dynamic>> request(

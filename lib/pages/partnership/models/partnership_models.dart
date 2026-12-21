@@ -738,8 +738,9 @@ class IbClient {
         .where((p) => p.isNotEmpty)
         .toList();
     if (parts.isEmpty) return 'CL';
-    if (parts.length == 1)
+    if (parts.length == 1) {
       return parts[0].substring(0, math.min(2, parts[0].length)).toUpperCase();
+    }
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 

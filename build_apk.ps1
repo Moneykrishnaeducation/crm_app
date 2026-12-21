@@ -159,7 +159,10 @@ if (-not [string]::IsNullOrWhiteSpace($ReleaseCertSha256)) {
 
 Write-Host ''
 Write-Host ("Building release APK: version={0}, versionCode={1}" -f $Version, $parsedCode) -ForegroundColor Green
-Write-Host ("Running: flutter {0}" -f ($flutterArgs -join ' ')) -ForegroundColor DarkGray
+$maskedArgs = $flutterArgs | ForEach-Object {
+    if ($_ -like '--dart-define=VT_APP_SIGNING_SECRET=*') { '--dart-define=VT_APP_SIGNING_SECRET=***' } else { $_ }
+}
+Write-Host ("Running: flutter {0}" -f ($maskedArgs -join ' ')) -ForegroundColor DarkGray
 Write-Host ''
 
 & flutter @flutterArgs

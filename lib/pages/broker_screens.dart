@@ -1,6 +1,5 @@
 part of '../main.dart';
 
-const _brokerNavy = Color(0xFF10264B);
 const _brokerBlue = Color(0xFF174A8B);
 const _brokerGold = Color(0xFFD8A82E);
 
@@ -12495,23 +12494,6 @@ class BrokerBottomNavigation extends StatelessWidget {
   final String selectedPage;
   final ValueChanged<String> onSelect;
 
-  void _showQuickActions(BuildContext context) {
-    AppHaptics.mediumImpact();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      isDismissible: true,
-      barrierColor: Colors.black.withValues(alpha: 0.54),
-      builder: (sheetContext) => _AnimatedQuickActionsSheet(
-        onSelect: (action) {
-          Navigator.pop(sheetContext);
-          onSelect(action);
-        },
-      ),
-    );
-  }
-
   static bool isKeyboardOrInputActive(BuildContext context) {
     if (MediaQuery.viewInsetsOf(context).bottom > 0 ||
         View.of(context).viewInsets.bottom > 0) {
@@ -12543,7 +12525,6 @@ class BrokerBottomNavigation extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 360;
     final horizontalMargin = width < 360 ? 10.0 : 18.0;
-    final quickActionWidth = compact ? 54.0 : 62.0;
     final navPadding = compact ? 4.0 : 8.0;
 
     return RepaintBoundary(
@@ -12564,7 +12545,9 @@ class BrokerBottomNavigation extends StatelessWidget {
                 borderRadius: BorderRadius.circular(28),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.10),
+                    color: Colors.black.withValues(
+                      alpha: isDark ? 0.35 : 0.10,
+                    ),
                     blurRadius: 22,
                     offset: const Offset(0, 7),
                   ),
@@ -12575,7 +12558,12 @@ class BrokerBottomNavigation extends StatelessWidget {
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                   child: Container(
-                    padding: EdgeInsets.fromLTRB(navPadding, 6, navPadding, 6),
+                    padding: EdgeInsets.fromLTRB(
+                      navPadding,
+                      6,
+                      navPadding,
+                      6,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xEA0E1A2E)
@@ -12598,22 +12586,16 @@ class BrokerBottomNavigation extends StatelessWidget {
                           onTap: () => onSelect('Dashboard'),
                         ),
                         _BrokerNavItem(
+                          icon: LucideIcons.candlestickChart,
+                          label: 'Chart',
+                          selected: selectedPage == 'Market Chart',
+                          onTap: () => onSelect('Market Chart'),
+                        ),
+                        _BrokerNavItem(
                           icon: LucideIcons.chartNoAxesCombined,
                           label: 'Activity',
                           selected: selectedPage == 'Transactions',
                           onTap: () => onSelect('Transactions'),
-                        ),
-                        SizedBox(
-                          width: quickActionWidth,
-                          height: 54,
-                          child: Center(
-                            child: Transform.translate(
-                              offset: const Offset(0, -9),
-                              child: _CenterQuickActionButton(
-                                onTap: () => _showQuickActions(context),
-                              ),
-                            ),
-                          ),
                         ),
                         _BrokerNavItem(
                           icon: LucideIcons.landmark,
@@ -12638,475 +12620,6 @@ class BrokerBottomNavigation extends StatelessWidget {
       ),
     );
   }
-}
-
-class _QuickActionData {
-  const _QuickActionData({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.category,
-    required this.target,
-    required this.gradient,
-  });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String category;
-  final String target;
-  final List<Color> gradient;
-}
-
-class _AnimatedQuickActionsSheet extends StatefulWidget {
-  const _AnimatedQuickActionsSheet({required this.onSelect});
-  final ValueChanged<String> onSelect;
-
-  @override
-  State<_AnimatedQuickActionsSheet> createState() =>
-      _AnimatedQuickActionsSheetState();
-}
-
-class _AnimatedQuickActionsSheetState extends State<_AnimatedQuickActionsSheet>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _animCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 360),
-    )..forward();
-  }
-
-  @override
-  void dispose() {
-    _animCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final scheme = theme.colorScheme;
-    final border = isDark ? const Color(0xFF243B5A) : const Color(0xFFE2E8F0);
-    final surface = isDark ? const Color(0xF40D1B2E) : const Color(0xF8FFFFFF);
-    final muted = scheme.onSurfaceVariant;
-
-    final actions = const [
-      _QuickActionData(
-        icon: LucideIcons.wallet,
-        title: 'Deposit funds',
-        subtitle: 'Add money to your account',
-        category: 'FUNDS',
-        target: 'Deposit',
-        gradient: [Color(0xFF154C89), Color(0xFF071B39)],
-      ),
-      _QuickActionData(
-        icon: LucideIcons.arrowUpRight,
-        title: 'Withdraw funds',
-        subtitle: 'Transfer funds to your bank',
-        category: 'FUNDS',
-        target: 'Withdraw',
-        gradient: [_brokerGold, Color(0xFF9E7719)],
-      ),
-      _QuickActionData(
-        icon: LucideIcons.arrowLeftRight,
-        title: 'Internal transfer',
-        subtitle: 'Move balance between accounts',
-        category: 'TRANSFER',
-        target: 'Internal Transfer',
-        gradient: [Color(0xFF154C89), Color(0xFF071B39)],
-      ),
-      _QuickActionData(
-        icon: LucideIcons.userRoundPlus,
-        title: 'Open live account',
-        subtitle: 'Start trading with real capital',
-        category: 'LIVE TRADING',
-        target: 'Open Account',
-        gradient: [_brokerGold, Color(0xFF9E7719)],
-      ),
-      _QuickActionData(
-        icon: LucideIcons.monitor,
-        title: 'Create demo account',
-        subtitle: 'Practice strategies risk-free',
-        category: 'DEMO TRADING',
-        target: 'Create Demo Account',
-        gradient: [Color(0xFF154C89), Color(0xFF071B39)],
-      ),
-    ];
-
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 560,
-              maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-            ),
-            child: Container(
-              width: double.infinity,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                border: Border.all(color: border, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
-                    blurRadius: 30,
-                    offset: const Offset(0, -8),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      14,
-                      10,
-                      14,
-                      16 + MediaQuery.viewPaddingOf(context).bottom,
-                    ),
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 38,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: muted.withValues(alpha: 0.45),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            margin: const EdgeInsets.only(top: 2, bottom: 8),
-                            padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.centerLeft,
-                                end: Alignment.bottomRight,
-                                colors: [Color(0xFF071B39), Color(0xFF154C89)],
-                              ),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(13),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.18,
-                                      ),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    LucideIcons.command,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'ACTION CENTER',
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.68,
-                                          ),
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 1.25,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      const Text(
-                                        'Quick actions',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.25,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Manage funds and trading accounts',
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.76,
-                                          ),
-                                          fontSize: 10.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Divider(height: 1, color: border),
-                          const SizedBox(height: 4),
-                          const SizedBox(height: 14),
-                          _buildFeaturedAction(actions.first),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(child: _buildGridAction(actions[1])),
-                              const SizedBox(width: 10),
-                              Expanded(child: _buildGridAction(actions[2])),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(child: _buildGridAction(actions[3])),
-                              const SizedBox(width: 10),
-                              Expanded(child: _buildGridAction(actions[4])),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFeaturedAction(_QuickActionData data) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () {
-          AppHaptics.lightImpact();
-          widget.onSelect(data.target);
-        },
-        child: Ink(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF154C89), Color(0xFF071B39)],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF071B39).withValues(alpha: 0.20),
-                blurRadius: 16,
-                offset: const Offset(0, 7),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.18),
-                  ),
-                ),
-                child: Icon(data.icon, color: Colors.white, size: 23),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ADD FUNDS',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.68),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'Deposit funds',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      data.subtitle,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.76),
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                LucideIcons.arrowUpRight,
-                color: Colors.white,
-                size: 21,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGridAction(_QuickActionData data) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isGold = data.gradient.first == _brokerGold;
-    final accent = isGold ? const Color(0xFFB3861B) : const Color(0xFF0B2B60);
-    final tileBg = isDark ? const Color(0xFF17283F) : Colors.white;
-    final border = isDark ? const Color(0xFF2A405D) : const Color(0xFFE5EAF1);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          AppHaptics.lightImpact();
-          widget.onSelect(data.target);
-        },
-        child: Ink(
-          height: 116,
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: tileBg,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.09),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(data.icon, color: accent, size: 19),
-              ),
-              const Spacer(),
-              Text(
-                data.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                data.category,
-                maxLines: 1,
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 8,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.65,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CenterQuickActionButton extends StatefulWidget {
-  const _CenterQuickActionButton({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  State<_CenterQuickActionButton> createState() =>
-      _CenterQuickActionButtonState();
-}
-
-class _CenterQuickActionButtonState extends State<_CenterQuickActionButton> {
-  bool _isPressed = false;
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) => setState(() => _isPressed = false),
-      onTapCancel: () => setState(() => _isPressed = false),
-      onTap: () {
-        AppHaptics.mediumImpact();
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        scale: _isPressed ? .93 : 1,
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOutCubic,
-        child: Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: _brokerNavy,
-            shape: BoxShape.circle,
-            border: Border.all(color: _brokerGold, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x2610244B),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: const Center(
-            child: Icon(LucideIcons.plus, color: _brokerGold, size: 25),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _BrokerNavItem extends StatelessWidget {

@@ -4770,6 +4770,14 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                 ),
               ),
             ),
+          if (!_fullscreen && MediaQuery.viewInsetsOf(context).bottom == 0)
+            SizedBox(
+              height: (_showQuickTradeBar &&
+                      _selectedChartPosition == null &&
+                      !_orderSheetVisible)
+                  ? 82
+                  : 82 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
                       ],
                     ),
           ),

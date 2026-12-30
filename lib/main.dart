@@ -2847,7 +2847,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       'Theme Mode',
                       'Privacy Policy',
                       'Version Management',
-                      'Market Chart',
                     }.contains(_selectedPage))
                   Positioned(
                     left: 0,

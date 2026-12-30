@@ -12638,9 +12638,7 @@ class _BrokerNavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeColor = isDark ? const Color(0xFFFFD166) : _brokerBlue;
-    // Keep the selected item visually clear without a filled background.
-    const activeBackground = Colors.transparent;
-    const activeBorder = Colors.transparent;
+    final indicatorColor = isDark ? _brokerGold : _brokerBlue;
     final inactiveColor = isDark
         ? const Color(0xFFB7C4D8)
         : Theme.of(context).colorScheme.onSurfaceVariant;
@@ -12658,36 +12656,28 @@ class _BrokerNavItem extends StatelessWidget {
                 AppHaptics.selectionClick();
                 onTap();
               },
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(20),
               splashColor: _brokerGold.withValues(alpha: .16),
               highlightColor: activeColor.withValues(alpha: .08),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                constraints: const BoxConstraints(minHeight: 54),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
                 margin: const EdgeInsets.symmetric(horizontal: 2),
-                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
-                decoration: BoxDecoration(
-                  color: selected ? activeBackground : Colors.transparent,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(
-                    color: selected ? activeBorder : Colors.transparent,
-                  ),
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AnimatedScale(
-                      scale: selected ? 1.08 : 1,
-                      duration: const Duration(milliseconds: 200),
+                      scale: selected ? 1.12 : 1,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
                       child: Icon(
                         icon,
                         color: selected ? activeColor : inactiveColor,
                         size: 20,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3.5),
                     Text(
                       label,
                       maxLines: 1,
@@ -12695,6 +12685,7 @@ class _BrokerNavItem extends StatelessWidget {
                       style: TextStyle(
                         color: selected ? activeColor : inactiveColor,
                         fontSize: 9.5,
+                        letterSpacing: selected ? 0.15 : 0.0,
                         fontWeight: selected
                             ? FontWeight.w800
                             : FontWeight.w600,
@@ -12702,12 +12693,22 @@ class _BrokerNavItem extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: selected ? 17 : 4,
-                      height: 2.5,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      width: selected ? 22 : 0,
+                      height: 3,
                       decoration: BoxDecoration(
-                        color: selected ? _brokerGold : Colors.transparent,
+                        color: selected ? indicatorColor : Colors.transparent,
                         borderRadius: BorderRadius.circular(3),
+                        boxShadow: selected
+                            ? [
+                                BoxShadow(
+                                  color: indicatorColor.withValues(alpha: 0.45),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ]
+                            : null,
                       ),
                     ),
                   ],

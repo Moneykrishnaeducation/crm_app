@@ -4001,15 +4001,15 @@ class _MarketChartPageState extends State<MarketChartPage> with WidgetsBindingOb
                           if (entry.$1 == 2) _loadChartPositions();
                         },
                         child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           Text(entry.$2, style: TextStyle(
                             fontSize: 14,
                             fontWeight: _activeMarketTab == entry.$1 ? FontWeight.w800 : FontWeight.w500,
                             color: _activeMarketTab == entry.$1 ? Theme.of(context).colorScheme.primary : muted,
                           )),
-                          const SizedBox(height: 8),
-                          Container(height: 3, width: 42, decoration: BoxDecoration(
+                          const SizedBox(height: 6),
+                          Container(height: 3, width: entry.$1 == 2 ? 50 : 34, decoration: BoxDecoration(
                             color: _activeMarketTab == entry.$1 ? Theme.of(context).colorScheme.primary : Colors.transparent,
                             borderRadius: BorderRadius.circular(4),
                           )),

@@ -3,6 +3,19 @@ part of '../main.dart';
 const _brokerBlue = Color(0xFF174A8B);
 const _brokerGold = Color(0xFFD8A82E);
 
+/// Formats dashboard amounts with the same digit grouping used in the
+/// portfolio overview, while keeping prices and lot sizes unchanged.
+String _dashboardAmount(double value) {
+  if (!value.isFinite) return '—';
+  final parts = value.abs().toStringAsFixed(2).split('.');
+  if (parts.length != 2) return value.abs().toString();
+  final whole = parts.first.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return '$whole.${parts.last}';
+}
+
 class BrokerDashboardPage extends StatefulWidget {
   const BrokerDashboardPage({
     super.key,
@@ -948,7 +961,7 @@ class _MixedCurrencyPortfolioNotice extends StatelessWidget {
         : code.isEmpty
         ? ''
         : '$code ';
-    return '${amount < 0 ? '-' : ''}$prefix${amount.abs().toStringAsFixed(2)}';
+    return '${amount < 0 ? '-' : ''}$prefix${_dashboardAmount(amount)}';
   }
 
   @override
@@ -1162,7 +1175,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
         : code.isEmpty
         ? ''
         : '$code ';
-    return '${value < 0 ? '-' : ''}$prefix${value.abs().toStringAsFixed(2)}';
+    return '${value < 0 ? '-' : ''}$prefix${_dashboardAmount(value)}';
   }
 
   @override
@@ -1181,7 +1194,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF174A8B), Color(0xFF0B2347), Color(0xFF07172F)],
+          colors: [Color(0xFF12365F), Color(0xFF0B2347), Color(0xFF07172F)],
         ),
         boxShadow: const [
           BoxShadow(
@@ -2790,7 +2803,7 @@ String _dashboardPnlLabel(double value, String currency) {
       : code == 'INR'
       ? '₹'
       : '$code ';
-  return '${value < 0 ? '-' : '+'}$symbol${value.abs().toStringAsFixed(2)}';
+  return '${value < 0 ? '-' : '+'}$symbol${_dashboardAmount(value)}';
 }
 
 class _DashboardPortfolioLinePainter extends CustomPainter {

@@ -2099,7 +2099,13 @@ class _MarketCategoryStrip extends StatelessWidget {
       final inactiveBorder = isDark
           ? const Color(0xFF233452)
           : scheme.outlineVariant.withValues(alpha: 0.8);
-      const activeTextColor = Color(0xFF0F172A);
+      final isAll = label == 'All';
+      final activeTextColor = isAll
+          ? const Color(0xFF0F172A)
+          : (isDark ? const Color(0xFFBFDBFE) : const Color(0xFF174A8B));
+      final activeBorder = isAll
+          ? const Color(0xFFF59E0B)
+          : (isDark ? const Color(0xFF3B82F6) : const Color(0xFFB8D2F5));
 
       final pill = Material(
         color: Colors.transparent,
@@ -2111,29 +2117,16 @@ class _MarketCategoryStrip extends StatelessWidget {
             height: pillHeight,
             padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 11),
             decoration: BoxDecoration(
-              gradient: active
-                  ? const LinearGradient(
-                      colors: [Color(0xFFFFD43B), Color(0xFFF59E0B)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    )
-                  : null,
-              color: active ? null : inactiveBg,
+              color: active
+                  ? (isAll
+                      ? const Color(0xFFFFC628)
+                      : (isDark ? const Color(0xFF173760) : const Color(0xFFE8F1FF)))
+                  : inactiveBg,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: active ? const Color(0xFFF59E0B) : inactiveBorder,
+                color: active ? activeBorder : inactiveBorder,
                 width: 1.0,
               ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFFF59E0B)
-                            .withValues(alpha: isDark ? 0.36 : 0.28),
-                        blurRadius: 12,
-                        offset: const Offset(0, 3),
-                      ),
-                    ]
-                  : null,
             ),
             alignment: Alignment.center,
             child: FittedBox(
@@ -2232,21 +2225,16 @@ class _MarketCategoryStrip extends StatelessWidget {
           ],
         ),
         SizedBox(height: gap),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              buildPill(4),
-              SizedBox(width: gap),
-              buildPill(5),
-              SizedBox(width: gap),
-              buildPill(6),
-              SizedBox(width: gap),
-              buildPill(7),
-            ],
-          ),
+        Row(
+          children: [
+            buildPill(4, expand: true),
+            SizedBox(width: gap),
+            buildPill(5, expand: true),
+            SizedBox(width: gap),
+            buildPill(6, expand: true),
+            SizedBox(width: gap),
+            buildPill(7, expand: true),
+          ],
         ),
       ],
     );

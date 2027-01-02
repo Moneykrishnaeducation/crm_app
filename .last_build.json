@@ -1,6 +1,8 @@
 {
-  "version": "2.1.2.2.8.75.26.12.30",
-  "versionCode": 75,
-  "builtAt": "2026-12-30 15:12:04",
-  "apkPath": "C:\\crm_app\\build\\app\\outputs\\flutter-apk\\app-release.apk"
+  "version": "2.1.2.2.9.76.27.01.02",
+  "versionCode": 80,
+  "target": "appbundle",
+  "flavor": "play",
+  "builtAt": "2027-01-02 16:39:12",
+  "apkPath": "C:\\crm_app\\build\\app\\outputs\\bundle\\playRelease\\app-play-release.aab"
 }

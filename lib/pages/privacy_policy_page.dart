@@ -22,7 +22,7 @@ class BrokerPrivacyPolicyPage extends StatefulWidget {
 class _BrokerPrivacyPolicyPageState extends State<BrokerPrivacyPolicyPage> {
   static const _websiteUrl = 'https://vtindex.com';
   static const _websiteDisplayUrl = 'https://\u2060vtindex.com';
-  static const _policyUrl = 'https://vtindex.com/privacy-policy';
+  static const _policyUrl = 'https://client.vtindex.com/policy/';
   static const _regulatoryUrl = 'https://vtindex.com/regulatory-information';
   static const _fscLicenseNo = 'GB25205095';
   static const _registeredAddress =

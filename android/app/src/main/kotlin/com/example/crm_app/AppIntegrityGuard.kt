@@ -46,11 +46,11 @@ object AppIntegrityGuard {
             if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) {
                 reasons.add("debugger_attached")
             }
-            val expectedCert = BuildConfig.EXPECTED_SIGNING_CERT_SHA256
-                .replace(":", "")
-                .trim()
-                .lowercase()
-            if (expectedCert.isNotEmpty() && !hasExpectedSignature(context, expectedCert)) {
+            val expectedCerts = BuildConfig.EXPECTED_SIGNING_CERT_SHA256
+                .split(",", ";", " ")
+                .map { it.replace(":", "").trim().lowercase() }
+                .filter { it.isNotEmpty() }
+            if (expectedCerts.isNotEmpty() && !hasExpectedSignature(context, expectedCerts)) {
                 reasons.add("signature_mismatch")
             }
             if (hasHookArtifacts() || isFridaPortOpen()) {
@@ -61,7 +61,7 @@ object AppIntegrityGuard {
         return IntegrityResult(ok = reasons.isEmpty(), reasons = reasons)
     }
 
-    private fun hasExpectedSignature(context: Context, expectedSha256: String): Boolean {
+    private fun hasExpectedSignature(context: Context, expectedSha256s: List<String>): Boolean {
         return try {
             val pm = context.packageManager
             val digests = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -85,7 +85,7 @@ object AppIntegrityGuard {
                 @Suppress("DEPRECATION")
                 (info.signatures ?: emptyArray()).map { sha256Hex(it.toByteArray()) }
             }
-            digests.any { it.equals(expectedSha256, ignoreCase = true) }
+            digests.any { digest -> expectedSha256s.any { expected -> digest.equals(expected, ignoreCase = true) } }
         } catch (_: Exception) {
             false
         }

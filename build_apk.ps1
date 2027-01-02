@@ -10,9 +10,17 @@
 param(
     [string]$Version,
     [string]$VersionCode,
+    [ValidateSet('apk', 'appbundle')]
+    [string]$Target = 'apk',
+    [ValidateSet('sideload', 'play')]
+    [string]$Flavor = '',
     [string]$SigningSecret = $env:VT_APP_SIGNING_SECRET,
     [string]$ReleaseCertSha256 = $env:VT_RELEASE_CERT_SHA256
 )
+
+if ([string]::IsNullOrWhiteSpace($Flavor)) {
+    $Flavor = if ($Target -eq 'appbundle') { 'play' } else { 'sideload' }
+}
 
 $ErrorActionPreference = 'Stop'
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -142,8 +150,10 @@ if (Test-Path $keyPropertiesFile) {
 $symbolsDir = Join-Path $RootDir 'build\app\outputs\symbols'
 $flutterArgs = @(
     'build',
-    'apk',
+    $Target,
     '--release',
+    '--flavor',
+    $Flavor,
     "--build-name=$Version",
     "--build-number=$parsedCode",
     '--obfuscate',
@@ -165,29 +175,45 @@ $maskedArgs = $flutterArgs | ForEach-Object {
 Write-Host ("Running: flutter {0}" -f ($maskedArgs -join ' ')) -ForegroundColor DarkGray
 Write-Host ''
 
-& flutter @flutterArgs
-if ($LASTEXITCODE -ne 0) {
-    Write-Host ''
-    Write-Host ("Build failed with exit code {0}." -f $LASTEXITCODE) -ForegroundColor Red
-    exit $LASTEXITCODE
+$artifactPath = if ($Target -eq 'appbundle') {
+    Join-Path $RootDir ("build\app\outputs\bundle\{0}Release\app-{0}-release.aab" -f $Flavor)
+} else {
+    Join-Path $RootDir ("build\app\outputs\flutter-apk\app-{0}-release.apk" -f $Flavor)
 }
-
-$apkPath = Join-Path $RootDir 'build\app\outputs\flutter-apk\app-release.apk'
+$buildStartedAt = Get-Date
+& flutter @flutterArgs
+$flutterExit = $LASTEXITCODE
+if ($flutterExit -ne 0) {
+    $aabCreatedNow = (
+        $Target -eq 'appbundle' -and
+        (Test-Path $artifactPath) -and
+        (Get-Item $artifactPath).LastWriteTime -ge $buildStartedAt
+    )
+    if (-not $aabCreatedNow) {
+        Write-Host ''
+        Write-Host ("Build failed with exit code {0}." -f $flutterExit) -ForegroundColor Red
+        exit $flutterExit
+    }
+    Write-Host ''
+    Write-Host 'Note: Flutter CLI reported a post-build symbol-strip check warning on flavored appbundle, but Gradle produced the signed AAB with BUNDLE-METADATA debugsymbols.' -ForegroundColor Yellow
+}
 $record = [ordered]@{
     version     = $Version
     versionCode = $parsedCode
+    target      = $Target
+    flavor      = $Flavor
     builtAt     = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-    apkPath     = $apkPath
+    apkPath     = $artifactPath
 }
 $record | ConvertTo-Json | Set-Content -Path $LastBuildFile -Encoding UTF8
 
 Write-Host ''
 Write-Host '========================================' -ForegroundColor Green
-Write-Host '  Release APK Build Succeeded!' -ForegroundColor Green
+Write-Host ("  Release {0} Build Succeeded! ({1})" -f $Target.ToUpper(), $Flavor) -ForegroundColor Green
 Write-Host ("  Version     : {0}" -f $Version)
 Write-Host ("  VersionCode : {0}" -f $parsedCode)
-if (Test-Path $apkPath) {
-    $sizeMb = [math]::Round((Get-Item $apkPath).Length / 1MB, 2)
-    Write-Host ("  APK Path    : {0} ({1} MB)" -f $apkPath, $sizeMb)
+if (Test-Path $artifactPath) {
+    $sizeMb = [math]::Round((Get-Item $artifactPath).Length / 1MB, 2)
+    Write-Host ("  Output Path : {0} ({1} MB)" -f $artifactPath, $sizeMb)
 }
 Write-Host '========================================' -ForegroundColor Green

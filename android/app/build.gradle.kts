@@ -64,6 +64,18 @@ android {
         buildConfigField("String", "EXPECTED_SIGNING_CERT_SHA256", "\"$releaseCertSha256\"")
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_IN_APP_APK_UPDATE", "false")
+        }
+        create("sideload") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_IN_APP_APK_UPDATE", "true")
+        }
+    }
+
     signingConfigs {
         create("release") {
             val storeFilePath = resolveSigningProp("VTINDEX_RELEASE_STORE_FILE", "storeFile")
@@ -129,8 +141,8 @@ kotlin {
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.android.play:feature-delivery:2.1.0")
     implementation("androidx.biometric:biometric:1.1.0")
-    implementation("com.google.android.play:core:1.10.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 

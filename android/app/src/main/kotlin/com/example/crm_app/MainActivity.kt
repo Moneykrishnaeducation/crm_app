@@ -127,6 +127,14 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
                 "installApk" -> {
+                    if (!BuildConfig.ALLOW_IN_APP_APK_UPDATE) {
+                        result.error(
+                            "IN_APP_UPDATE_DISABLED",
+                            "Please update VTIndex CRM from Google Play.",
+                            null,
+                        )
+                        return@setMethodCallHandler
+                    }
                     try {
                         val apk = resolveUpdateApk(call.argument<String>("path"))
                             ?: throw IllegalArgumentException("APK file is not in the app downloads folder")
